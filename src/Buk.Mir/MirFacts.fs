@@ -131,7 +131,9 @@ type internal MirTypeFacts =
       EffectiveFunctions: MirFunction list
       Signatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
       // Closure environment placement facts, built on first use by an async frame check.
-      ClosureEnvironments: Lazy<ClosureEnvironmentTypes> }
+      ClosureEnvironments: Lazy<ClosureEnvironmentTypes>
+      // The planned uses await planning reads before specialization (R23), built on first use.
+      PlannedUses: Lazy<MirFunction -> Map<BlockId * BlockId option, Set<LocalId>> * Map<BlockId * int, Set<LocalId>>> }
 
 type internal MirCallFacts =
     { CleanupSafe: Map<FunctionId, bool>
@@ -3157,21 +3159,12 @@ module internal MirFacts =
                   | Committed target -> Some target
                   | _ -> None)
           yield!
-              function'.Frame
-              |> Option.toList
-              |> List.collect (fun frame ->
-                  frame.AwaitPoints
-                  |> List.collect (fun point ->
-                      cancellationFunctionTargets
-                          includeThreadCarrierIdentities
-                          definitions
-                          cleanups
-                          point.Cancellation
-                      @ (point.InvokeCancellation
-                         |> Option.map (
-                             cancellationFunctionTargets includeThreadCarrierIdentities definitions cleanups
-                         )
-                         |> Option.defaultValue []))) ]
+              function'.AwaitPlan
+              |> List.collect (fun point ->
+                  cancellationFunctionTargets includeThreadCarrierIdentities definitions cleanups point.Cancellation
+                  @ (point.InvokeCancellation
+                     |> Option.map (cancellationFunctionTargets includeThreadCarrierIdentities definitions cleanups)
+                     |> Option.defaultValue [])) ]
 
     let functionFunctionTargets checkWork definitions cleanups function' =
         functionFunctionTargetsWithCarrierIdentities true checkWork definitions cleanups function'

@@ -349,8 +349,9 @@ module internal BorrowIssue =
         | MirField _
         | MirCasePayload _
         | MirUnary(MirViewRead, _) -> place typeDefinitions projections value
-        | (MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirTransfer _ | MirPass _ | MirCall _ | MirCallableCall _ | MirClosedThunk _ | MirInterfaceCall _ | MirOpaquePack _ | MirErasedPack _ | MirUnary _ | MirBinary _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirProduct _ | MirFixedArrayValue _ | MirFixedArrayRepeat _ | MirSumCase _ | MirCaseTest _ | MirInvokeSuccess _ | MirInvokeFailure _ | MirAwait _ | MirScratchAllocator _) ->
+        | (MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirTransfer _ | MirPass _ | MirCall _ | MirCallableCall _ | MirClosedThunk _ | MirInterfaceCall _ | MirOpaquePack _ | MirErasedPack _ | MirUnary _ | MirBinary _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirProduct _ | MirFixedArrayValue _ | MirFixedArrayRepeat _ | MirSumCase _ | MirCaseTest _ | MirInvokeSuccess _ | MirInvokeFailure _ | MirScratchAllocator _) ->
             None
+        | MirAwait _ -> MirAsync.unstrippedAwait value
 
     // What a write token at a path of a value views: the one place walk of FR1 B1 (and
     // its rechecks B1-R1, B1-R2). A value that names a place (a local; a field, element
@@ -488,8 +489,9 @@ module internal BorrowIssue =
                     | None, None -> []
                 // Every other form forms no exclusive view of a place: the view local itself
                 // is what a store into it writes.
-                | (MirLoadLocal _ | MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirCaseTest _ | MirInvokeFailure _ | MirAwait _ | MirScratchAllocator _) ->
+                | (MirLoadLocal _ | MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirCaseTest _ | MirInvokeFailure _ | MirScratchAllocator _) ->
                     []
+                | MirAwait _ -> MirAsync.unstrippedAwait value
 
         // An element a consuming iteration moves out of `receiver` (`for x in take` over a
         // fixed array removes the front element of its iterator, which holds that array's
@@ -1574,8 +1576,8 @@ module internal BorrowIssue =
         | MirFixedArrayRepeat _
         | MirCaseTest _
         | MirInvokeFailure _
-        | MirAwait _
         | MirScratchAllocator _ -> []
+        | MirAwait _ -> MirAsync.unstrippedAwait value
 
     let private issueAggregateHeldTokenReborrows (context: LoanIssueContext) afterPoint storedIn carrierPath value =
         for path, component' in heldTokenComponents context.Origins carrierPath value do
@@ -2167,8 +2169,8 @@ module internal BorrowIssue =
             | MirCaseTest _
             | MirCasePayload _
             | MirInvokeSuccess _
-            | MirInvokeFailure _
-            | MirAwait _ -> Some []
+            | MirInvokeFailure _ -> Some []
+            | MirAwait _ -> MirAsync.unstrippedAwait value
 
         and findLocal (seen: Set<LocalId>) local (at: PointId) =
             if Set.contains local seen then

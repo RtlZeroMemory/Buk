@@ -833,7 +833,7 @@ module internal MirFlowVerification =
                     not hasAwait && suspendPoints.IsEmpty
                 else
                     true)
-            && MirAsync.frameValid typeFacts.ClosureEnvironments expectedPhase function'
+            && MirAsync.frameValid typeFacts.ClosureEnvironments typeFacts.PlannedUses expectedPhase function'
 
         let borrowedStorageParameters =
             function'.Parameters

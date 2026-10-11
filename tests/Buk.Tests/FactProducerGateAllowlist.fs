@@ -200,10 +200,10 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "MirBorrow")
             [ "argumentTemporaries", 1, absent
-              "deriveBoundaryLoans/originFacts", 1, selects
+              "collectBoundaryLoans/originFacts", 1, selects
               "rejectUnmaterializedInitializers/success", 1, rejects
               "rejectUnmaterializedInitializers/materialized", 2, rejects
-              "boundaryConflicts/mutableLocals", 1, selects ]
+              "boundaryFunctions/mutableLocals", 1, selects ]
         @ inFile
             (mir "MirRelationInference")
             [ "changeWriteFlowsWith/passed", 1, fallsBack

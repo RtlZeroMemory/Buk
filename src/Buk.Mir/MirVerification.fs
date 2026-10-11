@@ -18,7 +18,51 @@ module internal MirVerification =
     open MirBorrow
     open MirValueVerification
 
-    let internal verifyUncheckedWithStructures
+    /// The locals the planned defer executions and storage reclaims of a body before
+    /// specialization read (PLANS' MirReclaimPlan.plannedUses, R23), for await planning: a pure
+    /// function of the body and its effective type definitions (`definitions`: its own, and at
+    /// SemanticGeneric its materialized applications'), so lowering's planner and the frame
+    /// check agree. Projection stores are classified over the body's own functions and
+    /// templates.
+    let internal semanticPlannedUses
+        checkWork
+        builtins
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (body: UncheckedMir)
+        =
+        let fixedArrays =
+            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let copyBound = MirFacts.copyBoundTypes body
+        let copy = MirFacts.copyQueries builtins definitions fixedArrays copyBound
+
+        let retirement: MirRetirementFacts =
+            { Builtins = builtins
+              Definitions = definitions
+              FixedArrays = fixedArrays
+              ExactCleanupOwners =
+                MirCleanupVerification.exactCleanupOwners
+                    body
+                    (body.Functions @ (body.FunctionTemplates |> List.map _.Function))
+              CopyBound = copyBound }
+
+        let facts =
+            MirReclaimPlan.plannedEventFacts checkWork builtins definitions fixedArrays copy.Bound (fun _ -> Set.empty)
+
+        fun (function': MirFunction) ->
+            let stores =
+                MirCleanupVerification.aggregateProjectionStoreLocations body.Phase retirement function'
+
+            MirReclaimPlan.plannedUses
+                { facts with
+                    MovingStores = fun _ -> stores }
+                function'
+
+    // `scope` narrows the per-function checks (flow, cleanup, borrow) to the named functions;
+    // every body-wide check still reads the whole body. Instantiation reports the functions
+    // whose Instantiated form can differ from SemanticGeneric (MirTransforms.instantiateWithWork).
+    let internal verifyScopedWithStructures
+        (scope: Set<FunctionId> option)
         (structureFor: MirFunction -> MirFunctionStructure)
         (sourceMetadataFor: UncheckedMir -> MirContracts.SourceMetadata)
         (borrowReuse: BorrowReuse option)
@@ -160,22 +204,10 @@ module internal MirVerification =
 
             let generatedBodies = HashSet<FunctionId * BodyId>()
 
-            let cleanupTargets =
-                body.ImportedFunctions
-                |> List.choose (fun function' ->
-                    if function'.IsCleanup then
-                        function'.OwnerTypeId |> Option.map (fun owner -> owner, function'.FunctionId)
-                    else
-                        None)
-                |> List.groupBy fst
-                |> List.map (fun (owner, values) -> owner, List.map snd values)
-                |> Map.ofList
-
             // A body's targets are a pure function of that body; verification asks for
             // the same caller repeatedly (once per generated application's evidence).
             let functionTargets =
-                let targetsOf =
-                    MirFacts.functionFunctionTargets checkWork effectiveTypeDefinitions cleanupTargets
+                let targetsOf = reachabilityTargets checkWork effectiveTypeDefinitions body
 
                 let known = Dictionary<MirFunction, FunctionId list>(HashIdentity.Reference)
 
@@ -195,39 +227,8 @@ module internal MirVerification =
                     // short-circuited away. Retain its metadata, but materialize and
                     // verify a symbolic body only when an executable/metadata edge
                     // needs it.
-                    let originals = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
                     let targets = functionTargets
-
-                    let concreteIds =
-                        body.FunctionApplications
-                        |> List.filter _.Concrete
-                        |> List.map _.FunctionId
-                        |> Set.ofList
-
-                    let roots =
-                        [ yield! originals |> List.collect targets
-                          yield! concreteIds
-                          yield! body.MainFunctionId |> Option.toList
-                          yield!
-                              body.EntryFailureReports
-                              |> Map.toList
-                              |> List.collect (fun (_, plan) ->
-                                  Option.toList plan.Reporter @ Option.toList plan.Cleanup)
-                          yield! body.CExports |> List.map fst
-                          yield!
-                              body.Conformances
-                              |> List.collect _.MethodBindings
-                              |> List.collect (fun { Slot = slot; Target = target } -> [ slot; target ])
-                          yield! body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId
-                          yield!
-                              body.ImportedFunctions
-                              |> List.collect (fun function' ->
-                                  function'.TakeFailureDispositions
-                                  |> List.collect snd
-                                  |> List.choose (function
-                                      | Discharged target
-                                      | Committed target -> Some target
-                                      | _ -> None)) ]
+                    let roots = lazy (reachabilityRoots targets body)
 
                     let applications, internedApplications, _, _ =
                         materializeFunctionsWithWork
@@ -243,6 +244,20 @@ module internal MirVerification =
 
                     for application in applications do
                         generatedBodies.Add(application.FunctionId, application.BodyId) |> ignore
+
+                    // A materialized application's await points are planned from its own
+                    // body, over the type facts its frame check reads (T3.4, R63).
+                    let awaitTypes =
+                        lazy (MirMaterialization.semanticClosureTypes body materialized.Value)
+
+                    let awaitUses =
+                        lazy (semanticPlannedUses checkWork builtins effectiveTypeDefinitions body)
+
+                    let applications =
+                        applications
+                        |> List.map (fun application ->
+                            { application with
+                                AwaitPlan = MirAsync.semanticPlan awaitTypes awaitUses application })
 
                     body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ applications
                 else
@@ -938,7 +953,14 @@ module internal MirVerification =
                   Fields = fields
                   EffectiveFunctions = effectiveFunctions
                   Signatures = signatures
-                  ClosureEnvironments = lazy (MirClosureEnvironments.typesOf typeDefinitions fixedArrays) }
+                  // Before specialization the frame check reads the type facts await planning
+                  // read (MirMaterialization.semanticClosureTypes, R63).
+                  ClosureEnvironments =
+                    lazy
+                        (match materialized with
+                         | Some materialized -> semanticClosureTypes body materialized
+                         | None -> MirClosureEnvironments.typesOf typeDefinitions fixedArrays)
+                  PlannedUses = lazy (semanticPlannedUses checkWork builtins effectiveTypeDefinitions body) }
 
             let callFacts = MirCallContracts.analyze typeFacts
             let bodyIds = effectiveFunctions |> List.map _.BodyId |> Set.ofList
@@ -1152,6 +1174,8 @@ module internal MirVerification =
                 |> Option.defaultWith (fun () ->
                     let problems =
                         effectiveFunctions
+                        |> List.filter (fun function' ->
+                            scope |> Option.forall (fun scope -> scope.Contains function'.FunctionId))
                         |> List.map verifyFunction
                         |> List.choose (function
                             | Error problem -> Some problem
@@ -1176,6 +1200,8 @@ module internal MirVerification =
                         |> String.concat "\n"
                         |> InvariantViolation
                         |> Error)
+
+    let internal verifyUncheckedWithStructures = verifyScopedWithStructures None
 
     // Raw entry points derive fresh observations; only the admission owner can carry
     // exact immutable function products through its opaque phase lineage.

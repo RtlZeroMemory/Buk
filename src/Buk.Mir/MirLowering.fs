@@ -5146,7 +5146,7 @@ module internal MirLowering =
               Execution = body.ActualExecution
               PublishedExecution = body.PublishedExecution
               PublishedPanic = false
-              Frame = None
+              AwaitPlan = []
               Relations = body.Relations
               AccessSummary = body.AccessSummary
               Parameters =
@@ -6582,7 +6582,24 @@ module internal MirLowering =
 
         // Application snapshot locals are allocated while constructing the
         // record. Publish the completed frontier, not the earlier field value.
-        { lowered with Context = localContext },
+        let lowered = { lowered with Context = localContext }
+
+        // Await points are a property of the body: plan them here, over the type facts the
+        // SemanticGeneric frame check reads (its definitions and its materialized type
+        // applications', MirMaterialization.semanticClosureTypesOf; T3.4, plan §10.4, R63).
+        let semantic =
+            lazy (MirMaterialization.materializedApplicationsWithWork checkWork builtins (ResizeArray()) false lowered)
+
+        let semanticDefinitions =
+            lazy
+                (lowered.Types @ semantic.Value.Types
+                 |> List.map (fun definition -> definition.TypeId, definition)
+                 |> Map.ofList)
+
+        MirAsync.withSemanticPlans
+            (lazy (MirMaterialization.semanticClosureTypes lowered semantic.Value))
+            (lazy (MirVerification.semanticPlannedUses checkWork builtins semanticDefinitions.Value lowered))
+            lowered,
         (environment
          |> Option.map (fun environment -> LoweredBodies(environment, candidates))),
         (if retain then

@@ -1,10 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Runtime, Std.Sync
-// expect-error: SEM349 @ 20:5
 // expect-error: SEM349 @ 27:5
-// A lock guard parameter of a generic function stays live across an `await`. The
-// generic instance's diagnostic is located in the generic source and names the guard;
-// the caller, which holds the guard across its own await, is reported too.
+// A lock guard parameter of a generic function stays live across an `await`. The caller,
+// which holds the guard across its own await, is rejected first at SemanticGeneric (PERF-VERIFY-001
+// T3.4, R35); the split generic-guard-across-await-instance pins the instance's own rejection.
+// Before T3.4, specialization's crossing list also reported the instance at 20:5.
 module Main;
 
 import Std.Runtime.{Operation};

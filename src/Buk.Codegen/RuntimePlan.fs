@@ -1091,7 +1091,7 @@ module RuntimePlan =
                         identity
 
         let planFunction (function': MirFunction) =
-            let awaits = function'.Frame |> Option.map _.AwaitPoints |> Option.defaultValue []
+            let awaits = function'.AwaitPlan
 
             let frameClosureSites =
                 awaits

@@ -128,6 +128,9 @@ type MaterializationParityTests() =
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
         MirLowering.lower builtins hir, builtins
 
+    /// The pinned generic sources (name, source), also read by the FP1 comparison (T3.4).
+    static member internal Sources = cases
+
     [<Fact; Trait("Category", "MIR")>]
     member _.``generic and instantiated fingerprints equal their pre-T1.5 goldens``() =
         let actual = actual ()

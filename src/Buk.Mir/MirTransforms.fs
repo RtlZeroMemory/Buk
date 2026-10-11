@@ -799,7 +799,10 @@ module internal MirTransforms =
                             )
                         | current -> current
 
-                    { block with Terminator = terminator })
+                    if obj.ReferenceEquals(terminator, block.Terminator) then
+                        block
+                    else
+                        { block with Terminator = terminator })
 
             let byId = blocks |> mapWithWork checkWork (fun block -> block.Id, block)
             let pending = Queue<BlockId>()
@@ -814,12 +817,20 @@ module internal MirTransforms =
                     MirTerminator.blockSuccessors byId[target].Terminator
                     |> List.iter pending.Enqueue
 
-            { function' with
-                Blocks =
-                    blocks
-                    |> List.filter (fun block ->
-                        checkWork ()
-                        reached.Contains block.Id) })
+            // A function whose edges all stay and whose blocks are all reached keeps its record,
+            // so instantiation's rewritten set (instantiateWithWork) does not count it.
+            if
+                reached.Count = blocks.Length
+                && List.forall2 (fun left right -> obj.ReferenceEquals(left, right)) blocks function'.Blocks
+            then
+                function'
+            else
+                { function' with
+                    Blocks =
+                        blocks
+                        |> List.filter (fun block ->
+                            checkWork ()
+                            reached.Contains block.Id) })
 
     // Settling panic exits is idempotent: over settled functions the fixpoint finds the same
     // panicking set, so no edge changes and every block stays reachable.
@@ -842,6 +853,13 @@ module internal MirTransforms =
         let rewriter = interfaceRewriter checkWork builtins constantFailures body
 
         rewriter.RewriteAll body.Functions
+        // The rewriter rebuilds every record; a function it left equal keeps its record, so
+        // instantiation's rewritten set counts only the functions resolution changed.
+        |> Result.map (
+            List.map2
+                (fun original (rewritten: MirFunction) -> if rewritten = original then original else rewritten)
+                body.Functions
+        )
         |> Result.map (fun functions ->
             settlePanicExits checkWork rewriter.FixedArrays body.ImportedFunctions functions,
             orderedSelections rewriter.Selections)
@@ -1147,8 +1165,30 @@ module internal MirTransforms =
 
         Set.ofSeq seen
 
-    let instantiateWithWork (checkWork: unit -> unit) builtins (generic: UncheckedMir) =
-        let generic = withoutArgumentWindows checkWork builtins generic
+    // The functions whose Instantiated record is not the SemanticGeneric record of the same
+    // id: every materialized application (a new id) and every function a step rebuilt
+    // (argument-window erasure, conformance interning, materialization, interface resolution
+    // and panic-exit settling). A step that rebuilds an equal record counts as a rewrite, so
+    // the set over-approximates the functions whose form or facts differ from SemanticGeneric.
+    // Record identity is read only inside one instantiation, never kept as a key. Await
+    // re-planning (withSemanticPlans) runs after this observation and is not counted.
+    let private rewrittenFunctions (semantic: UncheckedMir) (instantiated: UncheckedMir) =
+        let originals =
+            semantic.Functions
+            |> List.map (fun function' -> function'.FunctionId, function')
+            |> Map.ofList
+
+        instantiated.Functions
+        |> List.choose (fun function' ->
+            match Map.tryFind function'.FunctionId originals with
+            | Some original when obj.ReferenceEquals(original, function') -> None
+            | _ -> Some function'.FunctionId)
+        |> Set.ofList
+
+    /// The Instantiated body and the functions instantiation rewrote (rewrittenFunctions):
+    /// the functions whose Instantiated verification can differ from SemanticGeneric's.
+    let instantiateWithWork (checkWork: unit -> unit) builtins (semantic: UncheckedMir) =
+        let generic = withoutArgumentWindows checkWork builtins semantic
         let constantFailures = ResizeArray<Diagnostic>()
 
         let generic, internedConformanceIds =
@@ -1157,13 +1197,24 @@ module internal MirTransforms =
         let materialized =
             materializedApplicationsWithWork checkWork builtins constantFailures true generic
 
+        // Instantiation materializes only the applications SemanticGeneric verification
+        // reaches (MirVerification): the same roots, read over the body's own and
+        // materialized type definitions (T3.4(c)).
+        let targets =
+            reachabilityTargets
+                checkWork
+                (generic.Types @ materialized.Types
+                 |> List.map (fun definition -> definition.TypeId, definition)
+                 |> Map.ofList)
+                generic
+
         let functions, internedTypeApplications, internedStructuralTypes, context =
             materializeExtendedFunctionsWithWork
                 checkWork
                 builtins
                 constantFailures
                 true
-                AllApplications
+                (ReachableApplications(lazy (reachabilityRoots targets generic), targets))
                 materialized
                 generic
 
@@ -1911,8 +1962,23 @@ module internal MirTransforms =
                                     |> List.exists (_.Target >> (=) application.FunctionId)))) }
                 |> refreshUnsafeEvidence
 
+            let rewritten = rewrittenFunctions semantic instantiated
+
+            // Instantiation rewrites bodies (argument windows, materialized applications):
+            // each function's await points are planned from its instantiated body.
+            let instantiated =
+                MirAsync.withSemanticPlans
+                    (lazy (MirClosureEnvironments.types instantiated.Types instantiated.FixedArrays))
+                    (lazy
+                        (MirVerification.semanticPlannedUses
+                            checkWork
+                            builtins
+                            (instantiated.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
+                            instantiated))
+                    instantiated
+
             if constantFailures.Count = 0 then
-                Ok instantiated
+                Ok(instantiated, rewritten)
             else
                 Error(
                     constantFailures
@@ -1920,6 +1986,30 @@ module internal MirTransforms =
                     |> String.concat "\n"
                 ))
 
+    // The functions whose execution was Selectable before specialization and resolved
+    // Suspending: SemanticGeneric took no suspension demands for them (MirAsync.semanticPlan),
+    // so their Specialized form is the first whose suspensions are checked (R21's fallback, R63).
+    let private resolvedSuspending (instantiated: UncheckedMir) (specialized: MirFunction list) =
+        let selectable =
+            instantiated.Functions
+            |> List.choose (fun function' ->
+                if function'.Execution = Selectable then
+                    Some function'.FunctionId
+                else
+                    None)
+            |> Set.ofList
+
+        specialized
+        |> List.choose (fun function' ->
+            if function'.Execution = Suspending && selectable.Contains function'.FunctionId then
+                Some function'.FunctionId
+            else
+                None)
+        |> Set.ofList
+
+    /// Specializes an Instantiated body: the specialized body with the async planner's
+    /// suspension conflicts, and the Selectable functions that resolved Suspending
+    /// (resolvedSuspending: the scope the Specialized verifier keeps, R63).
     let prepareSpecializationWithWork (checkWork: unit -> unit) builtins (instantiated: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
 
@@ -2065,7 +2155,7 @@ module internal MirTransforms =
                         FunctionApplications = []
                         Functions = functions }
 
-                Ok(specialized, suspensionConflicts)))
+                Ok((specialized, suspensionConflicts), resolvedSuspending instantiated functions)))
 
     // Cancellation reclaims final owners after semantic cleanup. Availability is
     // already ownership-filtered by addReclaims; field-qualified pre-invocation

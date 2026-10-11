@@ -362,13 +362,48 @@ module internal MirBorrow =
           SharedStrongClaims = ResizeArray<SharedStrongClaim>()
           NextLoan = 0 }
 
-    let private deriveBoundaryLoans
+    /// The loans one function's pipeline collects before forwarding, export checks and the
+    /// solve: the first stage of deriveBoundaryLoans. The R20 evidence test reads it.
+    type internal BoundaryLoanCollection =
+        {
+            Function: MirFunction
+            Origins: BorrowOriginFacts
+            Recovery: BorrowRecoveryFacts
+            RecoveryProblem: BorrowRecoveryProblem
+            Loans: BorrowCollectedLoans
+            PointIds: IReadOnlyDictionary<BlockId * int, PointId>
+            Edges: (PointId * PointId) list
+            AffineFacts: (PointId * AffineFact) list
+            Entries: (PointId * PointId option * MirInstruction option * MirValue list) list
+            Retentions: CallRetention list
+            InvokedEnvironments: DenseMap<PointId, (FunctionId * MirValue list) list>
+            OwnerPaths: BorrowOwnerPathState
+            RepeatedAllocations: Dictionary<PointId, bool>
+            /// Each planned point's site (PLANS' planned events), for relocating conflicts.
+            PlannedLocations: Map<BlockId * int, BlockId * int>
+        }
+
+    let internal collectBoundaryLoans
         (program: BoundaryLoanProgram)
         functionAt
         (canonicalDisjointFunctionId: FunctionId option)
         (mutableLocals: Set<LocalId>)
         (function': MirFunction)
         =
+        // The solver reads every awaited value as its awaited call (R20, R28): the form of the
+        // body once its awaits are lowered, at the same positions. A template's suspensions
+        // demand nothing of its own: which of its locals may cross a suspension depends on
+        // the substituted types, so the demands are its applications' (T3.4).
+        let function' =
+            let stripped = MirAsync.awaitStripped function'
+
+            if
+                not stripped.AwaitPlan.IsEmpty
+                && program.Templates.Contains function'.FunctionId
+            then
+                { stripped with AwaitPlan = [] }
+            else
+                stripped
 
         let callFacts =
             { FunctionAt = functionAt
@@ -459,6 +494,40 @@ module internal MirBorrow =
         let movingStores = projectionStorePoints program function'.FunctionId pointIds
         collectLoans originFacts recoveryFacts collectedLoans movingStores entries retentions backingClaimByLocal
 
+        { Function = function'
+          Origins = originFacts
+          Recovery = recoveryFacts
+          RecoveryProblem = recoveryProblem
+          Loans = collectedLoans
+          PointIds = pointIds
+          Edges = graph.FlowEdges
+          AffineFacts = affineFacts
+          Entries = entries
+          Retentions = retentions
+          InvokedEnvironments = invokedEnvironments
+          OwnerPaths = ownerPathState
+          RepeatedAllocations = repeatedAllocations
+          PlannedLocations = plannedLocations }
+
+    let private deriveBoundaryLoans
+        (program: BoundaryLoanProgram)
+        functionAt
+        (canonicalDisjointFunctionId: FunctionId option)
+        (mutableLocals: Set<LocalId>)
+        (function': MirFunction)
+        =
+        let collection =
+            collectBoundaryLoans program functionAt canonicalDisjointFunctionId mutableLocals function'
+
+        let function' = collection.Function
+        let originFacts = collection.Origins
+        let recoveryFacts = collection.Recovery
+        let recoveryProblem = collection.RecoveryProblem
+        let collectedLoans = collection.Loans
+        let entries = collection.Entries
+        let retentions = collection.Retentions
+        let repeatedAllocations = collection.RepeatedAllocations
+
         forwardLoans
             originFacts
             recoveryFacts
@@ -468,7 +537,7 @@ module internal MirBorrow =
             repeatedAllocations
             entries
             retentions
-            invokedEnvironments
+            collection.InvokedEnvironments
 
         verifyBoundaryExports
             program.RelationCatalog
@@ -482,11 +551,11 @@ module internal MirBorrow =
             retentions
 
         let accessFacts: BorrowAccessFacts =
-            { AffineFacts = affineFacts
-              Edges = graph.FlowEdges
+            { AffineFacts = collection.AffineFacts
+              Edges = collection.Edges
               Crossing = program.Crossing
               StableOwners = program.StableOwners
-              OwnerPaths = ownerPathState
+              OwnerPaths = collection.OwnerPaths
               RepeatedAllocations = repeatedAllocations }
 
         // A use that needs write authority from a downgraded token is the user's SEM202
@@ -511,7 +580,7 @@ module internal MirBorrow =
                 "MIR067 a write token reached through shared access lends no write authority")
 
         solveAccesses originFacts recoveryFacts collectedLoans accessFacts entries
-        |> BorrowAccesses.relocatePlanned plannedLocations
+        |> BorrowAccesses.relocatePlanned collection.PlannedLocations
 
     let internal verifyBoundaryLoansWithReuse
         (reuse: BorrowReuse option)
@@ -584,9 +653,11 @@ module internal MirBorrow =
     let internal verifyBoundaryLoans program canonicalDisjointFunctionId mutableLocals function' =
         verifyBoundaryLoansWithReuse None program canonicalDisjointFunctionId mutableLocals function'
 
-    let boundaryConflicts
+    /// Runs `perFunction` over every function of a body with the boundary-loan program the
+    /// borrow verifier builds for it; boundaryConflicts and the R20 evidence test share it.
+    let internal boundaryFunctions
         checkWork
-        select
+        (perFunction: BoundaryLoanProgram -> FunctionId option -> Set<LocalId> -> MirFunction -> 'T list)
         builtins
         (contractStates: Map<FunctionId, MirContractStates>)
         (body: UncheckedMir)
@@ -663,6 +734,10 @@ module internal MirBorrow =
                            | _ -> None)))
                 |> Set.ofList
 
-            verifyBoundaryLoans program.Value body.CanonicalDisjointFunctionId mutableLocals function'
+            perFunction program.Value body.CanonicalDisjointFunctionId mutableLocals function')
+
+    let boundaryConflicts checkWork select =
+        boundaryFunctions checkWork (fun program canonicalDisjointFunctionId mutableLocals function' ->
+            verifyBoundaryLoans program canonicalDisjointFunctionId mutableLocals function'
             |> snd
             |> select)

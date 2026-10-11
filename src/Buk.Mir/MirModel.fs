@@ -925,6 +925,10 @@ type ClosureEnvironmentTypes =
     { HoldsClosure: TypeId -> bool
       WritesThrough: TypeId -> bool }
 
+/// One await site of a body that may suspend, as MirAsync.plan derives it from that body:
+/// its canonical ordinal, position, the invoke whose completion it awaits, the locals live
+/// across it (resumed and pending), the closure sites the frame keeps, and the cancellation
+/// plans the snapshots at it record (empty before Primitive inserts them).
 type MirAwaitPoint =
     { Point: int
       BlockId: BlockId
@@ -935,8 +939,6 @@ type MirAwaitPoint =
       FrameClosureSites: MirClosureSite list
       Cancellation: MirCancellationPlan
       InvokeCancellation: MirCancellationPlan option }
-
-type MirFramePlan = { AwaitPoints: MirAwaitPoint list }
 
 type MirFunction =
     { FunctionId: FunctionId
@@ -962,7 +964,11 @@ type MirFunction =
       // False in an executable and for a generic instantiation, which no consumer calls by
       // symbol.
       PublishedPanic: bool
-      Frame: MirFramePlan option
+      // The await points of a Suspending body, planned from the body at lowering and
+      // re-planned by each transform that changes it (PERF-VERIFY-001 T3.4, plan §10.4); empty
+      // for a Direct body and, before specialization resolves it, a Selectable one (R63). The
+      // frame layout stays in specialization.
+      AwaitPlan: MirAwaitPoint list
       Relations: RelationDescriptor
       AccessSummary: AccessSummary
       Parameters: MirParameter list

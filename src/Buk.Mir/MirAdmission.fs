@@ -165,7 +165,8 @@ module internal MirAdmission =
             | Ok verified -> Ok(verified, [])
             | Error rejection -> Ok(unverified, [ check, rejection ])
 
-    let private verifyCore
+    let private verifyScopedCore
+        (scope: Set<FunctionId> option)
         structureFor
         sourceMetadataFor
         borrowReuse
@@ -184,7 +185,8 @@ module internal MirAdmission =
             else
                 Ok authenticated)
         |> Result.bind (
-            MirVerification.verifyUncheckedWithStructures
+            MirVerification.verifyScopedWithStructures
+                scope
                 structureFor
                 sourceMetadataFor
                 borrowReuse
@@ -210,6 +212,29 @@ module internal MirAdmission =
             else
                 Ok verified)
 
+    let private verifyCore
+        structureFor
+        sourceMetadataFor
+        borrowReuse
+        flowReuse
+        checkWork
+        phase
+        builtins
+        authority
+        body
+        =
+        verifyScopedCore
+            None
+            structureFor
+            sourceMetadataFor
+            borrowReuse
+            flowReuse
+            checkWork
+            phase
+            builtins
+            authority
+            body
+
     // A phase's whole verification, fresh: what a later phase's skipped check and every
     // forged-input entry run.
     let private verifyFresh structureFor sourceMetadataFor verifyWork phase builtins authority body =
@@ -220,14 +245,45 @@ module internal MirAdmission =
             else
                 Ok verified)
 
-    // The Instantiated verifier runs in every policy, as the compilation's own work (ruling R52,
-    // amending VC1): SemanticGeneric's verdict and the Instantiated verdict are unordered for
-    // materialized applications and for interface invokes that instantiation devirtualizes, so
-    // acceptance stays SemanticGeneric AND Instantiated. This is the one seam where the
-    // integration narrows its scope to the functions whose instantiated form differs; its scope
-    // here is every function.
-    let private verifyInstantiated facts checkWork builtins authority instantiated =
-        verifyFresh facts.Structures facts.SourceMetadata checkWork Instantiated builtins authority instantiated
+    // A later phase's verifier as Production keeps it for the functions a transform rewrote
+    // (rulings R52, R53, R63): every policy verifies `scope` fresh as the compilation's own work
+    // (`checkWork`, mir-work); the functions outside it are a check Production skips (Paranoid
+    // verifies the whole body fresh, Shadow records what it rejects; `verifyWork`). The scope
+    // filters only the per-function loop; body-wide checks run whenever the scoped verification
+    // runs. `always` runs the scoped verification for an empty scope too (Instantiated, whose
+    // body-wide checks Production keeps); otherwise an empty scope verifies nothing in Production.
+    let private verifyRewritten
+        policy
+        (check: string)
+        (always: bool)
+        facts
+        verifyWork
+        checkWork
+        phase
+        builtins
+        authority
+        (body, scope: Set<FunctionId>)
+        =
+        (if always || not scope.IsEmpty then
+             verifyScopedCore
+                 (Some scope)
+                 facts.Structures
+                 facts.SourceMetadata
+                 None
+                 None
+                 checkWork
+                 phase
+                 builtins
+                 authority
+                 body
+         else
+             Ok body)
+        |> Result.bind (fun verified ->
+            skippedCheck
+                policy
+                check
+                (fun () -> verifyFresh facts.Structures facts.SourceMetadata verifyWork phase builtins authority body)
+                verified)
 
     // Facts of a SemanticGeneric body whose re-derivation Shadow recorded: nothing is retained.
     let private uncertified rejections facts =
@@ -358,11 +414,21 @@ module internal MirAdmission =
 
             MirTransforms.instantiateWithWork checkWork builtins body
             |> Result.mapError InvariantViolation
-            |> Result.bind (fun instantiated ->
+            |> Result.bind (fun (instantiated, rewritten) ->
                 let authority = MirAuthority.afterInstantiation authority instantiated
 
-                verifyInstantiated facts checkWork builtins authority instantiated
-                |> Result.map (fun verified ->
+                verifyRewritten
+                    policy
+                    "Instantiated"
+                    true
+                    facts
+                    verifyWork
+                    checkWork
+                    Instantiated
+                    builtins
+                    authority
+                    (instantiated, rewritten)
+                |> Result.map (fun (verified, instantiatedRejections) ->
                     createBody (
                         builtins,
                         authority,
@@ -371,7 +437,7 @@ module internal MirAdmission =
                             ReuseCounts =
                                 loweringCounts
                                 @ (facts.ReuseCounts |> List.map (fun (name, amount) -> "generic-" + name, amount))
-                            ShadowRejections = derivationRejections }
+                            ShadowRejections = derivationRejections @ instantiatedRejections }
                     ))))
 
     let instantiate body =
@@ -385,11 +451,12 @@ module internal MirAdmission =
 
         MirTransforms.prepareSpecializationWithWork checkWork builtins body
         |> Result.mapError InvariantViolation
-        |> Result.map (fun (candidate, conflicts) -> builtins, authority, candidate, conflicts, facts)
+        |> Result.map (fun ((candidate, conflicts), resolvedSuspending) ->
+            builtins, authority, candidate, resolvedSuspending, conflicts, facts)
 
     let specializeWithWork policy verifyWork checkWork body : Result<MirBody<SpecializedState>, MirRejection> =
         prepareSpecializationWithWork checkWork body
-        |> Result.bind (fun (builtins, authority, specialized, conflicts, facts) ->
+        |> Result.bind (fun (builtins, authority, specialized, resolvedSuspending, conflicts, facts) ->
             let authority = MirAuthority.afterInstantiation authority specialized
 
             // A value live across a suspension is the source program's error; the async planner's
@@ -405,19 +472,19 @@ module internal MirAdmission =
                           Rules = [] }
                 )
             | [] ->
-                skippedCheck
+                // Functions Selectable at SemanticGeneric took no suspension demands there; the
+                // ones specialization resolved Suspending are verified here in every policy (R63).
+                verifyRewritten
                     policy
                     "Specialized"
-                    (fun () ->
-                        verifyFresh
-                            facts.Structures
-                            facts.SourceMetadata
-                            verifyWork
-                            Specialized
-                            builtins
-                            authority
-                            specialized)
-                    specialized
+                    false
+                    facts
+                    verifyWork
+                    checkWork
+                    Specialized
+                    builtins
+                    authority
+                    (specialized, resolvedSuspending)
                 |> Result.map (fun (verified, rejections) ->
                     createBody (
                         builtins,
@@ -617,7 +684,7 @@ module internal MirAdmission =
     let suspensionConflictsWithWork policy verifyWork checkWork (MirBody(_, _, source, _, _) as body) =
         instantiateWithWork policy verifyWork checkWork body
         |> Result.bind (prepareSpecializationWithWork checkWork)
-        |> Result.map (fun (builtins, authority, prepared, crossingProblems, _) ->
+        |> Result.map (fun (builtins, authority, prepared, _, crossingProblems, _) ->
             ((crossingProblems |> List.map fst)
              @ boundaryConflicts checkWork _.Suspensions builtins authority.ContractStates prepared)
             |> List.distinct

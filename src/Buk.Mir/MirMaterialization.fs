@@ -52,10 +52,11 @@ type internal MirSubstitutionCatalog =
       ActiveAssociated: HashSet<TypeId * TypeId list> }
 
 /// Which function applications a materialization produces. ReachableApplications
-/// materializes only those a root or an already materialized body targets.
+/// materializes only those a root or an already materialized body targets; its roots are
+/// read only when the body has an application to materialize.
 type internal MaterializationSelection =
     | AllApplications
-    | ReachableApplications of roots: FunctionId list * targets: (MirFunction -> FunctionId list)
+    | ReachableApplications of roots: Lazy<FunctionId list> * targets: (MirFunction -> FunctionId list)
 
 /// A body's materialized type applications (definitions, interned applications, the
 /// context after interning) and the constant failures that materialization added. One
@@ -1651,6 +1652,14 @@ module internal MirMaterialization =
           Context = context
           ConstantFailures = constantFailures |> Seq.skip reported |> List.ofSeq }
 
+    /// The type facts of await planning before specialization, and with them of the
+    /// SemanticGeneric frame check: a body's own definitions and its materialized type
+    /// applications' definitions, the definitions SemanticGeneric verification reads. The
+    /// producer at lowering and the checker read this one function, so a type application
+    /// that holds a closure (`Holder[i64]`) is resolved alike on both sides (T3.4, R63).
+    let internal semanticClosureTypes (body: UncheckedMir) (materialized: MaterializedApplications) =
+        MirClosureEnvironments.types (body.Types @ materialized.Types) body.FixedArrays
+
     /// The body with its materialized applications: their context, interned applications
     /// and definitions appended.
     let internal withMaterializedApplications (materialized: MaterializedApplications) (body: UncheckedMir) =
@@ -2010,6 +2019,58 @@ module internal MirMaterialization =
             Types = body.Types @ List.ofSeq catalog.InternedStructuralTypes
             FunctionApplications = body.FunctionApplications @ List.ofSeq extras },
         Set.ofSeq internedConformances
+
+    /// The function targets application reachability follows from one body (calls,
+    /// addresses, cleanups of its types, imported cleanups), over `typeDefinitions`.
+    let internal reachabilityTargets checkWork (typeDefinitions: Map<TypeId, MirTypeDefinition>) (body: UncheckedMir) =
+        let cleanupTargets =
+            body.ImportedFunctions
+            |> List.choose (fun function' ->
+                if function'.IsCleanup then
+                    function'.OwnerTypeId |> Option.map (fun owner -> owner, function'.FunctionId)
+                else
+                    None)
+            |> List.groupBy fst
+            |> List.map (fun (owner, values) -> owner, List.map snd values)
+            |> Map.ofList
+
+        functionFunctionTargets checkWork typeDefinitions cleanupTargets
+
+    /// The roots of application reachability (ReachableApplications): every target of a
+    /// body's functions and templates, its concrete applications, the entry point and its
+    /// failure reporter and cleanup, C exports, conformance method bindings, interface
+    /// methods and imported take-failure dispositions. SemanticGeneric verification and
+    /// instantiation share it, so instantiation materializes only the applications
+    /// SemanticGeneric verified (PERF-VERIFY-001 T3.4(c)).
+    let internal reachabilityRoots (targets: MirFunction -> FunctionId list) (body: UncheckedMir) =
+        let originals = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+
+        [ yield! originals |> List.collect targets
+          yield!
+              body.FunctionApplications
+              |> List.filter _.Concrete
+              |> List.map _.FunctionId
+              |> Set.ofList
+          yield! body.MainFunctionId |> Option.toList
+          yield!
+              body.EntryFailureReports
+              |> Map.toList
+              |> List.collect (fun (_, plan) -> Option.toList plan.Reporter @ Option.toList plan.Cleanup)
+          yield! body.CExports |> List.map fst
+          yield!
+              body.Conformances
+              |> List.collect _.MethodBindings
+              |> List.collect (fun { Slot = slot; Target = target } -> [ slot; target ])
+          yield! body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId
+          yield!
+              body.ImportedFunctions
+              |> List.collect (fun function' ->
+                  function'.TakeFailureDispositions
+                  |> List.collect snd
+                  |> List.choose (function
+                      | Discharged target
+                      | Committed target -> Some target
+                      | _ -> None)) ]
 
     let internal materializeFunctionsWithWork
         (checkWork: unit -> unit)
@@ -3532,7 +3593,7 @@ module internal MirMaterialization =
                           PublishedExecution = template.Function.PublishedExecution
                           // An instantiation is the instantiating package's own code.
                           PublishedPanic = false
-                          Frame = None
+                          AwaitPlan = []
                           Relations = application.Relations
                           AccessSummary = AccessSummary.instantiate lookWriteToken template.Function.AccessSummary
                           Parameters =
@@ -3641,6 +3702,7 @@ module internal MirMaterialization =
                     tryMaterialize (pendingApplications.Dequeue()) |> Option.iter extras.Add
 
                 materializedExisting @ List.ofSeq extras
+            | ReachableApplications _ when eligible.IsEmpty -> []
             | ReachableApplications(roots, targets) ->
                 // Only applications that a root or an already reached body names are
                 // materialized; the result is the reached subset of AllApplications, in
@@ -3661,7 +3723,7 @@ module internal MirMaterialization =
 
                 let reached = ResizeArray<int * MirFunction>()
                 let visited = HashSet<FunctionId>()
-                let pending = Queue<FunctionId>(roots: FunctionId seq)
+                let pending = Queue<FunctionId>(roots.Value: FunctionId seq)
 
                 while pending.Count > 0 do
                     checkWork ()

@@ -144,8 +144,8 @@ module internal PrimitiveOrigins =
 
             let raw =
                 MirTransforms.instantiateWithWork ignore builtins produced.Body
-                |> Result.bind (MirTransforms.prepareSpecializationWithWork ignore builtins)
-                |> Result.map fst
+                |> Result.bind (fst >> MirTransforms.prepareSpecializationWithWork ignore builtins)
+                |> Result.map (fst >> fst)
                 |> function
                     | Ok raw -> raw
                     | Error problem -> failwithf "%s: %s" path problem
@@ -358,8 +358,8 @@ module internal PlanEquality =
 
             let specialized =
                 MirTransforms.instantiateWithWork ignore builtins generic
-                |> Result.bind (MirTransforms.prepareSpecializationWithWork ignore builtins)
-                |> Result.map fst
+                |> Result.bind (fst >> MirTransforms.prepareSpecializationWithWork ignore builtins)
+                |> Result.map (fst >> fst)
                 |> function
                     | Ok body -> body
                     | Error problem -> failwithf "%s: %s" path problem
@@ -397,9 +397,9 @@ module internal PlanEquality =
 
             let instantiated, specialized =
                 MirTransforms.instantiateWithWork ignore builtins generic
-                |> Result.bind (fun instantiated ->
+                |> Result.bind (fun (instantiated, _) ->
                     MirTransforms.prepareSpecializationWithWork ignore builtins instantiated
-                    |> Result.map (fun (specialized, _) -> instantiated, specialized))
+                    |> Result.map (fun ((specialized, _), _) -> instantiated, specialized))
                 |> function
                     | Ok bodies -> bodies
                     | Error problem -> failwithf "%s: %s" path problem
@@ -512,7 +512,7 @@ module internal PlannedUses =
             let instantiated =
                 MirTransforms.instantiateWithWork ignore builtins produced.Body
                 |> function
-                    | Ok body -> body
+                    | Ok(body, _) -> body
                     | Error problem -> failwithf "%s: %s" path problem
 
             let facts = facts builtins instantiated
