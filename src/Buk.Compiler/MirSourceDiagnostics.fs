@@ -409,6 +409,9 @@ module internal MirSourceDiagnostics =
             | ResultRelationMismatch places ->
                 $"its result relation for {names places} does not match the published result contract",
                 "return from a permitted source with the permitted authority, or state the required result relation on the contract"
+            | BackingMismatch(target, sources) ->
+                $"it backs {place target} by the allocation of {names sources}, which its interface contract does not state",
+                "state that backing on the interface method (`backed_by(...)`) or an associated relation that includes it"
             | RetentionMismatch places ->
                 $"it retains {names places} beyond the retention permitted by the contract",
                 "stop retaining that input, or state the retention into the receiver or Change input on the contract"

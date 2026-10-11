@@ -1,0 +1,6 @@
+{
+  "#decided-delta": "CONFREF1 (rulings R61, R65): the source of these three t3-3 run cases was migrated (the Source interface gains `relation ClaimRelation = .Independent;`, its Claim slot applies it and the Owner conformance forwards it), so their normalized sealed-MIR fingerprint (SealedShape, the FP1 comparison form) changes with their source; outputs are unchanged (each still exits 42). Captured on the combined integration tree at the CONFREF merge; every other t3-fp1 row is unchanged.",
+  "t3-3/run/borrow-fix-g6a/hir004-scratch-use-catch-interface-claim-valid.buk": "17c259da4f3d70c0245a49b2ca00247dec0178f73c66b04ec9d33f632376e57b",
+  "t3-3/run/memory-safety/g10-interface-scratch-claim-inside-valid.buk": "9fda5cb5c087f2cd39233706569418c7836801197ea05b1aa3c2c7601dda0074",
+  "t3-3/run/memory-safety/g10b-interface-claim-outer-valid.buk": "484400176e0182d4b1de1a2d377bc323b1f126c877d26807418450ba310c948a"
+}

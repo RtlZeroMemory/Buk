@@ -257,7 +257,9 @@ borrows `self` without an annotation, a read-only result is shared from every
 source, and only a writable result with two or more exclusive-capable sources
 (or a result nothing could back) needs stated facts (SEM355, with the fixes as
 hints). The slot stores its reading, so the implied and the annotated spelling
-are one contract, and a conformance member must refine it (SEM356). A member
+are one contract, and a conformance member must refine it, allocation backing
+included (SEM356, decision CONFREF1; see
+[borrowing](borrowing.md#refinement-and-joins)). A member
 with a default body reads its slot the same way and its default body refines the
 completed slot (except a result type built over `Self`, which keeps its stated
 facts; see [borrowing](borrowing.md#boundary-relation-algebra)). Ordinary

@@ -449,16 +449,12 @@ module RelationDescriptor =
         | BackedBy(target, _) -> target.Root <> ResultRoot
         | _ -> false
 
-    /// Whether the contract `actual` may stand where `expected` is required (an
-    /// interface slot and its member, a callable type and the value coerced to it), both
-    /// in the coordinates of `signature`. Allocation backing is not compared: a result
-    /// path's `BackedBy` source that is neither a transfer (a Take input, BA1) nor lent
-    /// by a shared or exclusive borrow of that path states only whose allocation holds
-    /// the value, and every contract admits it implicitly (its callers must assume it
-    /// of every allocation-backed argument). A transfer from an input that
-    /// `holdsNoView` (its type holds no view, so its supplied value carries no loan but
-    /// its allocation backing) is such backing too; every other transfer is compared.
-    let refines signature (holdsNoView: BoundaryPlace -> bool) expected actual =
+    // Whether the contract `actual` may stand where `expected` is required, both in the
+    // coordinates of `signature`; `comparesBacking` selects how allocation backing reads
+    // (refines, refinesConformance). A transfer from an input that `holdsNoView` (its type
+    // holds no view, so its supplied value carries no loan but its allocation backing)
+    // issues no loan and is never compared; every other transfer is compared.
+    let private refinesWith comparesBacking signature (holdsNoView: BoundaryPlace -> bool) expected actual =
         match expected, actual with
         | UnspecifiedRelationDescriptor, _
         | _, UnspecifiedRelationDescriptor -> false
@@ -484,7 +480,10 @@ module RelationDescriptor =
                         match
                             sources
                             |> List.filter (fun source ->
-                                (BoundarySignature.isTransferSource signature source && not (holdsNoView source))
+                                let transfer = BoundarySignature.isTransferSource signature source
+
+                                (transfer && not (holdsNoView source))
+                                || (comparesBacking && not transfer)
                                 || lent target source)
                         with
                         | [] -> None
@@ -607,6 +606,25 @@ module RelationDescriptor =
                 |> List.forall (fun relation -> expected |> List.exists (fun value -> matches value relation)))
             && (expected
                 |> List.forall (fun relation -> actual |> List.exists (matches relation)))
+
+    /// Whether the contract `actual` may stand where `expected` is required for a callable
+    /// type and the value coerced to it. Allocation backing is not compared: a result
+    /// path's `BackedBy` source that is neither a transfer (a Take input, BA1) nor lent
+    /// by a shared or exclusive borrow of that path states only whose allocation holds
+    /// the value, and a callable type admits it implicitly (its callers assume it of
+    /// every allocation-backed argument).
+    let refines signature holdsNoView expected actual =
+        refinesWith false signature holdsNoView expected actual
+
+    /// Whether a conformance member's contract `actual` refines its interface slot's
+    /// contract `expected` (instantiated with the conformance's associated relations).
+    /// Allocation backing is compared (decision CONFREF1): a caller issues a backing loan
+    /// for every non-transfer `BackedBy` source of a result path (`lending`), so a member
+    /// whose result lives in an input's allocation refines only a slot that states that
+    /// backing. Otherwise a call through the slot and the same call resolved to the
+    /// member would issue different loans.
+    let refinesConformance signature holdsNoView expected actual =
+        refinesWith true signature holdsNoView expected actual
 
     // An omitted requirement imposes no boundary constraint; it never becomes an
     // independence fact. A specified requirement may only be met by a completed

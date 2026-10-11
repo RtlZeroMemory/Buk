@@ -260,16 +260,22 @@ module internal SealedShape =
 // FP1 (R9, R64): the sealed-MIR parity goldens (t1-4, t1-5, t1-6, t3-2, t3-3) moved only by the sprint's two
 // decided shape changes, T3.4's await plan and APPFACTS1's mapping: their normalized fingerprints on
 // this tree equal those captured with the same comparison form at the sprint base efbff990
-// (tests/fixtures/perf-parity/t3-fp1.json). The goldens themselves were re-captured once on the
+// (tests/fixtures/perf-parity/t3-fp1.json), except the three t3-3 cases whose source CONFREF1 migrated
+// (`confref1-over-t3-fp1`, a decided delta). The goldens themselves were re-captured once on the
 // combined tree (#decided-delta).
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "PerfParity")>]
 type SealedShapeParityTests() =
     [<Fact>]
     member _.``sealed MIR parity goldens differ from the sprint base only by the decided shape changes``() =
-        let parent = PrimitiveParity.golden "t3-fp1"
+        let parent = PrimitiveParity.goldenChain [ "t3-fp1"; "confref1-over-t3-fp1" ]
         let actual = SealedShape.rows MaterializationParityTests.Sources |> Map.ofList
         Assert.Equal<Set<string>>(parent.Keys |> Set.ofSeq, actual.Keys |> Set.ofSeq)
 
-        for KeyValue(row, hash) in parent do
-            Assert.True((actual[row] = hash), $"{row}: {actual[row]} differs from the sprint base {hash}")
+        let differences =
+            parent
+            |> Map.toList
+            |> List.filter (fun (row, hash) -> actual[row] <> hash)
+            |> List.map (fun (row, hash) -> $"{row}: {actual[row]} differs from the sprint base {hash}")
+
+        Assert.True(List.isEmpty differences, System.String.Join("\n", differences))

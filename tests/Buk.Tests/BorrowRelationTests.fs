@@ -6652,3 +6652,54 @@ export func Main(): i32 {{
               descriptor [ BackedBy({ result with Path = [ "Part" ] }, [ input ]) ]
               descriptor [ ExclusiveBorrow(result, [ input ]); BackedBy(result, [ input ]) ] ] do
             Assert.False(RelationDescriptor.refines signature (fun _ -> false) required malformed)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``conformance refinement compares allocation backing that callable refinement admits``() =
+        // CONFREF1: a member result backed by a Change or Look input's allocation refines only a
+        // slot that states that backing; a callable type keeps admitting it implicitly. A transfer
+        // from a Take input whose type holds no view issues no loan and is compared by neither.
+        let signature = BoundarySignature.create true None [ Change; Look; Take ]
+
+        let result =
+            { Root = ResultRoot
+              Path = [ "Some"; "State" ] }
+
+        let receiver =
+            { Root = ReceiverRoot
+              Path = [ "State" ] }
+
+        let look = { Root = ParameterRoot 0; Path = [] }
+        let take = { Root = ParameterRoot 1; Path = [] }
+
+        let descriptor relations =
+            RelationDescriptor.create relations |> Helpers.get
+
+        let noView _ = true
+
+        for source in [ receiver; look ] do
+            let backed = descriptor [ BackedBy(result, [ source ]) ]
+            Assert.True(RelationDescriptor.refines signature noView RelationDescriptor.independent backed)
+            Assert.False(RelationDescriptor.refinesConformance signature noView RelationDescriptor.independent backed)
+            Assert.True(RelationDescriptor.refinesConformance signature noView backed backed)
+
+            // A stated whole-input backing covers a member's field backing of that input.
+            let whole =
+                descriptor [ BackedBy({ result with Path = [ "Some" ] }, [ { source with Path = [] } ]) ]
+
+            Assert.True(RelationDescriptor.refinesConformance signature noView whole backed)
+            Assert.False(RelationDescriptor.refinesConformance signature noView backed whole)
+
+        let transferred = descriptor [ BackedBy(result, [ take ]) ]
+        Assert.True(RelationDescriptor.refinesConformance signature noView RelationDescriptor.independent transferred)
+
+        Assert.False(
+            RelationDescriptor.refinesConformance signature (fun _ -> false) RelationDescriptor.independent transferred
+        )
+
+        // Lent backing was compared before CONFREF1 and still is, in both modes.
+        let lent =
+            descriptor [ SharedBorrow(result, [ receiver ]); BackedBy(result, [ receiver ]) ]
+
+        let borrowOnly = descriptor [ SharedBorrow(result, [ receiver ]) ]
+        Assert.False(RelationDescriptor.refines signature noView borrowOnly lent)
+        Assert.False(RelationDescriptor.refinesConformance signature noView borrowOnly lent)

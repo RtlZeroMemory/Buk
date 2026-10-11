@@ -26,7 +26,8 @@
 // the member goldens, never captured; the two executable values of FB4-OBJ were captured from the
 // combined tree (each executable's only changed input is `Buk.Std.Memory.obj`). A test proves the
 // derived objects are exactly the decided deltas and that an executable changes only where a
-// linked object did.
+// linked object did. `confref1-over-t1-11` and `confref1-over-t1-7` apply decision CONFREF1's
+// Std source change (ruling R66: Kernel's and Platform's `.bki` payloads only).
 namespace Buk.Tests
 
 open System
@@ -112,7 +113,7 @@ module internal NativeOutputParity =
 
     /// The golden chain of the native outputs at this commit: T1.11's parent golden, RA1's delta
     /// and FB4-OBJ's delta over these keys (`int-t1-7-over-t1-11`, composed at integration).
-    let tasks = [ "t1-11"; "t1-10b"; "int-t1-7-over-t1-11" ]
+    let tasks = [ "t1-11"; "t1-10b"; "int-t1-7-over-t1-11"; "confref1-over-t1-11" ]
 
     /// Compares one case's hashes with the task golden, or writes them under BUK_PARITY_CAPTURE.
     let check repository case (actual: (string * string) array) =
@@ -145,6 +146,55 @@ module internal NativeOutputParity =
 type NativeOutputParityTests() =
     static let repository () =
         Helpers.repositoryRoot AppContext.BaseDirectory
+
+    // CONFREF1 (R66): Std.Kernel's Iterator.Collect states its storage backing, which changes only
+    // published `.bki` payloads: Kernel's, and Platform's (its Directory conformance carries the
+    // slot contract), and the T3.13 wire closures that admit Kernel's interface. The deltas
+    // replace those keys only, one new hash per package, and never an object, an executable, an
+    // LLVM text, a selection or a diagnostic.
+    [<Fact>]
+    member _.``CONFREF1 deltas replace only the Kernel and Platform interface payloads``() =
+        let repository = repository ()
+
+        for delta, prefixes in
+            [ "confref1-over-t1-11", []
+              "confref1-over-t1-7", [ "std/" ]
+              "confref1-over-t2-1", [ "corpus/"; "dogfood/" ]
+              "confref1-over-t3-13", [ "corpus/"; "dogfood/" ] ] do
+            let values =
+                NativeOutputParity.golden repository delta
+                |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#'))
+                |> Seq.filter (fun entry ->
+                    // A T3.13 wire closure hashes the admitted interfaces it carries.
+                    not (
+                        delta = "confref1-over-t3-13"
+                        && entry.Key.EndsWith("/closure", StringComparison.Ordinal)
+                    ))
+                |> Seq.toList
+
+            Assert.NotEmpty values
+
+            let package (key: string) =
+                let name = key.Substring(key.LastIndexOf '/' + 1)
+
+                if name.EndsWith(".bki#payload", StringComparison.Ordinal) then
+                    name.Substring(0, name.Length - ".bki#payload".Length)
+                elif name.EndsWith(".bki", StringComparison.Ordinal) then
+                    name.Substring(0, name.Length - ".bki".Length)
+                else
+                    failwithf "%s replaces %s, which is not an interface payload" delta key
+
+            for entry in values do
+                Assert.Contains(package entry.Key, [ "Buk.Std.Kernel"; "Buk.Std.Platform" ])
+
+                if not prefixes.IsEmpty then
+                    Assert.Contains(
+                        prefixes,
+                        fun (prefix: string) -> entry.Key.StartsWith(prefix, StringComparison.Ordinal)
+                    )
+
+            for _, entries in values |> List.groupBy (fun entry -> package entry.Key) do
+                Assert.Single(entries |> List.map _.Value |> List.distinct) |> ignore
 
     // The integration deltas' object values are derived from the member goldens, never captured:
     // RA1 over T1.7's Std golden gives an object exactly the hash t1-10b gives the same object with

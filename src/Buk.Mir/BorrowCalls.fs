@@ -30,11 +30,16 @@ module internal BorrowCalls =
 
     // Boundary-call lookup preserves local-before-import precedence and exact associated
     // relation fallback. These facts contain data only, not binder/verifier callbacks.
+    // With an exact conformance the call reads what its devirtualized call reads: the
+    // slot's relations instantiated with the conformance's associated relations, whose
+    // result paths name fields of the bound member's result type (`result.Some.State` of
+    // `Option[Resource]`, not of the slot's abstract `Option[Self.Item]`), PERF-VERIFY-001
+    // R69. A member this body does not hold keeps the slot's result type.
     let private effectiveInterfaceRelations (context: BorrowBoundaryFacts) subject interfaceId interfaceArguments slot =
         match Map.tryFind slot context.Calls.InterfaceMethods with
         | Some(owner, _, method') when owner = interfaceId ->
-            let relations =
-                (match
+            let exact =
+                match
                     selectExactConformance
                         context.Constructors
                         context.TypeApplications
@@ -44,25 +49,39 @@ module internal BorrowCalls =
                         subject
                         interfaceId
                         interfaceArguments
-                 with
-                 | ExactConformance(conformance, _) ->
-                     RelationDescriptor.instantiateAssociated
-                         conformance.AssociatedRelations
-                         method'.RelationApplications
-                         method'.Relations
-                     |> Result.toOption
-                 | NoExactConformance
-                 | AmbiguousExactConformance -> None)
+                with
+                | ExactConformance(conformance, _) -> Some conformance
+                | NoExactConformance
+                | AmbiguousExactConformance -> None
+
+            let relations =
+                exact
+                |> Option.bind (fun conformance ->
+                    RelationDescriptor.instantiateAssociated
+                        conformance.AssociatedRelations
+                        method'.RelationApplications
+                        method'.Relations
+                    |> Result.toOption)
                 |> Option.orElseWith (fun () ->
                     if method'.RelationApplications.IsEmpty then
                         Some method'.Relations
                     else
                         None)
 
+            let resultType =
+                exact
+                |> Option.bind (fun conformance -> conformance.MethodBindings |> List.tryFind (_.Slot >> (=) slot))
+                |> Option.bind (fun binding ->
+                    context.Calls.FunctionAt binding.Target
+                    |> Option.map _.ResultType
+                    |> Option.orElseWith (fun () ->
+                        Map.tryFind binding.Target context.Calls.Imports |> Option.map _.ResultType))
+                |> Option.defaultValue method'.ResultType
+
             relations
             |> Option.map (fun relations ->
                 interfaceMethodSignature method',
-                method'.ResultType,
+                resultType,
                 relations,
                 appliedAccessSummary false method'.AccessSummary)
         | _ -> None

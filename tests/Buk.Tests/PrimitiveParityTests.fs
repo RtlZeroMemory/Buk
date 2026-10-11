@@ -42,6 +42,22 @@ module internal PrimitiveParity =
         |> Seq.map (fun entry -> entry.Key, entry.Value)
         |> Map.ofSeq
 
+    /// A task's golden followed by decided deltas, which only replace pinned cases (`#` keys
+    /// are a delta's notes): `confref1-over-t3-3` replaces the cases whose source CONFREF1
+    /// migrated.
+    let goldenChain (tasks: string list) =
+        tasks.Tail
+        |> List.fold
+            (fun (values: Map<string, string>) delta ->
+                golden delta
+                |> Map.filter (fun key _ -> not (key.StartsWith '#'))
+                |> Map.fold
+                    (fun values key value ->
+                        Assert.True(Map.containsKey key values, $"golden delta {delta} adds {key}")
+                        Map.add key value values)
+                    values)
+            (golden tasks.Head)
+
     /// Runs `body` over the retained session of corpus case `path`, built as the corpus runner
     /// builds it (same package, dependencies and authority grant), under a fresh artifact root.
     let caseSession (prefix: string) (path: string) (body: CompilerSession -> 'T) =
@@ -105,4 +121,8 @@ type ReclaimPlanParityTests() =
 
     [<Theory; MemberData(nameof ReclaimPlanParityTests.Cases)>]
     member _.``a scratch or reclaim case's Primitive MIR fingerprint equals its parent-commit golden``(path: string) =
-        Assert.Equal(PrimitiveParity.golden "t3-3" |> Map.find path, PrimitiveParity.primitiveFingerprint path)
+        let expected =
+            PrimitiveParity.goldenChain [ "t3-3"; "confref1-over-t3-3" ] |> Map.find path
+
+        let actual = PrimitiveParity.primitiveFingerprint path
+        Assert.True((expected = actual), $"{path}: {actual} differs from golden {expected}")

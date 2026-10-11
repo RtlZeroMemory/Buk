@@ -1,10 +1,14 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// A conformance member that returns a retained Shared claim refines a slot that states nothing:
-// allocation backing is implicit at a refinement boundary (SEM356 before the B4 fix).
+// A conformance member that returns a retained Shared claim refines its slot through the
+// associated relation it forwards, which states that allocation backing (CONFREF1).
 module Main;
 struct Counter { Value: i32; }
-interface Source { func Claim(self): Shared[Counter]; }
+interface Source
+{
+    relation ClaimRelation = .Independent;
+    func Claim(self): Shared[Counter] [applies(Self.ClaimRelation, result, self)];
+}
 @must_drop struct Owner
 {
     State: Shared[Counter];
@@ -13,6 +17,7 @@ interface Source { func Claim(self): Shared[Counter]; }
 }
 conform Owner to Source
 {
+    relation ClaimRelation = .Forwarded;
     func Claim(self): Shared[Counter] { return self.State.Retain(); }
 }
 func ClaimThrough[S](source: S): Shared[Counter] requires S: Source + MustDrop { return source.Claim(); }
