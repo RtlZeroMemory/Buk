@@ -1996,18 +1996,22 @@ type QueryTests() =
         let root = Helpers.tempPackage 42
         let manifest = Path.Combine(root, "buk.toml")
 
-        for maximum in [ 0; 3 ] do
-            match
-                Service.entryTypecheckRequest
-                    manifest
-                    CancellationToken.None
-                    { QueryLimits.defaults with
-                        MaxEvaluations = maximum }
-            with
-            | Error(CompilationCapacity capacity) ->
-                Assert.Equal("evaluations", capacity.Limit)
-                Assert.Equal(int64 maximum + 1L, capacity.Observed)
-            | other -> failwithf "expected compiler capacity, got %A" other
+        let check maximum =
+            Service.entryTypecheckRequest
+                manifest
+                CancellationToken.None
+                { QueryLimits.defaults with
+                    MaxEvaluations = maximum }
+
+        match check 0 with
+        | Error(CompilationCapacity capacity) ->
+            Assert.Equal("evaluations", capacity.Limit)
+            Assert.Equal(1L, capacity.Observed)
+        | other -> failwithf "expected compiler capacity, got %A" other
+
+        // Decision QC1: the driver's own phase and file queries count toward no query limit, so
+        // the request's few demand queries fit a small evaluation budget.
+        Assert.Equal(Ok [], check 3)
 
         Assert.Empty(
             Service.entryTypecheckRequest manifest CancellationToken.None QueryLimits.defaults
@@ -2269,11 +2273,12 @@ type QueryTests() =
         let diagnostics =
             records |> List.find (fun record -> record.Key = "Diagnostics:entry")
 
-        // Each member file is parsed by its own query, keyed by path, base offset and content; the
+        // Each member file is parsed by its own query, keyed by path, file id, base offset and content; the
         // session parses inside its package query, which checks the package-wide syntax capacity.
         let memberParse =
             records
-            |> List.filter (fun record -> record.Key.StartsWith("ParseFile:src/main.buk:0:", StringComparison.Ordinal))
+            |> List.filter (fun record ->
+                record.Key.StartsWith("ParseFile:src/main.buk:1:0:", StringComparison.Ordinal))
 
         Assert.Single memberParse |> ignore
         Assert.Contains(memberParse.Head.Key, (phase "ParsePackage").Dependencies)
