@@ -180,6 +180,45 @@ other order is the coordinator's.
     unchanged; related "'outer' is used later here" 20:5 (the return's use of
     `outer`) → 19:13 (`Clobber()`, which does not use `outer`).
   Sent to the coordinator as a QUESTION; the re-capture waits for its ruling.
+- Ruling R58: (A) accepted under VC1-L; (B) is fixed on PLANS' branch and
+  merged as a PLANS fix; `t3-7` is re-captured after that merge.
+- Full-diagnostics comparison (R58), pre-PLANS `232cb8fe` against the merge
+  `3cb31062`: every corpus case's build outcome (`ok` or the complete
+  `buk.cli-diagnostics.v1` document: IDs, primary ranges, messages, related
+  spans with labels, notes) and every borrow-matrix sample case's build exit and
+  stderr (sample seeded by `efbff990c37033f0ba6f9016fc43d94a6670b77a` on both
+  sides). Tool, uncommitted and reusable for the final base-versus-candidate
+  run: `.buk/int-diag/diag-dump.patch` (a `BUK_DIAG_DUMP` hook in `CorpusTests`
+  and in the borrow-matrix engine), `run-dump.ps1`, `compare.py`. Result:
+  corpus 4,718 cases on both sides, 39 changed, 16 new (PLANS' new cases);
+  matrix sample 3,005 cases on both sides, 43 changed (corpus mirrors, plus
+  `g10b-sf-wrap-store-outer`, `g3b2/st03`, `g3b2/st04`, `g4b/yq1`, `yq3`,
+  `yw03`, `yx03`). Classification:
+  - VC1-L location corrections: `write-before-pending-defer` (R33),
+    `g10b-ownedarray-set-outer` (R40), `defer-alias-holder-read-while-pending`
+    (R58 A); same class, not yet listed: the other five
+    `fail/borrow-fix-defer-alias/defer-alias-*-holder-write` and
+    `read-after-holder-write` cases (13:1 whole line → the true access), and
+    `g10-scratch-helper-owner-escape-store`, `g10b-helper-wrap-store-outer`,
+    matrix `g10b-sf-wrap-store-outer` (SEM329 18:5 → 13:5 as R40, with their
+    related spans changed too: "'temp' is borrowed here" moves from the scratch
+    block to the inner statement and "'temp' is declared here" is added).
+  - R42 and R51 new true witnesses: `rr24-copy-view-cannot-outlive-use-owner`
+    (R42); the 12 R51 corpus cases and their matrix mirrors (including
+    `g3b2/st03`, `st04`); their positions shift by the one header line PLANS
+    added.
+  - (B), being fixed: the seven `g10b2`/`g10b2b` SEM329 cases (corpus and
+    matrix): "'outer' is used later here" moves to an unrelated call.
+  - Unlisted: (U1) "is changed here" → "is moved here" (message and note) when
+    a borrowed holder is overwritten (`h.A = .None` and similar): corpus
+    `n33-var-holder-is-overwrite-live`, `g4b2b1-intoiter-reassign-then-read`,
+    `field-alias-holder-replaced-live`, `field-alias-list-holder-replaced-live`,
+    `g4b-z13`, `g4b-z5`, `g4b-z9`; matrix also `yq1`, `yq3`, `yw03`, `yx03`.
+    The planned cleanup of the overwritten value now conflicts first and is
+    rendered as a move. (U2) a related span "'s' also borrows 'h' here" is
+    added: `g4b2b5-ba10-alias-span-outlives-alias-holder-write`, `g4b-z8`,
+    `g4b-z9` (corpus and matrix).
+  - VC1-T: no change among existing cases (its cases are among the 16 new).
 
 ## Integration-only work (once, after the last merge)
 
