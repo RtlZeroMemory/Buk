@@ -1893,15 +1893,14 @@ module internal BorrowForwarding =
         // retained into a Change parameter escapes it.
         let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
 
+        // One reaching walk from every exit decides most stores; MirStoreRecovery.survivesExits
+        // keeps the per-exit answer exactly (PERF-IDENTITY-001 T4.11(d)).
         let survivesBoundary target point =
-            graph.Exits
-            |> List.exists (fun exit ->
-                MirStoreRecovery.originReaches
-                    (fun at selection -> storesReachingWithEntries recovery graph [ point ] at target selection)
-                    ((=) point)
-                    (fun _ _ -> false)
-                    exit
-                    [])
+            MirStoreRecovery.survivesExits
+                (fun () -> storesReachingAnyWithEntries recovery graph [ point ] graph.Exits target [])
+                (fun at selection -> storesReachingWithEntries recovery graph [ point ] at target selection)
+                ((=) point)
+                graph.Exits
 
         // A store through a parameter's write token lands on the caller's referent, which
         // no later store in this body replaces.
