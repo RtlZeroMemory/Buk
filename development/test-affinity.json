@@ -57,6 +57,7 @@
     { "pattern": "^tests/Buk\\.Tests/LinkReceiptTests\\.fs$", "filters": ["Category=LinkReceipt"] },
     { "pattern": "^tests/Buk\\.Tests/ArtifactStoreIndexTests\\.fs$", "filters": ["Category=StoreIndex"] },
     { "pattern": "^tests/Buk\\.Tests/EarlyCutoffTests\\.fs$", "filters": ["Category=EarlyCutoff"] },
+    { "pattern": "^tests/Buk\\.Tests/IncrementalParity(Tests)?\\.fs$", "filters": ["Category=IncrementalParity", "Category=IncrementalParityScale"] },
     { "pattern": "^tests/Buk\\.Tests/VerificationPolicyTests\\.fs$", "filters": ["Category=VerificationPolicy"] },
     { "pattern": "^tests/Buk\\.Tests/ModeParityTests\\.fs$", "filters": ["Category=ModeParity"] },
     { "pattern": "^tests/Buk\\.Tests/PreparedStdTests\\.fs$", "filters": ["Category=PreparedStd"] },

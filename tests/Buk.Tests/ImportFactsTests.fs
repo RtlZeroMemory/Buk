@@ -81,10 +81,10 @@ module internal ImportFactsParity =
     let build memo case root manifest output =
         match NativeBuild.buildWithSessionMeasured memo { Inspect = false } (session manifest) true output false with
         | Ok _ -> NativeOutputParity.fileHashes case output
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(UserDiagnostics diagnostics, _) ->
             let sources = Service.rootDiagnosticSource manifest
             [| $"{case}/diagnostics", sha256 (Corpus.describe root sources diagnostics) |]
-        | Error failure -> [| $"{case}/failure", sha256 $"%A{failure}" |]
+        | Error(failure, _) -> [| $"{case}/failure", sha256 $"%A{failure}" |]
 
     /// Compares one case's hashes with the T2.1 golden, or writes them under BUK_PARITY_CAPTURE.
     let check case (actual: (string * string) array) =

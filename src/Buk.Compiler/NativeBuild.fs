@@ -320,6 +320,9 @@ module internal NativeBuild =
 
     // libraries is the library compilation memo: production routes pass the process-wide
     // LibraryCompilationMemo.shared; an isolated memo changes reuse, never the build result.
+    // The request's QueryExecutor accompanies every outcome once the request's work exists (a
+    // failed build too), so its work totals and request statistics stay observable
+    // (PERF-IDENTITY-001 R29); only a failure before the work exists carries none.
     let private buildRootMeasured
         libraries
         (options: BuildOptions)
@@ -328,10 +331,14 @@ module internal NativeBuild =
         outputDirectory
         measure
         =
+        let started: QueryExecutor option ref = ref None
+
         session
         |> Result.bind (fun (session, linker) ->
             compilationWorkMeasured session.Request session.Queries.Limits measure
-            |> Result.map (fun work -> session, linker, work))
+            |> Result.map (fun work ->
+                started.Value <- Some work.Queries
+                session, linker, work))
         |> Result.bind (fun (session, linker, work) ->
             try
                 if refreshLock && Loader.verifyLock session.Snapshot |> Result.isError then
@@ -772,14 +779,16 @@ module internal NativeBuild =
             with
             | :? OperationCanceledException -> Error CompilationCancelled
             | problem -> Error(InfrastructureFailure $"CMP001 {problem}"))
+        |> Result.mapError (fun failure -> failure, started.Value)
 
-    // Root failures leave the build in the root package's member-file coordinates.
+    // Root failures leave the build in the root package's member-file coordinates. A failure
+    // carries the request's QueryExecutor when the request's work exists (R29).
     let buildWithSessionMeasured libraries options session refreshLock outputDirectory measure =
         buildRootMeasured libraries options session refreshLock outputDirectory measure
-        |> Result.mapError (fun failure ->
+        |> Result.mapError (fun (failure, queries) ->
             match session with
-            | Ok(root: CompilerSession, _) -> CompilerFailure.localize root.Snapshot.Sources failure
-            | Error _ -> failure)
+            | Ok(root: CompilerSession, _) -> CompilerFailure.localize root.Snapshot.Sources failure, queries
+            | Error _ -> failure, queries)
 
     let buildWithSession
         options
@@ -789,6 +798,7 @@ module internal NativeBuild =
         =
         buildWithSessionMeasured LibraryCompilationMemo.shared options session refreshLock outputDirectory false
         |> Result.map fst
+        |> Result.mapError fst
 
     let private ordinary = { Inspect = false }
 
@@ -1182,7 +1192,7 @@ module internal NativeBuild =
                     | Error failure ->
                         write "error" (compilerFailureText failure) artifact.CodegenIdentity (Some queries)
                         Error failure)
-            | Error failure ->
+            | Error(failure, _) ->
                 write "error" (compilerFailureText failure) "" None
                 Error failure
 
