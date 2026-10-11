@@ -39,6 +39,66 @@ module internal BinderNodes =
           Before: SemanticContext
           After: SemanticContext }
 
+    let private bodyOrdinal domain =
+        domain = LocalDomain || domain = CleanupDomain
+
+    /// Every identity a touch sequence claims, through every entry it created or read.
+    let touchClaims (touches: OverlayEvent array) =
+        let claims = HashSet<IdentityClaim>()
+        let visited = HashSet<OverlayEntry>(HashIdentity.Reference)
+
+        let rec walk (entry: OverlayEntry) =
+            if visited.Add entry then
+                for event in entry.Events do
+                    match event with
+                    | Claimed claim -> claims.Add claim |> ignore
+                    | Created child
+                    | Referenced child -> walk child
+
+        for event in touches do
+            match event with
+            | Created entry
+            | Referenced entry -> walk entry
+            | Claimed claim -> claims.Add claim |> ignore
+
+        claims
+
+    /// Fails closed (BND003) when a product's function or thunks name an overlay identity
+    /// (past the frozen `frontier`) that its touch closure does not claim, its own locals and
+    /// cleanups excepted: a replay could not map that identity (R67 i, R83).
+    let private requireClaimed (frontier: SemanticContext) (product: BodyProduct) =
+        let claims = touchClaims product.Touches
+
+        let check (claim: IdentityClaim) =
+            let overlay = claim.Value >= SemanticContext.next claim.Domain frontier
+
+            let ownOrdinal =
+                bodyOrdinal claim.Domain
+                && claim.Value >= SemanticContext.next claim.Domain product.Before
+                && claim.Value < SemanticContext.next claim.Domain product.After
+
+            if overlay && not ownOrdinal && not (claims.Contains claim) then
+                invalidOp
+                    $"BND003 body '{product.Header.Name}' names {IdentityClaim.domainName claim.Domain} {claim.Value} that its touch sequence does not claim"
+
+        let seen (claimOf: 'T -> IdentityClaim) (value: 'T) =
+            check (claimOf value)
+            value
+
+        let mapping: IdentityMapping =
+            { Type = seen IdentityClaim.ofType
+              Field = seen IdentityClaim.ofField
+              Case = seen IdentityClaim.ofCase
+              Function = seen IdentityClaim.ofFunction
+              Body = seen IdentityClaim.ofBody
+              Local = seen IdentityClaim.ofLocal
+              Cleanup = seen IdentityClaim.ofCleanup
+              Interface = seen IdentityClaim.ofInterface
+              Conformance = seen IdentityClaim.ofConformance }
+
+        for function' in product.Function :: (product.Thunks |> List.map (fun (thunk, _, _) -> thunk)) do
+            BoundRewrite.function' mapping function' |> ignore
+
     /// The functions and templates bodies contribute, in commit order.
     type BoundBodies =
         { Functions: ResizeArray<BoundFunction>
@@ -147,7 +207,8 @@ module internal BinderNodes =
 
     /// Node `Body(declaration key)`: one ordinary body bound against the declaration layer in
     /// its own body frame. The frame journals nothing (phase 1 binds serially and commits every
-    /// body); it records the touch sequence and fails closed on an unkeyed allocation.
+    /// body); it records the touch sequence and fails closed on an unkeyed allocation (BND002)
+    /// and on an overlay identity the product names but its touch closure does not claim (BND003).
     let body (moduleState: BodyBinding.ModuleState) bindInitializer (header: FunctionHeader) =
         let state = moduleState.Declaration
         let before = state.Context
@@ -164,7 +225,7 @@ module internal BinderNodes =
         | Ok(FunctionBodyBinding function', thunks, next) ->
             let after = SemanticContext.merge state.Context next
 
-            Ok
+            let product =
                 { Header = header
                   Function = function'
                   Thunks = thunks
@@ -172,6 +233,11 @@ module internal BinderNodes =
                   Touches = state.Layers.EndBody(before, after)
                   Before = before
                   After = after }
+
+            state.Layers.Frontier
+            |> Option.iter (fun frontier -> requireClaimed frontier product)
+
+            Ok product
         | Ok(ConstantInitializerBinding _, _, _) ->
             state.Layers.AbandonBody()
             invalidOp "function binding returned a constant initializer"
@@ -223,9 +289,6 @@ module internal BinderNodes =
             | Created _
             | Referenced _ -> None)
         |> Seq.toList
-
-    let private bodyOrdinal domain =
-        domain = LocalDomain || domain = CleanupDomain
 
     /// Commits one body product into a target through its touch sequence. A shared entry the
     /// target already holds maps onto its identities there; every other entry receives fresh
@@ -638,7 +701,7 @@ module internal BinderNodes =
           FixedArrays: seq<SemanticFixedArray>
           GenerativeFacts: TypeDefinitions.GenerativeFacts
           PatternCallChecks: seq<FunctionId * Diagnostic>
-          CanonicalFixCandidates: ResizeArray<CanonicalFixCandidate> }
+          CanonicalFixCandidates: LayerList<CanonicalFixCandidate> }
 
     /// The function-fact nodes' product: every function and template with its published
     /// facts, and the interfaces with their method contracts.

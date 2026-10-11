@@ -189,7 +189,7 @@ module internal ConformanceBinding =
         (supplied: SuppliedMembers)
         (iterator: IteratorInference)
         (associatedRelations: ResizeArray<string * AssociatedRelationValue>)
-        (canonicalFixCandidates: ResizeArray<CanonicalFixCandidate>)
+        (canonicalFixCandidates: LayerList<CanonicalFixCandidate>)
         (errors: ResizeArray<Diagnostic>)
         =
         for name, defaultDescriptor in interface'.AssociatedRelations do

@@ -3315,9 +3315,8 @@ module internal DeclarationCompletion =
             | _ -> false
 
     and materializeApplication (state: State) application =
-        if TypeDefinitions.hasApplication state.ApplicationDefinitions application.TypeId then
-            state.Layers.ReadDerived("materialization", [ IdentityClaim.ofType application.TypeId ])
-        else
+        // A hit records its touches inside `hasApplication`.
+        if not (TypeDefinitions.hasApplication state.ApplicationDefinitions application.TypeId) then
             match application.Template with
             | ParameterTemplate _
             | AssociatedTemplate _ -> ()
@@ -6138,7 +6137,7 @@ module internal DeclarationCompletion =
     let allocateClosureEnvironment
         (state: State)
         bindInitializer
-        (syntheticTypeTemplates: ResizeArray<SemanticTypeTemplate>)
+        (syntheticTypeTemplates: LayerList<SemanticTypeTemplate>)
         origin
         (enclosingParameters: SemanticGenericParameter list)
         (captures: (PassingMode * TypeId * TextRange) list)
@@ -7627,7 +7626,7 @@ module internal DeclarationCompletion =
     let resolveAssociatedTypes
         (state: State)
         bindInitializer
-        (canonicalFixCandidates: ResizeArray<CanonicalFixCandidate>)
+        (canonicalFixCandidates: LayerList<CanonicalFixCandidate>)
         (conformance: ConformanceDraft)
         iteratorRoles
         inferredIteratorItem
@@ -7908,7 +7907,7 @@ module internal DeclarationCompletion =
         (state: State)
         bindInitializer
         authenticatedProtocols
-        (canonicalFixCandidates: ResizeArray<CanonicalFixCandidate>)
+        (canonicalFixCandidates: LayerList<CanonicalFixCandidate>)
         (resolvedAssociatedTypes: IReadOnlyDictionary<ConformanceId, (string * TypeId) list>)
         (semanticInterfacesById: Map<InterfaceId, SemanticInterface>)
         =

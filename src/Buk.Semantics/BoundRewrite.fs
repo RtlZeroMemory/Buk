@@ -47,17 +47,125 @@ module internal BoundRewrite =
 
     let unary mapping =
         function
+        | BoundNegate -> BoundNegate
+        | BoundNot -> BoundNot
+        | BoundBitNot -> BoundBitNot
+        | BoundIntegerConvert value -> BoundIntegerConvert value
+        | BoundNullPointer -> BoundNullPointer
+        | BoundPointerNullable -> BoundPointerNullable
+        | BoundPointerIsNotNull -> BoundPointerIsNotNull
+        | BoundViewRead -> BoundViewRead
+        | BoundBorrowPlace -> BoundBorrowPlace
+        | BoundPointerRead -> BoundPointerRead
+        | BoundPointerTake -> BoundPointerTake
+        | BoundOwnedArrayAsPointer -> BoundOwnedArrayAsPointer
+        | BoundPointerReinterpret -> BoundPointerReinterpret
+        | BoundViewFromRaw value -> BoundViewFromRaw value
+        | BoundMutViewFromRaw value -> BoundMutViewFromRaw value
+        | BoundAssumeNonNull -> BoundAssumeNonNull
+        | BoundOutTake -> BoundOutTake
+        | BoundAssumeInit -> BoundAssumeInit
+        | BoundUninitCreate -> BoundUninitCreate
+        | BoundStringByteCount -> BoundStringByteCount
+        | BoundStringAsBytes -> BoundStringAsBytes
+        | BoundBoxGet -> BoundBoxGet
+        | BoundBoxGetMut -> BoundBoxGetMut
+        | BoundBoxIntoInner -> BoundBoxIntoInner
+        | BoundSharedGet -> BoundSharedGet
+        | BoundSharedRetain -> BoundSharedRetain
+        | BoundSharedDowngrade -> BoundSharedDowngrade
+        | BoundSharedRelease -> BoundSharedRelease
+        | BoundWeakUpgrade -> BoundWeakUpgrade
+        | BoundWeakRelease -> BoundWeakRelease
+        | BoundSpanCount -> BoundSpanCount
+        | BoundMutableSpanCount -> BoundMutableSpanCount
+        | BoundMutableSpanAsSpan -> BoundMutableSpanAsSpan
+        | BoundSpanAsPointer -> BoundSpanAsPointer
+        | BoundMutableSpanAsPointer -> BoundMutableSpanAsPointer
+        | BoundSpanUtf8View -> BoundSpanUtf8View
+        | BoundSpanIter -> BoundSpanIter
+        | BoundMutableSpanIter -> BoundMutableSpanIter
+        | BoundMutableSpanMut -> BoundMutableSpanMut
+        | BoundSpanNext -> BoundSpanNext
+        | BoundMutableSpanNext -> BoundMutableSpanNext
+        | BoundFixedArrayCount -> BoundFixedArrayCount
+        | BoundFixedArrayAsSpan -> BoundFixedArrayAsSpan
+        | BoundFixedArrayAsMutableSpan -> BoundFixedArrayAsMutableSpan
+        | BoundListCount -> BoundListCount
+        | BoundListCapacity -> BoundListCapacity
+        | BoundListIsEmpty -> BoundListIsEmpty
+        | BoundListAsSpan -> BoundListAsSpan
+        | BoundListAsMutableSpan -> BoundListAsMutableSpan
+        | BoundListIntoIter -> BoundListIntoIter
+        | BoundListNext -> BoundListNext
+        | BoundListDischargeRemaining -> BoundListDischargeRemaining
+        | BoundOwnedArrayFromList -> BoundOwnedArrayFromList
+        | BoundSmallListCreate -> BoundSmallListCreate
+        | BoundSmallListDischargeRemaining -> BoundSmallListDischargeRemaining
+        | BoundSmallListCount -> BoundSmallListCount
+        | BoundSmallListCapacity -> BoundSmallListCapacity
+        | BoundSmallListClear -> BoundSmallListClear
+        | BoundSmallListIntoIter -> BoundSmallListIntoIter
+        | BoundSmallListAsSpan -> BoundSmallListAsSpan
+        | BoundSmallListAsMutableSpan -> BoundSmallListAsMutableSpan
         | BoundRetainedCallbackFinish target -> BoundRetainedCallbackFinish(mapping.Function target)
         | BoundProcessArgumentCount target -> BoundProcessArgumentCount(mapping.Function target)
         | BoundProcessArgument target -> BoundProcessArgument(mapping.Function target)
-        | operation -> operation
+        | BoundRangeIsEmpty -> BoundRangeIsEmpty
+        | BoundRangeTryLength -> BoundRangeTryLength
+        | BoundRangeIter -> BoundRangeIter
+        | BoundRangeIterNext -> BoundRangeIterNext
+        | BoundRangeIterRev -> BoundRangeIterRev
 
     let binary mapping =
         function
+        | BoundAnd -> BoundAnd
+        | BoundOr -> BoundOr
+        | BoundAdd -> BoundAdd
+        | BoundSubtract -> BoundSubtract
+        | BoundMultiply -> BoundMultiply
+        | BoundDivide -> BoundDivide
+        | BoundRemainder -> BoundRemainder
+        | BoundBitAnd -> BoundBitAnd
+        | BoundBitOr -> BoundBitOr
+        | BoundBitXor -> BoundBitXor
+        | BoundShiftLeft -> BoundShiftLeft
+        | BoundShiftRight -> BoundShiftRight
+        | BoundEqual -> BoundEqual
+        | BoundNotEqual -> BoundNotEqual
+        | BoundLess -> BoundLess
+        | BoundLessEqual -> BoundLessEqual
+        | BoundGreater -> BoundGreater
+        | BoundGreaterEqual -> BoundGreaterEqual
+        | BoundPointerWrite -> BoundPointerWrite
+        | BoundPointerOffset -> BoundPointerOffset
+        | BoundStringGetByteChecked -> BoundStringGetByteChecked
+        | BoundSpanPrefix -> BoundSpanPrefix
+        | BoundSpanSuffix -> BoundSpanSuffix
+        | BoundMutableSpanSplitAt -> BoundMutableSpanSplitAt
+        | BoundMutableSpanGetDisjointMut -> BoundMutableSpanGetDisjointMut
+        | BoundSpanFromRaw value -> BoundSpanFromRaw value
+        | BoundMutableSpanFromRaw value -> BoundMutableSpanFromRaw value
+        | BoundSpanGetChecked -> BoundSpanGetChecked
+        | BoundMutableSpanGetChecked -> BoundMutableSpanGetChecked
+        | BoundMutableSpanGetMutChecked -> BoundMutableSpanGetMutChecked
+        | BoundFixedArrayGetChecked -> BoundFixedArrayGetChecked
+        | BoundFixedArrayGetMutChecked -> BoundFixedArrayGetMutChecked
+        | BoundFixedArrayIndex -> BoundFixedArrayIndex
+        | BoundViewSet -> BoundViewSet
+        | BoundViewReplace -> BoundViewReplace
+        | BoundFixedArrayIntoIter -> BoundFixedArrayIntoIter
+        | BoundListGetChecked -> BoundListGetChecked
+        | BoundListAddReserved -> BoundListAddReserved
+        | BoundSmallListRemove -> BoundSmallListRemove
+        | BoundSmallListDrain -> BoundSmallListDrain
         | BoundRetainedCallbackStart target -> BoundRetainedCallbackStart(mapping.Function target)
         | BoundScopeSpawn target -> BoundScopeSpawn(mapping.Function target)
         | BoundStructuredChildStart target -> BoundStructuredChildStart(mapping.Function target)
-        | operation -> operation
+        | BoundRangeContains -> BoundRangeContains
+        | BoundRangeIterStepBy -> BoundRangeIterStepBy
+        | BoundSpanSlice -> BoundSpanSlice
+        | BoundMutableSpanSlice -> BoundMutableSpanSlice
 
     let extent mapping =
         function

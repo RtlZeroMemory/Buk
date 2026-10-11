@@ -294,9 +294,21 @@ module SemanticTypeCatalog =
         |> Seq.map (fun pair -> pair.Key, pair.Value)
         |> Map.ofSeq
 
+    // Every structural shape a body interns or reuses is one touch of its body frame (R67):
+    // a hit reads the shape past the declaration layer, a miss creates it. Every read API
+    // below records its hit here too, at the read site, so a body's touch sequence holds every
+    // overlay shape it reaches in first-touch order, however it reaches it (R83).
+    let private readShape catalog typeId =
+        catalog.Layers.Read(IdentityClaim.ofType typeId)
+        typeId
+
+    let private readHit catalog typeId value =
+        readShape catalog typeId |> ignore
+        Some value
+
     let tryFailureSet catalog typeId =
         match catalog.FailureSetsById.TryGetValue typeId with
-        | true, members -> Some members
+        | true, members -> readHit catalog typeId members
         | _ -> None
 
     let registerFailureSetIdentity catalog typeId members =
@@ -321,23 +333,23 @@ module SemanticTypeCatalog =
 
     let tryCallable catalog typeId =
         match catalog.CallablesById.TryGetValue typeId with
-        | true, contract -> Some contract
+        | true, contract -> readHit catalog typeId contract
         | _ ->
             match catalog.DefinitionsById.TryGetValue typeId with
-            | true, { Kind = CallableType contract } -> Some contract
+            | true, { Kind = CallableType contract } -> readHit catalog typeId contract
             | _ -> None
 
     let tryTuple catalog typeId =
         match catalog.TuplesById.TryGetValue typeId with
-        | true, elements -> Some elements
+        | true, elements -> readHit catalog typeId elements
         | _ ->
             match catalog.DefinitionsById.TryGetValue typeId with
-            | true, { Kind = TupleType elements } -> Some elements
+            | true, { Kind = TupleType elements } -> readHit catalog typeId elements
             | _ -> None
 
     let tryFixedArray catalog typeId =
         match catalog.ArraysById.TryGetValue typeId with
-        | true, array -> Some array
+        | true, array -> readHit catalog typeId array
         | _ -> None
 
     let constructors catalog = catalog.Constructors |> Seq.map id
@@ -371,7 +383,7 @@ module SemanticTypeCatalog =
 
     let tryApplication catalog template arguments =
         match catalog.ApplicationsByShape.TryGetValue((template, arguments)) with
-        | true, typeId -> Some typeId
+        | true, typeId -> readHit catalog typeId typeId
         | _ -> None
 
     // Consume each pending representation once without removing its identity.
@@ -382,7 +394,7 @@ module SemanticTypeCatalog =
 
     let tryApplicationById catalog typeId =
         match catalog.ApplicationsById.TryGetValue typeId with
-        | true, application -> Some application
+        | true, application -> readHit catalog typeId application
         | _ -> None
 
     let registerRepresentation catalog (application: SemanticTypeApplication) =
@@ -390,7 +402,7 @@ module SemanticTypeCatalog =
 
     let tryRepresentation catalog typeId =
         match catalog.RepresentedApplications.TryGetValue typeId with
-        | true, application -> Some application
+        | true, application -> readHit catalog typeId application
         | _ -> None
 
     /// The binder's frames over this catalog's stores.
@@ -463,12 +475,12 @@ module SemanticTypeCatalog =
     // still undetermined keeps the spelling (EL1 rule 3).
     let tryCallableByShape catalog builtins contract =
         match catalog.CallablesByShape.TryGetValue(completedCallable catalog builtins contract) with
-        | true, identity -> Some identity
+        | true, identity -> readHit catalog identity identity
         | _ -> None
 
     let tryFixedArrayByShape catalog element length =
         match catalog.ArraysByShape.TryGetValue((element, length)) with
-        | true, array -> Some array.TypeId
+        | true, array -> readHit catalog array.TypeId array.TypeId
         | _ -> None
 
     // IR adapters already own these identities and need no fabricated source
@@ -522,12 +534,6 @@ module SemanticTypeCatalog =
         catalog.ApplicationsByShape.TryAdd((application.TemplateTypeId, application.Arguments), application.TypeId)
         |> ignore
 
-    // Every structural shape a body interns or reuses is one touch of its body frame (R67):
-    // a hit reads the shape past the declaration layer, a miss creates it.
-    let private readShape catalog typeId =
-        catalog.Layers.Read(IdentityClaim.ofType typeId)
-        typeId
-
     let private createdShape catalog claims =
         catalog.Layers.Created(ShapeKey, claims)
 
@@ -550,7 +556,7 @@ module SemanticTypeCatalog =
 
     let tryConstructor catalog typeId =
         match catalog.ConstructorsById.TryGetValue typeId with
-        | true, constructor -> Some constructor
+        | true, constructor -> readHit catalog typeId constructor
         | _ -> None
 
     let requestConstructor catalog context templateTypeId arguments =
@@ -677,7 +683,7 @@ module SemanticTypeCatalog =
 
     let tryConstantArgument catalog typeId =
         match catalog.ConstantArgumentsById.TryGetValue typeId with
-        | true, value -> Some value
+        | true, value -> readHit catalog typeId value
         | _ -> None
 
     // The component identities of a catalogued type for the instantiation-growth measure
@@ -1052,7 +1058,7 @@ module SemanticTypeCatalog =
 
     let tryFailureSetByShape catalog members =
         match catalog.FailureSetsByShape.TryGetValue members with
-        | true, identity -> Some identity
+        | true, identity -> readHit catalog identity identity
         | _ -> None
 
     // Verification and lowering read the canonical normalization product without

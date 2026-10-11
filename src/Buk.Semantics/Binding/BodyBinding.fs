@@ -27,18 +27,18 @@ module internal BodyBinding =
           CompletedCleanupHeaders: DeclarationContracts.CleanupIndex
           AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
           OwnedConstantNames: HashSet<TypeId * string>
-          CanonicalFixCandidates: ResizeArray<CanonicalFixCandidate>
-          ClosureAuthorityFacts: ResizeArray<ClosureAuthorityFact>
-          ExpressionInferenceFacts: ResizeArray<ExpressionInferenceFact>
-          UnsafeOperations: ResizeArray<UnsafeOperation>
-          PatternCallChecks: ResizeArray<FunctionId * Diagnostic>
-          SyntheticTypeTemplates: ResizeArray<SemanticTypeTemplate>
+          CanonicalFixCandidates: LayerList<CanonicalFixCandidate>
+          ClosureAuthorityFacts: LayerList<ClosureAuthorityFact>
+          ExpressionInferenceFacts: LayerList<ExpressionInferenceFact>
+          UnsafeOperations: LayerList<UnsafeOperation>
+          PatternCallChecks: LayerList<FunctionId * Diagnostic>
+          SyntheticTypeTemplates: LayerList<SemanticTypeTemplate>
           // RS2's suspension position (amendment K42): the owned bindings available at
           // each suspension point, checked by `TypeDefinitions.recursiveTypeProblems`.
-          SuspensionHolds: ResizeArray<TypeId * string * TextRange>
+          SuspensionHolds: LayerList<TypeId * string * TextRange>
           // A suspension point's cancellation-exit reports (decision EI-CANCEL-MUSTDROP),
           // emitted after K42's suspension check so that a SEM150 there is the one report.
-          CancellationEdges: ResizeArray<Diagnostic> }
+          CancellationEdges: LayerList<Diagnostic> }
 
     /// Where an ordinary transfer's value goes.
     type private TransferDestination =
@@ -13136,39 +13136,17 @@ module internal BodyBinding =
 
     /// One inference round of a private bare-`fails` body: the escaping failures
     /// its marked edges capture under the current provisional callee contracts.
-    /// The round publishes no facts: the final ordinary binding of the same body
-    /// records its fixes, pattern checks, inference facts and unsafe operations.
+    /// The round publishes no facts: its caller runs it in a speculative frame
+    /// (`LayerScope.Speculate`) that discards every layered store it wrote, and the
+    /// final ordinary binding of the same body records the body's facts.
     let inferFailureMembers (state: ModuleState) bindInitializer (header: FunctionHeader) =
-        let truncate (values: ResizeArray<'T>) count =
-            values.RemoveRange(count, values.Count - count)
+        match (prepareDefinition state bindInitializer true header None) () with
+        | Ok(FunctionBodyBinding function', _, next) ->
+            let builtins = SemanticContext.builtins next
 
-        let fixes = state.CanonicalFixCandidates.Count
-        let authority = state.ClosureAuthorityFacts.Count
-        let inference = state.ExpressionInferenceFacts.Count
-        let unsafeOperations = state.UnsafeOperations.Count
-        let patternChecks = state.PatternCallChecks.Count
-        let templates = state.SyntheticTypeTemplates.Count
-        let suspensionHolds = state.SuspensionHolds.Count
-        let cancellationEdges = state.CancellationEdges.Count
-
-        let result =
-            match (prepareDefinition state bindInitializer true header None) () with
-            | Ok(FunctionBodyBinding function', _, next) ->
-                let builtins = SemanticContext.builtins next
-
-                Ok(ClosureBinding.capturedFailureTypes builtins.AllocError function'.Body.Statements, next)
-            | Ok(ConstantInitializerBinding _, _, _) -> invalidOp "function inference returned a constant initializer"
-            | Error problems -> Error problems
-
-        truncate state.CanonicalFixCandidates fixes
-        truncate state.ClosureAuthorityFacts authority
-        truncate state.ExpressionInferenceFacts inference
-        truncate state.UnsafeOperations unsafeOperations
-        truncate state.PatternCallChecks patternChecks
-        truncate state.SyntheticTypeTemplates templates
-        truncate state.SuspensionHolds suspensionHolds
-        truncate state.CancellationEdges cancellationEdges
-        result
+            Ok(ClosureBinding.capturedFailureTypes builtins.AllocError function'.Body.Statements, next)
+        | Ok(ConstantInitializerBinding _, _, _) -> invalidOp "function inference returned a constant initializer"
+        | Error problems -> Error problems
 
     let prepareInitializer state bindInitializer (request: InitializerRequest) =
         prepareDefinition

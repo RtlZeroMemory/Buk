@@ -9,7 +9,9 @@
 // FRONT2's incremental comparator can replay the same pair through reuse.
 namespace Buk.Tests
 
+open System
 open System.Collections.Generic
+open System.IO
 open Buk.Base
 open Buk.Semantics
 open Xunit
@@ -31,6 +33,11 @@ type BinderNodeTests() =
             |> String.concat "; "
             |> failwithf "expected an admitted program: %s"
 
+    let problems source =
+        match bind source with
+        | Ok _ -> []
+        | Error problems -> problems |> List.map (fun problem -> problem.Id, problem.Message)
+
     let readA =
         "func ReadA(code: i32): i32 fails ReadError { if code < 0 { fail ReadError.Missing; } return code; } "
 
@@ -42,29 +49,29 @@ type BinderNodeTests() =
 
         function'.FailureType
 
-    // The products of one package binding, in commit order, with the catalog and frontier that
-    // spell their keys (R67 iii).
-    let observe source =
+    // The products of one package binding of a Kernel-renamed program, in commit order, with
+    // the catalog and frontier that spell their keys (R67 iii).
+    let tryObserve (text: string) =
         let products = ResizeArray<BinderNodes.BodyProduct>()
         let mutable spelling = None
+        let tree = text.Replace("module Main;", "module Std.Kernel;") |> Helpers.parse
 
-        let tree =
-            (prefix + source).Replace("module Main;", "module Std.Kernel;") |> Helpers.parse
+        Binding.bindPackageModuleObserving
+            (fun state product ->
+                products.Add product
+                spelling <- Some(state.TypeCatalog, state.Layers.Frontier.Value))
+            "Buk.Std.Kernel"
+            (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+            (Helpers.semanticContext ())
+            tree
+        |> Result.map (fun _ ->
+            spelling
+            |> Option.map (fun (catalog, frontier) -> List.ofSeq products, catalog, frontier))
 
-        let result =
-            Binding.bindPackageModuleObserving
-                (fun state product ->
-                    products.Add product
-                    spelling <- Some(state.TypeCatalog, state.Layers.Frontier.Value))
-                "Buk.Std.Kernel"
-                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
-                (Helpers.semanticContext ())
-                tree
-
-        match result with
-        | Ok _ ->
-            let catalog, frontier = spelling.Value
-            List.ofSeq products, catalog, frontier
+    let observe source =
+        match tryObserve (prefix + source) with
+        | Ok(Some observed) -> observed
+        | Ok None -> failwith "expected a program with bodies"
         | Error problems ->
             problems
             |> List.map (fun problem -> $"{problem.Id} {problem.Message}")
@@ -118,6 +125,34 @@ type BinderNodeTests() =
           Cleanup = fun value -> CleanupId.create (translate (IdentityClaim.ofCleanup value))
           Interface = fun value -> InterfaceId.create (translate (IdentityClaim.ofInterface value))
           Conformance = fun value -> ConformanceId.create (translate (IdentityClaim.ofConformance value)) }
+
+    // R67 (iii)(a), R83: re-committing every product of a bind, in commit order, into a target
+    // whose frontier is shifted maps every identity by exactly the shift (shift-exactness), and
+    // every overlay identity a bound function names is claimed by its product's touch closure
+    // (claim completeness). Returns the violations.
+    let recommitViolations (products: BinderNodes.BodyProduct list, catalog, frontier) =
+        let shift = 1000
+        let target = BinderNodes.commitTarget (SemanticContext.shifted shift frontier)
+        let violations = ResizeArray<string>()
+
+        for product, spelling in spell (products, catalog, frontier) do
+            let map = BinderNodes.replayCommit target spelling product
+            let name = product.Header.Name
+
+            for KeyValue(source, mapped) in map do
+                if source.Domain <> mapped.Domain || source.Value + shift <> mapped.Value then
+                    violations.Add
+                        $"{name}: {IdentityClaim.domainName source.Domain} {source.Value} -> {IdentityClaim.domainName mapped.Domain} {mapped.Value}"
+
+            for function' in product.Function :: (product.Thunks |> List.map (fun (thunk, _, _) -> thunk)) do
+                for claim in identities function' |> List.distinct do
+                    if
+                        claim.Value >= SemanticContext.next claim.Domain frontier
+                        && not (map.ContainsKey claim)
+                    then
+                        violations.Add $"{name}: unclaimed {IdentityClaim.domainName claim.Domain} {claim.Value}"
+
+        List.ofSeq violations
 
     let overlay =
         readA
@@ -218,35 +253,169 @@ type BinderNodeTests() =
 
         Assert.Empty dangling
 
-    // R67 (iii)(a): re-committing every product of a bind, in commit order, into a target whose
-    // frontier is shifted maps every identity by exactly the shift (the canonical commit order
-    // is today's serial numbering), and every overlay identity a bound function names is
-    // claimed by its product's touch sequence.
+    // Regression (R83 F3): the module-state lists (synthetic type templates, pattern call
+    // checks, fixes, inference and authority facts, unsafe operations, suspension holds,
+    // cancellation edges) roll back through the one journal: a speculative frame leaves no entry.
+    [<Fact>]
+    member _.``a speculative frame leaves no module-state list entry``() =
+        let scope = LayerScope()
+        let templates = LayerList<string>(scope)
+        let checks = LayerList<int>(scope)
+        templates.Add "declared"
+
+        let speculated =
+            scope.Speculate(fun () ->
+                templates.Add "round"
+                checks.AddRange [ 1; 2 ]
+                templates.Count + checks.Count)
+
+        Assert.Equal(4, speculated)
+        Assert.Equal<string>([ "declared" ], List.ofSeq templates)
+        Assert.Empty checks
+
+    // Regression (R83 F3): a generic closure in a bare-`fails` body. Each inference round
+    // allocated an environment template into the synthetic type templates; the speculative frame
+    // discards them, so exactly the final binding's template is published.
+    [<Fact>]
+    member _.``inference rounds publish one closure environment template for a generic capture``() =
+        let program =
+            accepted (
+                readA
+                + "func Apply(take callback: (func (i32): i32 fails ReadError), value: i32): i32 fails ReadError { return try callback(value); } "
+                + "func Use[T](value: T, code: i32): i32 fails ReadError { return try ReadA(code); } "
+                + "func H[T](value: T, code: i32): i32 fails { return try Apply(|item| try Use(value, item + code), code); } "
+                + "export func Main(): i32 { return H(true, -1) catch { error: ReadError => 42, }; }"
+            )
+
+        let environments =
+            program.Module.TypeTemplates
+            |> List.filter (fun template -> template.Definition.Name.StartsWith "Closure")
+
+        Assert.Single environments |> ignore
+
+    // R83 (F1): an earlier body is the only creator of a generic application whose fields a
+    // later body reads (through a generic function's applied result). After the earlier body
+    // stops interning that application, the later body's replayed product reproduces exactly
+    // the fresh bind's later body.
+    [<Fact>]
+    member _.``a replayed body reproduces fresh identities after an earlier body stops creating an application it reads``
+        ()
+        =
+        let program element =
+            "struct Crate[T] { B: i32; V: T; } "
+            + "func Wrap[T](take value: T, b: i32): Crate[T] { return Crate { B: b, V: value }; } "
+            + $"func A(value: {element}): i32 {{ let first = Crate {{ B: 1, V: value }}; return first.B; }} "
+            + "func B(): i32 { let number = Wrap(19, 1); return number.V + number.B; } "
+            + "export func Main(): i32 { return A(1) + B() + 22; }"
+
+        let before, beforeCatalog, beforeFrontier = observe (program "i32")
+        let after, afterCatalog, afterFrontier = observe (program "i64")
+
+        let named name (products: BinderNodes.BodyProduct list) =
+            products |> List.find (fun product -> product.Header.Name = name)
+
+        let target = BinderNodes.commitTarget afterFrontier
+
+        for fresh in after |> List.takeWhile (fun product -> product.Header.Name <> "B") do
+            BinderNodes.replayCommit target (BinderNodes.spellEntries afterCatalog afterFrontier fresh) fresh
+            |> ignore
+
+        let reusedB = named "B" before
+
+        let map =
+            BinderNodes.replayCommit target (BinderNodes.spellEntries beforeCatalog beforeFrontier reusedB) reusedB
+
+        let replayed = BoundRewrite.function' (through beforeFrontier map) reusedB.Function
+        Assert.Equal((named "B" after).Function, replayed)
+
+    // R83 (F2, probe p3; listed defect fix): a bare-`fails` requester must not change a
+    // diagnostic. The speculative inference rounds requested the polymorphic recursion first and
+    // changed the single SEM385's message at 68061041; the discarded rounds request nothing, so
+    // the message equals the one the same program reports with an explicit failure set.
+    [<Fact>]
+    member _.``a bare-fails requester reports the same polymorphic recursion as an explicit one``() =
+        let program failures =
+            "enum Cx { Three } struct Holder[T] { V: T; } "
+            + "func Deep[T](take value: T, n: i32): i32 { if n == 0 { return 0; } let next = n - 1; return Deep(Holder { V: value }, next); } "
+            + "func G(): i32 { return Deep(1, 3); } "
+            + $"func F(code: i32): i32 {failures} {{ if code < 0 {{ fail Cx.Three; }} return Deep(true, 3); }} "
+            + "export func Main(): i32 { return G() + (F(1) catch { error: Cx => 0, }) + 42; }"
+
+        let bare = problems (program "fails")
+        Assert.Equal<(string * string) list>(problems (program "fails Cx"), bare)
+        Assert.Equal<string list>([ "SEM385" ], bare |> List.map fst)
+
+    // R83 (F2, probe p1; listed defect fix): two SEM415 reports at one arm, from an ordinary
+    // requester declared first and a bare-`fails` one. The final binding's declaration order
+    // reports the ordinary requester's instantiation first (R34 as amended by R83); at
+    // 68061041 the speculative rounds put the bare-`fails` requester's first.
+    [<Fact>]
+    member _.``duplicate-arm reports follow the final binding's declaration order``() =
+        let program failures =
+            "enum A { One } enum B { Two } enum Cx { Three } "
+            + "func Read[E, X](): i32 fails E | X | A { fail A.One; } "
+            + "func Handle[E, X](): i32 { return Read[E, X]() catch { error: E => 1, error: X => 2, error: A => 3, }; } "
+            + "func G(): i32 { return Handle[B, A](); } "
+            + $"func F(code: i32): i32 {failures} {{ if code < 0 {{ fail Cx.Three; }} return Handle[A, Cx](); }} "
+            + "export func Main(): i32 { return G() + (F(1) catch { error: Cx => 0, }) + 42; }"
+
+        let bare = problems (program "fails")
+        Assert.Equal<(string * string) list>(problems (program "fails Cx"), bare)
+        Assert.Equal<string list>([ "SEM415"; "SEM415" ], bare |> List.map fst)
+        Assert.Contains("[B, A]", snd bare.Head)
+
+    // R67 (iii)(a): the shifted re-commit oracle on a program whose bodies share shapes,
+    // applications and closures.
     [<Fact>]
     member _.``a shifted re-commit of every body product shifts every identity exactly``() =
         let products, catalog, frontier = observe overlay
-        let shift = 1000
-        let target = BinderNodes.commitTarget (SemanticContext.shifted shift frontier)
+        Assert.Empty(recommitViolations (products, catalog, frontier))
+
+        let target = BinderNodes.commitTarget (SemanticContext.shifted 1000 frontier)
 
         for product, spelling in spell (products, catalog, frontier) do
             let map = BinderNodes.replayCommit target spelling product
-
-            for KeyValue(source, mapped) in map do
-                Assert.Equal(source.Domain, mapped.Domain)
-                Assert.Equal(source.Value + shift, mapped.Value)
-
-            for function' in product.Function :: (product.Thunks |> List.map (fun (thunk, _, _) -> thunk)) do
-                for claim in identities function' do
-                    if claim.Value >= SemanticContext.next claim.Domain frontier then
-                        Assert.True(
-                            map.ContainsKey claim,
-                            $"unclaimed {IdentityClaim.domainName claim.Domain} {claim.Value}"
-                        )
-
-                let shifted = BoundRewrite.function' (through frontier map) function'
-                Assert.NotEqual(function', shifted)
+            let shifted = BoundRewrite.function' (through frontier map) product.Function
+            Assert.NotEqual(product.Function, shifted)
 
         Assert.True(products |> List.exists (fun product -> not (Array.isEmpty product.Touches)))
+
+    // R83 (F1): the same oracle over every bindable no-dependency check and run corpus program
+    // (Kernel-renamed, as `observe`). At 682793bc three programs named identities that earlier
+    // bodies created through reads no touch recorded (run/generics/move-into-literal,
+    // recursion-bounded-argument, move-return-from-loop).
+    [<Fact>]
+    member _.``a shifted re-commit is exact and complete over every bindable corpus program``() =
+        let root =
+            Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "tests", "corpus")
+
+        let mutable bound = 0
+        let violations = ResizeArray<string>()
+
+        for kind in [ "check"; "run" ] do
+            for file in
+                Directory.EnumerateFiles(Path.Combine(root, kind), "*.buk", SearchOption.AllDirectories)
+                |> Seq.sort do
+                let text = File.ReadAllText file
+
+                let name =
+                    Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/')
+
+                if not (text.Contains "import ") then
+                    try
+                        match tryObserve text with
+                        | Ok(Some observed) ->
+                            bound <- bound + 1
+
+                            for violation in recommitViolations observed do
+                                violations.Add $"{name}: {violation}"
+                        | Ok None
+                        | Error _ -> ()
+                    with error ->
+                        violations.Add $"{name}: {error.Message}"
+
+        Assert.True(bound > 400, $"only {bound} corpus programs bound")
+        Assert.Empty violations
 
     // R67 (i), (iii)(b): an earlier body stops interning a shape a later body uses. Replaying the
     // later body's product from the first bind after the earlier body's fresh product of the

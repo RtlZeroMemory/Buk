@@ -88,13 +88,15 @@ module Binding =
                 let builtins = SemanticContext.builtins currentContext
                 let headers = ResizeArray<FunctionHeader>()
                 let errors = ResizeArray<Diagnostic>()
-                let canonicalFixCandidates = ResizeArray<CanonicalFixCandidate>()
-                let patternCallChecks = ResizeArray<FunctionId * Diagnostic>()
-                let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
-                let expressionInferenceFacts = ResizeArray<ExpressionInferenceFact>()
-                let unsafeOperations = ResizeArray<UnsafeOperation>()
-                let suspensionHolds = ResizeArray<TypeId * string * TextRange>()
-                let cancellationEdges = ResizeArray<Diagnostic>()
+                // The frames of this package binding over every layered binder store.
+                let layers = LayerScope()
+                let canonicalFixCandidates = LayerList<CanonicalFixCandidate>(layers)
+                let patternCallChecks = LayerList<FunctionId * Diagnostic>(layers)
+                let closureAuthorityFacts = LayerList<ClosureAuthorityFact>(layers)
+                let expressionInferenceFacts = LayerList<ExpressionInferenceFact>(layers)
+                let unsafeOperations = LayerList<UnsafeOperation>(layers)
+                let suspensionHolds = LayerList<TypeId * string * TextRange>(layers)
+                let cancellationEdges = LayerList<Diagnostic>(layers)
                 errors.AddRange derivation.Problems
                 canonicalFixCandidates.AddRange derivation.Fixes
 
@@ -120,9 +122,6 @@ module Binding =
                     current
                     @ (ModuleScope.reported scope
                        |> List.filter (fun problem -> not (List.contains problem current)))
-
-                // The frames of this package binding over every layered binder store.
-                let layers = LayerScope()
 
                 let constantDeclarations = DeclarationIndex.createConstantSources ()
 
@@ -350,7 +349,7 @@ module Binding =
 
                 let syntheticTypes = LayerList<SemanticTypeDefinition>(layers)
 
-                let syntheticTypeTemplates = ResizeArray<SemanticTypeTemplate>()
+                let syntheticTypeTemplates = LayerList<SemanticTypeTemplate>(layers)
 
                 let interfaceCompletions =
                     InterfaceBinding.create importedInterfaces uniqueInterfaceHeaders

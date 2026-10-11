@@ -163,8 +163,13 @@ backend attribute.
 
 `Types/LayerTable.fs` owns the frames over every shared binder store:
 - `LayerMap`, `LayerSet` and `LayerList` journal their writes only while a speculative frame
-  is open. A discarded frame undoes them in reverse order, which keeps every store's
-  enumeration order. The cursor is never rewound, so no identity is reused.
+  is open. A discarded frame undoes them in reverse order. For a frame that only adds, this
+  keeps every store's enumeration order (removals refill the freed slots in insertion order);
+  undoing a `Remove` restores the entry but may move it to a new slot, so a store with removals
+  keeps its contents, not necessarily its enumeration order. The cursor is never rewound, so
+  no identity is reused. The binder's module-state lists (synthetic type templates, pattern
+  call checks, fixes, inference and authority facts, unsafe operations, suspension holds,
+  cancellation edges) are `LayerList`s of the same scope: one rollback mechanism (R83).
 - A body frame (`BeginBody`/`EndBody`) journals nothing. It records the body's **touch
   sequence**: in order, every keyed overlay entry the body creates and every one it reads that
   an earlier body created (R67 i). An entry (`OverlayEntry`) lists the identities it claims
@@ -178,6 +183,13 @@ backend attribute.
   ordinal within the body. Locals and cleanups are body ordinals.
 - At `EndBody` every identity the frame allocated, locals and cleanups excepted, must be
   claimed by an entry the frame created; otherwise the bind fails closed (`BND002`).
+- Every read API of the shared stores records its hit at the read site: the catalog's
+  `try*` lookups (by identity and by shape), the materialized field and case lookups of
+  `TypeDefinitions` (the application's shape, then its `materialization` entry), and the
+  representation read. After `EndBody`, `BinderNodes.body` enumerates the product's function
+  and thunks through `BoundRewrite` and fails closed (`BND003`) on any overlay identity that
+  the touch closure (every claim of every entry touched, transitively) does not claim, its
+  own locals and cleanups excepted (R83).
 
 Dense identities are assigned in canonical commit order (R67): bodies commit in header order
 and each contributes its touch sequence, skipping entries already assigned. A fresh bind

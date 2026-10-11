@@ -8,7 +8,8 @@
 // Phase 1 binds serially, so a frame is an undo journal: reads see the stores directly and a
 // discarded frame replays its inverse writes in reverse order. Undoing additions in reverse
 // order frees dictionary slots so later additions refill them in insertion order, which keeps
-// every store's enumeration order exactly as if the discarded writes never happened.
+// an add-only frame's stores in exactly the enumeration order they had before it; undoing a
+// removal restores the entry, possibly in a new slot (contents kept, not order).
 // Identities a discarded frame allocated stay consumed: the cursor is not rewound, so no
 // identity is ever reused by a different entity, and a store left outside the journal can only
 // keep an unreachable entry. Sprint 5 implements the same frame contract with isolated
