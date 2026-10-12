@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member FRONT5: completion matrix
 
-FRONT5-g5 is the sole writer of `slice/perf-parallel-001-front5` in
+FRONT5-g6 is the sole writer of `slice/perf-parallel-001-front5` in
 `F:/Buk-worktrees/perf-parallel-001-front5`, based at
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. Tier C; surface: binder,
 body products and replay, host retention, parallel binding.
@@ -53,6 +53,7 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | H0 | S5-R28 exact shared raw HIR walker and R10 semantic leaf consumption | REPAIR | done (raw translation foundation) | [Exact copy record](front5-hir-walker.md); focus 67/67 and frozen owning neighbors 133/133, no skips; exact source/class comparison, Release zero warnings/errors, format and checkpoint check 33/33 pass. No production walker invocation, retained HIR product or admission change yet |
 | H1 | Per-body HIR lowering and verification retained with Body dependencies and exact identity/range translation | REPAIR | open | Current 50k edit lower/verify 413.3789/807.0401 ms and 296,741,632/791,673,328 allocated bytes, N=5 candidate indication; shared catalog awaits exact R39 seam. Preserve verifier-only checked construction and final-fact timing |
 | H2 | Program-level HIR preparation/checks run once; post-binding facts remain inputs of body admission | REPAIR | open | Resolve Phase A HIR timing question; no early/fabricated summaries |
+| H2a | Final unsafe-reason table prepared once by the existing lowering owner | REPAIR | done (preparation facet) | [Preparation proof](front5-hir-preparation.md); one program table, unchanged ordered body walker and last-site reason precedence. Focus 2/2, frozen HIR/replay/unsafe neighbors 137/137, no skips; missing source evidence rejects HIR080. No retained product, read collector, witness or isolated timing claim |
 | H3 | HIR identity/range and dependency matrix | test | open | Shifted re-commit; earlier/later edits; callee contracts/effects; unsafe sites; imported/generic/closure/thunk neighbors; fresh oracle |
 | H4 | HIR negative and failed-publication boundaries | test | open | Hostile verifier cases; unsupported translation refuses; cancellation/failure cannot publish checked products |
 | F1 | Positive and negative name/member lookup answers recorded by stable identity × product kind | REPAIR | open | Trace read APIs and producers before removing complete-layer validity |

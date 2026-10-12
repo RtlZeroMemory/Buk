@@ -443,14 +443,16 @@ module internal HirLowering =
                   |> List.map (fun method' -> method'.FunctionId, (method'.Effects, method'.Blocking)) ]
             |> Map.ofList
 
+        // Unsafe operations are final program facts. Every body reads the same table;
+        // preserve source order so a repeated site keeps the existing last reason.
+        let unsafeReasons = Dictionary<TextRange, string>()
+
+        program.Module.UnsafeOperations
+        |> List.iter (fun operation ->
+            if operation.Category = UnsafeCall then
+                unsafeReasons[operation.Origin] <- operation.Reason)
+
         let unsafeCallSites statements =
-            let reasons = Dictionary<TextRange, string>()
-
-            program.Module.UnsafeOperations
-            |> List.iter (fun operation ->
-                if operation.Category = UnsafeCall then
-                    reasons[operation.Origin] <- operation.Reason)
-
             let rec statementExpressions =
                 function
                 | HirLocalDeclaration(_, _, value, _)
@@ -476,7 +478,7 @@ module internal HirLowering =
             while pending.Count > 0 do
                 let expression = pending.Pop()
 
-                match reasons.TryGetValue expression.Origin, expression.Kind with
+                match unsafeReasons.TryGetValue expression.Origin, expression.Kind with
                 | (true, reason), HirFunctionAddress target
                 | (true, reason), HirCall(target, _, _, _) ->
                     sites.Add

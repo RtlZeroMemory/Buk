@@ -46,6 +46,91 @@ type BindingHirTests() =
         program
 
     [<Theory; Trait("Category", "HIR")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``HIR lowering shares final unsafe reasons across ordinary template and generated bodies`` retained =
+        let text =
+            "module Main; unsafe func Value(): i32 { return 42; } "
+            + "func First(): i32 { unsafe \"first reason\" { return Value(); } } "
+            + "func Second(): i32 { unsafe \"second reason\" { let action: unsafe scoped func(): i32 = Value; return action(); } } "
+            + "func Generic[T](value: T): i32 { unsafe \"template reason\" { return Value(); } } "
+            + "func Closed(): i32 { let action: scoped func(): i32 = || { unsafe \"generated reason\" { return Value(); } }; return action(); } "
+            + "export func Main(): i32 { return First() + Second() + Generic(0) + Closed() - 126; }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            if retained then
+                coordinateProgram text
+            else
+                Helpers.parse text
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+
+        let hir = Hir.lower program
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let bodies = hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body)
+        let sites = bodies |> List.collect _.UnsafeCalls
+
+        for reason in [ "first reason"; "second reason"; "template reason"; "generated reason" ] do
+            Assert.Contains(sites, fun site -> site.Reason = reason)
+
+        let value = hir.Bodies |> List.find (fun body -> body.Name = "Value")
+
+        for site in sites do
+            match site.Target with
+            | HirUnsafeFunction target -> Assert.Equal(value.FunctionId, target)
+            | HirUnsafeCallable _ -> Assert.Equal("second reason", site.Reason)
+
+            let operation =
+                program.Module.UnsafeOperations
+                |> List.filter (fun operation -> operation.Category = UnsafeCall && operation.Origin = site.Origin)
+                |> List.last
+
+            Assert.Equal(operation.Reason, site.Reason)
+
+        let first = sites |> List.find (fun site -> site.Reason = "first reason")
+
+        let repeated =
+            program.Module.UnsafeOperations
+            |> List.find (fun operation -> operation.Category = UnsafeCall && operation.Origin = first.Origin)
+
+        let changed =
+            Hir.lower
+                { program with
+                    Module =
+                        { program.Module with
+                            UnsafeOperations =
+                                program.Module.UnsafeOperations @ [ { repeated with Reason = "last reason" } ] } }
+
+        let changedSites =
+            changed.Bodies @ (changed.FunctionTemplates |> List.map _.Body)
+            |> List.collect _.UnsafeCalls
+
+        Assert.Equal<HirUnsafeCallSite list>(
+            sites
+            |> List.map (fun site ->
+                if site.Origin = first.Origin then
+                    { site with Reason = "last reason" }
+                else
+                    site),
+            changedSites
+        )
+
+        let missing =
+            Hir.lower
+                { program with
+                    Module =
+                        { program.Module with
+                            UnsafeOperations = [] } }
+
+        match Hir.verify builtins missing with
+        | Error problem -> Assert.StartsWith("HIR080", problem)
+        | Ok _ -> Assert.Fail("unsafe calls were admitted without their final source evidence")
+
+    [<Theory; Trait("Category", "HIR")>]
     [<InlineData("", false)>]
     [<InlineData("func Earlier(): i32 { return 0; } ", false)>]
     [<InlineData("func Earlier(): i32 { var value: i32 = 0; defer { value = 1; } let callback: func(): i32 = || 0; return callback(); } ",
