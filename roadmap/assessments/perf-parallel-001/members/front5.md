@@ -9,7 +9,8 @@ Phase A, 12 October 2026 (Asia/Tbilisi): source and historical evidence read;
 no implementation, build, test or measurement executed. Every obligation below
 is open. The [design note](front5-design.md) names the owners and proposed seams.
 The binding scope is [T5.2/T5.8](../../../slices/PERF-PARALLEL-001.md), the
-coordinator's FRONT5 packet and S5-R1. GO and the BUDGET rebase are pending.
+coordinator's FRONT5 packet and S5-R1. GO received with binding S5-R1–S5-R9;
+the one BUDGET integration rebase remains pending.
 
 Dispositions after GO: `implemented-unverified`, `done`, `measured-short`,
 `killed`, `skipped-ruling`, `dependency`, `integration-only`, `out-of-scope`.
@@ -18,6 +19,7 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 
 | ID | Obligation | Kind | Disposition | Evidence / next proof |
 | --- | --- | --- | --- | --- |
+| S1 | S5-R8 coordinate seam published early for MIR5 | done | Public `BodyReuse.Spans`, `spans`/`holds` and unchanged `encode`/`decode`; own-body descriptor is the existing `(int * int) option`. Binder lexeme/key/fingerprint helpers stay internal. Focused positions row 1/1; TRX `a50723b439164c40a125a08eb9b7b422`; Release build 0 warnings/errors, format pass |
 | I1 | Frozen complete-closure import product keyed by ordered admitted closure, cohort, target, compiler and root authority | NEW | open | Trace `prepareConsumerImports` to current binder stores; price preparation before changing it |
 | I2 | Actual import → declaration → body bottom-layer wiring, with no dormant API or replacement route | NEW | open | `LayerScope`/layered-store ownership and imported binding oracle |
 | I3 | Fresh admission/authority and observed work precede reuse; consumer handles and cancellation are never retained | test | open | Same snapshot with revoked/changed authority; valid neighbor; target/cohort/compiler/closure misses |

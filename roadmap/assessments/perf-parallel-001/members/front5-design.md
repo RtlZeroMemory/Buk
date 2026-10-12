@@ -1,7 +1,7 @@
 # FRONT5 Phase A design
 
-12 October 2026 (Asia/Tbilisi), base `2d5e2a3b`; proposals await coordinator GO.
-Audience: the front-end maintainer, MIR5 and integration reviewer. No executed evidence yet.
+12 October 2026 (Asia/Tbilisi), base `2d5e2a3b`; GO accepts S5-R1–S5-R9.
+Audience: the front-end maintainer, MIR5 and integration reviewer; evidence in the matrix.
 1. **Import bottom layer (NEW).** `SourceFreeCompilationHost.prepareConsumerImports`
    owns current overlay → wire closure → catalog → declarations → generic inventory.
    Extend that preparation's product, keyed by the complete ordered admitted closure,
