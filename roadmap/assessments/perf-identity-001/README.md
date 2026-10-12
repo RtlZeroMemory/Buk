@@ -135,6 +135,15 @@ medians: bsum private edit 2.92 → 2.72 s, 50k edit 32.71 → 31.39 s, 50k cold
 This is not a re-measured gate: the GT4 numbers stay as measured on `a0be1b5c`,
 M5 stays missed, and the remaining one-shot overhead is priced in
 PERF-PARALLEL-001 T5.8 ([gate record](gate.md#post-review-fix-pr-77-review)).
+The fix `06577e78` was qualified by the focused set 2,697/2,697, corpus
+4,819/4,819, numeric-policy 5,344,379 (0 violations), one full suite exactly as
+the pre-check runs it (`BUK_VERIFY=shadow-assert`, `test -Affected
+-AllowFullSuite`) 11,068/11,068 (TRX
+`k3nig_NULLPTRXDE_2026-10-12_20_58_28_net10.0.trx`), and an independent recheck
+(`pr77-perf-r2`, clear). S3 was not rerun: the S3 receipt covers code candidate
+`a0be1b5c`, not the merged tree. Known one-shot tradeoff: repair and explain
+candidates on a non-retained session no longer reuse MIR products across
+candidate requests (unpriced; this matches the binder's retained-only rule).
 
 ### M5 and the completed heap gate
 

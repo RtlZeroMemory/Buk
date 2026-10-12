@@ -182,7 +182,9 @@ Indicative A/B after the fix (same machine, interleaved, private stores; `scale`
 | pathology independent-8000 | 2.90 s | 2.79 s | — |
 | family query records, 50k edit | 10,446 | 0 | — |
 
-Raw output: `.buk/perf/pr77-fix-ab/` and `.buk/perf/pr77-fix-ab-path/` in the PR worktree. Chained-generic-8000 still fails with the known BND001 capacity class on both compilers.
+Raw output: `F:/Buk/.buk/orchestration/2026-10-11/perf-s4/pr77-fix-ab/` (`pr77-fix-ab`, `pr77-fix-ab-path`). Chained-generic-8000 still fails with the known BND001 capacity class on both compilers.
+
+The fix `06577e78` was qualified by the focused set 2,697/2,697, corpus 4,819/4,819, numeric-policy 5,344,379 (0 violations), one full suite exactly as the pre-check runs it (`BUK_VERIFY=shadow-assert`, `test -Affected -AllowFullSuite`) 11,068/11,068 (TRX `k3nig_NULLPTRXDE_2026-10-12_20_58_28_net10.0.trx`), and an independent recheck (`pr77-perf-r2`, clear). S3 was not rerun: the S3 receipt covers code candidate `a0be1b5c`, not the merged tree. Known one-shot tradeoff: repair and explain candidates on a non-retained session no longer reuse MIR products across candidate requests (unpriced; this matches the binder's retained-only rule).
 
 ## Disposition
 
