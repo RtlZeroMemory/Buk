@@ -475,3 +475,38 @@ stable keys are computed beside it); the MIR proof is the committed decided form
   preserve complete canonical roots ..." (its five inline sealed-phase values carry the MIR stable
   keys; the ledger missed it because the earlier selection did not run that class).
 - PHASE1 BASELINE for FRONT2 and MIRQ: any golden failure on top of it is theirs.
+
+## 11. Full-diagnostics comparison, PHASE1 BASELINE versus base (packet "Once" 4)
+
+Combined tree `11252dda` against `68061041`, each in a detached experiment worktree (removed after
+use). Both trees ran the uncommitted dump instrumentation used by Sprint 3 and DIAG. Each corpus
+case's complete build outcome was dumped (`ok` or the `buk.cli-diagnostics.v1` document), and
+each borrow-matrix sample case's exit code and stderr (base pinned `efbff990`). A throwaway test
+dumped the build outcome of every dogfood package (bsum, Rift, Weave; `Service.build`) and every
+Std package (20; `Service.prepareFor`, each with its own graph's grant). The comparison is
+SYMBOLS' and DIAG's `compare.py`, which compares outcome, diagnostic IDs, positions, messages,
+related spans and notes.
+
+| Set | Cases in both | Changed | Only at the head |
+| --- | ---: | ---: | ---: |
+| Corpus | 4,756 | 45 (33 witness or message, 11 position, 1 rule) | 35 new phase-1 cases (outcomes asserted by their headers; corpus run 5,984/5,984, §10) |
+| Borrow-matrix sample | 3,005 | 48 (43 witness or message, 4 position, 1 rule) | 0 |
+| Dogfood | 3 | 0 (all `ok`) | 0 |
+| Std | 20 | 0 (all `ok`) | 0 |
+
+**Classification.** All 93 changes are **DS1**:
+- The combined tree's dump equals DIAG's own head dump (DIAG alone, `.buk/int-diag/head` in the
+  DIAG worktree) case for case: corpus 4,756/4,756 and matrix 3,005/3,005, 0 differences.
+- The two parent dumps are also equal (0 differences).
+- DIAG's change list therefore covers them exactly: the "DS1 change list" of
+  [members/diag.md](members/diag.md); R87 amended and R88 keep the t3-7 and t4-11d rows in DS1.
+
+Changes from the other classes:
+- **R58 thunk-name text**: 0 (no corpus, matrix, dogfood or Std output prints a thunk name; this
+  agrees with SYNTAX E4).
+- **R63/R83 defect fixes**: 0 among existing cases. They appear only in FRONT's new corpus pairs,
+  which are among the 35 head-only cases.
+- **R66 DK1 capacity text**: 0 (no case crosses capacity).
+- **R68**: 0.
+
+**Unclassified: 0. No defect found.**
