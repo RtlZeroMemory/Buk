@@ -1,33 +1,33 @@
 # BUDGET: T5.1 completion matrix
 
-Writer BUDGET-g1; branch `slice/perf-parallel-001-budget`; base
+Writer BUDGET-g2 (continuing BUDGET-g1); branch `slice/perf-parallel-001-budget`; base
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. GO received, 12 October 2026.
 Authority: [T5.1](../../../slices/PERF-PARALLEL-001.md#t51-one-process-wide-worker-budget),
 [plan §10.6](../../../compiler-performance-plan.md#106-sprint-5-perf-parallel-001),
 the assigned BUDGET packet and S5-R1. Review tier C; worker budget and LLVM concurrency.
 
 The [design note](budget-design.md) records the API accepted by S5-R6 and expanded by S5-R7.
-Phase A ran no build/test/measurement. Implementation and focused evidence now exist;
-remaining packet checks keep the task dispositions open until their actual results are recorded.
+Phase A ran no build/test/measurement. Implementation and member evidence are complete.
+Independent review, the combined pre-check, S3 and sprint gate remain with the coordinator/INT.
 
 | Item | Contract / scenario | Exact expected result / acceptance | Planned evidence | Disposition |
 | --- | --- | --- | --- | --- |
-| T5.1-01 | One `Buk.Base.WorkerBudget` owner; multiple simultaneous compilations and emissions | Active compiler workers never exceed the shared capacity, including nested phases; no independent backend pool | Controlled concurrent workers with active/peak counters and multiple requests | open |
-| T5.1-02 | Capacity zero/negative, one, CPU count, above CPU count | Reject non-positive configuration; effective jobs = min(configured, logical CPUs); one and maximum both make progress | Pure resolution and bounded concurrency boundary rows | open |
-| T5.1-03 | Scoped acquisition on success, first/intermediate/final failure, repeated disposal | Every acquired permit released exactly once; subsequent work can acquire all permits; primary exception preserved | Permit release/failure/idempotence tests | open |
-| T5.1-04 | Cancellation before acquisition, while queued, and during owned work | Cancellation propagates as cancellation, acquires no leaked permit and publishes no successful partial result | Controlled cancellation and retry tests | open |
-| T5.1-05 | Re-entrant demanded query at jobs 1 and with all workers occupied | Pending demand runs on waiting worker; running demand wait releases its permit; canonical query owner retains cycle detection | Nested inline demand and saturated single-flight progress tests | open |
-| T5.1-06 | Ordered scheduling: empty/one/many tasks, nested batches, failure/cancellation | Results remain indexed by canonical input order; same scheduler at jobs 1/2/8; no executor mutation from workers | Ordered map and nested/failure progress tests | open |
-| T5.1-07 | Absent setting; `BUK_JOBS`; `bukc build --jobs`; conflicting values; invalid values | CLI/host default logical CPUs; test-host default 1; explicit option wins; invalid selected setting refuses work | Compiler CLI and request jobs resolution tests | open |
-| T5.1-08 | Concurrent xUnit callers with explicit parity jobs | Test host injects the same process budget; per-request jobs cannot multiply its ceiling | Shared-owner concurrent request test and jobs 1/2/8 rows | open |
-| T5.1-09 | LLVM target initialization and native handle lifetime | One thread-safe lazy initialization; each emission owns context/module/machine/options/buffer/builders and releases them | Named-owner inspection plus concurrent object emission tests | open |
-| T5.1-10 | Sixteen programs emitted serially and concurrently in one process | Every program's concurrent object bytes equal its serial bytes for jobs 1/2/8; no corruption in repeated runs | Native object parity regression with real job counts | open |
-| T5.1-11 | Retire `nativeEmissionGate` | No process-wide backend lock remains; every emission acquires the shared worker permit | Architecture regression and zero-stale-owner search | open |
-| T5.1-12 | Jobs versus product identities, diagnostics, work and output | No jobs in a product key/output; fresh/incremental and policy behavior unchanged | PerfParity, IncrementalParity, native suites, corpus, numeric policy = 5,344,379 | open |
-| T5.1-13 | Production owner registration and focused test registration | F# headers/dependency order/FS1182; architecture owner/files and narrowing test-affinity rule present | Format and `check`; Slice=architecture; FactProducerGate | open |
-| T5.1-14 | READY evidence and kill criterion | All packet selections executed; byte mismatch stops concurrent LLVM and triggers coordinator ruling; no invented clearance | TRX class/count audit, matrix update, identity, branch push | open |
-| S5-R7-01 | Extract the WorkCharge run collector once, retaining executor capture/replay | Existing charges, distinct observations, work totals and first crossings unchanged; Take flushes/drains | QueryWorkRecorderTests and all existing Slice=query tests | open |
-| S5-R7-02 | Request-local single-flight under saturation, inline/child/cross-worker cycles, failure and cancellation | One compute per successful key; actual directed cycle canonically rotated; failed keys retry; canceled waiter preserves owner | WorkerBudgetTests, jobs 1/2/8 and controlled saturation | open |
+| T5.1-01 | One `Buk.Base.WorkerBudget` owner; multiple simultaneous compilations and emissions | Active compiler workers never exceed the shared capacity, including nested phases; no independent backend pool | Controlled concurrent workers with active/peak counters and multiple requests | passed; A: shared injection and overlapping root scopes/batches, peak 2 and final active 0 |
+| T5.1-02 | Capacity zero/negative, one, CPU count, above CPU count | Reject non-positive configuration; effective jobs = min(configured, logical CPUs); one and maximum both make progress | Pure resolution and bounded concurrency boundary rows | passed; A: resolution boundaries, configuration refusal and jobs 1/2/8 |
+| T5.1-03 | Scoped acquisition on success, first/intermediate/final failure, repeated disposal | Every acquired permit released exactly once; subsequent work can acquire all permits; primary exception preserved | Permit release/failure/idempotence tests | passed; A: scoped disposal/exception, canonical map failures and retry |
+| T5.1-04 | Cancellation before acquisition, while queued, and during owned work | Cancellation propagates as cancellation, acquires no leaked permit and publishes no successful partial result | Controlled cancellation and retry tests | passed; A: queued/batch/waiter/native cancellation and recovery |
+| T5.1-05 | Re-entrant demanded query at jobs 1 and with all workers occupied | Pending demand runs on waiting worker; running demand wait releases its permit; canonical query owner retains cycle detection | Nested inline demand and saturated single-flight progress tests | passed; A: inline/saturated single-flight and directed cycle rows |
+| T5.1-06 | Ordered scheduling: empty/one/many tasks, nested batches, failure/cancellation | Results remain indexed by canonical input order; same scheduler at jobs 1/2/8; no executor mutation from workers | Ordered map and nested/failure progress tests | passed; A: ordered/nested batches and two overlapping roots at jobs 1/2/8 |
+| T5.1-07 | Absent setting; `BUK_JOBS`; `bukc build --jobs`; conflicting values; invalid values | CLI/host default logical CPUs; test-host default 1; explicit option wins; invalid selected setting refuses work | Compiler CLI and request jobs resolution tests | passed; A: six configuration rows, CLI 129 and host 18 |
+| T5.1-08 | Concurrent xUnit callers with explicit parity jobs | Test host injects the same process budget; per-request jobs cannot multiply its ceiling | Shared owner injection plus overlapping root scopes/batches at jobs 1/2/8 | passed; A: same injected owner plus overlapping root scopes at jobs 1/2/8 |
+| T5.1-09 | LLVM target initialization and native handle lifetime | One thread-safe lazy initialization; each emission owns context/module/machine/options/buffer/builders and releases them | Named-owner inspection plus concurrent object emission tests | passed; named lifetime inspection plus A/P native emission parity and recovery |
+| T5.1-10 | Sixteen programs emitted serially and concurrently in one process | Every program's concurrent object bytes equal its serial bytes for jobs 1/2/8; no corruption in repeated runs | Native object parity regression with real job counts | passed; A/P: three native rows, 288 object emissions per selection and exact bytes |
+| T5.1-11 | Retire `nativeEmissionGate` | No process-wide backend lock remains; every emission acquires the shared worker permit | Architecture regression and zero-stale-owner search | passed; A/S: backend architecture assertion and zero production stale references |
+| T5.1-12 | Jobs versus product identities, diagnostics, work and output | No jobs in a product key/output; fresh/incremental and policy behavior unchanged | PerfParity, IncrementalParity, native suites, corpus, numeric policy = 5,344,379 | passed for BUDGET; P/C/N exact output/work evidence; combined sprint matrix belongs to INT |
+| T5.1-13 | Production owner registration and focused test registration | F# headers/dependency order/FS1182; architecture owner/files and narrowing test-affinity rule present | Format and `check`; Slice=architecture; FactProducerGate | passed; A/S: registration, narrowing affinity, format/build and architecture gates |
+| T5.1-14 | READY evidence and kill criterion | All packet selections executed; byte mismatch stops concurrent LLVM and triggers coordinator ruling; no invented clearance | TRX class/count audit, matrix update, identity, branch push | member-ready; A/P/C/N/S complete, KILL not triggered; independent review remains |
+| S5-R7-01 | Extract the WorkCharge run collector once, retaining executor capture/replay | Existing charges, distinct observations, work totals and first crossings unchanged; Take flushes/drains | QueryWorkRecorderTests and all existing Slice=query tests | passed; A/N: recorder 2, existing query 92 and unchanged work totals |
+| S5-R7-02 | Request-local single-flight under saturation, inline/child/cross-worker cycles, failure and cancellation | One compute per successful key; actual directed cycle canonically rotated; failed keys retry; canceled waiter preserves owner | WorkerBudgetTests, jobs 1/2/8 and controlled saturation | passed; A: saturation/cycles/failure/cancellation/retry and 12,000-entry boundary |
 
 Shared contracts are settled by S5-R6/S5-R7: one shared ceiling with request width, explicit
 test-host injection and one shared recorder/single-flight implementation. BUDGET owns no T5.8
@@ -35,11 +35,10 @@ carry under S5-R1. Full pre-check, S3, integration parity matrix and publication
 and the coordinator. Native concurrency corruption is the packet's KILL condition: report
 the exact failing input/bytes and retain one emission slot only under that disposition.
 
-Pricing plan: after GO, record serial/concurrent emission wall and peak workers as indicative;
-any timing gain claim uses interleaved parent/candidate N ≥ 5 and private stores. The sprint
-gate and native partition prices remain with PARTS/INT. No timing saving is claimed here.
+T5.1 has no timing acceptance. This member proves exact bytes, work, peak widths and progress;
+no timing saving is claimed. The sprint gate and partition prices remain with PARTS/INT.
 
-## Executed evidence (implementation checkpoint)
+## Executed evidence (BUDGET-g1 implementation checkpoint)
 
 - Initial shared primitive/collector build: zero warnings/errors. Full wired candidate build:
   zero warnings/errors (95.1 s); grant rebuild also zero warnings/errors (103 s). Build failures
@@ -70,7 +69,8 @@ BuildRequest.Workers/JobsOverride/DefaultJobs; backend methods take Workers and 
 before their former arguments. PackageCompilation.sessionFromSnapshot now returns a Result,
 validating selected jobs before constructing a CompilerSession; every existing caller migrated.
 
-No numerical mirWork, native-suite, corpus, broad parity or check clearance is claimed yet.
+At that checkpoint, numerical mirWork, native-suite, corpus, broad parity and check proof remained open.
+BUDGET-g2 completed these member obligations below.
 
 ## Rotation checkpoint
 
@@ -87,9 +87,65 @@ WorkerBudgetArchitectureTests1, FactProducerGateTests28, CompilerCliTests129,
 RequestInputTests16 and CompileHostTests18. NumericPolicyTests143 are unit tests;
 they do not establish the separate Production mirWork command's 5,344,379 requirement.
 
-Successor: inspect the ignored `.buk/rotation/handoff-g2.md`, finish native suites, whole
-corpus, PerfParity/IncrementalParity, exact numeric policy, `check`, update every disposition,
-commit/push and report READY with harness identity. Follow S5-R5 for selections containing
-explicit jobs (heavy.ps1 -Slots 1, no DOTNET_PROCESSOR_COUNT), and ordinary two-slot wrapping
-for other heavy runs. The full pre-check, S3, review assignment and integration remain with
-the coordinator/INT. No owned host or test/build process remained at rotation inspection.
+## BUDGET-g2 member completion
+
+The table's evidence letters name these executed selections. All repository commands ran
+from the assigned worktree and every admitted TRX names its own Release test assembly.
+Explicit jobs probes used heavy.ps1 -Slots 1 with DOTNET_PROCESSOR_COUNT removed;
+ordinary heavy runs used its default two slots and processor count 2. Production was
+selected by an absent BUK_VERIFY setting. No full suite or S3 ran in this member.
+
+- **A — final API selection:** `Slice=workers|Slice=query|Slice=architecture|FullyQualifiedName~FactProducerGate|Slice=cli`,
+  **520/520**, zero skips. TRX `.buk/test-results/0b1bd6427e404babb4fb68eb2b0b65ea/k3nig_NULLPTRXDE_2026-10-12_23_35_47_net10.0.trx`;
+  class audit `.buk/budget-evidence/api-proof-g2-summary.json`. Actual rows include
+  WorkerBudget34, WorkerConfiguration6, WorkerEmission4, recorder2, Query92,
+  FactProducerGate28, CompilerCli129, RequestInput16 and CompileHost18.
+  The three added overlap rows hold two root permits simultaneously, then run nested
+  batches at jobs 1/2/8 through the same capacity-2 owner: peak 2, canonical results,
+  final active 0. The test-only rebuild passed with zero warnings/errors; formatting passed.
+- **P — broader native and parity selection:** `Category=Native|Category=PerfParity|Category=IncrementalParity`,
+  **1,579/1,579**, zero skips, 100 executed classes. TRX
+  `.buk/test-results/22e20d15c6474c258562823837b3cfcf/k3nig_NULLPTRXDE_2026-10-12_23_28_17_net10.0.trx`;
+  audit `.buk/budget-evidence/native-parity-g2-summary.json`. Includes WorkerEmission4,
+  IncrementalParity25, BorrowRelationNative57, Backend15 and MaterializationParity1.
+  It ran on c963537e before the overlap test addition; production compiler inputs are
+  unchanged across A/C/N/S. A repeats the native emission rows on the final test assembly.
+  No golden was recaptured and concurrent LLVM corruption KILL did not trigger.
+- **C — whole corpus selection:** `Category=Corpus`, **4,819/4,819**, zero skips.
+  Actual coverage is 4,791 corpus cases in all sixteen shards, CorpusHeader27 and
+  CompileHost1. TRX `.buk/test-results/b7858faf13d74ca1b728787bcb22ff93/k3nig_NULLPTRXDE_2026-10-12_23_38_38_net10.0.trx`;
+  audit `.buk/budget-evidence/corpus-g2-summary.json`. No parent timing comparison or
+  corpus speedup is claimed.
+- **N — fresh private numeric policy:** grants then `numeric-policy -Strict`, using
+  newly created `.buk/budget-evidence/numeric-g2/cache` and `keys`. Grants prepared
+  20 libraries; the durable report `.buk/budget-evidence/numeric-g2/production-strict.json`
+  is strict/compliant, with 39 sources, zero violations/file diagnostics/unqualified
+  sources, and all 40 target qualifications passing. Production mirWork is exactly
+  **5,344,379**, distinct **1,019,595**: zero delta from the assigned baseline.
+  SHA256 `9dc6a5a5f81abae20d549892b3fe17212927db681c0bbc26392002eae2745d59`;
+  audit `.buk/budget-evidence/numeric-g2-summary.json`. Target qualification does
+  not claim Linux native execution.
+- **S — checkpoint:** `check` passed after the ledger-order repair, including truth,
+  formatting, current build, architecture gates, all ten tracked locks, scalars and
+  diff check. Log `.buk/budget-evidence/check-g2-reordered.log`; final matrix
+  checkpoint repeats the command in `.buk/budget-evidence/check-g2-final.log`.
+  Base changes require the coordinator's one authorized full pre-check;
+  no member `test -Affected -AllowFullSuite` substitute was run.
+
+The first P attempt mistakenly set unsupported `BUK_VERIFY=production`: **80 passed,
+1,499 failed, zero skipped, 1,579 executed**. This was an evidence-authoring error,
+not an infrastructure exemption or behavioral clearance. Failed TRX
+`.buk/test-results/d01fbb1a93394322a2ec6fe0269434ea/k3nig_NULLPTRXDE_2026-10-12_23_25_31_net10.0.trx`,
+full log and both summary/class audit are preserved in `.buk/budget-evidence/`.
+P reran the exact selection with the variable absent. No policy/default or source change
+was made for that failure.
+
+The first `check` failed because the new worker/recorder ledger groups appeared before
+their declared `base` dependency. Both groups now follow `base`; permissions and the
+architecture verifier are unchanged. Initial failed log `check-g2-initial.log` is retained.
+The only g2 tracked changes are the three overlap tests, this matrix and that ledger order.
+
+The shared contracts are implemented with member evidence. Independent Tier C reviews,
+combined jobs/fresh/incremental parity over bsum/50k, the full pre-check, S3, performance
+gate and publication remain assigned to the coordinator/INT. No timing gain or final
+integration clearance is inferred from this member-ready checkpoint.

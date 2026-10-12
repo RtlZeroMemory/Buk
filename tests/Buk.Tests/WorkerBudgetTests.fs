@@ -95,6 +95,44 @@ type WorkerBudgetTests() =
         Assert.Equal(jobs, budget.Peak)
         Assert.Equal(0, budget.Active)
 
+    [<Theory; InlineData(1); InlineData(2); InlineData(8)>]
+    member _.``overlapping root scopes and their batches share one physical ceiling``(jobs: int) =
+        let budget = WorkerBudget.create 8 2
+        use entered = new CountdownEvent(2)
+        use release = new ManualResetEventSlim(false)
+
+        let requests =
+            Array.init 2 (fun request ->
+                Task.Run(fun () ->
+                    budget.Run(
+                        CancellationToken.None,
+                        fun () ->
+                            entered.Signal() |> ignore
+                            Assert.True(release.Wait timeout)
+
+                            budget.Map(
+                                jobs,
+                                CancellationToken.None,
+                                [| 0..7 |],
+                                fun index ->
+                                    Assert.InRange(budget.Active, 1, budget.Capacity)
+                                    request * 10 + index
+                            )
+                    )))
+
+        try
+            Assert.True(entered.Wait timeout)
+            Assert.Equal(2, budget.Active)
+        finally
+            release.Set()
+
+        for request in 0..1 do
+            Assert.True(requests[request].Wait timeout)
+            Assert.Equal<int array>([| for index in 0..7 -> request * 10 + index |], requests[request].Result)
+
+        Assert.Equal(2, budget.Peak)
+        Assert.Equal(0, budget.Active)
+
     [<Fact>]
     member _.``empty batch does no work and failures select canonical input order``() =
         let budget = WorkerBudget.create 8 2

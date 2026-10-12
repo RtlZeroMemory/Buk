@@ -646,22 +646,6 @@
   ],
   "implementationGroups": [
     {
-      "id": "worker-budget",
-      "ownerIds": ["worker-budget"],
-      "files": ["src/Buk.Base/WorkerBudget.fs"],
-      "uses": ["base"],
-      "stateLifetime": "One process-wide physical-worker counting ceiling shared by production requests, whose jobs setting limits each batch width. Same-thread nested scopes reuse permits; child tasks inherit demand dependencies but never permits. Batch joins and dependency waits surrender their permit and restore it before continuation. A WorkerSingleFlight registry and its wait graph live for one request, with canonical cycles and no failed or canceled result retained. Isolated test budgets inject controlled capacities.",
-      "constructs": []
-    },
-    {
-      "id": "query-work-recorder",
-      "ownerIds": ["query-work-recorder"],
-      "files": ["src/Buk.Semantics/QueryWorkRecorder.fs"],
-      "uses": ["base"],
-      "stateLifetime": "One worker or query capture owns each ordered charge recorder. Consecutive unit charges coalesce; distinct and non-unit charges preserve their position. Take flushes and drains. The single-threaded QueryExecutor alone replays charges and decides capacity.",
-      "constructs": []
-    },
-    {
       "id": "base",
       "ownerIds": [],
       "files": [
@@ -675,6 +659,22 @@
       ],
       "uses": [],
       "stateLifetime": "Immutable identity and relation vocabulary; no mutable compilation state. StructuralFingerprint caches metadata count and field readers per CLR type for the process lifetime and keeps its encoder, compact work frames and active iterators per call. Collections stream in their original canonical order; iterator continuations consume no encoded nodes, and completed iterators close before the last child. Record fields retain the same canonical field order without per-record arrays. Failure drains current iterators and publishes no partial identity. BoundaryRelations bodyless readings memoize each type's relative borrowed paths within one walk, only for subtrees walked without a recursive cut. GraphComponents keeps its Tarjan work stack per call. VerificationPolicy is an immutable request value (decisions VC1, CORPUS1).",
+      "constructs": []
+    },
+    {
+      "id": "worker-budget",
+      "ownerIds": ["worker-budget"],
+      "files": ["src/Buk.Base/WorkerBudget.fs"],
+      "uses": ["base"],
+      "stateLifetime": "One process-wide physical-worker counting ceiling shared by production requests, whose jobs setting limits each batch width. Same-thread nested scopes reuse permits; child tasks inherit demand dependencies but never permits. Batch joins and dependency waits surrender their permit and restore it before continuation. A WorkerSingleFlight registry and its wait graph live for one request, with canonical cycles and no failed or canceled result retained. Isolated test budgets inject controlled capacities.",
+      "constructs": []
+    },
+    {
+      "id": "query-work-recorder",
+      "ownerIds": ["query-work-recorder"],
+      "files": ["src/Buk.Semantics/QueryWorkRecorder.fs"],
+      "uses": ["base"],
+      "stateLifetime": "One worker or query capture owns each ordered charge recorder. Consecutive unit charges coalesce; distinct and non-unit charges preserve their position. Take flushes and drains. The single-threaded QueryExecutor alone replays charges and decides capacity.",
       "constructs": []
     },
     {
