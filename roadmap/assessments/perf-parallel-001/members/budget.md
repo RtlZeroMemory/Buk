@@ -8,29 +8,30 @@ the assigned BUDGET packet and S5-R1. Review tier C; worker budget and LLVM conc
 
 The [design note](budget-design.md) records the API accepted by S5-R6 and expanded by S5-R7.
 Phase A ran no build/test/measurement. The ee07b2f5 member evidence is historical;
-independent review confirmed P1 BUDGET-R1-01. The R40/R43/R51 repair is now qualified
-by the completed g3/g4 evidence below, awaiting the same REV-BUDGET delta recheck.
+independent r2 resolved P1 BUDGET-R1-01 but found the required capacity fixture inadequate
+(BUDGET-R2-01). The test-only correction now has accepted 171-test owning proof below,
+awaiting the same REV-BUDGET delta recheck.
 No independent clearance is claimed.
 Independent review, the combined pre-check, S3 and sprint gate remain with the coordinator/INT.
 
 | Item | Contract / scenario | Exact expected result / acceptance | Planned evidence | Disposition |
 | --- | --- | --- | --- | --- |
-| T5.1-01 | One `Buk.Base.WorkerBudget` owner; multiple simultaneous compilations and emissions | Active compiler workers never exceed the shared capacity, including nested phases; no independent backend pool | Controlled concurrent workers with active/peak counters and multiple requests | passed; G4A: shared injection and overlapping root scopes/batches, peak 2 and final active 0 |
-| T5.1-02 | Capacity zero/negative, one, CPU count, above CPU count | Reject non-positive configuration; effective jobs = min(configured, logical CPUs); one and maximum both make progress | Pure resolution and bounded concurrency boundary rows | passed; G4A: resolution boundaries, configuration refusal and jobs 1/2/8 |
-| T5.1-03 | Scoped acquisition on success, first/intermediate/final failure, repeated disposal | Every acquired permit released exactly once; subsequent work can acquire all permits; primary exception preserved | Permit release/failure/idempotence tests | passed; G4A: scoped disposal/exception, canonical map failures and retry |
-| T5.1-04 | Cancellation before acquisition, while queued, and during owned work | Cancellation propagates as cancellation, acquires no leaked permit and publishes no successful partial result | Controlled cancellation and retry tests | passed; G4A: queued/batch/waiter/native cancellation and recovery |
-| T5.1-05 | Re-entrant demanded query at jobs 1 and with all workers occupied | Pending demand runs on waiting worker; running demand wait releases its permit; canonical query owner retains cycle detection | Nested inline demand and saturated single-flight progress tests | passed; G4A: iterative demands, surrendered waits, original/reordered cycle oracles and canonical resolution |
-| T5.1-06 | Ordered scheduling: empty/one/many tasks, nested batches, failure/cancellation | Results remain indexed by canonical input order; same scheduler at jobs 1/2/8; no executor mutation from workers | Ordered map and nested/failure progress tests | passed; G4A: canonical Map slots, suspension steps and drained canonical root resolution |
+| T5.1-01 | One `Buk.Base.WorkerBudget` owner; multiple simultaneous compilations and emissions | Active compiler workers never exceed the shared capacity, including nested phases; no independent backend pool | Controlled concurrent workers with active/peak counters and multiple requests | passed; R2A: shared injection and overlapping root scopes/batches, peak 2 and final active 0 |
+| T5.1-02 | Capacity zero/negative, one, CPU count, above CPU count | Reject non-positive configuration; effective jobs = min(configured, logical CPUs); one and maximum both make progress | Pure resolution and bounded concurrency boundary rows | passed; R2A: resolution boundaries, configuration refusal and jobs 1/2/8 |
+| T5.1-03 | Scoped acquisition on success, first/intermediate/final failure, repeated disposal | Every acquired permit released exactly once; subsequent work can acquire all permits; primary exception preserved | Permit release/failure/idempotence tests | passed; R2A: scoped disposal/exception, canonical map failures and retry |
+| T5.1-04 | Cancellation before acquisition, while queued, and during owned work | Cancellation propagates as cancellation, acquires no leaked permit and publishes no successful partial result | Controlled cancellation and retry tests | passed; R2A: queued/batch/waiter/native cancellation and recovery |
+| T5.1-05 | Re-entrant demanded query at jobs 1 and with all workers occupied | Pending demand runs on waiting worker; running demand wait releases its permit; canonical query owner retains cycle detection | Nested inline demand and saturated single-flight progress tests | passed; R2A: iterative demands, surrendered waits, original/reordered cycle oracles and canonical resolution |
+| T5.1-06 | Ordered scheduling: empty/one/many tasks, nested batches, failure/cancellation | Results remain indexed by canonical input order; same scheduler at jobs 1/2/8; no executor mutation from workers | Ordered map and nested/failure progress tests | passed; R2A: canonical Map slots, suspension steps and drained canonical root resolution |
 | T5.1-07 | Absent setting; `BUK_JOBS`; `bukc build --jobs`; conflicting values; invalid values | CLI/host default logical CPUs; test-host default 1; explicit option wins; invalid selected setting refuses work | Compiler CLI and request jobs resolution tests | passed; G4A: six configuration rows, CLI 129 and host 18 |
-| T5.1-08 | Concurrent xUnit callers with explicit parity jobs | Test host injects the same process budget; per-request jobs cannot multiply its ceiling | Shared owner injection plus overlapping root scopes/batches at jobs 1/2/8 | passed; G4A: same injected owner plus overlapping root scopes at jobs 1/2/8 |
+| T5.1-08 | Concurrent xUnit callers with explicit parity jobs | Test host injects the same process budget; per-request jobs cannot multiply its ceiling | Shared owner injection plus overlapping root scopes/batches at jobs 1/2/8 | passed; R2A: same injected owner plus overlapping root scopes at jobs 1/2/8 |
 | T5.1-09 | LLVM target initialization and native handle lifetime | One thread-safe lazy initialization; each emission owns context/module/machine/options/buffer/builders and releases them | Named-owner inspection plus concurrent object emission tests | passed; named lifetime inspection plus G4A/G4P native emission parity and recovery |
 | T5.1-10 | Sixteen programs emitted serially and concurrently in one process | Every program's concurrent object bytes equal its serial bytes for jobs 1/2/8; no corruption in repeated runs | Native object parity regression with real job counts | passed; G4A/G4P: three native rows, 288 object emissions per selection and exact bytes |
 | T5.1-11 | Retire `nativeEmissionGate` | No process-wide backend lock remains; every emission acquires the shared worker permit | Architecture regression and zero-stale-owner search | passed; G4A/G4S: backend architecture assertion and zero production stale references |
-| T5.1-12 | Jobs versus product identities, diagnostics, work and output | No jobs in a product key/output; fresh/incremental and policy behavior unchanged | PerfParity, IncrementalParity, native suites, corpus, numeric policy = 5,344,379 | passed; G4A/G4P/G4C/G4N: exact cycle/work/first-crossing, byte/diagnostic parity and unchanged strict numeric totals |
+| T5.1-12 | Jobs versus product identities, diagnostics, work and output | No jobs in a product key/output; fresh/incremental and policy behavior unchanged | PerfParity, IncrementalParity, native suites, corpus, numeric policy = 5,344,379 | passed; R2A/G4P/G4C/G4N: exact cycle/work/first-crossing, byte/diagnostic parity and unchanged strict numeric totals |
 | T5.1-13 | Production owner registration and focused test registration | F# headers/dependency order/FS1182; architecture owner/files and narrowing test-affinity rule present | Format and `check`; Slice=architecture; FactProducerGate | passed; G4A/G4S: registration, narrowing affinity, format/build and architecture gates |
-| T5.1-14 | Member qualification and kill criterion | All packet selections executed; byte mismatch stops concurrent LLVM and triggers coordinator ruling; no invented clearance | TRX class/count audit, matrix update, identity, branch push | passed; G4A/G4P/G4C/G4N/G4S accepted member checks; same reviewer delta remains pending |
-| S5-R7-01 | Extract the WorkCharge run collector once, retaining executor capture/replay | Existing charges, distinct observations, work totals and first crossings unchanged; Take flushes/drains | QueryWorkRecorderTests and all existing Slice=query tests | passed; G4A/G4N: recorder 2, existing query 92 and unchanged work totals |
-| S5-R7-02 | Request-local single-flight under saturation, inline/child/cross-worker cycles, failure and cancellation | One compute per successful key; actual directed cycle canonically rotated; failed keys retry; canceled waiter preserves owner | WorkerBudgetTests, jobs 1/2/8 and controlled saturation | passed; G4A: original P1, 4,096-depth, exact disposal/work/receipt/scope/cancellation and retry matrix |
+| T5.1-14 | Member qualification and kill criterion | All packet selections executed; byte mismatch stops concurrent LLVM and triggers coordinator ruling; no invented clearance | TRX class/count audit, matrix update, identity, branch push | passed; R2A current owning proof; G4P/G4C/G4N historical unchanged-production evidence; R2S final identity; same reviewer delta remains pending |
+| S5-R7-01 | Extract the WorkCharge run collector once, retaining executor capture/replay | Existing charges, distinct observations, work totals and first crossings unchanged; Take flushes/drains | QueryWorkRecorderTests and all existing Slice=query tests | passed; R2A/G4N: recorder 2, existing query 92 and unchanged work totals |
+| S5-R7-02 | Request-local single-flight under saturation, inline/child/cross-worker cycles, failure and cancellation | One compute per successful key; actual directed cycle canonically rotated; failed keys retry; canceled waiter preserves owner | WorkerBudgetTests, jobs 1/2/8 and controlled saturation | passed; R2A: original P1, 4,096-depth, exact disposal/work/receipt/scope/cancellation and retry matrix |
 
 Shared contracts are settled by S5-R6/S5-R7: one shared ceiling with request width, explicit
 test-host injection and one shared recorder/single-flight implementation. BUDGET owns no T5.8
@@ -344,3 +345,77 @@ Original P1 failures, the real synchronous-depth crash, sibling-root failing-bef
 probes and invalid doc-edited native run remain preserved. T5.1 has no timing acceptance
 and no speed claim is made. The repair is qualified for the same independent reviewer's
 delta recheck; no self-clearance, integration/rebase, full-suite, S3 or publication occurred.
+
+## BUDGET-R2-01 test-adequacy correction (13 October 2026)
+
+Independent r2 resolved the production cycle defect with its 3,072 serial-DFS graph
+comparisons and found no production defect. It blocked the receipt fixture's claimed
+first-crossing proof: summing its root-0 amounts gives 12, but repeated distinct key 9
+charges make the actual total 6. Old limits 11/12/13 never return Capacity. The original
+fixture, report, independent probe/log, graph oracle and reviewer TRX remain unchanged
+under `.buk/budget-evidence/review-r2-original/`; the former g3/g4 green counts do not
+clear that missing regression. This section supersedes their first-crossing adequacy claim.
+
+Only `WorkerFlightResolutionTests.fs` and this record change. The existing fixture pins
+complete serial terminal products against explicit values, ordered work/read receipts
+and diagnostics, then compares Capture/Resolve products at jobs 1/2/8. Root 0 retains
+[(0,1);(9,3);(1,1);(9,3);(2,1);(9,3)] in order (raw 12, distinct 6); root 2 retains
+[(2,1);(9,3)] (distinct 4). The single shared child's factory/disposal still execute once.
+The real Query owner alone deduplicates request work; no duplicate accounting algorithm,
+production mechanism, budget or verifier was added or changed.
+
+Each row below runs against both serial and Capture/Resolve products at all three job
+counts. Capacity equality asserts the complete Key=`cycle-terminal-work`, Limit=`mir-work`,
+Maximum and Observed record, exact RequestWork and exact captured terminal receipt prefix.
+The crossing charge stays in the terminal prefix, including any preceding repeated key 9;
+later receipt charges and post-replay publication/diagnostics/counter effects are absent.
+Noncapacity rows explicitly return Failed[1;2;1], retain the complete ordered receipt,
+publish one sentinel with exact terminal diagnostics and increment its counter once.
+
+| Root | Maximum | Exact outcome | Observed request work | Terminal receipt entries |
+| --- | --- | --- | --- | --- |
+| 0 | 0 | Capacity | 1 | 1 |
+| 0 | 1 | Capacity | 4 | 2 |
+| 0 | 3 | Capacity | 4 | 2 |
+| 0 | 4 | Capacity | 5 | 3 |
+| 0 | 5 | Capacity | 6 | 5 |
+| 0 | 6 | Failed[1;2;1] | 6 | 6 |
+| 0 | 7 | Failed[1;2;1] | 6 | 6 |
+| 2 | 0 | Capacity | 1 | 1 |
+| 2 | 1 | Capacity | 4 | 2 |
+| 2 | 3 | Capacity | 4 | 2 |
+| 2 | 4 / 5 / 6 / 7 | Failed[1;2;1] for each | 4 | 2 |
+
+**R2A — authentic current owning proof:**
+`Category=WorkerBudget|Category=QueryWorkRecorder|Slice=query`, **171/171**, zero failures
+or skips. Actual classes: WorkerBudget 37, WorkerFlightResolution 40, Query 92, recorder 2.
+All three amended receipt theory rows jobs 1/2/8 passed: 84 replay executions assert 48
+complete Capacity records and 36 exact domain failures, with the prefix and suffix checks
+above. TRX `.buk/test-results/0ea92426c6c948a39c3618fe2352e2c2/k3nig_NULLPTRXDE_2026-10-13_03_18_27_net10.0.trx`;
+accepted harness evidence `.buk/budget-evidence/budget-r2-focused-evidence.json`, log
+`budget-r2-focused.log`, class summary `budget-r2-focused-summary.json`. Explicit jobs
+use heavy Slots1/uncapped processors/MSBUILDDISABLENODEREUSE=1/BUK_VERIFY absent/private
+stores. All tracked files remained frozen through harness acceptance and wrapper exit 0.
+Only Buk.Tests rebuilt incrementally, zero warnings/errors; the compiler and R2R reused.
+Formatting changed only the owning test file; all 243 production F# files were unchanged.
+
+**Historical unchanged-production evidence:** G4P 1,579 native/parity, G4C 4,819 corpus,
+G4N strict Production mirWork 5,344,379/distinct1,019,595/zero violations, its private grants
+and G4A 563 API remain historical evidence for unchanged production. They are not new
+test-assembly qualification and do not substitute for R2A. Every one of 331 tracked
+production compiler/Std/registration SHA256 entries still matches 663c8f47; mismatches 0.
+No new grants/numeric or broad native/corpus rerun is needed under the exact test-only
+repair authorization. Before-manifest `.buk/budget-evidence/budget-r2-unchanged-production-before.json`
+and current `.buk/budget-evidence/budget-r2-provenance.json` bind that complete comparison
+and version the changed test source/assembly explicitly:
+
+- Test source old `b428649fccf8938f6af68cc8a376f7baf8fa923d56bf968105364b36ec22f84c`,
+  new `085356c2bc73644c182ce31711f8e8f8bc614ec8365a61419224e03d2282582b`.
+- Test assembly old `654eacdb47c5b2e28e71089b4c6275e244e7635abc4c5fc13d713b648998b9db`,
+  new `137bf2809a7f77881d682de469f2cda1927fd08073e7766c071d888e6c8ba3dc`.
+
+**R2S — frozen final check and identity:** the FIXED R2 event binds the completed
+`.buk/budget-evidence/budget-r2-check-final.log`, its actual architecture-gate TRX and
+the exact clean, pushed candidate identity after checking this frozen record. Same
+REV-BUDGET recheck remains pending; no independent clearance, integration/rebase,
+full suite, S3, publication or broader current-test-assembly claim is made.

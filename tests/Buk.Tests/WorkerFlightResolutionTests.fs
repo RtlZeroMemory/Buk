@@ -1147,30 +1147,120 @@ type WorkerFlightResolutionTests() =
         let actual = run true
         Assert.Equal<FlightProduct array>(expected, actual)
 
+        let receipt keys =
+            keys
+            |> List.map (fun key ->
+                { Limit = "mir-work"
+                  Maximum = 100
+                  Amount = if key = 9 then 3L else 1L
+                  Calls = 1L
+                  Distinct = Some(string key) })
+
+        Assert.Equal<FlightProduct array>(
+            [| { Value = Error [ 1; 2; 1 ]
+                 Work = receipt [ 0; 9; 1; 9; 2; 9 ]
+                 Reads = [ 0; 9; 1; 9; 2; 9 ]
+                 Diagnostics =
+                   [ "visit-0"
+                     "visit-9"
+                     "visit-1"
+                     "visit-9"
+                     "visit-2"
+                     "visit-9"
+                     "cycle"
+                     "cycle" ] }
+               { Value = Error [ 1; 2; 1 ]
+                 Work = receipt [ 2; 9 ]
+                 Reads = [ 2; 9 ]
+                 Diagnostics = [ "visit-2"; "visit-9"; "cycle" ] } |],
+            expected
+        )
+
         let replay maximum product =
             let queries = QueryExecutor()
+            let published = ResizeArray<Result<int, int list>>()
+            let diagnostics = ResizeArray<string>()
+            let mutable publicationCount = 0
 
-            let outcome =
-                queries.Evaluate<int, int list>(
-                    QueryKey.create "cycle-terminal-work",
-                    cancellation,
-                    (fun () ->
-                        queries.ReplayWorkOrRaise(
-                            cancellation,
-                            product.Work |> List.map (fun charge -> { charge with Maximum = maximum })
-                        )
+            let outcome, terminalWork =
+                queries.CaptureWork(fun () ->
+                    queries.Evaluate<int, int list>(
+                        QueryKey.create "cycle-terminal-work",
+                        cancellation,
+                        (fun () ->
+                            queries.ReplayWorkOrRaise(
+                                cancellation,
+                                product.Work |> List.map (fun charge -> { charge with Maximum = maximum })
+                            )
 
-                        product.Value),
-                    (fun value -> ContentHash.ofString (string value))
-                )
+                            published.Add product.Value
+                            diagnostics.AddRange product.Diagnostics
+                            publicationCount <- publicationCount + 1
+                            product.Value),
+                        (fun value -> ContentHash.ofString (string value))
+                    ))
 
-            outcome, queries.Statistics().RequestWork
+            outcome,
+            queries.Statistics().RequestWork,
+            terminalWork,
+            List.ofSeq published,
+            List.ofSeq diagnostics,
+            publicationCount
 
-        let total = expected[0].Work |> List.sumBy _.Amount |> int
+        // Repeated key9 receipts stay ordered, but the canonical query charges key9 only once.
+        let cases =
+            [| [ (0, 1L, 1, true)
+                 (1, 4L, 2, true)
+                 (3, 4L, 2, true)
+                 (4, 5L, 3, true)
+                 (5, 6L, 5, true)
+                 (6, 6L, 6, false)
+                 (7, 6L, 6, false) ]
+               [ (0, 1L, 1, true)
+                 (1, 4L, 2, true)
+                 (3, 4L, 2, true)
+                 (4, 4L, 2, false)
+                 (5, 4L, 2, false)
+                 (6, 4L, 2, false)
+                 (7, 4L, 2, false) ] |]
 
-        for maximum in [ total - 1; total; total + 1 ] do
-            for index in 0..1 do
-                Assert.Equal(replay maximum expected[index], replay maximum actual[index])
+        for index in 0..1 do
+            for maximum, observed, prefix, isCapacity in cases[index] do
+                let serial = replay maximum expected[index]
+                let captured = replay maximum actual[index]
+                Assert.Equal(serial, captured)
+
+                for outcome, work, terminalWork, published, diagnostics, publicationCount in [ serial; captured ] do
+                    let expectedOutcome =
+                        if isCapacity then
+                            Error(
+                                QueryError.Capacity
+                                    { Key = "cycle-terminal-work"
+                                      Limit = "mir-work"
+                                      Maximum = maximum
+                                      Observed = observed }
+                            )
+                        else
+                            Error(QueryError.Failed [ 1; 2; 1 ])
+
+                    Assert.Equal<Result<int, QueryError<int list>>>(expectedOutcome, outcome)
+                    Assert.Equal<Map<string, int64>>(Map.ofList [ "mir-work", observed ], work)
+
+                    Assert.Equal<WorkCharge list>(
+                        expected[index].Work
+                        |> List.take prefix
+                        |> List.map (fun charge -> { charge with Maximum = maximum }),
+                        terminalWork
+                    )
+
+                    if isCapacity then
+                        Assert.Empty published
+                        Assert.Empty diagnostics
+                        Assert.Equal(0, publicationCount)
+                    else
+                        Assert.Equal<Result<int, int list> list>([ expected[index].Value ], published)
+                        Assert.Equal<string list>(expected[index].Diagnostics, diagnostics)
+                        Assert.Equal(1, publicationCount)
 
     [<Theory; InlineData(false); InlineData(true)>]
     member _.``canceled owned dependency disposes every private prefix and retries``(canonical: bool) =
