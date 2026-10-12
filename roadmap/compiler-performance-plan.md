@@ -153,7 +153,11 @@ order is fixed.
   its recorded work replays, so budgets and capacity outcomes are identical.
 - **Stable identity across boundaries.** Dense IDs never cross a product
   boundary, never name a symbol and never select a diagnostic. They are assigned
-  at a deterministic merge from sorted stable keys inside one snapshot.
+  in the canonical order of stable keys inside one snapshot: bodies commit in
+  canonical body order (a pure function of the source, never demand or scheduling
+  order), each contributing its ordered first touches of interned keys (ruling R67
+  of PERF-IDENTITY-001; a fresh bind that allocates serially from the frontier
+  equals that merge).
 - **Determinism.** Parallel stages write into slots fixed by stable-key order
   before work starts. Diagnostics merge in canonical source order (decision DS1).
   Output bytes do not depend on job count, cache state or host versus CLI.
@@ -183,6 +187,16 @@ order is fixed.
   optimization-profile policy is a new value of the same input.
 - Generated declarations and closures are named from their origins, never from
   counters or offsets, so Meta output can be cached like source.
+- Optimization passes are query kinds (ruling R73 of PERF-IDENTITY-001). The MIR
+  phase chain is an ordered set of registered transform queries, each an admitted
+  transform with its Paranoid verification hook, so a new pass is one
+  registration; dependency recording is generic (stable function key × product
+  kind), so a function's product may depend on another function's body or
+  optimized MIR (inlining, constant propagation, devirtualization) with cutoff by
+  fingerprint; per-body HIR and front-end passes work the same way; work and
+  capacity follow the same per-query trace. No new scheduler. Interprocedural
+  optimization at MIR level also keeps Sprint 5's LLVM partitions free of the
+  cross-partition inlining loss.
 
 ### 4.5 What it rules out
 
@@ -553,9 +567,12 @@ decision for the implementer; nothing here is left to guess.
   rebased into package space on retrieval, by one function next to the `Syntax.fs`
   rebase; nothing downstream changes. Parse key = (relative path, content hash,
   parser identity).
-- **T4.3.** Grammar: `<declaration stable key>::closure.<n>` and `::defer.<n>`; `n`
-  counts per kind in depth-first source order within the innermost enclosing
-  declaration; nested closures are named within their enclosing closure's key.
+- **T4.3.** Grammar (ruling R55 of PERF-IDENTITY-001; `::closure.<n>` is not a
+  valid `StableKey`): nested steps `<declaration stable key>/closure/<n>` and
+  `/defer/<n>`; `n` counts from 0 per kind in depth-first source order within the
+  innermost enclosing declaration; a nested closure is
+  `<enclosing closure key>/closure/<m>`. Display names are `closure_<n>` and
+  `defer_<n>` (ruling R58).
 - **T4.4.** A block's source position is its first instruction's range, else the
   function's start.
 - **T4.6.** Package key = first 8 hex of SHA-256(package StableKey); function key =
