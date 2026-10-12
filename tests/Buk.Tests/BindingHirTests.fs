@@ -17,6 +17,146 @@ open Xunit
 
 [<Trait("Slice", "syntax")>]
 type BindingHirTests() =
+    [<Theory; Trait("Category", "HIR")>]
+    [<InlineData("", false)>]
+    [<InlineData("func Earlier(): i32 { return 0; } ", false)>]
+    [<InlineData("func Earlier(): i32 { var value: i32 = 0; defer { value = 1; } let callback: func(): i32 = || 0; return callback(); } ",
+                 false)>]
+    [<InlineData("", true)>]
+    member _.``relocating an application preserves declaration and template source coordinates``
+        (prefix: string, nested: bool)
+        =
+        let program =
+            Helpers.bind (
+                "module Main; "
+                + prefix
+                + "func Keep[T](take value: T): T { return value; } "
+                + (if nested then
+                       "func Outer[T](take value: T): T { return Keep(take value); } export func Main(): i32 { return Outer(42); }"
+                   else
+                       "export func Main(): i32 { return Keep(42); }")
+            )
+            |> Helpers.get
+
+        let hir = Hir.lower program
+        let main = hir.MainFunctionId |> Option.get
+
+        let target =
+            (hir.Bodies |> List.find (fun body -> body.FunctionId = main)).Statements
+            |> List.pick (function
+                | HirReturn(_, { Kind = HirCall(target, _, _, _) }, _) -> Some target
+                | _ -> None)
+
+        let application =
+            hir.FunctionApplications
+            |> List.find (fun application -> application.FunctionId = target)
+
+        let mainCoordinates = hir.SourceCoordinates[main]
+        let templateCoordinates = hir.SourceCoordinates[application.TemplateFunctionId]
+        Assert.NotEqual(mainCoordinates.Own, templateCoordinates.Own)
+
+        let rewrite =
+            function
+            | HirReturn(local, value, origin) ->
+                match value.Kind with
+                | HirCall(target, failure, edge, arguments) when target = application.FunctionId ->
+                    HirReturn(
+                        local,
+                        { value with
+                            Kind = HirCall(main, failure, edge, arguments) },
+                        origin
+                    )
+                | _ -> invalidOp "fixture's Main return is not the application call"
+            | _ -> invalidOp "fixture's Main has an unexpected statement"
+
+        let colliding =
+            { hir with
+                FunctionApplications =
+                    hir.FunctionApplications
+                    |> List.map (fun candidate ->
+                        if candidate.FunctionId = application.FunctionId then
+                            { candidate with FunctionId = main }
+                        else
+                            candidate)
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = main then
+                            { body with
+                                Statements = List.map rewrite body.Statements }
+                        else
+                            body) }
+
+        let contracts: ImportedContractSet =
+            { Contracts = []
+              TypeApplications = []
+              FixedArrays = []
+              Conformances = []
+              Relations = []
+              Generics = []
+              GenericAuthorities = []
+              CanonicalDisjointFunctionKeys = Set.empty
+              Names = ImportedNameSelection.empty }
+
+        let prepared =
+            ImportedDeclarations.prepare (ImportedTypeCatalog.prepare [] contracts Set.empty) contracts []
+            |> Helpers.get
+            |> ImportedGenericHir.prepare
+
+        let completed =
+            ImportedGenericHir.complete prepared program colliding |> Helpers.get |> _.Hir
+
+        let selected (completed: HirProgram) =
+            completed.FunctionApplications
+            |> List.find (fun candidate ->
+                candidate.TemplateFunctionId = application.TemplateFunctionId
+                && candidate.Arguments = application.Arguments)
+
+        let relocated = selected completed
+        Assert.NotEqual(main, relocated.FunctionId)
+        Assert.True(completed.SourceCoordinates.ContainsKey main, "relocation lost the declaration's source owner")
+        Assert.Equal(mainCoordinates, completed.SourceCoordinates[main])
+        Assert.Equal(templateCoordinates, completed.SourceCoordinates[relocated.TemplateFunctionId])
+        Assert.Equal(templateCoordinates, completed.SourceCoordinates[relocated.FunctionId])
+        let fresh = ImportedGenericHir.complete prepared program hir |> Helpers.get |> _.Hir
+        Assert.Equal(fresh.SourceCoordinates[main], completed.SourceCoordinates[main])
+
+        Assert.Equal(
+            fresh.SourceCoordinates[(selected fresh).FunctionId],
+            completed.SourceCoordinates[relocated.FunctionId]
+        )
+
+        for body in hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body) do
+            Assert.Equal(
+                Map.tryFind body.FunctionId hir.SourceCoordinates,
+                Map.tryFind body.FunctionId completed.SourceCoordinates
+            )
+
+        Hir.verify (SemanticContext.builtins program.Module.Context) completed
+        |> Helpers.get
+        |> ignore
+
+        for candidate in completed.FunctionApplications do
+            Assert.Equal(
+                Map.tryFind candidate.TemplateFunctionId hir.SourceCoordinates,
+                Map.tryFind candidate.FunctionId completed.SourceCoordinates
+            )
+
+        let unavailable =
+            { colliding with
+                SourceCoordinates = Map.remove application.TemplateFunctionId colliding.SourceCoordinates }
+            |> ImportedGenericHir.complete prepared program
+            |> Helpers.get
+            |> _.Hir
+
+        Assert.Equal(mainCoordinates, unavailable.SourceCoordinates[main])
+        Assert.False(unavailable.SourceCoordinates.ContainsKey application.TemplateFunctionId)
+        Assert.False(unavailable.SourceCoordinates.ContainsKey (selected unavailable).FunctionId)
+
+        Hir.verify (SemanticContext.builtins program.Module.Context) unavailable
+        |> Helpers.get
+        |> ignore
+
     [<Fact; Trait("Category", "HIR")>]
     member _.``source coordinates follow moved bodies and refuse positions in another body``() =
         let lower early =
@@ -115,15 +255,25 @@ type BindingHirTests() =
         let a, b, c = FunctionId.create 1, FunctionId.create 2, FunctionId.create 3
 
         let equal =
-            Map.ofList [ a, first; b, first ] |> BodyReuse.remapCoordinates (fun _ -> c)
+            Map.ofList [ a, first; b, first ] |> BodyReuse.withApplications [ c, a; c, b ]
 
-        Assert.Equal(1, equal.Count)
+        Assert.Equal(3, equal.Count)
         Assert.Equal(first, equal[c])
 
         let unequal =
-            Map.ofList [ a, first; b, second ] |> BodyReuse.remapCoordinates (fun _ -> c)
+            Map.ofList [ a, first; b, second ] |> BodyReuse.withApplications [ c, a; c, b ]
 
-        Assert.Empty unequal
+        Assert.False(unequal.ContainsKey c)
+        Assert.Equal(first, unequal[a])
+        Assert.Equal(second, unequal[b])
+
+        let unknown = FunctionId.create 4
+
+        let unavailable =
+            Map.ofList [ a, first ] |> BodyReuse.withApplications [ c, unknown; unknown, c ]
+
+        Assert.Equal(1, unavailable.Count)
+        Assert.Equal(first, unavailable[a])
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``forged alternatives reject binding identities modes types and arity``() =

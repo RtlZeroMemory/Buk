@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member FRONT5: completion matrix
 
-FRONT5-g2 is the sole writer of `slice/perf-parallel-001-front5` in
+FRONT5-g3 is the sole writer of `slice/perf-parallel-001-front5` in
 `F:/Buk-worktrees/perf-parallel-001-front5`, based at
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. Tier C; surface: binder,
 body products and replay, host retention, parallel binding.
@@ -16,6 +16,8 @@ work receipts (MIR5). S5-R14 orders generation-1 rotation after baseline pricing
 Generation 2 implements the [whole-closure import checkpoint](front5-imports.md).
 S5-R17 settles PARTS's immutable native schema; S5-R19 requires native context
 samples; S5-R21 assigns the next minimal source-coordinate transport to FRONT5.
+S5-R24 repairs its declaration/application domain maintenance before MIR5 copy;
+S5-R25 assigns the sole typed HIR walker to MIR5 while FRONT5 retains admission.
 
 Dispositions after GO: `implemented-unverified`, `done`, `measured-short`,
 `killed`, `skipped-ruling`, `dependency`, `integration-only`, `out-of-scope`.
@@ -30,7 +32,7 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | I2 | Actual import → declaration → body bottom-layer wiring, with no dormant API or replacement route | NEW | done (structural stores) | `BindingImports.TypeLayer` is consumed; 13 maps and 2 lists share immutable lower backing and detach on first write; mutation/rollback/replay and fresh parity probes pass; derived normalization/completion remains request-local |
 | I3 | Fresh admission/authority and observed work precede reuse; consumer handles and cancellation are never retained | test | done (checkpoint) | Current overlay/wire precedes lookup, fresh capsule handles and observed sections proven; compiler/root/selection key and shifted-frontier refusal probes; broader retained authority negatives; work/numeric exact |
 | I4 | Import product publication and lifetime boundaries | test | done (checkpoint) | Final 12/12 includes failure/cancel/recovery, concurrent first use, capacity-4 eviction, shifted refusal/revert; broader native/generic/corpus oracles pass |
-| S2 | S5-R21 source-coordinate descriptor transported to HIR for MIR5 | REPAIR | done (minimal seam) | [Exact regions/proof](front5-coordinate-seam.md); 6/6 focused on final source, zero skips; actual generated declaration owner, explicit template origins, imported/unknown/header-affecting absence and canonical conflict refusal. MIR5 owns matching MIR transport |
+| S2 | S5-R21/R24 source-coordinate descriptor transported to HIR for MIR5 | REPAIR | done (minimal seam) | [Exact regions/proof](front5-coordinate-seam.md); R24 before 0/1, after 10/10, zero skips; declarations/generated headers retain their descriptors, completed applications derive from actual template origins, imported/unknown/conflicting owners refuse. Includes shifted declarations, closure/defer, nested completion and fresh HIR admission. MIR5 owns matching MIR transport |
 | H1 | Per-body HIR lowering and verification retained with Body dependencies and exact identity/range translation | REPAIR | open | Parent ViaHost 50k edit lower/verify 350.8691/628.5427 ms, N=1 indicative; preserve verifier-only checked construction and final-fact timing |
 | H2 | Program-level HIR preparation/checks run once; post-binding facts remain inputs of body admission | REPAIR | open | Resolve Phase A HIR timing question; no early/fabricated summaries |
 | H3 | HIR identity/range and dependency matrix | test | open | Shifted re-commit; earlier/later edits; callee contracts/effects; unsafe sites; imported/generic/closure/thunk neighbors; fresh oracle |

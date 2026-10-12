@@ -131,22 +131,22 @@ module BodyReuse =
         { Spans: Spans
           Own: (int * int) option }
 
-    /// Canonical completion may merge function identities. Conflicting source owners cannot
-    /// certify a coordinate and are omitted, so a downstream replay refuses that function.
-    let remapCoordinates mapping (coordinates: Map<FunctionId, Coordinates>) =
-        let mutable mapped = Map.empty
+    /// Applications inherit their explicit template's source owner. Declaration identities
+    /// never follow application aliases; unequal owners of one identity refuse coordinates.
+    let withApplications (applications: seq<FunctionId * FunctionId>) (coordinates: Map<FunctionId, Coordinates>) =
+        let mutable mapped = coordinates
         let mutable refused = Set.empty
 
-        for KeyValue(identity, coordinate) in coordinates do
-            let identity = mapping identity
-
-            if not (refused.Contains identity) then
+        for identity, template in applications do
+            match Map.tryFind template coordinates with
+            | Some coordinate when not (refused.Contains identity) ->
                 match Map.tryFind identity mapped with
                 | None -> mapped <- Map.add identity coordinate mapped
                 | Some previous when previous = coordinate -> ()
                 | Some _ ->
                     mapped <- Map.remove identity mapped
                     refused <- Set.add identity refused
+            | _ -> ()
 
         mapped
 

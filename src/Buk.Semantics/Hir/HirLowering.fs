@@ -422,12 +422,8 @@ module internal HirLowering =
                     declared
 
             program.Module.FunctionApplications
-            |> List.fold
-                (fun known application ->
-                    match Map.tryFind application.TemplateFunctionId generated with
-                    | Some coordinate -> Map.add application.FunctionId coordinate known
-                    | None -> known)
-                generated
+            |> Seq.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+            |> fun applications -> BodyReuse.withApplications applications generated
 
         let applicationEffects =
             [ yield!

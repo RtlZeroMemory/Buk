@@ -4,10 +4,25 @@
 after import checkpoint `0dd12965`, for MIR5's total identity/range transport.
 Per-body HIR lowering/admission remains open. No golden recapture is authorized.
 
+S5-R24 adds the declaration/application domain repair in generation 3. Before
+repair, the actual relocating-application fixture loses Main's declaration
+descriptor (0/1, zero skips, TRX `436aa986325540bcb0b6b5c0a5d7d341`). The
+failure is preserved in `.buk/front5-g3/coordinate-alias-before.log`. The new
+finite matrix below passes on the settled repair; generation-2 evidence is
+separate provenance.
+
+| Contract | Scenario | Exact expected outcome | Evidence |
+| --- | --- | --- | --- |
+| Declaration/application domains | Relocate an application onto Main, before and after an earlier declaration and generated closure/defer; nested generic completion | Main and every declaration/generated header retain their own descriptors; relocated and discovered applications equal their explicit templates and fresh completion; HIR admission passes | Relocation theory, four rows passed |
+| Unknown origin refuses | Remove the actual template descriptor while an old application descriptor exists | Main retained; template and completed application descriptors absent; HIR admission unchanged | Same theory, all four passed |
+| Conflict refusal | Equal and unequal owners for one application; absent and application-only template origins | Equal owners merge; unequal/unknown application absent; original declarations retained | Coordinate collision row passed |
+| Position translation | Shift earlier ordinary body; own-body, declaration and other-body positions | Existing encode/decode translates own/declaration positions and refuses another body | Existing coordinate and BodyReplay rows passed |
+| Imported origin refusal | Real admitted imported generic completion | Imported template/application descriptors absent, local descriptors present | Existing ImportFacts whole-layer row passed |
+
 Exact production regions for the coordinator's verbatim MIR5 copy:
 
 - `Binding/BodyReuse.fs`: public `Coordinates` with `Spans` and optional own-body
-  span; `remapCoordinates` retains equal canonical owners and drops conflicts.
+  span; `withApplications` inherits explicit template owners and drops conflicts.
   Existing `spans`, `holds`, `span`, `encode` and `decode` algorithms are unchanged.
 - `SemanticModel.fs`: `DeclarationModuleTable.SourceBodies` stores raw known
   ordinary body spans, avoiding a model dependency on later BodyReuse types.
@@ -18,16 +33,30 @@ Exact production regions for the coordinator's verbatim MIR5 copy:
 - `Hir/HirLowering.fs`: reconstructs one table through `BodyReuse.spans`, accepts
   only held spans, assigns generated closure/defer descriptors through
   `GeneratedOrigin.Declaration`, and local instances through their explicit
-  template identity. The source-free builtin fixture has an empty map.
-- `Imports/ImportedGenericHir.fs`: remaps existing descriptors at both current
-  canonical function-completion boundaries. It invents no imported origin.
+  template identity using `withApplications`. The source-free builtin fixture
+  has an empty map.
+- `Imports/ImportedGenericHir.fs`: preserves descriptors on actual declaration
+  and generated headers, discards stale application entries and derives the
+  final applications through `withApplications` from their completed template
+  origins. Neither application-alias boundary remaps declaration metadata.
 
 Unknown/imported origins and header-affecting bare-fails bodies have no descriptor;
 conflicting canonical owners lose theirs. Missing entries require reuse refusal.
 No display name, counter or range containment infers an enclosing source owner.
 MIR5 owns UncheckedMir transport and typed identity/source-table rewriting.
 
-Final focused execution: 6/6, zero skips, TRX
+Generation-3 final focused execution: 10/10, zero skips, TRX
+`76b2f0b76a584c72ac6d6b8a7042b552`; raw log
+`.buk/front5-g3/coordinate-focus-settled.log`. The earlier selections are
+preserved: `14122fde2dfe46958a2c8ec6f1bda49d` (6/7; added empty defer fixture
+rejected SEM154) and `b85b084bfa9042bd923a3d532d2d4673` (9/10; added nested
+generic fixture omitted explicit take and was rejected SEM120). Both fixture
+errors were corrected; neither was a production invariant failure. Compiler
+and test Release builds have zero warnings/errors; Fantomas passes. Repository
+check passes, with architecture 33/33, zero skips; raw log
+`.buk/front5-g3/coordinate-check.log`.
+
+Generation-2 focused execution: 6/6, zero skips, TRX
 `b4ae4a10726442279ad1587ee381a5ff`; raw log
 `.buk/front5-g2/coordinate-final-focus.log`. Four HIR rows cover moved bodies,
 other-body positions, closure/defer ownership, missing/header-affecting sources
