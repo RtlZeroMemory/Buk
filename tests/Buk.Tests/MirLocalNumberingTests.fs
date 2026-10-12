@@ -3,6 +3,8 @@
 // application local maps it relies on. `MirLocalNumberingTests` is an xUnit class of the MIR
 // domain.
 // What it does:
+// Also pins total typed MIR identity translation through semantic constant/atomic/unsafe
+// leaves, function headers, cleanup and continuation metadata, and source coordinates.
 // Pins that a template-to-copy local map fails closed: a template local without a copy (or a
 // copy without a template local) is an invariant failure at every owner that maps through an
 // application (instantiation's body rewrite, the boundary-loan program, borrow diagnostics),
@@ -264,4 +266,437 @@ type MirLocalNumberingTests() =
                     candidate)
 
         Assert.Throws<InvalidOperationException>(fun () -> program forged |> ignore)
+        |> ignore
+
+// MIR product translation must visit semantic leaves as well as locals. These raw shapes
+// assert exact rewritten operands; a roundtrip alone could hide an identity missed both ways.
+[<Trait("Slice", "mir"); Trait("Category", "MirIdentity")>]
+type MirIdentityTranslationTests() =
+    static let mapping =
+        { BoundRewrite.identity with
+            Type = TypeId.value >> ((+) 100) >> TypeId.create
+            Field = FieldId.value >> ((+) 200) >> FieldId.create
+            Case = CaseId.value >> ((+) 300) >> CaseId.create
+            Function = FunctionId.value >> ((+) 400) >> FunctionId.create
+            Body = BodyId.value >> ((+) 500) >> BodyId.create
+            Local = LocalId.value >> ((+) 600) >> LocalId.create
+            Cleanup = CleanupId.value >> ((+) 700) >> CleanupId.create
+            Interface = InterfaceId.value >> ((+) 800) >> InterfaceId.create
+            Range = fun range -> { range with Start = range.Start + 900 } }
+
+    static let block = BlockId.value >> ((+) 1000) >> BlockId.create
+
+    static let item kind typeId : MirValue =
+        { Kind = kind
+          Type = TypeId.create typeId }
+
+    static let local = item (MirLoadLocal(LocalId.create 1)) 2
+    static let translatedLocal = item (MirLoadLocal(LocalId.create 601)) 102
+
+    static let evidence start =
+        { Site = UnsafeSiteId.create "Main" "Value" AssumeAlignment (TextRange.create start 3)
+          Reason = "aligned by caller"
+          AssertedProofClasses = Set.singleton AlignmentProof }
+
+    [<Fact>]
+    member _.``MIR semantic operands include constant atomic unsafe and callable leaves``() =
+        let constant subject interfaceId argument parameter valueType =
+            { ValueType = TypeId.create valueType
+              Expression =
+                ScalarBinary(
+                    { ValueType = TypeId.create valueType
+                      Expression =
+                        ScalarAssociatedConstant
+                            { Subject = TypeId.create subject
+                              Interface = InterfaceId.create interfaceId
+                              Arguments = [ TypeId.create argument ]
+                              Name = "Length" } },
+                    BoundAdd,
+                    { ValueType = TypeId.create valueType
+                      Expression = ScalarParameter(TypeId.create parameter) }
+                ) }
+
+        let atomic exchanged mismatch spurious =
+            { Orders = [ AtomicAcquireRelease; AtomicAcquire ]
+              ResultCases =
+                Some
+                    { Exchanged = CaseId.create exchanged
+                      Mismatch = CaseId.create mismatch
+                      Spurious = Some(CaseId.create spurious) } }
+
+        let rows =
+            [ MirConstantParameter(TypeId.create 3), MirConstantParameter(TypeId.create 103)
+              MirScalarConstantRecipe(constant 3 4 5 6 7), MirScalarConstantRecipe(constant 103 804 105 106 107)
+              MirFunctionAddress(FunctionId.create 3), MirFunctionAddress(FunctionId.create 403)
+              MirInterfaceMethodAddress(TypeId.create 3, InterfaceId.create 4, FunctionId.create 5, [ TypeId.create 6 ]),
+              MirInterfaceMethodAddress(
+                  TypeId.create 103,
+                  InterfaceId.create 804,
+                  FunctionId.create 405,
+                  [ TypeId.create 106 ]
+              )
+              MirInterfaceCall(
+                  TypeId.create 3,
+                  InterfaceId.create 4,
+                  FunctionId.create 5,
+                  [ local ],
+                  [ TypeId.create 6 ]
+              ),
+              MirInterfaceCall(
+                  TypeId.create 103,
+                  InterfaceId.create 804,
+                  FunctionId.create 405,
+                  [ translatedLocal ],
+                  [ TypeId.create 106 ]
+              )
+              MirUnary(MirViewFromRaw(evidence 10), local), MirUnary(MirViewFromRaw(evidence 910), translatedLocal)
+              MirBinary(local, MirSpanFromRaw(evidence 11), local),
+              MirBinary(translatedLocal, MirSpanFromRaw(evidence 911), translatedLocal)
+              MirUnary(MirFailureSetTest [ TypeId.create 3; TypeId.create 4 ], local),
+              MirUnary(MirFailureSetTest [ TypeId.create 103; TypeId.create 104 ], translatedLocal)
+              MirUnary(MirProcessArgument(FunctionId.create 3), local),
+              MirUnary(MirProcessArgument(FunctionId.create 403), translatedLocal)
+              MirBinary(local, MirScopeSpawn(FunctionId.create 3), local),
+              MirBinary(translatedLocal, MirScopeSpawn(FunctionId.create 403), translatedLocal)
+              MirAtomicOperation(AtomicCompareExchangeWeak, atomic 3 4 5, [ local ]),
+              MirAtomicOperation(AtomicCompareExchangeWeak, atomic 303 304 305, [ translatedLocal ])
+              MirProduct(TypeId.create 3, [ FieldId.create 4, local ]),
+              MirProduct(TypeId.create 103, [ FieldId.create 204, translatedLocal ])
+              MirSumCase(TypeId.create 3, CaseId.create 4, [ local ]),
+              MirSumCase(TypeId.create 103, CaseId.create 304, [ translatedLocal ])
+              MirCasePayload(local, CaseId.create 3, FieldId.create 4, true),
+              MirCasePayload(translatedLocal, CaseId.create 303, FieldId.create 204, true)
+              MirFixedArrayRepeat(local, DependentExtent(TypeId.create 3)),
+              MirFixedArrayRepeat(translatedLocal, DependentExtent(TypeId.create 103))
+              MirScratchAllocator(LocalId.create 3, DependentExtent(TypeId.create 4)),
+              MirScratchAllocator(LocalId.create 603, DependentExtent(TypeId.create 104))
+              MirInvokeSuccess(BlockId.create 3), MirInvokeSuccess(BlockId.create 1003)
+              MirInvokeFailure(BlockId.create 3), MirInvokeFailure(BlockId.create 1003) ]
+
+        for original, expected in rows do
+            Assert.Equal(item expected 102, MirIdentityRename.value mapping block (item original 2))
+
+    [<Fact>]
+    member _.``MIR cleanup and continuation metadata translate every nested identity``() =
+        let place root owner field typeId : MirRollbackPlace =
+            { Root = LocalId.create root
+              FieldPath = [ TypeId.create owner, FieldId.create field ]
+              Type = TypeId.create typeId }
+
+        let rawPlace = place 1 2 3 4
+        let mappedPlace = place 601 102 203 104
+
+        let rawAction = MirStaticPlaceCleanup(rawPlace, FunctionId.create 5)
+        let mappedAction = MirStaticPlaceCleanup(mappedPlace, FunctionId.create 405)
+
+        let cancellation rollback action : MirCancellationPlan =
+            { Origins = [ MirCanonicalPlaceCleanup rollback, action ]
+              Actions = [ action ]
+              ReclaimOrigins = [ rollback ]
+              Reclaims = [ rollback ] }
+
+        let rawPlan = cancellation rawPlace rawAction
+        let mappedPlan = cancellation mappedPlace mappedAction
+
+        let closure target field typeId cleanup : MirClosureCleanupPlan =
+            let action =
+                MirClosureStaticCleanup(FieldId.create field, TypeId.create typeId, FunctionId.create target)
+
+            { Origins = [ MirRegisteredCleanup(CleanupId.create cleanup), action ]
+              Actions = [ action ]
+              Reclaims = [ FieldId.create field, TypeId.create typeId ] }
+
+        let rawClosure =
+            MirClosedThunk(
+                FunctionId.create 5,
+                [ FieldId.create 3, local ],
+                TypeId.create 2,
+                Some(TypeId.create 4),
+                closure 5 3 2 6
+            )
+
+        let mappedClosure =
+            MirClosedThunk(
+                FunctionId.create 405,
+                [ FieldId.create 203, translatedLocal ],
+                TypeId.create 102,
+                Some(TypeId.create 104),
+                closure 405 203 102 706
+            )
+
+        Assert.Equal(item mappedClosure 102, MirIdentityRename.value mapping block (item rawClosure 2))
+
+        let instructions =
+            [ MirDeclareLocal(LocalId.create 1, true, TypeId.create 2),
+              MirDeclareLocal(LocalId.create 601, true, TypeId.create 102)
+              MirStoreField(LocalId.create 1, [ TypeId.create 2, FieldId.create 3 ], local),
+              MirStoreField(LocalId.create 601, [ TypeId.create 102, FieldId.create 203 ], translatedLocal)
+              MirRegisterCleanup(CleanupId.create 6, rawAction), MirRegisterCleanup(CleanupId.create 706, mappedAction)
+              MirStorageReclaim rawPlace, MirStorageReclaim mappedPlace
+              MirSuspendPoint(
+                  7,
+                  Some(BlockId.create 8),
+                  [ LocalId.create 1 ],
+                  [ LocalId.create 9 ],
+                  rawPlan,
+                  Some rawPlan
+              ),
+              MirSuspendPoint(
+                  7,
+                  Some(BlockId.create 1008),
+                  [ LocalId.create 601 ],
+                  [ LocalId.create 609 ],
+                  mappedPlan,
+                  Some mappedPlan
+              ) ]
+
+        for original, expected in instructions do
+            Assert.Equal(expected, MirIdentityRename.instruction mapping block original)
+
+        let terms =
+            [ MirInvokeFailurePanic(
+                  FunctionId.create 5,
+                  [ local ],
+                  BlockId.create 6,
+                  BlockId.create 7,
+                  BlockId.create 8
+              ),
+              MirInvokeFailurePanic(
+                  FunctionId.create 405,
+                  [ translatedLocal ],
+                  BlockId.create 1006,
+                  BlockId.create 1007,
+                  BlockId.create 1008
+              )
+              MirBoxCreate(
+                  TypeId.create 2,
+                  TypeId.create 3,
+                  [ local ],
+                  BlockId.create 6,
+                  BlockId.create 7,
+                  Some
+                      { Initializer = FunctionId.create 5
+                        Panic = Some(BlockId.create 8) }
+              ),
+              MirBoxCreate(
+                  TypeId.create 102,
+                  TypeId.create 103,
+                  [ translatedLocal ],
+                  BlockId.create 1006,
+                  BlockId.create 1007,
+                  Some
+                      { Initializer = FunctionId.create 405
+                        Panic = Some(BlockId.create 1008) }
+              )
+              MirCheckedBinaryFailure(
+                  local,
+                  MirAdd,
+                  local,
+                  TypeId.create 2,
+                  TypeId.create 3,
+                  CaseId.create 4,
+                  CaseId.create 5,
+                  BlockId.create 6,
+                  BlockId.create 7,
+                  Some local,
+                  Some local
+              ),
+              MirCheckedBinaryFailure(
+                  translatedLocal,
+                  MirAdd,
+                  translatedLocal,
+                  TypeId.create 102,
+                  TypeId.create 103,
+                  CaseId.create 304,
+                  CaseId.create 305,
+                  BlockId.create 1006,
+                  BlockId.create 1007,
+                  Some translatedLocal,
+                  Some translatedLocal
+              ) ]
+
+        for original, expected in terms do
+            Assert.Equal(expected, MirIdentityRename.terminator mapping block original)
+
+    [<Fact>]
+    member _.``complete function and source-point translation use the same mappings``() =
+        let bound =
+            Helpers.bind "module Main; export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let _, lowered = ApplicationLocalsShape.parts (box (Pipeline.lower builtins hir))
+        let original = lowered.Functions.Head
+
+        let roles typeOffset fieldOffset caseOffset : RuntimeHostSemanticRoles =
+            { ConfigType = TypeId.create (1 + typeOffset)
+              ConfigRepresentationType = TypeId.create (2 + typeOffset)
+              ConfigRepresentationField = FieldId.create (3 + fieldOffset)
+              WorkerCountField = FieldId.create (4 + fieldOffset)
+              QueueCapacityField = FieldId.create (5 + fieldOffset)
+              FrameCapacityField = FieldId.create (6 + fieldOffset)
+              FrameBytesField = FieldId.create (7 + fieldOffset)
+              RunErrorType = TypeId.create (8 + typeOffset)
+              StartErrorCase = CaseId.create (9 + caseOffset)
+              StartErrorField = FieldId.create (10 + fieldOffset)
+              BodyErrorCase = CaseId.create (11 + caseOffset)
+              BodyErrorField = FieldId.create (12 + fieldOffset)
+              CapacityErrorCase = CaseId.create (13 + caseOffset)
+              CapacityErrorField = FieldId.create (14 + fieldOffset)
+              PanicErrorCase = CaseId.create (15 + caseOffset)
+              PanicErrorField = FieldId.create (16 + fieldOffset)
+              CapacityErrorType = TypeId.create (17 + typeOffset)
+              FrameSlotsExhaustedCase = CaseId.create (18 + caseOffset)
+              FrameTooLargeCase = CaseId.create (19 + caseOffset) }
+
+        let awaitPoint localOffset cleanupOffset blockOffset : MirAwaitPoint =
+            let origins =
+                [ MirRegisteredCleanup(CleanupId.create (6 + cleanupOffset)),
+                  MirCallableCleanup(LocalId.create (4 + localOffset), TypeId.create 2) ]
+
+            let plan: MirCancellationPlan =
+                { Origins = origins
+                  Actions = []
+                  ReclaimOrigins = []
+                  Reclaims = [] }
+
+            { Point = 1
+              BlockId = BlockId.create (10 + blockOffset)
+              InstructionIndex = 0
+              InvokeBlockId = Some(BlockId.create (11 + blockOffset))
+              LiveLocals = [ LocalId.create (4 + localOffset) ]
+              PendingLiveLocals = [ LocalId.create (5 + localOffset) ]
+              FrameClosureSites =
+                [ { Block = BlockId.create (10 + blockOffset)
+                    Position = 0
+                    Ordinal = 2 } ]
+              Cancellation = plan
+              InvokeCancellation = Some plan }
+
+        let expectedAwait =
+            let point = awaitPoint 600 700 1000
+
+            let plan =
+                { point.Cancellation with
+                    Origins =
+                        [ MirRegisteredCleanup(CleanupId.create 706),
+                          MirCallableCleanup(LocalId.create 604, TypeId.create 102) ] }
+
+            { point with
+                Cancellation = plan
+                InvokeCancellation = Some plan }
+
+        let raw =
+            { original with
+                FunctionId = FunctionId.create 1
+                BodyId = BodyId.create 2
+                OwnerTypeId = Some(TypeId.create 3)
+                RuntimeHostRoles = Some(roles 0 0 0)
+                AwaitPlan = [ awaitPoint 0 0 0 ]
+                Parameters =
+                    [ { LocalId = LocalId.create 4
+                        Role = Ordinary
+                        Mode = Take
+                        Type = TypeId.create 5 } ]
+                ResultType = TypeId.create 6
+                FailureType = Some(TypeId.create 7)
+                TakeFailureDispositions = [ 0, [ Transferred(TypeId.create 8); Discharged(FunctionId.create 9) ] ]
+                Blocks =
+                    [ { Id = BlockId.create 10
+                        Instructions = []
+                        Terminator = Some(MirReturn local) } ] }
+
+        let expected =
+            { raw with
+                FunctionId = FunctionId.create 401
+                BodyId = BodyId.create 502
+                OwnerTypeId = Some(TypeId.create 103)
+                RuntimeHostRoles = Some(roles 100 200 300)
+                AwaitPlan = [ expectedAwait ]
+                Parameters =
+                    [ { LocalId = LocalId.create 604
+                        Role = Ordinary
+                        Mode = Take
+                        Type = TypeId.create 105 } ]
+                ResultType = TypeId.create 106
+                FailureType = Some(TypeId.create 107)
+                TakeFailureDispositions = [ 0, [ Transferred(TypeId.create 108); Discharged(FunctionId.create 409) ] ]
+                Blocks =
+                    [ { Id = BlockId.create 1010
+                        Instructions = []
+                        Terminator = Some(MirReturn translatedLocal) } ] }
+
+        Assert.Equal(expected, MirIdentityRename.function' mapping block raw)
+        Assert.Equal(raw, MirIdentityRename.function' BoundRewrite.identity id raw)
+
+        let point: MirSourcePoint =
+            { FunctionId = FunctionId.create 1
+              BlockId = BlockId.create 2
+              Index = 3
+              Origin = TextRange.create 4 5 }
+
+        Assert.Equal(
+            { point with
+                FunctionId = FunctionId.create 401
+                BlockId = BlockId.create 1002
+                Origin = TextRange.create 904 5 },
+            MirIdentityRename.sourcePoint mapping block point
+        )
+
+    [<Fact>]
+    member _.``an unmapped nested MIR identity cannot silently remain dense``() =
+        let rejecting =
+            { BoundRewrite.identity with
+                Type =
+                    fun typeId ->
+                        if typeId = TypeId.create 2 then
+                            typeId
+                        else
+                            invalidOp "unmapped type" }
+
+        let original = item (MirFixedArrayRepeat(local, DependentExtent(TypeId.create 3))) 2
+
+        Assert.Throws<InvalidOperationException>(fun () -> MirIdentityRename.value rejecting id original |> ignore)
+        |> ignore
+
+    [<Fact>]
+    member _.``MIR source coordinates share the body declaration layer owner and refuse another body``() =
+        let before = BodyReuse.spans [ 10, 30; 40, 60 ]
+        let after = BodyReuse.spans [ 10, 60; 70, 90 ]
+
+        let translate position =
+            BodyReuse.encode before (Some(40, 60)) position
+            |> Option.map (BodyReuse.decode after (Some(70, 90)))
+            |> Option.defaultWith (fun () -> invalidOp "unrepresentable source coordinate")
+
+        let mapping =
+            { BoundRewrite.identity with
+                Range =
+                    fun range ->
+                        TextRange.create
+                            (translate range.Start)
+                            (translate (TextRange.finish range) - translate range.Start) }
+
+        let point: MirSourcePoint =
+            { FunctionId = FunctionId.create 1
+              BlockId = BlockId.create 2
+              Index = 3
+              Origin = TextRange.create 45 3 }
+
+        Assert.Equal(
+            { point with
+                Origin = TextRange.create 75 3 },
+            MirIdentityRename.sourcePoint mapping id point
+        )
+
+        Assert.Equal(65, translate 35)
+
+        Assert.Throws<InvalidOperationException>(fun () ->
+            MirIdentityRename.sourcePoint
+                mapping
+                id
+                { point with
+                    Origin = TextRange.create 15 2 }
+            |> ignore)
         |> ignore

@@ -422,11 +422,16 @@ module internal MirLowering =
         let guardCopyBlocks = ResizeArray<BlockDraft list>()
 
         let renameBlocks (blocks: BlockDraft list) local cleanup =
+            let mapping =
+                { BoundRewrite.identity with
+                    Local = local
+                    Cleanup = cleanup }
+
             for block in blocks do
                 for index in 0 .. block.Instructions.Count - 1 do
-                    block.Instructions[index] <- MirIdentityRename.instruction local cleanup block.Instructions[index]
+                    block.Instructions[index] <- MirIdentityRename.instruction mapping id block.Instructions[index]
 
-                block.Terminator <- block.Terminator |> Option.map (MirIdentityRename.terminator local cleanup)
+                block.Terminator <- block.Terminator |> Option.map (MirIdentityRename.terminator mapping id)
 
         // Gives a later guard copy fresh locals for everything it declares; returns the
         // original local -> (copy, type) map so the caller can join its pattern bindings.
@@ -5031,25 +5036,20 @@ module internal MirLowering =
                 | _ -> ()
 
         // The complete function in its own local numbering (T4.5).
-        let local = LocalNumbering.local numbering
+        let mapping =
+            { BoundRewrite.identity with
+                Local = LocalNumbering.local numbering }
 
         { function' with
-            Parameters =
-                function'.Parameters
-                |> List.map (fun parameter ->
-                    { parameter with
-                        LocalId = local parameter.LocalId })
             Blocks =
                 drafts
                 |> Seq.map (fun draft ->
                     ({ Id = draft.Id
-                       Instructions =
-                         draft.Instructions
-                         |> Seq.map (MirIdentityRename.instruction local id)
-                         |> List.ofSeq
-                       Terminator = draft.Terminator |> Option.map (MirIdentityRename.terminator local id) }
+                       Instructions = List.ofSeq draft.Instructions
+                       Terminator = draft.Terminator }
                     : MirBlock))
-                |> Seq.toList },
+                |> Seq.toList }
+        |> MirIdentityRename.function' mapping id,
         (sourcePoints |> Seq.toList)
 
     let lowerWithWork (recorder: MirWorkRecorder) builtins (verifiedHir: VerifiedHir) =

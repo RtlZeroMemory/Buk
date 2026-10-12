@@ -38,6 +38,7 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 | Row | Obligation / owning mechanism | Disposition | Evidence / required result |
 | --- | --- | --- | --- |
 | A.1 | Phase A matrix and <=60-line design note committed and branch pushed | done | `1c93b295` pushed; coordinator GO received; no execution claimed at that checkpoint |
+| ID.0 | REPAIR prerequisite: extend the existing exhaustive MIR walk to semantic/function/block/header/cleanup/constant/unsafe/source identities | implemented-unverified | One MirIdentityRename owner, used by existing lowering/local allocation; shared BoundRewrite scalar/atomic/unsafe/extent/take leaves (S5-R10), exact FRONT5 BodyReuse visibility diff from `6defc961` (S5-R8). Focused 58/58; expanded identity/family/work/body-replay/PerfParity/architecture/FactProducer 707/707. Whole-corpus/numeric/final checks remain |
 | ID.1 | NEW: total dense-to-stable maps, extending `MirIdentityRename` in `MirLocals.fs` | open | Every identity in retained MIR and its product metadata has a canonical owner; no implicit unchanged-ID fallback |
 | ID.2 | Stable translation back into the current snapshot for lowering, contracts and verification | open | Shifted re-commit equals fresh MIR, diagnostics, work and admission |
 | ID.3 | NEW: function-local environment slices at `MirLowering`, `MirSummaryScheduler`, `MirFlowVerification` | open | Record all positive/absent reads and preserve fail-closed uncovered-read handling |
@@ -111,7 +112,7 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 
 ## Phase A observations and shared questions
 
-At the base, `MirIdentityRename` rewrites local/cleanup IDs, not the complete
+At the base, `MirIdentityRename` rewrote local/cleanup IDs, not the complete
 semantic identity graph. `MirLowered` binds a whole lowering environment;
 `Verified` binds a whole flow/borrow environment plus per-function slices.
 `MirMaterialization` owns mutable substitution catalogs, counters and interning.
@@ -124,3 +125,31 @@ obligation. No new implementation or execution result is claimed here.
 Questions to settle in GO: the shared canonical task/result/work merge
 interface; FRONT5's source-coordinate descriptor seam into MIR using the one
 BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
+
+## Execution log
+
+- `1c93b295` ordinary capacity baseline: 2/2 passed, TRX
+  `a467dc9d842643929b72b9034de16de1`.
+- `44a215ac` aggregate capacity addition: 3/3 passed, TRX
+  `8a468d96041848899f00d0f80beeb559`; summary
+  `.buk/perf/mir5-capacity-trx.json`. Work 508/1,049; maxima
+  507/508/1,048/1,049. No output/work policy changed.
+- Typed walk's first build failed because F# selected `SemanticField` for an
+  unannotated recursive `mapping` argument. Explicit `IdentityMapping` types
+  repair inference; this was a compile failure, not an exactness attempt.
+- Typed walk focused selection: 58/58 passed, own TRX
+  `47dae416c20e4a19bd7b53c31d8b13c7`: BodyReuseParity (22),
+  MirIdentityTranslation (4), MirLocalNumbering (7), MirQueryFamily (20),
+  MirWork (5). No filter-only claim.
+- Expanded typed-walk selection after runtime/await/coordinate cases and unused
+  semantic-leaf alias removal: 707/707 passed, own TRX
+  `ba2256d9338545b78a17ca92efbcf5ec`, through the default heavy wrapper with
+  inner-loop processor count 2. Filter:
+  `Category=MirIdentity|Category=MirFamily|FullyQualifiedName~MirWorkTests|FullyQualifiedName~BodyReuseParityTests|Category=PerfParity|Slice=architecture|FullyQualifiedName~FactProducerGate`.
+  Existing goldens unchanged; stable-product key/slice/replay wiring is pending.
+- `check` passes on this typed-walk candidate: truth, format, build, architecture,
+  33/33 architecture-gate tests (TRX `b2818da6c33e4232b8f637974ade288e`), locks,
+  scalars and diff-check. No whole-member/full-suite clearance is claimed.
+- `git diff 6defc961 -- src/Buk.Semantics/Binding/BodyReuse.fs` is empty:
+  FRONT5's approved coordinate visibility seam is identical. Search finds no
+  displaced `SemanticIdentity.unary/binary/associatedSelection` references.
