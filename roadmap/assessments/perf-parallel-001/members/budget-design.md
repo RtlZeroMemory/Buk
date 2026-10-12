@@ -1,7 +1,8 @@
-# BUDGET: proposed WorkerBudget contract
+# BUDGET: accepted WorkerBudget contract
 
-Phase A at base `2d5e2a3b`; awaiting GO. Readers: PARTS, FRONT5, MIR5, INT, scheduler reviewers.
-## Exact proposed API (`Buk.Base`, `WorkerBudget.fs`)
+S5-R6 accepts Phase A 80623c9e; S5-R7 adds the recorder and single-flight foundation.
+
+## Exact API (Buk.Base, WorkerBudget.fs)
 
 ```fsharp
 [<Sealed>]
@@ -13,48 +14,47 @@ type WorkerBudget =
     member Run: cancellation: CancellationToken * action: (unit -> 'T) -> 'T
     member Map: jobs: int * cancellation: CancellationToken * inputs: 'T array * work: ('T -> 'U) -> 'U array
     member Await: cancellation: CancellationToken * demanded: Task<'T> -> 'T
+    member SingleFlight: comparer: IComparer<'K> * cycle: ('K list -> 'T) -> WorkerSingleFlight<'K,'T>
+type WorkerSingleFlight<'K,'T> =
+    member Demand: cancellation: CancellationToken * key: 'K * compute: (unit -> 'T) -> 'T
 module WorkerBudget =
     val create: logicalProcessors: int -> configured: int -> WorkerBudget
     val shared: WorkerBudget
     val resolveJobs: logicalProcessors: int -> defaultJobs: int -> optionValue: string option -> environmentValue: string option -> Result<int, string>
 ```
-`create` rejects non-positive inputs; capacity is min(configured, logicalProcessors).
-`shared` is the sole production counting owner, with the logical-CPU ceiling. Inject it into
-requests; isolated test budgets exercise controlled schedules. `resolveJobs` selects explicit
-option, then BUK_JOBS, then request default; selected invalid/zero/negative/overflow text fails.
-CLI/host default logical CPUs; test-host default 1. Jobs never enters keys or output.
-Recommendation requiring ruling: jobs limits each request's scheduling width, while all
-requests use one shared CPU ceiling. This keeps concurrent test requests from multiplying pools
-and permits explicit parity jobs 2/8 without mutating process-wide state between requests.
 
-`Acquire` is a synchronous same-thread scope. The first scope takes a cancelable counting
-permit; nested scopes on that physical worker reuse it. Dispose releases exactly once,
-including exception/cancellation. Ownership is thread-local, never inherited by child tasks.
-`Run` wraps Acquire in `use`; native cleanup stays inside it. `Map` uses at most min(jobs,
-Capacity, input count) active workers and stores results by input index. Its caller suspends
-any held permit while joining, then restores ownership; jobs 1 uses the same owning scheduler.
-External cancellation and thrown failures drain all started workers before returning/throwing;
-exception selection is canonical input order. Typed source errors stay captured task results.
+create rejects non-positive inputs; capacity = min(configured, CPUs). shared is the CPU ceiling; jobs
+limits batch width. Explicit option wins over BUK_JOBS, then request default; selected invalid
+text refuses work. CLI/host default logical CPUs; in-process default 1 even with UserStore.
+Jobs enters no product/output identity. Isolated test budgets control schedules.
 
-Demanded queries retain their own single-flight/cycle state outside this budget. The waiting
-worker claims and executes an unstarted demand through `Run` inline, using its existing permit.
-If another worker owns it, `Await` suspends the waiter's permit for the wait and restores it
-before continuation. No occupied permit waits for another queued permit. Neither Map nor Await
-touches QueryExecutor; worker work/diagnostics merge at the existing canonical owner.
+Acquire is synchronous and same-thread. Nested scopes reuse a physical permit; child tasks
+never inherit it. Dispose releases once. Run scopes acquisition and native cleanup.
+Map writes canonical-index slots, limits active workers and executes nested batches inline.
+Joins and Await surrender any held permit and restore it before catch/finally resumes.
+Started work drains on failure/cancellation; thrown failures select canonical input order.
+Typed source failures remain values until the domain's canonical merge.
 
-## Owners, data flow and verification
+SingleFlight claims a fresh demand and runs it inline, or awaits its current owner.
+Its request-local registry is coordination, not retained products. Logical dependency paths
+flow to child tasks; permits do not. Sorted iterative wait-graph traversal detects cycles
+and rotates the actual directed cycle to its least key, repeating that key at the end.
+The domain callback constructs the outcome. Exceptions/cancellation remove failed flights;
+waiter cancellation preserves the running owner. No QueryExecutor mutation occurs here.
 
-`BuildRequest` resolves environment/CLI jobs once; `CompilationWork` exposes `Workers` and
-`Jobs`; request/session/driver inputs carry them to FRONT5/MIR5/PARTS. Backend entry points
-carry the same budget and cancellation to `LlvmModule.withModule`; raw test callers explicitly
-use the test-host budget. Delete `nativeEmissionGate`, retain `withModuleCore` as the sole route.
-Current `initialization` is an F# lazy; context, module and target machine are created and
-disposed per `withModuleCore`; pass options and object buffers are local. Inspect sibling
-lowering state before removal. Register file/owner, test affinity and architecture lock ban.
+## Recorder and data flow
 
-Risks: inherited leases, nested joins, cancellation during permit restoration, native globals,
-and accidentally charging/mutating the single-thread executor on workers. Controlled saturation
-tests cover scheduler risks; sixteen-program serial/concurrent bytes and native suites cover
-LLVM. KILL: any concurrent LLVM corruption is reported and stops concurrent emission.
-Pricing: post-GO interleaved parent/candidate N ≥ 5 for gains; private stores; jobs 1/2/8
-through the heavy wrapper. No Phase A measurement or sprint-gate claim.
+Buk.Semantics.QueryWorkRecorder.Record(limit, maximum, amount, calls, distinct) preserves
+the displaced Query.fs run collector exactly; Take(): WorkCharge list flushes/drains.
+One worker owns one recorder. Query's existing capture, child recipes and replay use it;
+the executor alone decides capacity at canonical merge. The old collector is deleted.
+
+BuildRequest carries Workers, JobsOverride and DefaultJobs; CompilationWork exposes Workers
+and resolved Jobs. Driver inputs/session carry them without keying them. Session creation
+returns configuration failures before constructing a driver. Driver query compute envelopes
+count root phase work within existing cancellation/accounting. Backend entries take the same
+budget and token; LlvmModule.withModule scopes every route. nativeEmissionGate is deleted.
+Context/module/machine/options/buffer/builders and cleanup state are emission-local; target
+initialization remains a thread-safe lazy. Controlled tests cover counters/cycles/retries;
+sixteen-program serial/concurrent bytes cover LLVM. KILL is any concurrent LLVM corruption.
+Pricing stays indicative until interleaved parent/candidate N ≥ 5; no timing gain claimed.

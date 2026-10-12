@@ -230,6 +230,18 @@
       "assembly": "Buk.Backend.Llvm"
     },
     {
+      "id": "worker-budget",
+      "state": "actual",
+      "productionOwner": "Buk.Base.WorkerBudget",
+      "assembly": "Buk.Base"
+    },
+    {
+      "id": "query-work-recorder",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.QueryWorkRecorder",
+      "assembly": "Buk.Semantics"
+    },
+    {
       "id": "llvm-backend",
       "state": "actual",
       "productionOwner": "Buk.Backend.Llvm.Backend",
@@ -634,6 +646,22 @@
   ],
   "implementationGroups": [
     {
+      "id": "worker-budget",
+      "ownerIds": ["worker-budget"],
+      "files": ["src/Buk.Base/WorkerBudget.fs"],
+      "uses": ["base"],
+      "stateLifetime": "One process-wide physical-worker counting ceiling shared by production requests, whose jobs setting limits each batch width. Same-thread nested scopes reuse permits; child tasks inherit demand dependencies but never permits. Batch joins and dependency waits surrender their permit and restore it before continuation. A WorkerSingleFlight registry and its wait graph live for one request, with canonical cycles and no failed or canceled result retained. Isolated test budgets inject controlled capacities.",
+      "constructs": []
+    },
+    {
+      "id": "query-work-recorder",
+      "ownerIds": ["query-work-recorder"],
+      "files": ["src/Buk.Semantics/QueryWorkRecorder.fs"],
+      "uses": ["base"],
+      "stateLifetime": "One worker or query capture owns each ordered charge recorder. Consecutive unit charges coalesce; distinct and non-unit charges preserve their position. Take flushes and drains. The single-threaded QueryExecutor alone replays charges and decides capacity.",
+      "constructs": []
+    },
+    {
       "id": "base",
       "ownerIds": [],
       "files": [
@@ -729,6 +757,7 @@
         "src/Buk.Semantics/FfiHeader.fs"
       ],
       "uses": [
+        "query-work-recorder",
         "base",
         "syntax",
         "project"
@@ -1074,6 +1103,7 @@
         "src/Buk.Backend.Llvm/BackendApi.fs"
       ],
       "uses": [
+        "worker-budget",
         "base",
         "semantic-core",
         "mir",
@@ -1128,6 +1158,7 @@
         "src/Buk.Compiler/Program.fs"
       ],
       "uses": [
+        "worker-budget",
         "syntax",
         "project",
         "semantic-core",

@@ -207,6 +207,7 @@ type SourceParseTests() =
         // new workspace as an invalidated manifest query.
         let edited =
             PackageCompilation.sessionFromSnapshot LibraryCompilationMemo.shared request first.Queries clean.Snapshot
+            |> Helpers.get
 
         for record in
             first.Queries.Records()

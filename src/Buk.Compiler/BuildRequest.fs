@@ -31,6 +31,7 @@ open System.Collections.Frozen
 open System.Collections.Generic
 open System.IO
 open System.Threading
+open Buk.Base
 
 /// Warning lines a request prints at most once each (for example the disabled persistent
 /// cache), on its error writer in human mode and nowhere in JSON mode.
@@ -58,6 +59,12 @@ type BuildRequest =
         Error: TextWriter
         Warnings: RequestWarnings
         Cancellation: CancellationToken
+        /// The host's shared counting owner, independent of this request's configured jobs width.
+        Workers: WorkerBudget
+        /// The parsed build option; None leaves BUK_JOBS and the host default in control.
+        JobsOverride: string option
+        /// CLI/host defaults to logical CPUs; in-process requests keep one even when using a store.
+        DefaultJobs: int
         /// True for the CLI and the compile host, whose builds use the user's persistent
         /// library store; in-process hosts (tests, the borrow-matrix engine) do not.
         UserStore: bool
@@ -118,12 +125,16 @@ module BuildRequest =
           Error = Console.Error
           Warnings = RequestWarnings Console.Error
           Cancellation = CancellationToken.None
+          Workers = WorkerBudget.shared
+          JobsOverride = None
+          DefaultJobs = 1
           UserStore = false }
 
     /// The one-shot CLI request: this process's command line, directory, environment and console.
     let ofCommandLine (arguments: string array) =
         { ofProcess () with
             Arguments = List.ofArray arguments
+            DefaultJobs = WorkerBudget.shared.Capacity
             UserStore = true }
 
     /// Moves this process's current directory to the compiler image directory. A compile host
@@ -141,6 +152,15 @@ module BuildRequest =
         match request.Environment.TryGetValue name with
         | true, value -> value
         | false, _ -> null
+
+    /// Request configuration only: CLI/host defaults to the process ceiling, in-process tests to one.
+    /// This never changes the shared owner, and the selected invalid setting is an error.
+    let jobs request =
+        WorkerBudget.resolveJobs
+            WorkerBudget.shared.Capacity
+            request.DefaultJobs
+            request.JobsOverride
+            (variable "BUK_JOBS" request |> Option.ofObj)
 
     /// The request's verification policy (BUK_VERIFY; decisions VC1, CORPUS1). An unknown value
     /// is an error: a mistyped setting never selects a weaker policy.

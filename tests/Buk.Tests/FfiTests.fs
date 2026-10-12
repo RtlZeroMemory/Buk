@@ -112,7 +112,7 @@ type FfiTests() =
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         Helpers.withArtifactRoot "use-construction-counter" (fun root ->
@@ -1562,7 +1562,12 @@ export func Main(): i32 {
         let foreign = Assert.Single codegen.Abi.ForeignFunctions
         Assert.Equal(Some "test", foreign.NativeDependency)
         Assert.Equal(CAbiDirect [ "integer" ], foreign.Return.Passing)
-        Assert.NotEmpty((Backend.emitInspectedObject codegen |> Helpers.get).ObjectBytes)
+
+        Assert.NotEmpty(
+            (Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None codegen
+             |> Helpers.get)
+                .ObjectBytes
+        )
 
     [<Fact>]
     member _.``Windows C layouts keep long wchar and size identities exact``() =
@@ -1695,7 +1700,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render
+            |> Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("raw_pointer_read", llvm)
@@ -1736,7 +1741,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render
+            |> Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("span_address", llvm)
@@ -2105,7 +2110,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render
+            |> Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("uninitialized_storage", llvm)
@@ -2302,7 +2307,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render
+            |> Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("@Identity", llvm)
@@ -4142,7 +4147,7 @@ name = "{sdkName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4411,7 +4416,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4488,7 +4493,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4561,7 +4566,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4683,7 +4688,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4756,7 +4761,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4827,7 +4832,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4902,7 +4907,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =

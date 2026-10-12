@@ -216,7 +216,11 @@ type OptimizationTests() =
             let forged = { unit with Policy = policy }
             Assert.False(Abi.verify forged)
             Assert.True(Abi.admit forged |> Option.isNone)
-            Assert.Equal(Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'", Backend.emitObject forged)
+
+            Assert.Equal(
+                Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'",
+                Backend.emitObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None forged
+            )
 
         Assert.False(
             Abi.verify

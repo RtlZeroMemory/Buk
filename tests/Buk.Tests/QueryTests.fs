@@ -520,6 +520,7 @@ type QueryTests() =
                     (BuildRequest.ofProcess ())
                     (QueryExecutor(limits))
                     snapshot
+                |> Helpers.get
 
             let budgetParent = session.Candidate(session.Snapshot, QueryExecutor(limits))
             budgetParent.Mir() |> ignore
@@ -575,6 +576,7 @@ type QueryTests() =
                 (BuildRequest.ofProcess ())
                 (QueryExecutor())
                 rejectedSnapshot
+            |> Helpers.get
 
         let freshDiagnostics = rejectedFresh.Diagnostics() |> Helpers.get
 
@@ -654,6 +656,7 @@ type QueryTests() =
                 (BuildRequest.ofProcess ())
                 (QueryExecutor())
                 edited
+            |> Helpers.get
 
         let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
 

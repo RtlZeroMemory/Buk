@@ -14,60 +14,84 @@ module Backend =
     // The verified family is the compiler's route: its caller passes per-pass verification
     // (the request's Paranoid verification policy) from its request. Raw supplied plans are test inputs and run
     // without per-pass verification.
-    let renderVerified verifyEachPass unit = LlvmModule.render verifyEachPass unit
+    let renderVerified workers cancellation verifyEachPass unit =
+        LlvmModule.render workers cancellation verifyEachPass unit
 
-    let emitVerifiedObject verifyEachPass unit =
-        LlvmModule.emitObject verifyEachPass unit
+    let emitVerifiedObject workers cancellation verifyEachPass unit =
+        LlvmModule.emitObject workers cancellation verifyEachPass unit
 
-    let emitVerifiedInspectedObject verifyEachPass unit =
-        LlvmModule.emitInspectedObject verifyEachPass unit
+    let emitVerifiedInspectedObject workers cancellation verifyEachPass unit =
+        LlvmModule.emitInspectedObject workers cancellation verifyEachPass unit
 
-    let emitVerifiedInspectedObjectWithAsyncAbiAnchors verifyEachPass required =
-        LlvmModule.emitInspectedObjectWithAsyncAbiAnchors verifyEachPass required
+    let emitVerifiedInspectedObjectWithAsyncAbiAnchors workers cancellation verifyEachPass required =
+        LlvmModule.emitInspectedObjectWithAsyncAbiAnchors workers cancellation verifyEachPass required
 
-    let emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors verifyEachPass symbols provided required =
-        LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors verifyEachPass symbols provided required
+    let emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
+        workers
+        cancellation
+        verifyEachPass
+        symbols
+        provided
+        required
+        =
+        LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors
+            workers
+            cancellation
+            verifyEachPass
+            symbols
+            provided
+            required
 
-    let emitVerifiedObjectWithAsyncAbiAnchors verifyEachPass required =
-        LlvmModule.emitObjectWithAsyncAbiAnchors verifyEachPass required
+    let emitVerifiedObjectWithAsyncAbiAnchors workers cancellation verifyEachPass required =
+        LlvmModule.emitObjectWithAsyncAbiAnchors workers cancellation verifyEachPass required
 
-    let emitVerifiedLibraryObjectWithAsyncAbiAnchors verifyEachPass symbols provided required =
-        LlvmModule.emitLibraryObjectWithAsyncAbiAnchors verifyEachPass symbols provided required
+    let emitVerifiedLibraryObjectWithAsyncAbiAnchors workers cancellation verifyEachPass symbols provided required =
+        LlvmModule.emitLibraryObjectWithAsyncAbiAnchors workers cancellation verifyEachPass symbols provided required
 
     let private withVerified action (unit: CodegenUnit) =
         match Abi.admit unit with
         | Some verified -> action verified
         | None -> Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'"
 
-    let render unit =
-        withVerified (LlvmModule.render false) unit
+    let render workers cancellation unit =
+        withVerified (LlvmModule.render workers cancellation false) unit
 
-    let renderLibrary symbols unit =
-        withVerified (LlvmModule.renderLibrary false symbols) unit
+    let renderLibrary workers cancellation symbols unit =
+        withVerified (LlvmModule.renderLibrary workers cancellation false symbols) unit
 
-    let renderWithAsyncAbiAnchors required unit =
-        withVerified (LlvmModule.renderWithAsyncAbiAnchors false required) unit
+    let renderWithAsyncAbiAnchors workers cancellation required unit =
+        withVerified (LlvmModule.renderWithAsyncAbiAnchors workers cancellation false required) unit
 
-    let emitObject unit =
-        withVerified (LlvmModule.emitObject false) unit
+    let emitObject workers cancellation unit =
+        withVerified (LlvmModule.emitObject workers cancellation false) unit
 
-    let emitObjectWithAsyncAbiAnchors required unit =
-        withVerified (LlvmModule.emitObjectWithAsyncAbiAnchors false required) unit
+    let emitObjectWithAsyncAbiAnchors workers cancellation required unit =
+        withVerified (LlvmModule.emitObjectWithAsyncAbiAnchors workers cancellation false required) unit
 
-    let emitLibraryObject symbols unit =
-        withVerified (LlvmModule.emitLibraryObject false symbols) unit
+    let emitLibraryObject workers cancellation symbols unit =
+        withVerified (LlvmModule.emitLibraryObject workers cancellation false symbols) unit
 
-    let emitLibraryObjectWithAsyncAbiAnchors symbols provided required unit =
-        withVerified (LlvmModule.emitLibraryObjectWithAsyncAbiAnchors false symbols provided required) unit
+    let emitLibraryObjectWithAsyncAbiAnchors workers cancellation symbols provided required unit =
+        withVerified
+            (LlvmModule.emitLibraryObjectWithAsyncAbiAnchors workers cancellation false symbols provided required)
+            unit
 
-    let emitInspectedObject unit =
-        withVerified (LlvmModule.emitInspectedObject false) unit
+    let emitInspectedObject workers cancellation unit =
+        withVerified (LlvmModule.emitInspectedObject workers cancellation false) unit
 
-    let emitInspectedObjectWithAsyncAbiAnchors required unit =
-        withVerified (LlvmModule.emitInspectedObjectWithAsyncAbiAnchors false required) unit
+    let emitInspectedObjectWithAsyncAbiAnchors workers cancellation required unit =
+        withVerified (LlvmModule.emitInspectedObjectWithAsyncAbiAnchors workers cancellation false required) unit
 
-    let emitInspectedLibraryObject symbols unit =
-        withVerified (LlvmModule.emitInspectedLibraryObject false symbols) unit
+    let emitInspectedLibraryObject workers cancellation symbols unit =
+        withVerified (LlvmModule.emitInspectedLibraryObject workers cancellation false symbols) unit
 
-    let emitInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required unit =
-        withVerified (LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors false symbols provided required) unit
+    let emitInspectedLibraryObjectWithAsyncAbiAnchors workers cancellation symbols provided required unit =
+        withVerified
+            (LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors
+                workers
+                cancellation
+                false
+                symbols
+                provided
+                required)
+            unit

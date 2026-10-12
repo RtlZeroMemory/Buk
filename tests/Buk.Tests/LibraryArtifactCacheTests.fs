@@ -1784,6 +1784,7 @@ type LibraryArtifactCacheTests() =
         let build memo request name =
             let session =
                 PackageCompilation.sessionFromSnapshot memo request (QueryExecutor(limits, measure = true)) snapshot
+                |> Helpers.get
 
             NativeBuild.buildWithSessionMeasured
                 memo

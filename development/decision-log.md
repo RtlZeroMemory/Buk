@@ -6,6 +6,19 @@ or development process. It is the single place where a session looks up
 development documents) carry the resulting normative text; this file records the
 decision, its rationale and its implementation slice.
 
+## 2026-10-12: compiler worker configuration (JOBS1)
+
+Decided by the coordinator under the owner's delegation, PERF-PARALLEL-001 S5-R6.
+`BUK_JOBS` and `bukc build --jobs` select a positive request scheduling width, clamped to
+logical CPUs; the explicit option wins. CLI and compile-host requests default to logical
+CPUs, in-process test requests to 1. Every request shares one process-wide `WorkerBudget`
+counting ceiling, which requests never resize. Explicit test jobs 2/8 still share that ceiling.
+Jobs is configuration only and never enters product keys or output. Invalid selected settings
+refuse work. Same-thread scopes reuse a permit; child tasks acquire their own; joins and
+dependency waits surrender the waiter's permit and restore its scope before continuation.
+Evidence belongs to [T5.1](../roadmap/slices/PERF-PARALLEL-001.md#t51-one-process-wide-worker-budget)
+and the [BUDGET matrix](../roadmap/assessments/perf-parallel-001/members/budget.md).
+
 ## 2026-10-09: compiler performance plan (COMPILER-PERF-PLAN-001)
 
 Decided under the owner's delegation on 9 October 2026 for the accepted

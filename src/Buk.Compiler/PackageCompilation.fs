@@ -603,6 +603,8 @@ module internal PackageCompilation =
                                     "llvm-emit",
                                     fun () ->
                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
+                                            work.Workers
+                                            work.Cancellation
                                             (VerificationPolicy.verifiesEachLlvmPass work.Verification)
                                             symbols
                                             (Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
@@ -1302,17 +1304,21 @@ module internal PackageCompilation =
     /// resolving/locking a graph does not bind it or disturb physical-build error precedence.
     let sessionFromSnapshot libraries (request: BuildRequest) (queries: QueryExecutor) snapshot =
         let limits = queries.Limits
-        CompilerSession(snapshot, queries, request, consumerImports libraries request limits)
+
+        BuildRequest.jobs request
+        |> Result.mapError InfrastructureFailure
+        |> Result.map (fun jobs ->
+            CompilerSession(snapshot, queries, request, jobs, consumerImports libraries request limits))
 
     let private sessionFromLoaded request limits measure loaded =
         loaded
-        |> Result.map (fun (snapshot, linker) ->
+        |> Result.bind (fun (snapshot, linker) ->
             sessionFromSnapshot
                 LibraryCompilationMemo.shared
                 request
                 (QueryExecutor(limits, measure = measure))
-                snapshot,
-            linker)
+                snapshot
+            |> Result.map (fun session -> session, linker))
 
     let createSessionWithLoaderProfileMeasuredAtLinker request limits manifestPath loaderProfile measure linker =
         loadWorkspaceAtLinker request limits manifestPath loaderProfile linker
