@@ -1016,6 +1016,62 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
         phases.Clear()
         counters.Clear()
 
+    /// Runs `request` as a request nested in the current one (ruling R97: a session's repair
+    /// candidate demanding through its parent's executor): it shares the cache, but has its own
+    /// statistics, counters, phase records, work and capacity accounting under the executor's
+    /// limits, and what it reaches is not reached by the current request, so an entry only it
+    /// reached is swept at the current request's end (RetainCurrent). The current request's
+    /// accounting is restored unchanged afterwards. A nested request starts outside every
+    /// evaluation, capture and measurement span.
+    member _.Nested(request: unit -> 'T) : 'T =
+        if stack.Count <> 0 || workCaptures.Count <> 0 || queryWorkCaptures.Count <> 0 then
+            invalidOp "a nested query request cannot start during evaluation"
+
+        let savedEvaluations = requestEvaluations
+        let savedCapacity = lastCapacity
+        let savedWork = Seq.toArray requestWork
+        let savedDistinct = Seq.toArray distinctWork
+        let savedApplied = Seq.toArray appliedQueryWork
+        let savedReached = Seq.toArray reachedInternal
+        let savedPhases = Seq.toArray phases
+        let savedCounters = Seq.toArray counters
+        let savedSpans = Seq.toArray spanStack
+
+        let clear () =
+            requestEvaluations <- 0L
+            lastCapacity <- None
+            requestWork.Clear()
+            distinctWork.Clear()
+            appliedQueryWork.Clear()
+            reachedInternal.Clear()
+            phases.Clear()
+            counters.Clear()
+            spanStack.Clear()
+
+        clear ()
+
+        try
+            request ()
+        finally
+            clear ()
+            requestEvaluations <- savedEvaluations
+            lastCapacity <- savedCapacity
+
+            for KeyValue(key, value) in savedWork do
+                requestWork[key] <- value
+
+            distinctWork.UnionWith savedDistinct
+            appliedQueryWork.UnionWith savedApplied
+            reachedInternal.UnionWith savedReached
+
+            for KeyValue(key, value) in savedPhases do
+                phases[key] <- value
+
+            for KeyValue(key, value) in savedCounters do
+                counters[key] <- value
+
+            spanStack.AddRange savedSpans
+
     member this.Release() =
         if stack.Count <> 0 then
             invalidOp "query backing cannot be released during evaluation"

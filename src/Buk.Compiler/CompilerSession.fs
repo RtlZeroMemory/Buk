@@ -135,8 +135,15 @@ type internal CompilerSession
         MirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) generic
         >> CompilerFailure.localize snapshot.Sources
 
+    // The session's own products (`Diagnostics:entry`, `ObjectFile:Main`, `PackageInterface:entry`,
+    // `Manifest:package`, `SemanticExplanation:*`) are keyed by the snapshot (DRIVER F5, FRONT2
+    // H2): a repair candidate demanding through its parent's executor (R97) never reads the
+    // parent's. They are Demand-class, so a retained executor drops them at each request's end
+    // (RetainCurrent) and no request reads another's under other grants.
+    let snapshotKey = "@" + ContentHash.value snapshot.Identity
+
     let query key compute fingerprint =
-        queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint)
+        queries.Evaluate(QueryKey.create (key + snapshotKey), cancellation, compute, fingerprint)
         |> CompilerFailure.ofQueryResult
 
     // The request's verification policy for this package (decision VC1); an invalid setting

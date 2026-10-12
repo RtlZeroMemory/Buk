@@ -15,6 +15,7 @@ namespace Buk.Tests
 open System
 open System.IO
 open System.Text
+open Buk.Base
 open Buk.Semantics
 open Xunit
 
@@ -123,6 +124,108 @@ type BodyReuseParityTests() =
         // The revert restores the initial snapshot, whose compilation the context still holds whole.
         Assert.Equal(("revert", 0L), bound[3])
         Assert.Equal(("revert", 0L), replayed[3])
+
+    // DRIVER F5 / H2: a session's own products are keyed by its snapshot, so a second snapshot's
+    // session on the same executor (a repair candidate, R97) never reads the first's diagnostics.
+    [<Fact>]
+    member _.``session products of two snapshots on one executor stay apart``() =
+        let pin =
+            BodyReuseParity.package
+                "body-reuse-sessions"
+                [ "src/main.buk", "module Main;\n\nexport func Main(): i32 { return Missing(); }\n" ]
+
+        let request = Buk.Compiler.BuildRequest.ofProcess ()
+
+        let session () =
+            Buk.Compiler.PackageCompilation.createSessionWithPolicyMeasured
+                request
+                QueryLimits.defaults
+                pin.Manifest
+                true
+            |> Helpers.get
+            |> fst
+
+        let first = session ()
+        let broken = first.Diagnostics() |> Helpers.get
+        Assert.NotEmpty broken
+
+        File.WriteAllText(
+            Path.Combine(pin.Root, "src", "main.buk"),
+            "module Main;\n\nexport func Main(): i32 { return 42; }\n"
+        )
+
+        let fixedSnapshot = (session ()).Snapshot
+
+        let second =
+            Buk.Compiler.PackageCompilation.sessionFromSnapshot
+                Buk.Compiler.LibraryCompilationMemo.shared
+                request
+                first.Queries
+                fixedSnapshot
+
+        Assert.Empty(second.Diagnostics() |> Helpers.get)
+        Assert.Equal<Diagnostic list>(broken, first.Diagnostics() |> Helpers.get)
+
+    // R74 (option b): a workspace's retained executor is keyed by its limits, so a product kept
+    // under a large inference budget is never replayed under a smaller one: the smaller request
+    // recomputes and reaches the capacity outcome of a clean build, and the large workspace keeps
+    // its products.
+    [<Fact>]
+    member _.``a product kept under large limits is not replayed under smaller ones``() =
+        let memo = Buk.Compiler.LibraryCompilationMemo.create 4
+        Buk.Compiler.LibraryCompilationMemo.retainWorkspaces memo 4
+
+        let large =
+            { QueryLimits.defaults with
+                MaxInferenceWork = 1000 }
+
+        let small =
+            { QueryLimits.defaults with
+                MaxInferenceWork = 4 }
+
+        let mutable computed = 0
+
+        let body (queries: QueryExecutor) =
+            queries.Evaluate(
+                QueryKey.create<int> "Body:fixture/Main#0@text",
+                Threading.CancellationToken.None,
+                (fun () ->
+                    computed <- computed + 1
+
+                    queries.ChargeWork("inference-work", queries.Limits.MaxInferenceWork, 5L)
+                    |> ignore
+
+                    Ok 1),
+                string >> ContentHash.ofString,
+                QueryAccounting.Internal
+            )
+            : Result<int, QueryError<string>>
+
+        let first, completeFirst =
+            Buk.Compiler.LibraryCompilationMemo.workspaceQueries memo "build|fixture" large true
+
+        Assert.Equal(Ok 1, body first)
+        completeFirst true
+
+        let smaller, completeSmaller =
+            Buk.Compiler.LibraryCompilationMemo.workspaceQueries memo "build|fixture" small true
+
+        Assert.False(obj.ReferenceEquals(first, smaller))
+
+        match body smaller with
+        | Error(QueryError.Capacity capacity) -> Assert.Equal("inference-work", capacity.Limit)
+        | other -> failwithf "expected the clean build's capacity outcome, got %A" other
+
+        Assert.Equal(2, computed)
+        completeSmaller false
+
+        let again, completeAgain =
+            Buk.Compiler.LibraryCompilationMemo.workspaceQueries memo "build|fixture" large true
+
+        Assert.True(obj.ReferenceEquals(first, again))
+        Assert.Equal(Ok 1, body again)
+        Assert.Equal(2, computed)
+        completeAgain true
 
     [<Fact>]
     member _.``a call chain thousands of bodies deep replays without nesting queries``() =
