@@ -60,3 +60,17 @@ coordinator authorizes any missing metadata transport. Existing nested parameter
 keys already come from Binding.registerParameters and DeclarationCompletion.
 Member references bind declared owner and actual member slot with phase-owned
 read validation; missing, conflicting and structurally ambiguous claims refuse.
+
+The coordinator's proposed explicit disposable BUDGET tasks can adapt the
+existing MIR owners without another phase route. A fresh private task captures
+the typed result, ordered work, actual reads/diagnostics/counters and unpublished
+catalog requests. Contract SCC inference already owns iterative fixed-point
+passes; MirPhaseChain already owns own-SCC input versus completed-external
+output and MIR089. Those roots normally complete from frozen wave rows rather
+than recursively demand another phase. MirMaterialization already owns its
+pending-application FIFO and reached-function queue: a suspended dependency
+resumes that same worklist, and newly discovered requests merge canonically.
+Interrupted prefixes publish nothing; complete dependencies keep their full
+receipts, canonical resolution uses fresh factories, and Query alone commits
+and decides capacity. This consumer trace is not a parallel implementation or
+BUDGET clearance; final signatures and the reviewed merge remain prerequisites.
