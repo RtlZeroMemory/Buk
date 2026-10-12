@@ -1,7 +1,7 @@
-# Proposed native object schema, S5-R13
+# Settled native object schema, S5-R13/S5-R17
 
-This is the exact proposed seam for coordinator/FRONT5/MIR5 agreement before
-native schema source edits. No API below is implemented. PARTS owns ordered
+S5-R17 accepts this exact seam for PARTS/FRONT5/MIR5 before native schema source
+edits. No API below is implemented. PARTS owns ordered
 sets, backend/driver/staging consumers and authenticated store wire migration;
 FRONT5 owns immutable payload backing/interning and retention lifecycle; MIR5
 owns request Work/Shares and R101 capture/replay/dedup. Existing capacities,
@@ -86,7 +86,10 @@ Missing/older/unverifiable partition work or mismatched payloads cause a
 miss/refusal; no fabricated zero receipt. All tentative new partition objects
 wait for the global cleanup check before any store/product/output publication.
 
-Resolve the exact wire case/field names and payload owner implementation with
-FRONT5 before coding; implement one schema with no compatibility reader. INT
-reconciles regions and proves physical-hit/work/output/cleanup parity. This seam
-does not claim R125 sharing/heap acceptance until the original census/probe runs.
+Follow the store owner's style for exact wire case/field names and version;
+implement one schema with no compatibility reader. EmissionPlan enforces the
+complete expected set and original global budget before any publication. Owner
+keys identify stable content definitions; add actual-charge context if TypeKey
+alone cannot distinguish a charge. INT reconciles regions and proves exact
+physical-hit/work/output/cleanup parity. This seam does not claim R125 sharing
+or heap acceptance until the original census/probe runs.

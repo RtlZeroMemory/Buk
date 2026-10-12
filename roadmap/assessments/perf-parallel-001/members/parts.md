@@ -140,8 +140,25 @@ half; partition emission needs its own explicitly attributed golden transition.
 S5-R6/R7 settle the shared WorkerBudget/recorder/single-flight API. S5-R11
 replaces the Phase A pre-emission cleanup-trace hypothesis with actual-emission
 operation receipts and one `EmissionPlan.checkCleanupWork` before publication.
-S5-R13 fixes physical object-set/payload ownership; the exact proposed seam is
-in [parts-native-schema.md](parts-native-schema.md), awaiting coordination before
-native schema source edits. T5.5 awaits the coordinator's exact BUDGET merge.
+S5-R13 fixes physical object-set/payload ownership; S5-R17 accepts the exact seam
+in [parts-native-schema.md](parts-native-schema.md). Source implementation remains
+open. T5.5 awaits the coordinator's exact BUDGET merge.
 
 No task is killed or deferred; T5.4/T5.5 implementation and tests are pending.
+
+## Generation 1 rotation
+
+S5-R18 orders rotation at the completed T5.7/schema checkpoint, about 236k of
+354,350 native context tokens. PARTS-g2 receives the same worktree/branch; no
+native schema migration or new run starts in generation 1. The ignored handoff
+is `.buk/rotation/handoff-g2.md`, with exact commit/tree, full rulings, raw N5
+pricing, API/owner boundaries and next steps. The branch is clean and pushed at
+handoff; owned build/pricing processes completed and no owned host remains.
+`truth` passed at the pricing/schema checkpoint; native implementation checks,
+member `check`, native suites and READY remain pending for generation 2.
+
+Generated benchmark outputs are retained. Automatic approval review rejected
+their cleanup with `blocked by policy`, including bounded directory cleanup,
+file-only cleanup and one exact literal file deletion; none ran or deleted a
+file. S5-R18 records this as nonblocking and forbids retry/bypass. All raw reports,
+source fixtures, output copies and the benchmark compiler image remain available.
