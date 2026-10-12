@@ -12,8 +12,8 @@ in order, at `2d5e2a3b`; proposed for coordinator/LLVM review, with no evidence 
    anchors. `NativeSymbols.functionTable` remains the symbol-name owner.
 3. **Partition order.** Support first, then numeric bucket order; functions
    within a bucket sorted by `FunctionKeys.text` ordinally. Bucket count follows
-   plan 10.6, including full repartition at thresholds. Await the coordinator's
-   exact first-eight-hash-bytes spelling; never derive membership from jobs.
+   plan 10.6, including full repartition at thresholds. S5-R3 fixes the first
+   eight FunctionKeys.digest bytes as unsigned big-endian; jobs never enter it.
 4. **Physical dependencies.** Each partition binds concrete functions, referenced
    callee ABI, reachable layout/cleanup/runtime facts, native symbols, target,
    profile, leased toolchain identities and plan policy. Stable keys replace
@@ -55,6 +55,6 @@ in order, at `2d5e2a3b`; proposed for coordinator/LLVM review, with no evidence 
     Price host edits/50k cold LLVM; stop for concurrency corruption, behavioral
     drift or two failed approaches to one invariant.
 
-Open rulings: WorkerBudget API/capture seam; hash byte order; explicit
-CS-NATIVE2 partition golden transition; policy spelling. Runtime speed effects
-are acceptable under R73; outcomes stay exact. Defaults await T5.7 pricing.
+Open ruling: WorkerBudget API/capture seam. S5-R3 fixes buk.native.partition.v1;
+S5-R4 permits only attributed final partition golden recapture; S5-R5 requires
+uncapped jobs probes via heavy.ps1 -Slots 1. Defaults await T5.7 pricing.

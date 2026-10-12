@@ -5,7 +5,7 @@ branch `slice/perf-parallel-001-parts`, base `2d5e2a3b`. Tier C surface: LLVM
 partitions, symbols, ABI and cleanup budget. Scope/order: T5.7, T5.4, T5.5.
 [Phase A design](parts-design.md). Controlling contracts: the
 [slice](../../../slices/PERF-PARALLEL-001.md), compiler performance plan 4/5/10.1/10.6,
-CS-NATIVE1/CS-NATIVE2, DS1, Sprint 4 R73/R100/R121 and Sprint 5 S5-R1.
+CS-NATIVE1/CS-NATIVE2, DS1, Sprint 4 R73/R100/R121 and Sprint 5 S5-R1/R3/R4/R5.
 
 All rows are `open`: Phase A permits research and records only. No compiler
 change, build, test, measurement, parity recapture or clearance is claimed.
@@ -92,11 +92,17 @@ half; partition emission needs its own explicitly attributed golden transition.
 
 1. Fix the WorkerBudget emission API and policy spelling in GO. Keep one budget
    acquisition per emission worker and merge observations on the caller only.
-2. Recommend SHA-256 via `FunctionKeys.digest`, first eight raw bytes interpreted
-   unsigned big-endian, modulo bucket count; seal that spelling in plan policy.
-   Plan 10.6 fixes the bytes/count but not endianness.
-3. Recommend an explicit CS-NATIVE2 partition ruling for replacing parent
-   single-object goldens with ordered partition-set goldens. Job/fresh/reused
-   parity within the new policy must stay exact; no silent recapture.
+2. Resolved by S5-R3: `FunctionKeys.digest`, first eight raw bytes interpreted
+   unsigned big-endian modulo bucket count; policy `buk.native.partition.v1`.
+   Count concrete emitted functions excluding support; support first, numeric
+   buckets next, ordinal `FunctionKeys.text` within each bucket. Record decided
+   CS-NATIVE2-PARTITION1 in the decision log with the owning T5.4 change.
+3. Resolved by S5-R4: one attributed CS-NATIVE2 partition-byte transition;
+   recapture affected goldens once on the settled combined implementation.
+   PARTS supplies reviewed old/new hash proof; INT consolidates. Public ABI,
+   .bki, runtime/cleanup, work/capacity and jobs/fresh/reused parity stay exact.
+4. S5-R5: each explicit jobs probe uses existing heavy.ps1 with `-Slots 1` and
+   uncapped child DOTNET_PROCESSOR_COUNT, preserving MSBUILDDISABLENODEREUSE=1.
+   Ordinary heavy runs retain two slots; do not run two jobs probes concurrently.
 
 No hypothesis has been tried or rejected; no task is killed or deferred.
