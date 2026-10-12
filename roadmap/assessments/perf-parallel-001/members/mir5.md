@@ -15,8 +15,9 @@ member's executed clearance.
 
 ## State and evidence rules
 
-Phase A: no compiler or test changes, builds, tests or measurements have run.
-Every task, test and acceptance row starts `open`. After GO, dispositions are
+Phase A planning checkpoint: `1c93b295`, accepted by coordinator GO under
+S5-R1 through S5-R9. S5-R10 assigns the existing semantic identity leaf seam.
+Every task, test and acceptance row started `open`. After GO, dispositions are
 `done`, `implemented-unverified`, `measured-short`, `killed`,
 `dependency(owner)`, `integration-only(owner)` or `skipped-ruling(ruling)`.
 A deferral states REPAIR versus NEW, measured cost and a named destination.
@@ -36,7 +37,7 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 
 | Row | Obligation / owning mechanism | Disposition | Evidence / required result |
 | --- | --- | --- | --- |
-| A.1 | Phase A matrix and <=60-line design note committed and branch pushed | open | Planning checkpoint only; coordinator GO remains required |
+| A.1 | Phase A matrix and <=60-line design note committed and branch pushed | done | `1c93b295` pushed; coordinator GO received; no execution claimed at that checkpoint |
 | ID.1 | NEW: total dense-to-stable maps, extending `MirIdentityRename` in `MirLocals.fs` | open | Every identity in retained MIR and its product metadata has a canonical owner; no implicit unchanged-ID fallback |
 | ID.2 | Stable translation back into the current snapshot for lowering, contracts and verification | open | Shifted re-commit equals fresh MIR, diagnostics, work and admission |
 | ID.3 | NEW: function-local environment slices at `MirLowering`, `MirSummaryScheduler`, `MirFlowVerification` | open | Record all positive/absent reads and preserve fail-closed uncovered-read handling |
@@ -60,7 +61,7 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 | ONCE.1 | REPAIR: reprice remaining one-shot MIR transition overhead after PR77's family fix | open | Attribute specialize/ready/trace costs; retention-only recording gated only where exact |
 | PATH.1 | REPAIR: reprice remaining flow verification work on pathology fixtures | open | Existing flow owner, exact diagnostics/work/runtime; measured-short cost if no justified repair |
 | PATH.2 | REPAIR: reprice remaining addReclaims work on pathology fixtures | open | Existing reclaim owner and explicit backing/cleanup; no alternative borrow solver |
-| TESTFIX.1 | PR77 P3: aggregate mir-work row in ordinary retained/fresh capacity theory | open | Edited-function boundary, original success, first crossing, retry, revert/recovery and success boundary |
+| TESTFIX.1 | PR77 P3: aggregate mir-work row in ordinary retained/fresh capacity theory | implemented-unverified | Added the third theory row using the same comparator and complete limits. Original/edited MIR work 508/1,049; limits 507/508/1,048/1,049. Focused 3/3 pass; final owning selection/check outstanding |
 
 ## Behavioral, negative and boundary tests
 
@@ -80,7 +81,7 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 | T.12 | Work limit crossed within parallel MIR functions/SCCs | open | Exact key, limit, maximum, observed, partial work and diagnostic cutoff |
 | T.13 | SEM080 growth limit crossed within an instantiation round/wave | open | Exact canonical divergence outcome and work across jobs/cache states |
 | T.14 | Re-entrant single-flight, cycle and cancellation neighbors | open | No deadlock, duplicate publication or failure retention |
-| T.15 | Ordinary capacity theory aggregate mir-work boundary (`IncrementalParityTests`) | open | Same limits on fresh/retained; output preservation and failed-workspace cleanup |
+| T.15 | Ordinary capacity theory aggregate mir-work boundary (`IncrementalParityTests`) | done | Baseline `1c93b295` 2/2, TRX `a467dc9d842643929b72b9034de16de1`; third row 3/3, TRX `8a468d96041848899f00d0f80beeb559`, summary `.buk/perf/mir5-capacity-trx.json`. Limit508 edit crosses InstantiateMir/Observed509; retry/revert/recovery, first/last-unit limits, exact typed key/partial work, native42 and output/failed-workspace preservation pass |
 | T.16 | Shape/refinement hostile pair matrix | open | Preserve the canonical source error and reject every hostile malformed shape |
 | T.17 | Keyed receipts Windows/Linux replay (if implemented) | open | `WorkAttribution.Exact=true`, exact per-target totals and complete request work |
 
