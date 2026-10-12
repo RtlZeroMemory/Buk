@@ -395,39 +395,7 @@ module internal HirLowering =
           FiniteScalar = definition.FiniteScalar }
 
     let lower (program: ExecutableProgram) : HirProgram =
-        let sourceCoordinates =
-            let sources = program.Module.Modules.SourceBodies
-
-            if sources.IsEmpty then
-                Map.empty
-            else
-                let spans = sources |> Map.values |> BodyReuse.spans
-
-                let declared =
-                    sources
-                    |> Map.toSeq
-                    |> Seq.choose (fun (identity, own) ->
-                        if BodyReuse.holds spans own then
-                            let coordinate: BodyReuse.Coordinates = { Spans = spans; Own = Some own }
-                            Some(identity, coordinate)
-                        else
-                            None)
-                    |> Map.ofSeq
-
-                // ID1 records the actual enclosing declaration, including nested closure/defer
-                // origins. Neither origin ranges nor generated display names select that owner.
-                let generated =
-                    program.Module.Modules.GeneratedFunctions
-                    |> Map.fold
-                        (fun known identity origin ->
-                            match Map.tryFind origin.Declaration declared with
-                            | Some coordinate -> Map.add identity coordinate known
-                            | None -> known)
-                        declared
-
-                program.Module.FunctionApplications
-                |> Seq.map (fun application -> application.FunctionId, application.TemplateFunctionId)
-                |> fun applications -> BodyReuse.withApplications applications generated
+        let sourceCoordinates = BodyReuse.coordinates program.Module
 
         let applicationEffects =
             [ yield!
@@ -496,7 +464,7 @@ module internal HirLowering =
 
             sites |> Seq.toList
 
-        let functionKeys = lazy (FunctionKeys.localKeys program.Module)
+        let functionKeys = lazy (FunctionKeys.programFunctionKeys program.Module)
 
         let lowerBody (function': BoundFunction) =
             let statements = function'.Body.Statements |> List.map lowerStatement
@@ -606,6 +574,7 @@ module internal HirLowering =
           Types = program.Module.Types |> List.map lowerTypeDefinition
           StableTypeKeys = FunctionKeys.programTypeKeys program.Module
           StableInterfaceKeys = FunctionKeys.programInterfaceKeys program.Module
+          StableFunctionKeys = functionKeys.Value
           TypeTemplates =
             program.Module.TypeTemplates
             |> List.map (fun template ->
@@ -827,6 +796,7 @@ module internal HirLowering =
           Types = types
           StableTypeKeys = Map.empty
           StableInterfaceKeys = Map.empty
+          StableFunctionKeys = Map.empty
           TypeTemplates = []
           TypeApplications = []
           TypeConstructors = []

@@ -34,6 +34,10 @@ Generation 5 implements S5-R45's [retained-only recording checkpoint](front5-rec
 S5-R48's declaration observations and S5-R54's reference fingerprint remain
 part of the still-unconsumed shared catalog contract. S5-R55 ends generation 5
 after its frozen recording/BKI/numeric/check proof; no next HIR mechanism starts.
+Generation 6 completes [final unsafe preparation](front5-hir-preparation.md),
+then consumes S5-R57's settled function-key transport and S5-R58's
+[qualified shared catalog](front5-hir-catalog.md). S5-R58 ends generation 6 at
+that bounded source/proof checkpoint, before the whole H1-H4 mechanism.
 
 Dispositions after GO: `implemented-unverified`, `done`, `measured-short`,
 `killed`, `skipped-ruling`, `dependency`, `integration-only`, `out-of-scope`.
@@ -51,8 +55,10 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | I4 | Import product publication and lifetime boundaries | test | done (checkpoint) | Final 12/12 includes failure/cancel/recovery, concurrent first use, capacity-4 eviction, shifted refusal/revert; broader native/generic/corpus oracles pass |
 | S2 | S5-R21/R24/R29/R31 source-coordinate descriptor transported to HIR for MIR5 | REPAIR | done (guarded minimal seam) | [Exact regions/proof](front5-coordinate-seam.md); R24 before 0/1, repaired 10/10, final guarded 23/23, zero skips; retained declaration/generated owners and actual template applications, unknown/conflict refusal, one-shot empty maps/no Body records with native/BKI/diagnostic/work/admission parity; all 13 BodyReplay facts preserve full-field fresh assertions. Check 33/33. MIR5 owns matching MIR transport/classification |
 | H0 | S5-R28 exact shared raw HIR walker and R10 semantic leaf consumption | REPAIR | done (raw translation foundation) | [Exact copy record](front5-hir-walker.md); focus 67/67 and frozen owning neighbors 133/133, no skips; exact source/class comparison, Release zero warnings/errors, format and checkpoint check 33/33 pass. No production walker invocation, retained HIR product or admission change yet |
-| H1 | Per-body HIR lowering and verification retained with Body dependencies and exact identity/range translation | REPAIR | open | Current 50k edit lower/verify 413.3789/807.0401 ms and 296,741,632/791,673,328 allocated bytes, N=5 candidate indication; shared catalog awaits exact R39 seam. Preserve verifier-only checked construction and final-fact timing |
-| H2 | Program-level HIR preparation/checks run once; post-binding facts remain inputs of body admission | REPAIR | open | Resolve Phase A HIR timing question; no early/fabricated summaries |
+| H0a | S5-R57 complete HIR function-key transport prerequisite | REPAIR | done (shared prerequisite) | [Exact transport](front5-hir-catalog.md) from `004413da`; actual imported declaration owners, conflict refusal and declaration/application domains. Frozen 211/211 before catalog; current owning neighbors 377/377, no skips, including 20 Std key-parity rows and the order-conflict regression |
+| H0b | S5-R58 shared immutable stable-reference catalog, declared roles and sole coordinate producer | NEW | done (raw shared boundary) | [Exact source/proof](front5-hir-catalog.md) from `18bf8a56`; all 19 catalog facts and 7 walker facts, complete references/fingerprints, shifted/fresh/deep/concurrent/refusal proof. Focus 55/55 and current neighbors 377/377, no skips. No actual phase read/effect/current/product/admission integration |
+| H1 | Per-body HIR lowering and verification retained with Body dependencies and exact identity/range translation | REPAIR | open | Current 50k edit lower/verify 413.3789/807.0401 ms and 296,741,632/791,673,328 allocated bytes, N=5 candidate indication; raw shared catalog consumed under R58. Preserve verifier-only checked construction, final-fact timing and complete actual helper reads/effects/current |
+| H2 | Program-level HIR preparation/checks run once; post-binding facts remain inputs of body admission | REPAIR | open | R8 settles final-fact timing; unsafe preparation facet H2a is complete. Program/global checks and shared admission budgets remain at their current sole owner until the whole H1-H4 mechanism qualifies |
 | H2a | Final unsafe-reason table prepared once by the existing lowering owner | REPAIR | done (preparation facet) | [Preparation proof](front5-hir-preparation.md); one program table, unchanged ordered body walker and last-site reason precedence. Focus 2/2, frozen HIR/replay/unsafe neighbors 137/137, no skips; missing source evidence rejects HIR080. No retained product, read collector, witness or isolated timing claim |
 | H3 | HIR identity/range and dependency matrix | test | open | Shifted re-commit; earlier/later edits; callee contracts/effects; unsafe sites; imported/generic/closure/thunk neighbors; fresh oracle |
 | H4 | HIR negative and failed-publication boundaries | test | open | Hostile verifier cases; unsupported translation refuses; cancellation/failure cannot publish checked products |
@@ -105,6 +111,7 @@ parallel/jobs, retained-heap repair, S3 or BUDGET integration clearance is claim
 Generation 4 rotates under S5-R42 after the green N=5 records/check checkpoint;
 every unresolved matrix item above remains open, not deferred or cleared.
 Generation 5 rotates under S5-R55 after the R45/BKI/numeric/check checkpoint.
+Generation 6 rotates under S5-R58 after its raw shared-catalog consumption.
 The complete HIR read/effect/admission mechanism, fine reads, R125 and T5.2
 remain open. Current compiler-image raw BKI proof uses the same private key and
 full-byte comparison; the A/B signed-container differences are fully attributed,

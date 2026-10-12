@@ -45,6 +45,14 @@ and BuiltinTypeTemplate =
 
 [<RequireQualifiedAccess>]
 module SemanticTypeCatalog =
+    /// Expected unavailable identity owners; budgets, cycles and other invariants still throw.
+    type OwnerRefusal =
+        | MissingTypeOwner of TypeId
+        | UnsupportedTypeOwner of TypeId
+        | MissingInterfaceOwner of InterfaceId
+
+    exception private OwnerRefused of OwnerRefusal
+
     let templateId (builtins: BuiltinTypes) =
         function
         | DeclaredTemplate template -> template
@@ -661,6 +669,11 @@ module SemanticTypeCatalog =
           FiniteScalar = None
           Origin = Buk.SourceSyntax.SyntheticOrigin.range }
 
+    /// Registers an already-allocated foreign-pointer shape from a raw phase schema.
+    let registerForeignIdentity catalog typeId convention parameters result =
+        definition typeId "<extern-function>" (CFunctionPointerType(convention, parameters, result)) false []
+        |> registerDefinition catalog
+
     let requestForeignFunction catalog context convention parameters result =
         match catalog.ForeignByShape.TryGetValue((convention, parameters, result)) with
         | true, existing -> readShape catalog existing.TypeId, context
@@ -914,7 +927,7 @@ module SemanticTypeCatalog =
     // Stable shape identity is independent of allocation order. Nominal and
     // parameter leaves come from their declaring owner or authenticated import;
     // structural nodes reuse the same byte-stable builders as projection.
-    let private stableTypeKeyWithParameters catalog (parameters: Map<TypeId, StableKey>) root =
+    let private stableTypeKeyWithParameters catalog (parameters: Map<TypeId, StableKey>) refuseOwners root =
         let active = HashSet<TypeId>()
         let memo = Dictionary<TypeId, StableKey>()
         let mutable work = 0
@@ -1019,9 +1032,18 @@ module SemanticTypeCatalog =
                                     | ScalarValue value -> StableIdentity.Value(Some value), []
                                     | ScalarParameter value -> StableIdentity.Parameter(resolve value), []
                                     | ScalarAssociatedConstant value ->
+                                        let interfaceKey =
+                                            match catalog.StableInterfaceKeys.TryGetValue value.Interface with
+                                            | true, key -> key
+                                            | _ ->
+                                                if refuseOwners then
+                                                    raise (OwnerRefused(MissingInterfaceOwner value.Interface))
+
+                                                catalog.StableInterfaceKeys[value.Interface]
+
                                         StableIdentity.Associated(
                                             resolve value.Subject,
-                                            catalog.StableInterfaceKeys[value.Interface],
+                                            interfaceKey,
                                             List.map resolve value.Arguments,
                                             value.Name
                                         ),
@@ -1042,6 +1064,18 @@ module SemanticTypeCatalog =
                                     (List.map resolve parameters)
                                     (resolve result)
                             | _ ->
+                                if refuseOwners then
+                                    let refusal =
+                                        if
+                                            catalog.DefinitionsById.ContainsKey typeId
+                                            || catalog.ParametersById.ContainsKey typeId
+                                        then
+                                            UnsupportedTypeOwner typeId
+                                        else
+                                            MissingTypeOwner typeId
+
+                                    raise (OwnerRefused refusal)
+
                                 let name =
                                     match tryParameter catalog typeId with
                                     | Some parameter -> parameter.Name
@@ -1061,12 +1095,41 @@ module SemanticTypeCatalog =
         resolve root
 
     let stableTypeKey catalog root =
-        stableTypeKeyWithParameters catalog Map.empty root
+        stableTypeKeyWithParameters catalog Map.empty false root
+
+    /// Uses the same key walker, refusing only its explicit unavailable-owner leaves.
+    let tryStableTypeKey catalog root =
+        try
+            Ok(stableTypeKeyWithParameters catalog Map.empty true root)
+        with OwnerRefused refusal ->
+            Error refusal
+
+    /// Freezes every registered domain on the caller. Speculation restores key offers and
+    /// memo writes in the supplied catalog; the returned map has no mutable backing.
+    let identitySnapshot catalog =
+        if catalog.Layers.Recording then
+            invalidOp "BND002 stable identity preparation inside an active body frame"
+
+        catalog.Layers.Speculate(fun () ->
+            [ (catalog.StableTypeKeys.Keys :> seq<TypeId>)
+              (catalog.DefinitionsById.Keys :> seq<TypeId>)
+              (catalog.ArraysById.Keys :> seq<TypeId>)
+              (catalog.CallablesById.Keys :> seq<TypeId>)
+              (catalog.TuplesById.Keys :> seq<TypeId>)
+              (catalog.FailureSetsById.Keys :> seq<TypeId>)
+              (catalog.ConstructorsById.Keys :> seq<TypeId>)
+              (catalog.ApplicationsById.Keys :> seq<TypeId>)
+              (catalog.ConstantArgumentsById.Keys :> seq<TypeId>)
+              (catalog.ParametersById.Keys :> seq<TypeId>) ]
+            |> Seq.collect id
+            |> Set.ofSeq
+            |> Seq.map (fun identity -> identity, tryStableTypeKey catalog identity)
+            |> Map.ofSeq)
 
     /// A stable type key whose listed identities spell as the given keys (a body's owned
     /// types, named by role and ordinal at a replay commit).
     let stableTypeKeyWith catalog (overrides: Map<TypeId, StableKey>) root =
-        stableTypeKeyWithParameters catalog overrides root
+        stableTypeKeyWithParameters catalog overrides false root
 
     // Positional parameter identities make the head independent of parameter
     // names and allocation order. The same structural walker owns source and
@@ -1093,9 +1156,9 @@ module SemanticTypeCatalog =
 
         StableIdentity.conformanceKey
             prefix
-            (stableTypeKeyWithParameters catalog positional target)
+            (stableTypeKeyWithParameters catalog positional false target)
             catalog.StableInterfaceKeys[interfaceId]
-            (List.map (stableTypeKeyWithParameters catalog positional) arguments)
+            (List.map (stableTypeKeyWithParameters catalog positional false) arguments)
 
     let normalizeFailureMembers catalog never members =
         let pending =

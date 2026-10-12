@@ -392,6 +392,18 @@ module FunctionKeys =
     /// Instance keys and conformance keys read them.
     let programTypeKeys (bound: BoundModule) = (keyProgram bound).TypeKeys
 
+    /// Adds already-owned keys to one snapshot's function map. Repeated identical claims are
+    /// one identity; conflicting claims cannot choose a key by declaration or import order.
+    let withFunctionKeys (additions: seq<FunctionId * FunctionKey>) (keys: Map<FunctionId, FunctionKey>) =
+        additions
+        |> Seq.fold
+            (fun keys (functionId, key) ->
+                match Map.tryFind functionId keys with
+                | None -> Map.add functionId key keys
+                | Some previous when previous = key -> keys
+                | Some _ -> invalidOp "BKI216 one function identity has conflicting stable keys")
+            keys
+
     /// The key of every local function of a bound module (functions, templates, closure and
     /// defer thunks, and interface slots, which generic interface applications instantiate),
     /// with projection's rule over the binder's recorded type keys: HIR lowering records them on
@@ -412,11 +424,22 @@ module FunctionKeys =
                   | None -> () ]
 
         bound.Functions @ (bound.FunctionTemplates |> List.map _.Function)
-        |> List.distinctBy _.FunctionId
         |> List.map (fun function' ->
             function'.FunctionId,
             ownerPath program.Resolvers bound.Interfaces bound.Modules program.Declarations function'
             |> Result.map (stable >> declared)
             |> Result.defaultWith (fun problem -> invalidOp $"function key: {problem}"))
         |> List.append slots
-        |> Map.ofList
+        |> fun keys -> withFunctionKeys keys Map.empty
+
+    /// The complete declaration map transported through HIR to MIR. Imported declarations
+    /// already carry projection-owned keys; neither their link symbols nor local dense IDs
+    /// are a source of identity. Instances extend this map with their existing FunctionKeys.
+    let programFunctionKeys (bound: BoundModule) =
+        let imported =
+            bound.ImportedFunctions @ bound.ImportedFunctionTemplates
+            |> Seq.map (fun function' ->
+                let key = StableKey.create function'.DeclarationKey |> Result.defaultWith invalidOp
+                function'.FunctionId, declared key)
+
+        withFunctionKeys imported (localKeys bound)

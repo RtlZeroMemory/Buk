@@ -191,6 +191,39 @@ module BodyReuse =
         let index = countAtMost spans.Starts start - 1
         index >= 0 && spans.Starts[index] = start && spans.Ends[index] = finish
 
+    /// The existing source/generated/application coordinate producer, shared by HIR lowering
+    /// and retained bound capture. Empty one-shot source tables do no preparation.
+    let coordinates (bound: BoundModule) =
+        let sources = bound.Modules.SourceBodies
+
+        if sources.IsEmpty then
+            Map.empty
+        else
+            let spans = sources |> Map.values |> spans
+
+            let declared =
+                sources
+                |> Map.toSeq
+                |> Seq.choose (fun (identity, own) ->
+                    if holds spans own then
+                        Some(identity, { Spans = spans; Own = Some own })
+                    else
+                        None)
+                |> Map.ofSeq
+
+            let generated =
+                bound.Modules.GeneratedFunctions
+                |> Map.fold
+                    (fun known identity origin ->
+                        match Map.tryFind origin.Declaration declared with
+                        | Some coordinate -> Map.add identity coordinate known
+                        | None -> known)
+                    declared
+
+            bound.FunctionApplications
+            |> Seq.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+            |> fun applications -> withApplications applications generated
+
     /// Encodes a position: relative to the body's own span (>= 0), else in layer coordinates
     /// (< 0); None for a position inside another body.
     let encode (spans: Spans) (own: (int * int) option) position =

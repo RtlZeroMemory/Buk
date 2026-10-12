@@ -1287,6 +1287,12 @@ module ImportedGenericHir =
                         (fun keys id key -> Map.add id key keys)
                         hir.StableInterfaceKeys
                         prepared.Imports.DeclarationKeys.Interfaces
+                StableFunctionKeys =
+                    // Aliases relocate application requests, including IDs that collide with
+                    // declarations. Declaration headers keep their IDs; their keys do too.
+                    importedHirTemplates
+                    |> Seq.map (fun template -> template.Body.FunctionId, template.Body.StableKey)
+                    |> fun keys -> FunctionKeys.withFunctionKeys keys hir.StableFunctionKeys
                 TypeApplications = typeApplications
                 Bodies = hir.Bodies
                 FunctionTemplates =

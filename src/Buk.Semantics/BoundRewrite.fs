@@ -28,8 +28,54 @@ type IdentityMapping =
       Conformance: ConformanceId -> ConformanceId
       Range: TextRange -> TextRange }
 
+/// Definition roles distinguish body slots even when their declaration ordinals match.
+[<RequireQualifiedAccess>]
+type IdentityLocalDeclaration =
+    | ParameterValue
+    | PatternValue
+    | DefinedValue
+    | MatchSubject
+    | MatchResult
+    | IsSubject
+    | IsResult
+    | FailValue
+    | CatchError
+    | CatchResult
+    | AttemptSuccess
+    | AttemptError
+    | TryValue
+    | ScratchAllocator
+    | ReturnValue
+    | UseValue
+
+[<RequireQualifiedAccess>]
+type IdentityCleanupDeclaration =
+    | UseCleanup
+    | DeferCleanup
+
+/// Optional observations at actual definitions, after their single identity mapping.
+type IdentityDeclarations =
+    { Local: LocalId -> IdentityLocalDeclaration -> unit
+      Cleanup: CleanupId -> IdentityCleanupDeclaration -> unit }
+
 [<RequireQualifiedAccess>]
 module BoundRewrite =
+    let declaredLocal declarations role (mapping: IdentityMapping) local =
+        let mapped = mapping.Local local
+
+        declarations
+        |> Option.iter (fun (observe: IdentityDeclarations) -> observe.Local mapped role)
+
+        mapped
+
+    let declaredCleanup declarations role (mapping: IdentityMapping) cleanup =
+        let mapped = mapping.Cleanup cleanup
+
+        declarations
+        |> Option.iter (fun (observe: IdentityDeclarations) -> observe.Cleanup mapped role)
+
+        mapped
+
     let identity =
         { Type = id
           Field = id
@@ -231,24 +277,29 @@ module BoundRewrite =
                       Mismatch = mapping.Case cases.Mismatch
                       Spurious = Option.map mapping.Case cases.Spurious }) }
 
-    let rec private pattern mapping =
+    let rec private pattern declarations mapping =
         function
         | BoundWildcard -> BoundWildcard
-        | BoundBinding(local, mutable', origin) -> BoundBinding(mapping.Local local, mutable', mapping.Range origin)
+        | BoundBinding(local, mutable', origin) ->
+            BoundBinding(
+                declaredLocal declarations IdentityLocalDeclaration.PatternValue mapping local,
+                mutable',
+                mapping.Range origin
+            )
         | BoundScalarPattern(typeId, lower, upper) -> BoundScalarPattern(mapping.Type typeId, lower, upper)
         | BoundBooleanPattern value -> BoundBooleanPattern value
         | BoundCasePattern(typeId, caseId, items) ->
-            BoundCasePattern(mapping.Type typeId, mapping.Case caseId, List.map (pattern mapping) items)
+            BoundCasePattern(mapping.Type typeId, mapping.Case caseId, List.map (pattern declarations mapping) items)
         | BoundProductPattern(typeId, fields) ->
             BoundProductPattern(
                 mapping.Type typeId,
                 fields
-                |> List.map (fun (field, item) -> mapping.Field field, pattern mapping item)
+                |> List.map (fun (field, item) -> mapping.Field field, pattern declarations mapping item)
             )
-        | BoundAlternativePattern items -> BoundAlternativePattern(List.map (pattern mapping) items)
+        | BoundAlternativePattern items -> BoundAlternativePattern(List.map (pattern declarations mapping) items)
 
-    let rec expression mapping (value: BoundExpression) : BoundExpression =
-        let expression' = expression mapping
+    let rec private expressionWithDeclarations declarations mapping (value: BoundExpression) : BoundExpression =
+        let expression' = expressionWithDeclarations declarations mapping
         let expressions = List.map expression'
         let failure = callFailure mapping
         let typeOf = mapping.Type
@@ -365,36 +416,44 @@ module BoundRewrite =
             | BoundMatch(subject, subjectLocal, arms, resultLocal) ->
                 BoundMatch(
                     expression' subject,
-                    mapping.Local subjectLocal,
-                    arms |> List.map (arm mapping),
-                    mapping.Local resultLocal
+                    declaredLocal declarations IdentityLocalDeclaration.MatchSubject mapping subjectLocal,
+                    arms |> List.map (arm declarations mapping),
+                    declaredLocal declarations IdentityLocalDeclaration.MatchResult mapping resultLocal
                 )
             | BoundBlockValue(statements, result) ->
-                BoundBlockValue(List.map (statement mapping) statements, expression' result)
+                BoundBlockValue(
+                    List.map (statementWithDeclarations declarations mapping) statements,
+                    expression' result
+                )
             | BoundIs(subject, subjectLocal, pattern', resultLocal, negated) ->
                 BoundIs(
                     expression' subject,
-                    mapping.Local subjectLocal,
-                    pattern mapping pattern',
-                    mapping.Local resultLocal,
+                    declaredLocal declarations IdentityLocalDeclaration.IsSubject mapping subjectLocal,
+                    pattern declarations mapping pattern',
+                    declaredLocal declarations IdentityLocalDeclaration.IsResult mapping resultLocal,
                     negated
                 )
             | BoundFail(local, operand, typeId, callFailure') ->
-                BoundFail(mapping.Local local, expression' operand, typeOf typeId, failure callFailure')
+                BoundFail(
+                    declaredLocal declarations IdentityLocalDeclaration.FailValue mapping local,
+                    expression' operand,
+                    typeOf typeId,
+                    failure callFailure'
+                )
             | BoundCatch(operand, errorLocal, handler, resultLocal) ->
                 BoundCatch(
                     expression' operand,
-                    mapping.Local errorLocal,
+                    declaredLocal declarations IdentityLocalDeclaration.CatchError mapping errorLocal,
                     expression' handler,
-                    mapping.Local resultLocal
+                    declaredLocal declarations IdentityLocalDeclaration.CatchResult mapping resultLocal
                 )
             | BoundAttempt(operand, okCase, errorCase, resultLocal, errorLocal) ->
                 BoundAttempt(
                     expression' operand,
                     mapping.Case okCase,
                     mapping.Case errorCase,
-                    mapping.Local resultLocal,
-                    mapping.Local errorLocal
+                    declaredLocal declarations IdentityLocalDeclaration.AttemptSuccess mapping resultLocal,
+                    declaredLocal declarations IdentityLocalDeclaration.AttemptError mapping errorLocal
                 )
             | BoundTryResult(operand, okCase, okField, errorCase, errorField, local, typeId, callFailure') ->
                 BoundTryResult(
@@ -403,7 +462,7 @@ module BoundRewrite =
                     mapping.Field okField,
                     mapping.Case errorCase,
                     mapping.Field errorField,
-                    mapping.Local local,
+                    declaredLocal declarations IdentityLocalDeclaration.TryValue mapping local,
                     typeOf typeId,
                     failure callFailure'
                 )
@@ -414,32 +473,46 @@ module BoundRewrite =
                     | AwaitForProtocol target -> AwaitForProtocol(mapping.Function target)
 
                 BoundAwait(site, expression' operand)
-            | BoundScratchAllocator(local, length) -> BoundScratchAllocator(mapping.Local local, extent mapping length)
+            | BoundScratchAllocator(local, length) ->
+                BoundScratchAllocator(
+                    declaredLocal declarations IdentityLocalDeclaration.ScratchAllocator mapping local,
+                    extent mapping length
+                )
 
         { Kind = kind
           Type = typeOf value.Type
           Origin = mapping.Range value.Origin }
 
-    and private arm mapping (value: BoundMatchArm) =
-        { Pattern = pattern mapping value.Pattern
+    and private arm declarations mapping (value: BoundMatchArm) =
+        { Pattern = pattern declarations mapping value.Pattern
           Selection = Option.map mapping.Type value.Selection
-          Condition = Option.map (expression mapping) value.Condition
-          Value = expression mapping value.Value
+          Condition = Option.map (expressionWithDeclarations declarations mapping) value.Condition
+          Value = expressionWithDeclarations declarations mapping value.Value
           Origin = mapping.Range value.Origin }
 
-    and statement mapping (value: BoundStatement) : BoundStatement =
-        let expression' = expression mapping
-        let statements = List.map (statement mapping)
+    and private statementWithDeclarations declarations mapping (value: BoundStatement) : BoundStatement =
+        let expression' = expressionWithDeclarations declarations mapping
+        let statements = List.map (statementWithDeclarations declarations mapping)
         let range = mapping.Range
 
         match value with
         | BoundLocalDeclaration(local, mutable', initializer, origin) ->
-            BoundLocalDeclaration(mapping.Local local, mutable', expression' initializer, range origin)
+            BoundLocalDeclaration(
+                declaredLocal declarations IdentityLocalDeclaration.DefinedValue mapping local,
+                mutable',
+                expression' initializer,
+                range origin
+            )
         | BoundAssignment(local, value, origin) -> BoundAssignment(mapping.Local local, expression' value, range origin)
         | BoundFieldAssignment(place, value, origin) ->
             BoundFieldAssignment(expression' place, expression' value, range origin)
         | BoundExpressionStatement(value, origin) -> BoundExpressionStatement(expression' value, range origin)
-        | BoundReturn(local, value, origin) -> BoundReturn(mapping.Local local, expression' value, range origin)
+        | BoundReturn(local, value, origin) ->
+            BoundReturn(
+                declaredLocal declarations IdentityLocalDeclaration.ReturnValue mapping local,
+                expression' value,
+                range origin
+            )
         | BoundIf(condition, whenTrue, whenFalse, origin) ->
             BoundIf(expression' condition, statements whenTrue, statements whenFalse, range origin)
         | BoundWhile(condition, body, origin) -> BoundWhile(expression' condition, statements body, range origin)
@@ -448,7 +521,7 @@ module BoundRewrite =
         | BoundContinue origin -> BoundContinue(range origin)
         | BoundDefer(cleanup, target, captures, origin) ->
             BoundDefer(
-                mapping.Cleanup cleanup,
+                declaredCleanup declarations IdentityCleanupDeclaration.DeferCleanup mapping cleanup,
                 mapping.Function target,
                 captures
                 |> List.map (fun (local, mode, typeId, held) ->
@@ -461,30 +534,46 @@ module BoundRewrite =
                 | StaticCleanupTarget function' -> StaticCleanupTarget(mapping.Function function')
                 | CallableEnvironmentCleanupTarget typeId -> CallableEnvironmentCleanupTarget(mapping.Type typeId)
 
-            BoundUse(mapping.Cleanup cleanup, mapping.Local local, target, expression' value, range origin)
+            BoundUse(
+                declaredCleanup declarations IdentityCleanupDeclaration.UseCleanup mapping cleanup,
+                declaredLocal declarations IdentityLocalDeclaration.UseValue mapping local,
+                target,
+                expression' value,
+                range origin
+            )
         | BoundAwaitFor(body, origin) -> BoundAwaitFor(statements body, range origin)
         | BoundBlock(body, origin) -> BoundBlock(statements body, range origin)
 
-    let private parameter mapping (value: BoundParameter) =
+    let private parameter declarations mapping (value: BoundParameter) =
         { value with
-            LocalId = mapping.Local value.LocalId
+            LocalId = declaredLocal declarations IdentityLocalDeclaration.ParameterValue mapping value.LocalId
             Type = mapping.Type value.Type
             Origin = mapping.Range value.Origin }
 
     /// Rewrites every identity of one bound function.
-    let function' mapping (value: BoundFunction) =
+    let functionWithDeclarations declarations mapping (value: BoundFunction) =
         { value with
             FunctionId = mapping.Function value.FunctionId
             BodyId = mapping.Body value.BodyId
             OwnerTypeId = Option.map mapping.Type value.OwnerTypeId
             ConformanceId = Option.map mapping.Conformance value.ConformanceId
-            Parameters = List.map (parameter mapping) value.Parameters
+            Parameters = List.map (parameter declarations mapping) value.Parameters
             TakeFailureDispositions = takeFailures mapping value.TakeFailureDispositions
             ResultType = mapping.Type value.ResultType
             FailureType = Option.map mapping.Type value.FailureType
             Body =
                 { ResultType = mapping.Type value.Body.ResultType
                   FailureType = Option.map mapping.Type value.Body.FailureType
-                  Parameters = List.map (parameter mapping) value.Body.Parameters
-                  Statements = List.map (statement mapping) value.Body.Statements }
+                  Parameters = List.map (parameter None mapping) value.Body.Parameters
+                  Statements = List.map (statementWithDeclarations declarations mapping) value.Body.Statements }
             Origin = mapping.Range value.Origin }
+
+    /// Ordinary rewrites observe no declarations and prepare no retained state.
+    let expression mapping value =
+        expressionWithDeclarations None mapping value
+
+    let statement mapping value =
+        statementWithDeclarations None mapping value
+
+    let function' mapping value =
+        functionWithDeclarations None mapping value

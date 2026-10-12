@@ -368,6 +368,32 @@ type FunctionKeyParityTests() =
         |> Array.sortWith (fun left right -> String.CompareOrdinal(left, right))
         |> Seq.map (fun name -> [| box name |])
 
+    [<Fact; Trait("Slice", "backend"); Trait("Category", "HIR")>]
+    member _.``complete function key transport refuses conflicting owners in either order``() =
+        let functionId = FunctionId.create 101
+
+        let declared text =
+            StableKey.create text |> Helpers.get |> FunctionKeys.declared
+
+        let first = declared "Library.First/Model/Value"
+        let second = declared "Library.Second/Model/Value"
+        let original = Map.ofList [ functionId, first ]
+
+        Assert.Equal<Map<FunctionId, FunctionKey>>(
+            original,
+            FunctionKeys.withFunctionKeys [ functionId, first; functionId, first ] original
+        )
+
+        for left, right in [ first, second; second, first ] do
+            let failure =
+                Assert.Throws<InvalidOperationException>(fun () ->
+                    FunctionKeys.withFunctionKeys [ functionId, left; functionId, right ] Map.empty
+                    |> ignore)
+
+            Assert.Equal("BKI216 one function identity has conflicting stable keys", failure.Message)
+
+        Assert.Equal(first, original[functionId])
+
     [<Theory;
       MemberData(nameof FunctionKeyParityTests.StdPackages);
       Trait("Slice", "backend");
@@ -395,6 +421,19 @@ type FunctionKeyParityTests() =
 
             // One package segment: the binder's identity package is projection's package key.
             Assert.Equal(StableKey.value projection.Package, bound.IdentityPackage)
+
+            let hir = Hir.lower { Module = bound; Main = None }
+
+            Assert.Equal<Map<FunctionId, FunctionKey>>(FunctionKeys.programFunctionKeys bound, hir.StableFunctionKeys)
+
+            for body in hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body) do
+                Assert.Equal(body.StableKey, hir.StableFunctionKeys[body.FunctionId])
+
+            for imported in bound.ImportedFunctions @ bound.ImportedFunctionTemplates do
+                Assert.Equal(
+                    FunctionKeys.declared (StableKey.create imported.DeclarationKey |> Helpers.get),
+                    hir.StableFunctionKeys[imported.FunctionId]
+                )
 
             // The keys HIR lowering records on every body (HirBody.StableKey).
             let hirKeys =
