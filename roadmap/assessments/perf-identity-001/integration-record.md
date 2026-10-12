@@ -898,3 +898,75 @@ No compiler, test, tool, Std or golden input changed after source1d272814.
 The final records receive check/grants/identity at the pushed READY checkpoint;
 their exact identity and subsequent pre-check/review/S3 results are coordinator
 evidence, never inferred from these focused checks.
+
+
+## 22. Final-review repair round: INT-g7 WIP checkpoint
+
+The single authorized repair batch follows R118–R123. Source checkpoint
+`4df3c1c5063bad4be0f4879eb4db0fcf2f3811c6` implements iterative retention,
+canonical header Body keys through FunctionKeys, the complete-limit ordinary
+IncrementalParity route, explicit phase work ownership and terminal failure
+accounting, the MIR local-origin test migration and the diagnostic wording fix.
+`22e0f2ce9715cae650edce6488d5478b255c0ed8` additionally makes header key reads
+observational through the existing discarded layer frame. This is a **WIP
+checkpoint, not FIXED or publication clearance**: the final broader replay
+recheck, records/claims reconciliation, check/identity and corrected replacement
+precheck remain pending after the coordinator-directed writer rotation.
+
+| Item | Executed disposition at this checkpoint |
+| --- | --- |
+| R119 / QUERY Q1 | The 12,000-node current-first/prior-backing closure, missing/dirty/cycle/no-previous cases, diamond/shared/current neighbors and Demand-child refusal pass. One iterative owning traversal; no limit/depth change. Original isolated crash frames/script/hash remain in final-query-r1.md. |
+| R121 / IDENTITY F1 | Module/name ordinals deleted; completed headers and bound functions share FunctionKeys. Exact before/insert/reorder prefixes, complete generic/conformance/default/generated neighbors and native module/type parity pass. ID1c records completion of the existing identity contract; conservative input hashes remain. The broader catalog mismatch below required the final observational-read delta. |
+| R120/R123 / DIAG D1 | Existing comparison algorithm accepts one complete equal QueryLimits policy. Actual generic-body edit measures inference work22→226; measured and aggregate routes execute limits21/22/225/226, refusal/retry/revert/recovery, exact typed key/limit/maximum/observed/work, unchanged failure outputs and native42. Work owners are declared by the existing driver Evaluate envelope and preserved in query replay/transient folding. Failed workspace release clears all products/backing/recipes while terminal accounting remains observable. |
+| R122 / SharedDowngrade | Unchanged valid-environment row reproduced0/1 at the MIR transfer assertion. Existing MIR LocalOrigins now resolve function-local identities; source, both non-move assertions, whole-transfer presence, hostile mutation-found and MIR rejection assertions remain. All55 SharedDowngrade tests pass on4df3c1c5. |
+| DIAG D2 | Completed list-order exception removed; final FunctionKeys tie-break and actual SEM150 caveat documented. |
+
+Failing-before SharedDowngrade TRX:
+`.buk/test-results/2936232886b946a49b45b170b3c3591f/k3nig_NULLPTRXDE_2026-10-12_14_53_33_net10.0.trx`.
+The new canonical-prefix regression failed0/1 against the old ordinal owner:
+`.buk/test-results/f3cdb572b14d4d44af3c52610471b121/k3nig_NULLPTRXDE_2026-10-12_15_02_17_net10.0.trx`.
+Fixture compile failures remain separate ignored logs; they executed no tests.
+
+The first heavy focus passed144/148, zero skips, TRX
+`.buk/test-results/45828970360249409be82469c44638fb/k3nig_NULLPTRXDE_2026-10-12_15_16_00_net10.0.trx`.
+Four new fixtures required correction: measurement was off for a counter;
+R110's physical-cache revert correctly retains the prior ordinary Extra backing;
+and the measured/aggregate loop edits did not grow inference work. A real generic
+inline-array body edit replaced that inadequate workload, without synthetic
+charges. The next4-row focus passed1/4, TRX
+`.buk/test-results/56ddc14701554c81b4991c50b2fc4d91/k3nig_NULLPTRXDE_2026-10-12_15_20_07_net10.0.trx`:
+both actual capacity routes exposed Body-versus-Bind owner keys and lost retained
+failure work, leading to R123. The third failure was a guessed nominal-only key
+for a generic applied owner; the exact canonical FunctionKeys comparison remains.
+All original failures and comparator fields are preserved.
+
+After R123, the frozen heavy focus passed **152/152**, zero skips, TRX
+`.buk/test-results/68e21ce12d0c4bd9a9c906b0c981d1ca/k3nig_NULLPTRXDE_2026-10-12_15_40_03_net10.0.trx`:
+92 Query,55 SharedDowngrade,2 BodyReplay,1 BodyReuse and2 ordinary capacity rows.
+Builds passed with zero warnings/errors; heavy grants refreshed20 libraries,
+39 sources and zero violations. Raw logs, run metadata, exact passing/failing
+names and capacity matrices remain in `.buk/int/g7-*`.
+
+The frozen broader owning selection on4df3c1c5 passed **1,045/1,048**, zero skips,
+347.9s dotnet interval, TRX
+`.buk/test-results/eeac01836e904e7bbf1a70d7cdbb64d2/k3nig_NULLPTRXDE_2026-10-12_15_42_56_net10.0.trx`.
+All3 failures are unchanged BodyReplay oracles: unchanged source (21 violations),
+first-body comment (16) and first-body new local (16), each differing only in
+StableTypeKeys for generic cases. Header identity called the catalog's canonical
+key resolver outside a body capture; its derived memo offers altered shared
+catalog state compared with fresh binding. The final22e0f2ce delta discards those
+memo writes through LayerScope.Speculate, preserving the same key algorithm and
+all comparison fields. Its build passed; the two narrow identity regressions,
+including a new exact fresh BoundModule fingerprint comparison, passed **2/2**,
+zero skips, TRX
+`.buk/test-results/511c996f7f1e438ab3b43db7bf7ab506/k3nig_NULLPTRXDE_2026-10-12_15_53_54_net10.0.trx`.
+The three broader sweeps have **not** been rerun after22e0f2ce. The broader failure
+is therefore still open pending executed recheck; no oracle/golden was weakened
+or recaptured. The numeric step was correctly skipped on the red broader run.
+
+All heavy runs used the sprint wrapper, inner processor count2, no MSBuild node
+reuse, shadow-assert and private stores/keys; BUK_HOST was removed. All tracked
+inputs, including documents, stayed frozen during each run. No full replacement,
+host indication, S3, final reviewer delta clearance or GT4 was started. Original
+invocation-invalid g6 precheck11046/11050 remains preserved/no clearance. The
+coordinator requested a clean pushed WIP rotation before further substantial work.

@@ -9,11 +9,13 @@ serial (Sprint 5 parallelizes the same graph). It ran from 11 October 2026 as on
 wave: phase 1 members AUDIT, SYNTAX, DIAG, MIRID, SYMBOLS, SCC, PATH, FRONT and DRIVER branched
 from `68061041` and were merged `--no-ff` into `slice/perf-identity-001` (PHASE1 MERGED
 `737476b3`, PHASE1 BASELINE `11252dda` after the FP1 re-capture); phase 2 members FRONT2 and
-MIRQ branched from the integration branch and are merged. The final source
-checkpoint is `1d272814e6937378d53aaf2165600dde8fa0d764`; Once measurements and
+MIRQ branched from the integration branch and are merged. The Once source
+checkpoint was `1d272814e6937378d53aaf2165600dde8fa0d764`; Once measurements and
 diagnostics used the pushed records checkpoint `3911f37b6b758a1119f2cba6339da3b63260a0ec`.
 
-> Status: implementation and Once evidence complete; PR77 is a
+> Status: Once evidence is preserved; the final-review repair is WIP at
+> `22e0f2ce` ([repair evidence](integration-record.md#22-final-review-repair-round-int-g7-wip-checkpoint)).
+> A broader BodyReplay recheck and final records/checks remain pending. PR77 is a
 > [draft candidate](https://github.com/RtlZeroMemory/Buk/pull/77). Final pre-check,
 > three Tier C reviews, S3 and quiet-machine GT4 remain pending. R108 requires
 > S3 and GT4 on the exact code candidate, followed by docs-only gate records and
