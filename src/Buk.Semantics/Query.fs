@@ -24,6 +24,18 @@
 // iteratively, and re-entrant semantic or Meta demands are Demand queries. A capacity crossing names its
 // key with a trailing content hash abbreviated to 16 hex digits (decision DK1); the key itself
 // keeps the full hash.
+// An executor created `retained` serves the sequence of requests of one workspace (a compile
+// host's, PERF-IDENTITY-001 T4.9): only there do the families that keep products across requests
+// (the binder's Body, the MIR families) key and record them, and `RetainCurrent` ends each request
+// with an iterative sweep that keeps exactly the products the request reached and whose demands are
+// still current (rulings R79, R119). `Nested` runs a request inside a request on the same executor
+// (a candidate of a session), with its own demand scope and budgets, and restores the parent's
+// reached set, work and capacity afterwards (R97, R113). A result marked transient is returned but
+// never cached, and its work folds into the nearest query that declared a transient scope (R95).
+// A query that owns its stage's work (`ownsWork`) names every capacity crossing inside it, whether
+// a nested product was computed or reused, so a crossing's key never depends on reuse (DK1, R123).
+// `Release(preserveStatistics)` drops every product, dependency and backing of a failed workspace
+// while keeping its terminal statistics.
 
 namespace Buk.Semantics
 

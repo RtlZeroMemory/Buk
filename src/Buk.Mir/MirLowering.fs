@@ -5639,8 +5639,9 @@ module internal MirLowering =
               ViewTypes = viewTypes
               RuntimeHostRoles = runtimeHostRoles }
 
+        // Spelled only by a retained product's key (MirWork.IMirFamilies).
         let environmentDigest =
-            StructuralFingerprint.ofValue environment |> ContentHash.value
+            lazy (StructuralFingerprint.ofValue environment |> ContentHash.value)
 
 
         let failureCatalog = SemanticTypeCatalog.create [] [] []
@@ -5693,16 +5694,24 @@ module internal MirLowering =
         // reused product replays the work its lowering charged (R11).
         let lowerBody (body: HirBody) =
             let input =
-                StructuralFingerprint.ofValue (environmentDigest, body) |> ContentHash.value
+                lazy
+                    (StructuralFingerprint.ofValue (environmentDigest.Value, body)
+                     |> ContentHash.value)
 
             MirWork.segment recorder (FunctionWork body.StableKey) (fun () ->
                 families.Product(
-                    "MirLowered:" + unit + "/" + FunctionKeys.digest body.StableKey + "@" + input,
+                    (fun () ->
+                        "MirLowered:"
+                        + unit
+                        + "/"
+                        + FunctionKeys.digest body.StableKey
+                        + "@"
+                        + input.Value),
                     (fun () ->
                         families.Count "functions-lowered"
                         lowerBodyFresh body),
                     // The product is a function of its key's input.
-                    (fun _ -> ContentHash.ofString input)
+                    (fun _ -> ContentHash.ofString input.Value)
                 ))
 
         let loweredTemplates =

@@ -1867,12 +1867,12 @@ module internal MirSummaryScheduler =
             let slice =
                 componentSlice rowAt (members |> List.collect targetsOf) (rows |> List.collect MirFacts.createdClosures)
 
-            let input = componentInput members inferred budget rows slice
+            let input = lazy (componentInput members inferred budget rows slice)
             let mutable computed = false
 
             let product =
                 families.Product(
-                    "Contracts:" + unit + "/" + componentIdentity rows + "@" + input,
+                    (fun () -> "Contracts:" + unit + "/" + componentIdentity rows + "@" + input.Value),
                     (fun () ->
                         computed <- true
                         families.Count "contracts-inferred"
@@ -1894,7 +1894,7 @@ module internal MirSummaryScheduler =
 
                         { Contracts = inferred |> List.map (fun id -> id, (Map.find id current).Relations, states[id])
                           Elisions = applicationElisions - elisions }),
-                    (fun _ -> ContentHash.ofString input)
+                    (fun _ -> ContentHash.ofString input.Value)
                 )
 
             if not computed then

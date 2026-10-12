@@ -251,7 +251,9 @@ type FfiTests() =
                 { work with
                     Families =
                         { new IMirFamilies with
-                            member _.Product<'T>(key: string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                            member _.Product<'T>
+                                (key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash)
+                                =
                                 work.Families.Product(key, compute, fingerprint)
 
                             member _.MarkTransient() = work.Families.MarkTransient()
@@ -269,7 +271,7 @@ type FfiTests() =
                 QueryTransience.Scope
             )
 
-        let retained = QueryExecutor()
+        let retained = QueryExecutor(retained = true)
         instantiate retained (Pipeline.lower builtins good) |> Helpers.get |> ignore
         let original = verified
         Assert.True(original > 0L)

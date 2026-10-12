@@ -23,7 +23,7 @@ module internal QueryLowering =
             { work with
                 Families =
                     { new IMirFamilies with
-                        member _.Product<'T>(key: string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                        member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
                             work.Families.Product(key, compute, fingerprint)
 
                         member _.MarkTransient() = work.Families.MarkTransient()
@@ -450,7 +450,8 @@ type QueryTests() =
         let loaded, _ =
             PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
 
-        let session = loaded.Candidate(loaded.Snapshot, QueryExecutor(measure = true))
+        let session =
+            loaded.Candidate(loaded.Snapshot, QueryExecutor(measure = true, retained = true))
 
         let edited = source.Replace("value + 1;", "value + 2;")
 
@@ -690,7 +691,7 @@ type QueryTests() =
             |> Pipeline.codegenReady
             |> Helpers.get
 
-        let retained = QueryExecutor()
+        let retained = QueryExecutor(retained = true)
         let originalGeneric, originalLowered = QueryLowering.lowerOn retained builtins hir
         let original = finish originalGeneric
         let repeatedGeneric, repeatedLowered = QueryLowering.lowerOn retained builtins hir
@@ -827,7 +828,7 @@ type QueryTests() =
               source.Replace("First(value: i32): i32", "First(value: i64): i64"), 2L
               source.Replace("First(value: i32)", "First(take value: i32)"), 0L
               source.Replace("First(value: i32)", "First(change value: i32)"), 0L ] do
-            let retained = QueryExecutor()
+            let retained = QueryExecutor(retained = true)
             let builtins, hir = hirOf source
             QueryLowering.lowerOn retained builtins hir |> ignore
             let builtins, hir = hirOf edited

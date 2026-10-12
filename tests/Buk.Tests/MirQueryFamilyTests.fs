@@ -5,7 +5,8 @@
 // Pins that SemanticGeneric verification is served as `Verified(function)` products on a retained
 // query executor: an edit re-verifies only the functions whose inputs changed, a contract change
 // propagates, a reused product charges exactly what recomputing charges (rulings R11, R84, R95),
-// Shadow compares every reused product with its recomputation, Paranoid reuses nothing, and a long
+// Shadow compares every reused product with its recomputation, Paranoid reuses nothing, a one-shot
+// request executor keys and records no family product yet matches the retained route, and a long
 // call chain verifies without nesting family demands (R79).
 // Why and how:
 // Each compilation runs lowering and instantiation inside one query that declares the transient
@@ -60,7 +61,7 @@ module internal MirFamilyRun =
             { work with
                 Families =
                     { new IMirFamilies with
-                        member _.Product<'T>(key: string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                        member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
                             work.Families.Product(key, compute, fingerprint)
 
                         member _.MarkTransient() = work.Families.MarkTransient()
@@ -118,7 +119,7 @@ module internal MirFamilyRun =
             { work with
                 Families =
                     { new IMirFamilies with
-                        member _.Product<'T>(key: string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                        member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
                             work.Families.Product(key, compute, fingerprint)
 
                         member _.MarkTransient() = work.Families.MarkTransient()
@@ -144,7 +145,7 @@ module internal MirFamilyRun =
     /// The edited program compiled on an executor that first compiled the original (reused), and
     /// on a fresh executor (clean).
     let editedTwice policy original edited =
-        let retained = QueryExecutor()
+        let retained = QueryExecutor(retained = true)
         let first = compile retained policy original
         let reused = compile retained policy edited
         let clean = compile (QueryExecutor()) policy edited
@@ -207,7 +208,7 @@ type MirQueryFamilyTests() =
             calls
                 "func Leaf(value: i32): i32 { let kept = value; return kept + 1; } func Unused(take value: i32): i32 { return value; }"
 
-        let retained = QueryExecutor()
+        let retained = QueryExecutor(retained = true)
         let first = MirFamilyRun.compile retained Production original
         Assert.True(first.Verified >= 4L, $"verified {first.Verified}")
         let body = MirFamilyRun.compile retained Production bodyEdit
@@ -253,7 +254,7 @@ type MirQueryFamilyTests() =
             + functions
             + " export func Main(): i32 { return F0(0) - 1958; }"
 
-        let retained = QueryExecutor()
+        let retained = QueryExecutor(retained = true)
         let first = MirFamilyRun.compile retained Production source
         Assert.True(Result.isOk first.Body)
         Assert.True(first.Verified >= int64 length)
@@ -351,7 +352,7 @@ entry = \"src/main.buk\"
         let contractEdit =
             MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { _ = text; return \"x\"; }"
 
-        let retained = QueryExecutor()
+        let retained = QueryExecutor(retained = true)
         let first = MirFamilyRun.compile retained Production original
         Assert.True(first.Contracts >= 3L, $"contracts {first.Contracts}")
         Assert.True(first.Lowered >= 4L, $"lowered {first.Lowered}")
@@ -483,7 +484,7 @@ entry = \"src/main.buk\"
             )
 
         let chain = MirPhaseChain.ready @ [ echo ]
-        let retained = QueryExecutor()
+        let retained = QueryExecutor(retained = true)
         let first, _, firstCounts = MirFamilyRun.ready retained Production chain original
         Assert.True(Result.isOk first)
         let total = firstCounts "echo-functions"
@@ -605,6 +606,90 @@ entry = \"src/main.buk\"
 
 
     [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a request executor keys no family product and matches the retained route``() =
+        // Products are kept only for a later request of a retained executor (ruling R93, K2): a
+        // one-shot request executor computes every family product in place, records no
+        // Verified/MirLowered/Contracts/pass query and spells no key, with the retained route's
+        // body, rejection, work and computes (PR 77 review, perf F1).
+        let cached =
+            MirQueryFamilyTests.TestPass(
+                "cached",
+                CodegenReady,
+                true,
+                false,
+                (fun _ -> []),
+                fun check _ function' ->
+                    check ()
+                    function'
+            )
+
+        let chain = MirPhaseChain.ready @ [ cached ]
+        let families = [ "Verified:"; "MirLowered:"; "Contracts:"; "cached:" ]
+
+        let familyRecords (queries: QueryExecutor) =
+            queries.Records()
+            |> List.filter (fun record -> families |> List.exists record.Key.StartsWith)
+
+        let names =
+            [ "functions-verified"
+              "functions-verified-transient"
+              "functions-lowered"
+              "contracts-inferred"
+              "cached-functions" ]
+
+        let rejected =
+            "module Main; type Work = func(): i32; func Mk(x: i32): (Work, i32) { return ([copy x] || x + 0, 1); } export func Main(): i32 { let (f, k) = Mk(42); return f(); }"
+
+        for source in
+            [ MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { return text; }"
+              useCleanup 13
+              rejected ] do
+            let oneShot = QueryExecutor(measure = true)
+            let retained = QueryExecutor(measure = true, retained = true)
+            let once, onceWork, onceCounts = MirFamilyRun.ready oneShot Production chain source
+            let kept, keptWork, keptCounts = MirFamilyRun.ready retained Production chain source
+
+            Assert.Empty(familyRecords oneShot)
+            Assert.Equal<Map<string, int64>>(keptWork, onceWork)
+            Assert.Equal<int64 list>(names |> List.map keptCounts, names |> List.map onceCounts)
+
+            match once, kept with
+            | Ok once, Ok kept ->
+                Assert.Equal(Pipeline.verifiedFingerprint kept, Pipeline.verifiedFingerprint once)
+                Assert.True(onceCounts "functions-lowered" > 0L)
+                Assert.True(onceCounts "cached-functions" > 0L)
+
+                for family in [ "Verified:"; "MirLowered:"; "cached:" ] do
+                    Assert.Contains(familyRecords retained, fun record -> record.Key.StartsWith family)
+
+                // A second request: the retained executor reuses, the request executor recomputes
+                // every product, and both charge the same work.
+                let _, againWork, againCounts = MirFamilyRun.ready oneShot Production chain source
+
+                let _, reusedWork, reusedCounts =
+                    MirFamilyRun.ready retained Production chain source
+
+                Assert.Empty(familyRecords oneShot)
+                Assert.Equal<int64 list>(names |> List.map onceCounts, names |> List.map againCounts)
+                Assert.Equal(0L, reusedCounts "functions-lowered")
+                Assert.Equal(0L, reusedCounts "cached-functions")
+                Assert.Equal<Map<string, int64>>(againWork, reusedWork)
+            | Error once, Error kept -> Assert.Equal(kept, once)
+            | once, kept -> failwithf "the routes disagree: %A against %A" (Result.isOk once) (Result.isOk kept)
+
+        // The Views program's components are Contracts(scc) products on the retained route.
+        let retained = QueryExecutor(retained = true)
+
+        MirFamilyRun.ready
+            retained
+            Production
+            chain
+            (MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { return text; }")
+        |> ignore
+
+        Assert.Contains(familyRecords retained, fun record -> record.Key.StartsWith "Contracts:")
+
+    [<Fact; Trait("Category", "MirFamily")>]
     member _.``a pass that reads a function outside its completed callees or its own SCC fails closed``() =
         let source =
             MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { return text; }"
@@ -649,7 +734,7 @@ entry = \"src/main.buk\"
         let source =
             "module Main; " + functions + " export func Main(): i32 { return G0(42); }"
 
-        let retained = QueryExecutor()
+        let retained = QueryExecutor(retained = true)
         let first = MirFamilyRun.compile retained Production source
         Assert.True(Result.isOk first.Body)
         let again = MirFamilyRun.compile retained Production source

@@ -3643,13 +3643,14 @@ module internal MirFlowVerification =
     /// The fingerprint of the catalogs every SemanticGeneric function's verification reads besides its
     /// own slice: the body-free FlowEnvironment and the borrow environment. It forces the shared
     /// boundary-loan program at this fixed point, before any function is verified, so whether a
-    /// function's product is reused never moves that program's work into another function.
+    /// function's product is reused never moves that program's work into another function; the
+    /// fingerprint itself is spelled only by a retained product's key.
     let environmentDigest (context: MirFunctionVerificationFacts) =
-        StructuralFingerprint.ofValue (
-            flowEnvironment context,
-            MirBorrow.environmentFingerprint context.BoundaryLoans.Value
-        )
-        |> ContentHash.value
+        let loans = context.BoundaryLoans.Value
+
+        lazy
+            (StructuralFingerprint.ofValue (flowEnvironment context, MirBorrow.environmentFingerprint loans)
+             |> ContentHash.value)
 
     // Every other shared verification state a function's compute may touch (ruling R95).
     let private sharedRequests (context: MirFunctionVerificationFacts) =
@@ -3681,7 +3682,7 @@ module internal MirFlowVerification =
     let verifiedFunction
         (family: MirVerifiedFamily)
         (package: string)
-        (environment: string)
+        (environment: Lazy<string>)
         checkWork
         context
         (function': MirFunction)
@@ -3694,24 +3695,24 @@ module internal MirFlowVerification =
         let closureRows =
             closures |> List.map (fun target -> Map.tryFind target context.Types.Functions)
 
-        let slice =
-            Map.tryFind (function'.FunctionId, function'.BodyId) context.ConstantParametersByBody,
-            Map.tryFind function'.FunctionId context.ProtectedOwnersByFunction,
-            (context.StructureFor function').MutableLocals,
-            context.Types.Body.CanonicalDisjointFunctionIds.Contains function'.FunctionId,
-            Map.tryFind function'.FunctionId context.BoundaryLoans.Value.AggregateProjectionStores
+        let key () =
+            let slice =
+                Map.tryFind (function'.FunctionId, function'.BodyId) context.ConstantParametersByBody,
+                Map.tryFind function'.FunctionId context.ProtectedOwnersByFunction,
+                (context.StructureFor function').MutableLocals,
+                context.Types.Body.CanonicalDisjointFunctionIds.Contains function'.FunctionId,
+                Map.tryFind function'.FunctionId context.BoundaryLoans.Value.AggregateProjectionStores
 
-        let input =
-            StructuralFingerprint.ofValue (
-                environment,
-                function',
-                closureRows,
-                sharingDigest (function' :: List.choose id closureRows),
-                slice
-            )
-            |> ContentHash.value
+            let input =
+                StructuralFingerprint.ofValue (
+                    environment.Value,
+                    function',
+                    closureRows,
+                    sharingDigest (function' :: List.choose id closureRows),
+                    slice
+                )
+                |> ContentHash.value
 
-        families.Product(
             "Verified:"
             + package
             + "@"
@@ -3719,7 +3720,10 @@ module internal MirFlowVerification =
             + "/"
             + FunctionKeys.digest function'.StableKey
             + "@"
-            + input,
+            + input
+
+        families.Product(
+            key,
             (fun () ->
                 computed <- true
                 families.Count "functions-verified"

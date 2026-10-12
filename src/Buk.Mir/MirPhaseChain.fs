@@ -107,15 +107,23 @@ module internal MirPhaseChain =
         let declared = pass.Reads function'
 
         let input =
-            StructuralFingerprint.ofValue (
-                name,
-                function',
-                declared |> List.map (fun (target, kind) -> target, kind, read target kind)
-            )
-            |> ContentHash.value
+            lazy
+                (StructuralFingerprint.ofValue (
+                    name,
+                    function',
+                    declared |> List.map (fun (target, kind) -> target, kind, read target kind)
+                 )
+                 |> ContentHash.value)
 
         work.Families.Product(
-            name + ":" + unit + "/" + FunctionKeys.digest function'.StableKey + "@" + input,
+            (fun () ->
+                name
+                + ":"
+                + unit
+                + "/"
+                + FunctionKeys.digest function'.StableKey
+                + "@"
+                + input.Value),
             (fun () ->
                 work.Families.Count(name + "-functions")
                 let made = HashSet<FunctionId * MirChainView>()
@@ -130,7 +138,7 @@ module internal MirPhaseChain =
                     work.Families.MarkTransient()
 
                 output),
-            (fun _ -> ContentHash.ofString input)
+            (fun _ -> ContentHash.ofString input.Value)
         )
 
     let private applyFunctions (work: MirWork) unit name (pass: MirFunctionPass) (body: UncheckedMir) =

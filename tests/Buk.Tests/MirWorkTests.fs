@@ -56,11 +56,20 @@ module internal MirWorkCheck =
     let segmentCharges (trace: MirWorkTrace) =
         trace.Segments |> List.collect _.Charges
 
-    /// An executor whose requests cap mir-work at `maximum`.
+    /// A request executor whose requests cap mir-work at `maximum`.
     let executor maximum =
         QueryExecutor(
             { QueryLimits.defaults with
                 MaxMirWork = maximum }
+        )
+
+    /// An executor retained across requests (a host's workspace executor, whose MIR families keep
+    /// their products) whose requests cap mir-work at `maximum`.
+    let retainedExecutor maximum =
+        QueryExecutor(
+            { QueryLimits.defaults with
+                MaxMirWork = maximum },
+            retained = true
         )
 
     /// One lowering of `hir` in a new request whose mir-work is capped at `maximum`, after
@@ -74,7 +83,9 @@ module internal MirWorkCheck =
 
         let result =
             queries.Evaluate(
-                QueryKey.create<int> ("lowering@" + string (Guid.NewGuid())),
+                // One stage key, as the driver's: a crossing's key is equal fresh and reused. Each
+                // request lowers again (`current` accepts no retained value of the stage itself).
+                QueryKey.create<int> "lowering",
                 CancellationToken.None,
                 (fun () ->
                     for _ in 1L .. prefix do
@@ -93,7 +104,11 @@ module internal MirWorkCheck =
                     (Ok 0: Result<int, string>)),
                 ContentHash.ofString << string,
                 QueryAccounting.Demand,
-                QueryTransience.Scope
+                QueryTransience.Scope,
+                (fun _ -> false),
+                // The lowering stage owns its work, as the driver's phases do (DK1, R123): a
+                // crossing names it on every route, whether a family product was demanded or not.
+                ownsWork = true
             )
 
         let work =
@@ -114,7 +129,7 @@ module internal MirWorkCheck =
         { work with
             Families =
                 { new IMirFamilies with
-                    member _.Product<'T>(key: string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                    member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
                         demands.Value <- demands.Value + 1
                         work.Families.Product(key, compute, fingerprint)
 
@@ -131,7 +146,7 @@ module internal MirWorkCheck =
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
-        let retained = executor maximum
+        let retained = retainedExecutor maximum
 
         lowering maximum 0L (Some retained) builtins hir
         |> Result.defaultWith (failwithf "seed lowering crossed %A")

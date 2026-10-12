@@ -25,15 +25,19 @@ type IMirWorkCapture =
     abstract Capture<'T> : (unit -> 'T) -> 'T * WorkCharge list
     abstract Replay: WorkCharge list -> unit
 
-/// The MIR query families of one request (PERF-IDENTITY-001 T4.8): a family product is an
-/// executor query keyed by the compile unit, a stable function key and its input hash, whose work
-/// the executor captures and replays on reuse (R11). Outside a request, every product is computed
-/// in place.
+/// The MIR query families of one request (PERF-IDENTITY-001 T4.8): on an executor retained across
+/// a workspace's requests (a compile host's, T4.9), a family product is an executor query keyed by
+/// the compile unit, a stable function key and its input hash, whose work the executor captures and
+/// replays on reuse (R11). Products are kept only for a later request, so a request executor and
+/// work outside a request compute every product in place and never spell its key (rulings R93 and
+/// K2: no retention cost where nothing is retained).
 type IMirFamilies =
-    /// The product of `key`: reused when the executor retains it, else computed.
-    abstract Product<'T> : key: string * compute: (unit -> 'T) * fingerprint: ('T -> ContentHash) -> 'T
+    /// The product of `key`: reused when the executor retains it, else computed. `key` (and the
+    /// input hash it spells) and `fingerprint` are evaluated only when products are retained.
+    abstract Product<'T> : key: (unit -> string) * compute: (unit -> 'T) * fingerprint: ('T -> ContentHash) -> 'T
     /// Declares the product being computed transient: it read or wrote state its scope owns
-    /// (a shared verification catalog), so it is returned but never retained (ruling R95).
+    /// (a shared verification catalog), so it is returned but never retained (ruling R95). A
+    /// product computed in place is retained by nothing, so there it declares nothing.
     abstract MarkTransient: unit -> unit
     /// A deterministic request statistic (ruling R10), never a work charge.
     abstract Count: string -> unit
@@ -80,6 +84,17 @@ type MirWorkRecorder =
 module MirWork =
     /// The work of a request served by `queries`: the given charges, captured and replayed by the
     /// executor (a replay that crosses capacity raises exactly as the recomputation's charge).
+    // Families that compute every product in place (`count` receives the request statistics).
+    let private inPlace count =
+        { new IMirFamilies with
+            member _.Product<'T>(_: unit -> string, compute: unit -> 'T, _: 'T -> ContentHash) = compute ()
+            member _.MarkTransient() = ()
+            member _.Count name = count name }
+
+    /// The work of a request served by `queries`: the given charges, captured and replayed by the
+    /// executor (a replay that crosses capacity raises exactly as the recomputation's charge). The
+    /// families keep products only when `queries` is retained across requests; a request executor
+    /// computes them in place, charging exactly the same work.
     let ofExecutor (queries: QueryExecutor) (cancellation: CancellationToken) unit check checkVerify =
         { Unit = unit
           Check = check
@@ -91,19 +106,22 @@ module MirWork =
                 member _.Replay charges =
                     queries.ReplayWorkOrRaise(cancellation, charges) }
           Families =
-            { new IMirFamilies with
-                member _.Product<'T>(key: string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
-                    queries.EvaluateOrRaise(
-                        QueryKey.create<'T> key,
-                        cancellation,
-                        compute,
-                        fingerprint,
-                        QueryAccounting.Internal,
-                        QueryTransience.Propagate
-                    )
+            if queries.Retained then
+                { new IMirFamilies with
+                    member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                        queries.EvaluateOrRaise(
+                            QueryKey.create<'T> (key ()),
+                            cancellation,
+                            compute,
+                            fingerprint,
+                            QueryAccounting.Internal,
+                            QueryTransience.Propagate
+                        )
 
-                member _.MarkTransient() = queries.MarkTransient()
-                member _.Count name = queries.Count name } }
+                    member _.MarkTransient() = queries.MarkTransient()
+                    member _.Count name = queries.Count name }
+            else
+                inPlace queries.Count }
 
     /// Work outside a request (tests and tools): the given charges; traces are empty.
     let unmetered check checkVerify =
@@ -114,11 +132,7 @@ module MirWork =
             { new IMirWorkCapture with
                 member _.Capture<'T>(compute: unit -> 'T) = compute (), []
                 member _.Replay _ = () }
-          Families =
-            { new IMirFamilies with
-                member _.Product<'T>(_: string, compute: unit -> 'T, _: 'T -> ContentHash) = compute ()
-                member _.MarkTransient() = ()
-                member _.Count _ = () } }
+          Families = inPlace ignore }
 
     let empty = { Phase = []; Segments = [] }
 
