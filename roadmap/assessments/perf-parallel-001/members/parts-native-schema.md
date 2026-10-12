@@ -1,7 +1,8 @@
 # Settled native object schema, S5-R13/S5-R17
 
 S5-R17 accepts this exact seam for PARTS/FRONT5/MIR5 before native schema source
-edits. No API below is implemented. PARTS owns ordered
+edits. Generation2 implements the source schema as WIP; executed native and
+cache proof remains open. PARTS owns ordered
 sets, backend/driver/staging consumers and authenticated store wire migration;
 FRONT5 owns immutable payload backing/interning and retention lifecycle; MIR5
 owns request Work/Shares and R101 capture/replay/dedup. Existing capacities,

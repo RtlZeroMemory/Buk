@@ -466,7 +466,7 @@ path = "vendor/{objectName}"
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 [ cObject ]
                 (Path.Combine(app, "source-free"))
 

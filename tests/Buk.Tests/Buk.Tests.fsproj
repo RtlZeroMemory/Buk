@@ -83,6 +83,7 @@
     <Compile Include="MirAsyncTests.fs" />
     <Compile Include="SemanticClosureTests.fs" />
     <Compile Include="BackendTests.fs" />
+    <Compile Include="NativePartitionTests.fs" />
     <Compile Include="OptimizationTests.fs" />
     <Compile Include="OptimizationConsumerTests.fs" />
     <Compile Include="FfiTests.fs" />

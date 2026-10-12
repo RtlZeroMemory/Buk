@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member PARTS completion matrix
 
-Single writer: PARTS-g1. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
+Single writer: PARTS-g2. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
 branch `slice/perf-parallel-001-parts`, base `2d5e2a3b`. Tier C surface: LLVM
 partitions, symbols, ABI and cleanup budget. Scope/order: T5.7, T5.4, T5.5.
 [Phase A design](parts-design.md). Controlling contracts: the
@@ -8,7 +8,8 @@ partitions, symbols, ABI and cleanup budget. Scope/order: T5.7, T5.4, T5.5.
 CS-NATIVE1/CS-NATIVE2, DS1, Sprint 4 R73/R100/R121 and Sprint 5 S5-R1/R3/R4/R5.
 
 Phase A is accepted; GO authorizes T5.7 then T5.4. T5.7 is measured below;
-T5.4/T5.5 remain open. No compiler change, test or parity clearance is claimed.
+T5.4/T5.5 remain open. Generation2's production migration and20-test smoke are
+recorded below; broader native/parity/cleanup and member clearance remain open.
 Evidence will name this worktree's assemblies, exact commit, commands, TRX
 executed counts and raw reports. Timings are indicative on a shared machine.
 
@@ -144,7 +145,63 @@ S5-R13 fixes physical object-set/payload ownership; S5-R17 accepts the exact sea
 in [parts-native-schema.md](parts-native-schema.md). Source implementation remains
 open. T5.5 awaits the coordinator's exact BUDGET merge.
 
-No task is killed or deferred; T5.4/T5.5 implementation and tests are pending.
+No task is killed or deferred; T5.4 implementation is in progress and T5.5
+still awaits the coordinator's named BUDGET integration merge.
+
+## Generation 2 implementation checkpoint (WIP)
+
+The new NativeObjects and EmissionPlan owners fix immutable images, structural
+set admission, R3 buckets/symbols and R11 cleanup admission. LlvmLowering takes
+the sealed plan/partition: support defines storage/runtime programs and anchors,
+buckets define only assigned bodies and async companions, cross-partition callees
+are external and duplicable helpers use COMDAT. LlvmCleanup records each original
+charged occurrence by stable native definition/type; global receipt admission
+retains 16,384 and the exact LLVM003 message. Inspection links complete LLVM
+modules in a fresh context and verifies the resulting IR.
+
+BackendArtifact, LibraryProduct and PackageProduct carry NativeObjectSet;
+compiled libraries and BuildArtifact carry ordered ObjectPaths. NativeBuild
+stages/links root support then buckets and copies interfaces from explicit
+library records, removing extension-derived interface/object pairing. Store WIP
+adds the Partition role, full authenticated cleanup receipts and ordered root
+references (entry v4, directory package-v5, one reader). Root receipts have no
+single native payload; the memo resolves every authenticated referenced image
+and checks complete membership/global work before serving it. Work/Shares and
+retention capacities are unchanged; immutable payload interning remains FRONT5.
+
+The current emission identities conservatively cover the whole admitted unit.
+Compiler/toolchain lease binding, stable sliced identities, actual per-partition
+reuse, WorkerBudget scheduling/pooling and the one BUDGET rebase remain T5.5.
+No cache-edit, jobs, runtime, cleanup or performance acceptance is claimed here.
+
+Executed builds (processor cap2, MSBUILDDISABLENODEREUSE1): initial syntax and
+pointer conversion failures were repaired; build03 reached compiler typing
+errors. Build04 compiled all production projects and failed on79 test consumer
+migration errors,0 warnings. Its raw log is `.buk/parts/t5-4-build-04.log`.
+Build05 reduced these errors to4, all repaired; build06 passed all projects with
+0 warnings/errors (109.9s). Format passes. Smoke01 executed19,18pass/1fail/0skip:
+the failing warm-materialization fixture expected the removed `memo-base.obj`.
+Its byte-file list now includes every ordered partition and preserves all work,
+native and byte assertions. Smoke02 passed20/20,0skip; a traced sibling structured
+event-discharge helper now shares the same COMDAT owner. Inspection render
+accounting was corrected to include both linked-module renders; final smoke03
+passed20/20,0skip on an incremental rebuild,0 warnings/errors.
+
+Exact final selection: `Category=NativePartitions|FullyQualifiedName~warm build
+reuses both libraries|FullyQualifiedName~tuple storage fields reclaim on ordinary
+scope exit|FullyQualifiedName~LLVM verifies and emits object from CodegenReady`.
+The17 NativePartitionTests exercise pure bucket/membership/image/work boundaries;
+the other3 facts exercise materialization/warm/unmemoized byte/work/native parity,
+actual tuple cleanup and valid linked LLVM inspection. All use this worktree's
+`tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll`. Raw final log is
+`.buk/parts/t5-4-smoke-03.log`; TRX directory `a8393608cb6e4d45be2e24a92bb6cb48`
+under `.buk/test-results`. Smoke01 failure and all summaries remain preserved.
+
+S5-R26 orders rotation now at this coupled migration/smoke checkpoint. No
+T5.5/cache/parallel milestone, golden refresh or default switch begins in g2.
+Remaining synthetic store fixtures and filename/IR expectations need broader
+contract migration/proof; these have not been hidden by the focused smoke.
+`check`, broad native/corpus/parity/numeric evidence and READY remain open.
 
 ## Generation 1 rotation
 

@@ -125,7 +125,9 @@ module BorrowMatrixArtifact =
 
                     let objects =
                         Directory.GetFiles(out, "*" + extension)
-                        |> Array.filter (fun path -> Path.GetFullPath path <> Path.GetFullPath artifact.ObjectPath)
+                        |> Array.filter (fun path ->
+                            artifact.ObjectPaths
+                            |> List.forall (fun root -> Path.GetFullPath path <> Path.GetFullPath root))
                         |> Array.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
                         |> Array.map (fun path ->
                             let destination = Path.Combine(published, Path.GetFileName path)
@@ -161,11 +163,16 @@ module BorrowMatrixArtifact =
                                         "consumer"
                                 )
 
-                            File.WriteAllBytes(objectPath, compiled.Artifact.ObjectBytes)
-                            evidence["consumerObjectSha256"] <- JsonValue.Create(hash compiled.Artifact.ObjectBytes)
+                            let objectPaths = NativeSupport.writeObjects objectPath compiled.Artifact.Objects
+
+                            evidence["consumerObjectSha256"] <-
+                                JsonValue.Create(
+                                    ContentHash.value (NativeObjects.identity compiled.Artifact.Objects)
+                                )
+
                             save ()
 
-                            Service.createLinkPlanMany target linkerPath (objectPath :: objects) executable
+                            Service.createLinkPlanMany target linkerPath (objectPaths @ objects) executable
                             |> Service.verifyLinkPlan
                             |> Result.mapError InfrastructureFailure
                             |> Result.bind (fun verified ->

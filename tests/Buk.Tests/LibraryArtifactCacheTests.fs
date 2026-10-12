@@ -427,6 +427,7 @@ type LibraryArtifactCacheTests() =
 
         let product raw : LibraryArtifactStore.Entry =
             { Receipt = receipt raw
+              Objects = []
               Object = [| 1uy |]
               Work = [] }
 
@@ -1871,7 +1872,7 @@ type LibraryArtifactCacheTests() =
 
         Assert.Equal(1L, calls "executable-store-hit" warmQueries)
         Assert.Equal(0L, calls "compile-consumer" warmQueries)
-        Assert.Equal<byte>(File.ReadAllBytes cold.ObjectPath, File.ReadAllBytes warm.ObjectPath)
+        Assert.Equal(NativeSupport.objectIdentity cold.ObjectPaths, NativeSupport.objectIdentity warm.ObjectPaths)
         Assert.Equal<byte>(File.ReadAllBytes cold.ExecutablePath, File.ReadAllBytes warm.ExecutablePath)
         let expected = coldQueries.Statistics().RequestWork
         Assert.Equal<Map<string, int64>>(expected, warmQueries.Statistics().RequestWork)
@@ -2192,7 +2193,7 @@ name = "{sdkName}"
 
         let product: LibraryCompilationMemo.LibraryProduct =
             { Bundle = [| 1uy; 2uy |]
-              Object = [| 3uy |] }
+              Objects = NativeSupport.syntheticObjects [| 3uy |] }
 
         let obtain (work: CompilationHost.CompilationWork) compile =
             work.Queries.Evaluate(
@@ -2269,7 +2270,7 @@ name = "{sdkName}"
 
         let product: LibraryCompilationMemo.LibraryProduct =
             { Bundle = [| 1uy; 2uy |]
-              Object = [| 3uy |] }
+              Objects = NativeSupport.syntheticObjects [| 3uy |] }
 
         let obtain (work: CompilationHost.CompilationWork) inputs compile =
             work.Queries.Evaluate(
@@ -2515,6 +2516,7 @@ name = "{sdkName}"
 
         let entry (fill: byte) : LibraryArtifactStore.Entry =
             { Receipt = LibraryArtifactStore.LibraryInterface(Array.create 1000 fill)
+              Objects = []
               Object = Array.create 100 fill
               Work = [] }
 
@@ -2577,6 +2579,7 @@ name = "{sdkName}"
         // Each writer publishes its own complete entry, uniformly filled with its index.
         let entry (writer: int) : LibraryArtifactStore.Entry =
             { Receipt = LibraryArtifactStore.LibraryInterface(Array.create (64 * 1024) (byte writer))
+              Objects = []
               Object = Array.create (16 * 1024) (byte writer)
               Work = [] }
 
@@ -2658,6 +2661,7 @@ name = "{sdkName}"
 
         let entry: LibraryArtifactStore.Entry =
             { Receipt = LibraryArtifactStore.LibraryInterface [| 1uy |]
+              Objects = []
               Object = [| 2uy |]
               Work = [] }
 

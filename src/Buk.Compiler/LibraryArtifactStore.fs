@@ -1,10 +1,10 @@
 // What this file is:
-// LibraryArtifactStore, the persistent per-user store of tagged library and executable compilations
-// and completed-link receipts.
+// LibraryArtifactStore, the authenticated store of compilation, partition and link receipts.
 // What it does:
 // Keeps one file per complete key holding a library .bki, an executable physical-policy receipt or a
-// completed-link receipt (decision XR1: the executable and payload hashes a link left), backend object
-// bytes and request-work trace, authenticated as one unit by the per-user cache key.
+// completed-link receipt (decision XR1). Compilation receipts reference an ordered object
+// set; partition receipts bind one image and its actual cleanup work. All fields and the
+// request-work trace are authenticated as one unit by the per-user cache key.
 // Looks entries up with one bounded read into a private image, publishes them by atomic rename,
 // evicts whole entries least recently used first under a size cap, and cleans the store. An
 // authenticated append-only index (sizes, running total, recency) replaces directory enumeration:
@@ -22,7 +22,7 @@
 // are removed by the next sweep once they are stale. The index is only accounting: it never makes
 // an entry valid, a damaged index is rebuilt from one enumeration and every sweep accounts entry
 // files the journal does not know, so no index state can serve or retain a wrong entry or escape
-// the size cap. The directory is versioned (package-v4) whenever this protocol changes, so a
+// the size cap. The directory is versioned (package-v5) whenever this protocol changes, so a
 // compiler of another protocol never shares it (PERF-PRODUCTS-001 R39). A hit is only a trust source: the
 // caller still admits library bundles through the ordinary route and checks current executable
 // consumer inputs before physical reuse (LibraryCompilationMemo, PackageCompilation, NativeBuild).
@@ -36,6 +36,7 @@ open System.IO
 open System.Security.Cryptography
 open System.Text
 open Buk.Base
+open Buk.Codegen
 open Buk.Semantics
 
 module internal LibraryArtifactStore =
@@ -44,6 +45,13 @@ module internal LibraryArtifactStore =
         | Library
         | Executable
         | Link
+        | Partition
+
+    type PartitionReceipt =
+        { PartitionKey: string
+          CodegenIdentity: ContentHash
+          ImageIdentity: ContentHash
+          CleanupWork: CleanupWorkReceipt }
 
     // Executable receipts certify physical compilation only. They carry no
     // imported semantic authority or snapshot-local HIR/MIR identities.
@@ -61,16 +69,19 @@ module internal LibraryArtifactStore =
         | LibraryInterface of byte array
         | ExecutableCompilation of ExecutableReceipt
         | LinkCompletion of LinkReceipt
+        | NativePartition of PartitionReceipt
 
     let role =
         function
         | LibraryInterface _ -> Library
         | ExecutableCompilation _ -> Executable
         | LinkCompletion _ -> Link
+        | NativePartition _ -> Partition
 
     /// One stored compilation: exactly what the producer verified and emitted.
     type Entry =
         { Receipt: Receipt
+          Objects: NativeObjectReference list
           Object: byte array
           Work: WorkCharge list }
 
@@ -92,9 +103,9 @@ module internal LibraryArtifactStore =
         | Miss
         | Rejected of reason: string
 
-    let private schema = "buk.package-cache-entry.v3"
+    let private schema = "buk.package-cache-entry.v4"
 
-    let private magic = Encoding.ASCII.GetBytes "BUKPCE03"
+    let private magic = Encoding.ASCII.GetBytes "BUKPCE04"
 
     let private entryExtension = ".entry"
 
@@ -112,13 +123,14 @@ module internal LibraryArtifactStore =
     let maxBundleBytes = 16 * 1024 * 1024
 
     // Only the exact physical policy is stored; inspection text is never a cache input.
-    let maxExecutableReceiptBytes = 1024
+    let maxExecutableReceiptBytes = 64 * 1024
 
     // A link receipt holds hashes and payload destinations only.
     let maxLinkReceiptBytes = 64 * 1024
 
-    let private maxReceiptBytes =
-        max (maxBundleBytes + 1) (max maxExecutableReceiptBytes maxLinkReceiptBytes)
+    let maxPartitionReceiptBytes = 4 * 1024 * 1024
+
+    let private maxReceiptBytes = maxBundleBytes + 64 * 1024
 
     let maxObjectBytes = 256 * 1024 * 1024
 
@@ -226,7 +238,7 @@ module internal LibraryArtifactStore =
 
     let receiptEncodedBytes =
         function
-        | LibraryInterface bundle -> 1L + int64 bundle.Length
+        | LibraryInterface bundle -> 5L + int64 bundle.Length
         | ExecutableCompilation receipt -> 1L + encodedStringBytes receipt.CodegenIdentity
         | LinkCompletion receipt ->
             1L
@@ -235,12 +247,61 @@ module internal LibraryArtifactStore =
             + (receipt.Payloads
                |> List.sumBy (fun (destination, hash) ->
                    encodedStringBytes destination + encodedStringBytes (ContentHash.value hash)))
+        | NativePartition receipt ->
+            5L
+            + encodedStringBytes receipt.PartitionKey
+            + encodedStringBytes (ContentHash.value receipt.CodegenIdentity)
+            + encodedStringBytes (ContentHash.value receipt.ImageIdentity)
+            + (receipt.CleanupWork
+               |> List.sumBy (fun owner ->
+                   4L
+                   + encodedStringBytes owner.Owner
+                   + (owner.Operations
+                      |> List.sumBy (fun operation -> encodedStringBytes operation.TypeKey))))
 
     let private receiptWithinBound receipt =
         match receipt with
         | LibraryInterface bundle -> bundle.Length <= maxBundleBytes
         | ExecutableCompilation _ -> receiptEncodedBytes receipt <= int64 maxExecutableReceiptBytes
         | LinkCompletion _ -> receiptEncodedBytes receipt <= int64 maxLinkReceiptBytes
+        | NativePartition partition ->
+            (NativeObjects.partitionIndex partition.PartitionKey |> Option.isSome)
+            && NativeObjects.validCleanupReceipt partition.CleanupWork
+            && (partition.CleanupWork |> List.sumBy (fun owner -> int64 owner.Operations.Length))
+               <= int64 EmissionPlan.CleanupWorkLimit
+            && receiptEncodedBytes receipt <= int64 maxPartitionReceiptBytes
+
+    let private referencesEncodedBytes (objects: NativeObjectReference list) =
+        4L
+        + (objects
+           |> List.sumBy (fun object ->
+               encodedStringBytes object.PartitionKey
+               + encodedStringBytes (ContentHash.value object.CodegenIdentity)
+               + encodedStringBytes (ContentHash.value object.ImageIdentity)))
+
+    let private validReferences (objects: NativeObjectReference list) =
+        let mutable previous = -2
+
+        not (obj.ReferenceEquals(objects, null))
+        && objects.Length <= 257
+        && (objects
+            |> List.forall (fun object ->
+                match NativeObjects.partitionIndex object.PartitionKey with
+                | Some index when index > previous ->
+                    previous <- index
+                    true
+                | _ -> false))
+
+    let private validPayload (entry: Entry) =
+        validReferences entry.Objects
+        && (match entry.Receipt with
+            | NativePartition receipt ->
+                entry.Objects.IsEmpty
+                && entry.Work.IsEmpty
+                && receipt.ImageIdentity = ContentHash.ofBytes entry.Object
+            | LibraryInterface _
+            | ExecutableCompilation _
+            | LinkCompletion _ -> entry.Object.Length = 0)
 
     let private traceEncodedBytes charges =
         4L
@@ -250,13 +311,14 @@ module internal LibraryArtifactStore =
                + encodedStringBytes charge.Limit
                + (charge.Distinct |> Option.map encodedStringBytes |> Option.defaultValue 0L)))
 
-    let private encodeReceipt receipt =
+    let private encodeReceipt receipt (objects: NativeObjectReference list) =
         use stream = new MemoryStream()
         use writer = new BinaryWriter(stream, UTF8Encoding(false, true))
 
         match receipt with
         | LibraryInterface bundle ->
             writer.Write 0uy
+            writer.Write bundle.Length
             writer.Write bundle
         | ExecutableCompilation receipt ->
             writer.Write 1uy
@@ -270,6 +332,27 @@ module internal LibraryArtifactStore =
                 writer.Write destination
                 writer.Write(ContentHash.value hash)
 
+        | NativePartition receipt ->
+            writer.Write 3uy
+            writer.Write receipt.PartitionKey
+            writer.Write(ContentHash.value receipt.CodegenIdentity)
+            writer.Write(ContentHash.value receipt.ImageIdentity)
+            writer.Write receipt.CleanupWork.Length
+
+            for owner in receipt.CleanupWork do
+                writer.Write owner.Owner
+                writer.Write owner.Operations.Length
+
+                for operation in owner.Operations do
+                    writer.Write operation.TypeKey
+
+        writer.Write(List.length objects)
+
+        for object in objects do
+            writer.Write object.PartitionKey
+            writer.Write(ContentHash.value object.CodegenIdentity)
+            writer.Write(ContentHash.value object.ImageIdentity)
+
         writer.Flush()
         stream.ToArray()
 
@@ -278,34 +361,66 @@ module internal LibraryArtifactStore =
             use stream = new MemoryStream(bytes, false)
             use reader = new BinaryReader(stream, UTF8Encoding(false, true))
 
+            let count maximum =
+                let count = reader.ReadInt32()
+
+                if count < 0 || count > maximum || count > bytes.Length then
+                    raise (FormatException "invalid native receipt count")
+
+                count
+
+            let hash () =
+                match ContentHash.tryParse (reader.ReadString()) with
+                | Some hash -> hash
+                | None -> raise (FormatException "invalid native receipt identity")
+
             let receipt =
                 match reader.ReadByte() with
-                | 0uy -> Some(LibraryInterface(reader.ReadBytes(bytes.Length - 1)))
-                | 1uy -> Some(ExecutableCompilation { CodegenIdentity = reader.ReadString() })
+                | 0uy -> LibraryInterface(reader.ReadBytes(count maxBundleBytes))
+                | 1uy -> ExecutableCompilation { CodegenIdentity = reader.ReadString() }
                 | 2uy ->
-                    let executable = ContentHash.tryParse (reader.ReadString())
-                    let count = reader.ReadInt32()
+                    let executable = hash ()
 
-                    if count < 0 || count > bytes.Length then
-                        None
-                    else
-                        let payloads =
-                            List.init count (fun _ ->
-                                let destination = reader.ReadString()
-                                destination, ContentHash.tryParse (reader.ReadString()))
+                    let payloads =
+                        List.init (count maxLinkReceiptBytes) (fun _ -> reader.ReadString(), hash ())
 
-                        match executable with
-                        | Some executable when payloads |> List.forall (snd >> Option.isSome) ->
-                            Some(
-                                LinkCompletion
-                                    { Executable = executable
-                                      Payloads = payloads |> List.map (fun (path, hash) -> path, Option.get hash) }
-                            )
-                        | _ -> None
-                | _ -> None
+                    LinkCompletion
+                        { Executable = executable
+                          Payloads = payloads }
+                | 3uy ->
+                    let partitionKey = reader.ReadString()
+                    let codegen = hash ()
+                    let image = hash ()
+                    let mutable operations = 0
 
-            if stream.Position = stream.Length then
-                receipt |> Option.filter receiptWithinBound
+                    let work =
+                        List.init (count EmissionPlan.CleanupWorkLimit) (fun _ ->
+                            let owner = reader.ReadString()
+                            let length = count (EmissionPlan.CleanupWorkLimit - operations)
+                            operations <- operations + length
+
+                            { Owner = owner
+                              Operations = List.init length (fun _ -> { TypeKey = reader.ReadString() }) })
+
+                    NativePartition
+                        { PartitionKey = partitionKey
+                          CodegenIdentity = codegen
+                          ImageIdentity = image
+                          CleanupWork = work }
+                | _ -> raise (FormatException "invalid native receipt role")
+
+            let objects =
+                List.init (count 257) (fun _ ->
+                    { PartitionKey = reader.ReadString()
+                      CodegenIdentity = hash ()
+                      ImageIdentity = hash () })
+
+            if
+                stream.Position = stream.Length
+                && receiptWithinBound receipt
+                && validReferences objects
+            then
+                Some(receipt, objects)
             else
                 None
         with
@@ -316,14 +431,16 @@ module internal LibraryArtifactStore =
     let encode store (key: ContentHash) (entry: Entry) =
         // Reject before serializing: an optional cache cannot allocate unbounded images.
         if
-            not (receiptWithinBound entry.Receipt)
+            not (validPayload entry)
+            || not (receiptWithinBound entry.Receipt)
+            || receiptEncodedBytes entry.Receipt + referencesEncodedBytes entry.Objects > int64 maxReceiptBytes
             || entry.Object.Length > maxObjectBytes
             || traceEncodedBytes entry.Work > int64 maxTraceBytes
         then
             None
         else
             let trace = encodeTrace entry.Work
-            let receipt = encodeReceipt entry.Receipt
+            let receipt = encodeReceipt entry.Receipt entry.Objects
             let keyText = Encoding.ASCII.GetBytes(libraryKeyText key)
 
             if keyText.Length <> libraryKeyLength then
@@ -420,16 +537,27 @@ module internal LibraryArtifactStore =
                     let trace = bytes[headerLength + bundleLength + objectLength .. body - 1]
 
                     match decodeReceipt bundle, decodeTrace trace with
-                    | Some receipt, Some work ->
-                        Hit
+                    | Some(receipt, objects), Some work ->
+                        let entry =
                             { Receipt = receipt
+                              Objects = objects
                               Object = object
                               Work = work }
+
+                        let matchingKey =
+                            match receipt with
+                            | NativePartition partition -> partition.CodegenIdentity = key
+                            | _ -> true
+
+                        if validPayload entry && matchingKey then
+                            Hit entry
+                        else
+                            Rejected "native-payload"
                     | _ -> Rejected "malformed"
 
     // ---- Locations and configuration --------------------------------------------------------
 
-    let private storeDirectoryName = "package-v4"
+    let private storeDirectoryName = "package-v5"
 
     /// The store root of `request`: BUK_CACHE_DIR, else the platform's per-user cache directory.
     let root request =
@@ -648,12 +776,14 @@ module internal LibraryArtifactStore =
         | Library -> 0uy
         | Executable -> 1uy
         | Link -> 2uy
+        | Partition -> 3uy
 
     let private roleOfByte =
         function
         | 0uy -> Some Library
         | 1uy -> Some Executable
         | 2uy -> Some Link
+        | 3uy -> Some Partition
         | _ -> None
 
     let private rolePrefix =
@@ -661,6 +791,7 @@ module internal LibraryArtifactStore =
         | Library -> ""
         | Executable -> "executable-"
         | Link -> "link-"
+        | Partition -> "partition-"
 
     let private entryName role (key: byte array) =
         rolePrefix role + Convert.ToHexString(key).ToLowerInvariant() + entryExtension
@@ -672,7 +803,7 @@ module internal LibraryArtifactStore =
         else
             let stem = name.Substring(0, name.Length - entryExtension.Length)
 
-            [ Link; Executable; Library ]
+            [ Partition; Link; Executable; Library ]
             |> List.tryPick (fun role ->
                 let prefix = rolePrefix role
 

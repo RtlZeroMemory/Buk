@@ -148,18 +148,80 @@ module internal NativeSupport =
             child.WaitForExit()
             child.ExitCode
 
-    let linkPublishedConsumer (artifact: BuildArtifact) (objectBytes: byte array) additionalObjects directory =
+    // Synthetic payloads for memo/store tests, which do not execute native code.
+    let syntheticObjects bytes =
+        [ "support"; "bucket-000" ]
+        |> List.map (fun key ->
+            let image = ImmutableBytes.ofArray bytes
+
+            { PartitionKey = key
+              CodegenIdentity = ContentHash.ofString (key + ":" + ContentHash.value (ContentHash.ofBytes bytes))
+              ImageIdentity = NativeObjects.imageIdentity image
+              Image = image
+              CleanupWork = [] })
+        |> NativeObjects.createSet
+        |> Helpers.get
+
+    let writeObjects (objectPath: string) objects =
+        NativeObjects.entries objects
+        |> List.map (fun object ->
+            let path =
+                Path.Combine(
+                    Path.GetDirectoryName objectPath,
+                    Path.GetFileNameWithoutExtension objectPath
+                    + "."
+                    + object.PartitionKey
+                    + Path.GetExtension objectPath
+                )
+
+            use stream = File.Create path
+            stream.Write(object.Image.AsSpan())
+            path)
+
+    let packageObjects (directory: string) (package: string) (extension: string) =
+        let prefix = package + "."
+
+        let objects =
+            Directory.GetFiles(directory, prefix + "*" + extension)
+            |> Array.choose (fun path ->
+                let stem = Path.GetFileNameWithoutExtension path
+                let key = stem.Substring prefix.Length
+                NativeObjects.partitionIndex key |> Option.map (fun index -> index, path))
+            |> Array.sortBy fst
+            |> Array.map snd
+            |> Array.toList
+
+        Assert.NotEmpty objects
+        objects
+
+    let objectIdentity paths =
+        paths
+        |> List.map (fun path ->
+            use stream = File.OpenRead path
+            ContentHash.ofStream stream)
+        |> StructuralFingerprint.ofValue
+
+    let assertObjects expected actual =
+        let expected = NativeObjects.entries expected
+        let actual = NativeObjects.entries actual
+        Assert.Equal<string list>(expected |> List.map _.PartitionKey, actual |> List.map _.PartitionKey)
+
+        List.iter2 (fun left right -> Assert.Equal<byte>(left.Image.ToArray(), right.Image.ToArray())) expected actual
+
+    let linkPublishedConsumer (artifact: BuildArtifact) (objects: NativeObjectSet) additionalObjects directory =
         Directory.CreateDirectory directory |> ignore
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
         let objectPath = Path.Combine(directory, "consumer" + extension)
-        File.WriteAllBytes(objectPath, objectBytes)
+        let objectPaths = writeObjects objectPath objects
 
         let dependencyObjects =
-            Directory.GetFiles(Path.GetDirectoryName artifact.ObjectPath, "*" + extension)
-            |> Array.filter (fun path -> Path.GetFullPath path <> Path.GetFullPath artifact.ObjectPath)
+            Directory.GetFiles(Path.GetDirectoryName artifact.ObjectPaths.Head, "*" + extension)
+            |> Array.filter (fun path ->
+                artifact.ObjectPaths
+                |> List.forall (fun root -> Path.GetFullPath path <> Path.GetFullPath root))
             |> Array.toList
 
-        Assert.True(File.Exists artifact.ObjectPath)
+        Assert.All(artifact.ObjectPaths, fun path -> Assert.True(File.Exists path))
         Assert.NotEmpty dependencyObjects
         let executable = Path.Combine(directory, "consumer.exe")
 
@@ -167,7 +229,7 @@ module internal NativeSupport =
             Buk.Compiler.Service.createLinkPlanMany
                 (Target.admittedHost () |> Helpers.get)
                 (Helpers.nativeLinker ())
-                (objectPath :: dependencyObjects @ additionalObjects)
+                (objectPaths @ dependencyObjects @ additionalObjects)
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get

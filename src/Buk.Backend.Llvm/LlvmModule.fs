@@ -1,7 +1,8 @@
 // What this file is:
 // LlvmModule is the native context, module and object-emission lifetime owner.
 // What it does:
-// Lowers an admitted unit once, verifies LLVM IR and renders it or emits object bytes in memory.
+// Emits the sealed plan's ordered support/bucket modules and checks captured cleanup work
+// before admitting their object set. Inspection links complete modules into verified LLVM IR.
 // Why and how:
 // Nested cleanup scopes keep handles alive through their consumers and preserve an
 // existing failure during disposal. Native failures stay distinct from admission.
@@ -23,6 +24,7 @@ open LLVMSharp.Interop
 open Buk.Base
 open Buk.Codegen
 open Buk.Mir
+open System.Collections.Generic
 open LlvmLowering
 
 module internal LlvmModule =
@@ -142,97 +144,72 @@ module internal LlvmModule =
 
     let private withModuleCore
         verifyEachPass
-        functionSymbols
-        emitStartup
-        (providedAsyncAbiAnchor: string option)
-        (requiredAsyncAbiAnchors: string list)
         needsTargetMachine
         captureInspection
-        unit
+        (plan: EmissionPlan)
+        (partition: NativePartition)
+        (cleanupState: LlvmState.CleanupState)
         action
         =
+        let unit = EmissionPlan.unit plan
         let facts = Abi.value unit
 
         try
-            // The module symbol table is fixed before any declaration: two functions with one
-            // symbol fail here, deterministically, instead of inside LLVM (NativeSymbols).
-            let mir = Pipeline.value facts.Mir
+            initialization.Force()
+            let mutable context = LLVMContextRef.Create()
 
-            match
-                NativeSymbols.functionTable
-                    mir.IdentityPackage
-                    functionSymbols
-                    (mir.Functions
-                     |> List.map (fun function' -> function'.FunctionId, function'.StableKey))
-            with
-            | Error problem -> Error problem
-            | Ok symbols ->
-                initialization.Force()
-                let mutable context = LLVMContextRef.Create()
+            withCleanup (fun () -> context.Dispose()) (fun () ->
+                let mutable llvmModule = context.CreateModuleWithName facts.ModuleName
 
-                withCleanup (fun () -> context.Dispose()) (fun () ->
-                    let mutable llvmModule = context.CreateModuleWithName facts.ModuleName
+                withCleanup (fun () -> llvmModule.Dispose()) (fun () ->
+                    LlvmLowering.emit plan partition cleanupState context llvmModule
 
-                    withCleanup (fun () -> llvmModule.Dispose()) (fun () ->
-                        LlvmLowering.emit
-                            functionSymbols
-                            symbols
-                            emitStartup
-                            providedAsyncAbiAnchor
-                            requiredAsyncAbiAnchors
-                            unit
-                            context
-                            llvmModule
+                    let mutable verificationError = ""
 
-                        let mutable verificationError = ""
+                    if
+                        not (
+                            llvmModule.TryVerify(LLVMVerifierFailureAction.LLVMReturnStatusAction, &verificationError)
+                        )
+                    then
+                        Error $"LLVM004 verification: {verificationError}"
+                    else
+                        let mutable renderCount = 0
 
-                        if
-                            not (
-                                llvmModule.TryVerify(
-                                    LLVMVerifierFailureAction.LLVMReturnStatusAction,
-                                    &verificationError
-                                )
-                            )
-                        then
-                            Error $"LLVM004 verification: {verificationError}"
+                        let renderText () =
+                            renderCount <- renderCount + 1
+                            llvmModule.PrintToString()
+
+                        let rawLlvmText = if captureInspection then Some(renderText ()) else None
+                        let pipeline = (Abi.value unit).Policy.PassPipeline
+
+                        let run machine =
+                            let act () =
+                                action llvmModule machine rawLlvmText renderText (fun () -> renderCount)
+
+                            match pipeline with
+                            // No pass ran: the module is exactly the one verified above.
+                            | None -> act ()
+                            | Some value ->
+                                optimize verifyEachPass llvmModule machine value
+                                |> Result.bind (fun () ->
+                                    let mutable postVerificationError = ""
+
+                                    if
+                                        llvmModule.TryVerify(
+                                            LLVMVerifierFailureAction.LLVMReturnStatusAction,
+                                            &postVerificationError
+                                        )
+                                    then
+                                        act ()
+                                    else
+                                        Error $"LLVM004 post-pass verification: {postVerificationError}")
+
+                        if needsTargetMachine || pipeline.IsSome then
+                            targetMachine unit
+                            |> Result.bind (fun machine ->
+                                withCleanup (fun () -> LLVM.DisposeTargetMachine machine) (fun () -> run machine))
                         else
-                            let mutable renderCount = 0
-
-                            let renderText () =
-                                renderCount <- renderCount + 1
-                                llvmModule.PrintToString()
-
-                            let rawLlvmText = if captureInspection then Some(renderText ()) else None
-                            let pipeline = (Abi.value unit).Policy.PassPipeline
-
-                            let run machine =
-                                let act () =
-                                    action llvmModule machine rawLlvmText renderText (fun () -> renderCount)
-
-                                match pipeline with
-                                // No pass ran: the module is exactly the one verified above.
-                                | None -> act ()
-                                | Some value ->
-                                    optimize verifyEachPass llvmModule machine value
-                                    |> Result.bind (fun () ->
-                                        let mutable postVerificationError = ""
-
-                                        if
-                                            llvmModule.TryVerify(
-                                                LLVMVerifierFailureAction.LLVMReturnStatusAction,
-                                                &postVerificationError
-                                            )
-                                        then
-                                            act ()
-                                        else
-                                            Error $"LLVM004 post-pass verification: {postVerificationError}")
-
-                            if needsTargetMachine || pipeline.IsSome then
-                                targetMachine unit
-                                |> Result.bind (fun machine ->
-                                    withCleanup (fun () -> LLVM.DisposeTargetMachine machine) (fun () -> run machine))
-                            else
-                                run Unchecked.defaultof<LLVMTargetMachineRef>))
+                            run Unchecked.defaultof<LLVMTargetMachineRef>))
         // These are infrastructure/invariant categories, not source diagnostics.
         // Preserve ToString (including the invariant message, stack and inner cause).
         // Cancellation, OOM, native faults and other exceptions propagate unchanged.
@@ -246,75 +223,122 @@ module internal LlvmModule =
         | :? EntryPointNotFoundException as problem -> Error $"LLVM006 native library: {problem}"
         | :? BadImageFormatException as problem -> Error $"LLVM006 native library: {problem}"
 
-    let internal withModule
-        (workers: WorkerBudget)
-        cancellation
-        verifyEachPass
-        functionSymbols
-        emitStartup
-        (providedAsyncAbiAnchor: string option)
-        (requiredAsyncAbiAnchors: string list)
-        needsTargetMachine
-        captureInspection
-        unit
-        action
-        =
-        workers.Run(
-            cancellation,
-            fun () ->
+    // This remains the existing gate until the coordinator's BUDGET prerequisite rebase.
+    // The partition owner returns failed prefixes to the one global admission merge.
+    let private withPartition verifyEachPass needsTargetMachine captureInspection plan partition action =
+        let facts = EmissionPlan.unit plan |> Abi.value
+        let mir = Pipeline.value facts.Mir
+        let typeKeys = MirTypeKeys.ofProgram facts.Builtins mir
+
+        let cleanupState: LlvmState.CleanupState =
+            { EmissionWork = 0
+              TypeKey = typeKeys
+              Owners = ResizeArray<string>()
+              Operations = Dictionary<string, ResizeArray<CleanupWorkOperation>>(StringComparer.Ordinal) }
+
+        let result =
+            lock nativeEmissionGate (fun () ->
                 withModuleCore
                     verifyEachPass
-                    functionSymbols
-                    emitStartup
-                    providedAsyncAbiAnchor
-                    requiredAsyncAbiAnchors
                     needsTargetMachine
                     captureInspection
-                    unit
-                    action
-        )
+                    plan
+                    partition
+                    cleanupState
+                    (action cleanupState))
 
-    let render workers cancellation verifyEachPass (unit: VerifiedCodegenUnit) =
-        withModule
-            workers
-            cancellation
-            verifyEachPass
-            (Abi.value unit).CExports
-            true
-            None
-            []
-            false
-            false
-            unit
-            (fun _ _ _ renderText _ -> Ok(renderText ()))
+        result, LlvmState.cleanupReceipt cleanupState
 
-    let renderLibrary workers cancellation verifyEachPass functionSymbols unit =
-        withModule
-            workers
-            cancellation
-            verifyEachPass
+    /// Each inspection source is a complete verified LLVM module. Link them in one fresh
+    /// context so the returned text is itself valid IR, including shared COMDAT definitions.
+    let private linkInspection (texts: string list) =
+        let mutable context = LLVMContextRef.Create()
+
+        withCleanup (fun () -> context.Dispose()) (fun () ->
+            let mutable linked = context.CreateModuleWithName "buk.inspection"
+
+            withCleanup (fun () -> linked.Dispose()) (fun () ->
+                let mutable failure = None
+
+                for text in texts do
+                    if failure.IsNone then
+                        use source = new MarshaledString(text)
+                        use name = new MarshaledString("partition")
+
+                        let buffer =
+                            LLVM.CreateMemoryBufferWithMemoryRangeCopy(
+                                source.Value,
+                                unativeint (System.Text.Encoding.UTF8.GetByteCount text),
+                                name.Value
+                            )
+
+                        let mutable parsed = Unchecked.defaultof<LLVMModuleRef>
+                        let mutable problem = ""
+
+                        if
+                            not (
+                                context.TryParseIR(
+                                    LLVMMemoryBufferRef(NativePtr.toNativeInt buffer),
+                                    &parsed,
+                                    &problem
+                                )
+                            )
+                        then
+                            failure <- Some $"LLVM004 inspection parse: {problem}"
+                        elif LLVM.LinkModules2(linked, parsed) <> 0 then
+                            // LinkModules2 consumes its source on both success and failure.
+                            failure <- Some "LLVM004 inspection module link failed"
+
+                match failure with
+                | Some problem -> Error problem
+                | None ->
+                    let mutable problem = ""
+
+                    if linked.TryVerify(LLVMVerifierFailureAction.LLVMReturnStatusAction, &problem) then
+                        Ok(linked.PrintToString())
+                    else
+                        Error $"LLVM004 inspection verification: {problem}"))
+
+    let private runPlan functionSymbols emitStartup provided required unit emit merge =
+        EmissionPlan.create functionSymbols emitStartup provided required unit
+        |> Result.bind (fun plan ->
+            let results = ResizeArray<_>()
+            let receipts = ResizeArray<CleanupWorkReceipt>()
+            let mutable failure = None
+
+            for partition in EmissionPlan.partitions plan do
+                if failure.IsNone then
+                    let result, receipt = emit plan partition
+                    receipts.Add receipt
+
+                    match EmissionPlan.checkCleanupWork (List.ofSeq receipts), result with
+                    | Error problem, _
+                    | Ok(), Error problem -> failure <- Some problem
+                    | Ok(), Ok result -> results.Add result
+
+            match failure with
+            | Some problem -> Error problem
+            | None -> merge plan (List.ofSeq results))
+
+    let private renderWith verifyEachPass functionSymbols emitStartup provided required unit =
+        runPlan
             functionSymbols
-            false
-            (Some (Abi.value unit).Runtime.AsyncAbiSymbol)
-            []
-            false
-            false
-            unit
-            (fun _ _ _ renderText _ -> Ok(renderText ()))
-
-    let renderWithAsyncAbiAnchors workers cancellation verifyEachPass required unit =
-        withModule
-            workers
-            cancellation
-            verifyEachPass
-            (Abi.value unit).CExports
-            true
-            None
+            emitStartup
+            provided
             required
-            false
-            false
             unit
-            (fun _ _ _ renderText _ -> Ok(renderText ()))
+            (fun plan partition ->
+                withPartition verifyEachPass false false plan partition (fun _ _ _ _ renderText _ -> Ok(renderText ())))
+            (fun _ texts -> linkInspection texts)
+
+    let render verifyEachPass (unit: VerifiedCodegenUnit) =
+        renderWith verifyEachPass (Abi.value unit).CExports true None [] unit
+
+    let renderLibrary verifyEachPass functionSymbols unit =
+        renderWith verifyEachPass functionSymbols false (Some (Abi.value unit).Runtime.AsyncAbiSymbol) [] unit
+
+    let renderWithAsyncAbiAnchors verifyEachPass required unit =
+        renderWith verifyEachPass (Abi.value unit).CExports true None required unit
 
     // Emits the object into an LLVM memory buffer, copies it into managed bytes and disposes
     // the buffer; no native handle or temporary file escapes.
@@ -366,43 +390,61 @@ module internal LlvmModule =
             finally
                 LLVM.DisposeMemoryBuffer buffer
 
-    let private emitObjectWith
-        workers
-        cancellation
-        verifyEachPass
-        captureInspection
-        functionSymbols
-        emitStartup
-        provided
-        required
-        unit
-        =
-        withModule
-            workers
-            cancellation
-            verifyEachPass
+    let private emitObjectWith verifyEachPass captureInspection functionSymbols emitStartup provided required unit =
+        runPlan
             functionSymbols
             emitStartup
             provided
             required
-            true
-            captureInspection
             unit
-            (fun llvmModule machine rawLlvmText renderText renderCount ->
-                emitObjectBytes llvmModule machine
-                |> Result.map (fun objectBytes ->
-                    // Code generation may rewrite the module, so the optimized text is rendered
-                    // after the object, from the same module the object came from.
-                    let inspection =
-                        rawLlvmText
-                        |> Option.map (fun raw ->
-                            { RawLlvmText = raw
-                              LlvmText = renderText () })
+            (fun plan partition ->
+                withPartition
+                    verifyEachPass
+                    true
+                    captureInspection
+                    plan
+                    partition
+                    (fun cleanupState llvmModule machine rawLlvmText renderText renderCount ->
+                        emitObjectBytes llvmModule machine
+                        |> Result.map (fun bytes ->
+                            let image = Buk.Base.ImmutableBytes.ofArray bytes
 
-                    { Inspection = inspection
-                      LlvmTextRenderCount = renderCount ()
-                      CodegenIdentity = CodegenPolicy.identity (Abi.value unit).Policy
-                      ObjectBytes = objectBytes }))
+                            let object: NativePartitionObject =
+                                { PartitionKey = EmissionPlan.partitionKey partition
+                                  CodegenIdentity = EmissionPlan.codegenIdentity partition
+                                  ImageIdentity = NativeObjects.imageIdentity image
+                                  Image = image
+                                  CleanupWork = LlvmState.cleanupReceipt cleanupState }
+
+                            let inspection =
+                                rawLlvmText
+                                |> Option.map (fun raw ->
+                                    { RawLlvmText = raw
+                                      LlvmText = renderText () })
+
+                            object, inspection, renderCount ())))
+            (fun plan results ->
+                EmissionPlan.admitObjects plan (results |> List.map (fun (object, _, _) -> object))
+                |> Result.bind (fun objects ->
+                    let inspection =
+                        if captureInspection then
+                            let texts = results |> List.map (fun (_, inspection, _) -> Option.get inspection)
+
+                            linkInspection (texts |> List.map _.RawLlvmText)
+                            |> Result.bind (fun raw ->
+                                linkInspection (texts |> List.map _.LlvmText)
+                                |> Result.map (fun text -> Some { RawLlvmText = raw; LlvmText = text }))
+                        else
+                            Ok None
+
+                    inspection
+                    |> Result.map (fun inspection ->
+                        { Inspection = inspection
+                          LlvmTextRenderCount =
+                            (results |> List.sumBy (fun (_, _, count) -> count))
+                            + (if captureInspection then 2 else 0)
+                          CodegenIdentity = CodegenPolicy.identity (Abi.value unit).Policy
+                          Objects = objects })))
 
     let emitObject workers cancellation verifyEachPass (unit: VerifiedCodegenUnit) =
         emitObjectWith workers cancellation verifyEachPass false (Abi.value unit).CExports true None [] unit

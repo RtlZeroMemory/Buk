@@ -476,12 +476,12 @@ type QueryTests() =
         let cold = session.Candidate(snapshot, QueryExecutor(measure = true))
         Assert.Equal(0L, session.Queries.Statistics().ExecutedQueries)
         session.CodegenUnit() |> Helpers.get |> ignore
-        let originalBytes = session.ObjectFile() |> Helpers.get |> _.ObjectBytes
+        let originalBytes = session.ObjectFile() |> Helpers.get |> _.Objects
         let originalDiagnostics = session.Diagnostics() |> Helpers.get
         let originalWork = session.Queries.Statistics().RequestWork
         let originalCounters = session.Queries.Counters()
         let coldReady = cold.Mir() |> Helpers.get
-        let coldBytes = cold.ObjectFile() |> Helpers.get |> _.ObjectBytes
+        let coldBytes = cold.ObjectFile() |> Helpers.get |> _.Objects
 
         let seededReady, seededBytes, seededWork, seededCounters =
             session.WithCandidate(
@@ -490,7 +490,7 @@ type QueryTests() =
                 true,
                 fun candidate ->
                     let ready = candidate.Mir() |> Helpers.get
-                    let bytes = candidate.ObjectFile() |> Helpers.get |> _.ObjectBytes
+                    let bytes = candidate.ObjectFile() |> Helpers.get |> _.Objects
                     ready, bytes, candidate.Queries.Statistics().RequestWork, candidate.Queries.Counters() |> Map.ofList
             )
 
@@ -501,10 +501,10 @@ type QueryTests() =
         Assert.True(seededCounters["functions-verified"] < coldCounters["functions-verified"])
         Assert.Equal(4, (Pipeline.value seededReady).Functions.Length)
         Pipeline.tryAdmitCodegenReadyUnchecked id seededReady |> Helpers.get
-        Assert.Equal<byte>(coldBytes, seededBytes)
+        NativeSupport.assertObjects coldBytes seededBytes
         Assert.Equal<Map<string, int64>>(originalWork, session.Queries.Statistics().RequestWork)
         Assert.Equal<(string * int64) list>(originalCounters, session.Queries.Counters())
-        Assert.Equal<byte>(originalBytes, session.ObjectFile() |> Helpers.get |> _.ObjectBytes)
+        NativeSupport.assertObjects originalBytes (session.ObjectFile() |> Helpers.get |> _.Objects)
         Assert.Equal<Diagnostic list>(originalDiagnostics, session.Diagnostics() |> Helpers.get)
 
         let mirWork = cold.Queries.Statistics().RequestWork["mir-work"] |> int
@@ -601,7 +601,7 @@ type QueryTests() =
 
         Assert.Equal(Pipeline.verifiedFingerprint seededReady, Pipeline.verifiedFingerprint repeatedReady)
 
-        Assert.Equal<byte>(originalBytes, session.ObjectFile() |> Helpers.get |> _.ObjectBytes)
+        NativeSupport.assertObjects originalBytes (session.ObjectFile() |> Helpers.get |> _.Objects)
         Assert.Equal<Diagnostic list>(originalDiagnostics, session.Diagnostics() |> Helpers.get)
         rejectedFresh.Queries.Release()
         cold.Queries.Release()

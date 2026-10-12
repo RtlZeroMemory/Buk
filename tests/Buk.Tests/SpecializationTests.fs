@@ -1,5 +1,7 @@
 namespace Buk.Tests
 
+open Buk.Codegen
+
 open System
 open System.IO
 open System.Runtime.CompilerServices
@@ -516,7 +518,7 @@ type SpecializationTests() =
                     dependency
                 |> Helpers.get
 
-            Assert.NotEmpty compiled.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
             let ready: UncheckedMir = Pipeline.value compiled.Mir
             Assert.Empty ready.Conformances
             let selection = Assert.Single ready.SpecializationSelections

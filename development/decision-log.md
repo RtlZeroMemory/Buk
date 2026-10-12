@@ -62,6 +62,13 @@ dependency waits surrender the waiter's permit and restore its scope before cont
 Evidence belongs to [T5.1](../roadmap/slices/PERF-PARALLEL-001.md#t51-one-process-wide-worker-budget)
 and the [BUDGET matrix](../roadmap/assessments/perf-parallel-001/members/budget.md).
 
+## 2026-10-12: native partition policy and cleanup admission
+
+| ID | Decision | Status | Owner |
+| --- | --- | --- | --- |
+| CS-NATIVE2-PARTITION1 | Policy `buk.native.partition.v1`: support first, then numeric buckets; count is the smallest power of two >= ceil(concrete emitted functions/64), clamped to1..256. Bucket selection uses FunctionKeys.digest's first eight raw SHA-256 bytes interpreted unsigned big endian modulo count, and functions follow ordinal FunctionKeys.text. Jobs do not enter identity. Crossing a count threshold deliberately repartitions. Same-policy fresh/incremental/jobs parity replaces the historical single-object bytes; INT recaptures only attributed object/executable goldens once on the settled implementation with old/new hashes. Public ABI, .bki, work/capacity and runtime/cleanup stay exact. | decided by coordinator under owner delegation, S5-R3/R4 (2026-10-12); implementation/evidence in progress | [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md) |
+| CLEANUP-BUDGET-PARTITION1 | Record the existing LlvmCleanup.reclaimValueWith charge occurrences per stable enclosing function/helper, authenticate full operation receipts with each emitted object, and check the total once at canonical EmissionPlan result merge before native object/cache/root/output/link publication. Equal content-owner receipts contribute once; unequal/missing/unverifiable receipts refuse or miss. Preserve16,384 and exact LLVM003 text. Local stopping yields only an incomplete private prefix, never a worker-selected admitted diagnostic or object. The global check moves from the old module-local producer to publication admission; final LLVM/trust review and fresh/cached/mixed, boundary, error-order and cancellation proof remain required. | decided by coordinator under owner delegation, S5-R11 (2026-10-12); implementation/evidence in progress | [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md) |
+
 ## 2026-10-09: compiler performance plan (COMPILER-PERF-PLAN-001)
 
 Decided under the owner's delegation on 9 October 2026 for the accepted

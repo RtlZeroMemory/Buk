@@ -85,7 +85,7 @@ export func Sum(p: P): i32 { return i32.From(Read(p.Value.A)) + i32.From(Read(p.
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -204,7 +204,7 @@ export func Main(in storage: Allocator): i32 {
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -2611,7 +2611,7 @@ export func Apply(func project(buffer: Buffer): i32, buffer: Buffer): i32 { retu
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -2707,7 +2707,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -2781,7 +2781,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -2861,7 +2861,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -2938,7 +2938,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3028,7 +3028,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3108,7 +3108,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3169,7 +3169,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3256,7 +3256,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3364,7 +3364,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3422,7 +3422,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3531,7 +3531,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3595,7 +3595,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3655,7 +3655,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -3792,7 +3792,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 

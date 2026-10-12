@@ -2,13 +2,14 @@
 // LibraryCompilationMemo, the process-lifetime content-addressed memo of compiled package products.
 // What it does:
 // Derives a LibraryKey from every input that determines one compiled library artifact and retains the
-// exact library .bki or executable physical-policy receipt, backend object bytes and request-work trace of a successful compilation.
+// exact library .bki or executable physical-policy receipt, immutable ordered object set and request-work trace of a successful compilation.
 // Later builds in this process reuse them through a bounded LRU in which concurrent requests for one
 // key compile it once.
 // Why and how:
 // Native builds recompiled every unchanged Std dependency from source. Projection trust is the
 // process-ephemeral signer, so only bytes produced and verified by this process are reusable in
-// memory. The memo keeps private copies and never exposes them: PackageCompilation writes fresh
+// memory. The memo keeps private bundle copies and shares sealed immutable native images:
+// PackageCompilation writes fresh
 // per-build files, and consumers still read and identify every bundle from those files. Its bounded
 // ImportAdmission cache shares only exact successful immutable admissions, with fresh consumer
 // handles and current work charging. A product hit skips only the producer's post-emission check of
@@ -51,11 +52,11 @@ module internal LibraryCompilationMemo =
     /// A freshly compiled library exactly as its producer emitted and verified it.
     type LibraryProduct =
         { Bundle: byte array
-          Object: byte array }
+          Objects: NativeObjectSet }
 
     type private PackageProduct =
         { Receipt: LibraryArtifactStore.Receipt
-          Object: byte array }
+          Objects: NativeObjectSet }
 
     /// A retained compilation. Product arrays are private copies that never leave this module.
     type LibraryArtifact =
@@ -226,24 +227,39 @@ module internal LibraryCompilationMemo =
         LibraryKey(ContentHash.ofString (text.ToString()))
 
     /// Writes this build's own copies of the retained bundle and object.
-    let materialize artifact bundlePath objectPath =
+    let materialize artifact bundlePath (objectPath: string) =
         match artifact.Product.Receipt with
         | LibraryArtifactStore.LibraryInterface bundle -> IO.File.WriteAllBytes(bundlePath, bundle)
         | LibraryArtifactStore.ExecutableCompilation _
+        | LibraryArtifactStore.NativePartition _
         | LibraryArtifactStore.LinkCompletion _ -> invalidArg (nameof artifact) "expected library receipt"
 
-        IO.File.WriteAllBytes(objectPath, artifact.Product.Object)
+        NativeObjects.entries artifact.Product.Objects
+        |> List.map (fun object ->
+            let path =
+                IO.Path.Combine(
+                    IO.Path.GetDirectoryName objectPath,
+                    IO.Path.GetFileNameWithoutExtension objectPath
+                    + "."
+                    + object.PartitionKey
+                    + IO.Path.GetExtension objectPath
+                )
+
+            use stream = IO.File.Create path
+            stream.Write(object.Image.AsSpan())
+            path)
 
     let private retain (product: PackageProduct) work shares =
         let receipt =
             match product.Receipt with
             | LibraryArtifactStore.LibraryInterface bundle -> LibraryArtifactStore.LibraryInterface(Array.copy bundle)
             | LibraryArtifactStore.ExecutableCompilation _
+            | LibraryArtifactStore.NativePartition _
             | LibraryArtifactStore.LinkCompletion _ as receipt -> receipt
 
         { Product =
             { Receipt = receipt
-              Object = Array.copy product.Object }
+              Objects = product.Objects }
           Work = work
           Shares = shares
           Interface =
@@ -252,7 +268,8 @@ module internal LibraryCompilationMemo =
                  | LibraryArtifactStore.LibraryInterface bundle ->
                      Projection.imageOfBytes bundle |> Result.bind Projection.imageInterfaceVector
                  | LibraryArtifactStore.ExecutableCompilation _ -> Error(Malformed "executable receipt")
-                 | LibraryArtifactStore.LinkCompletion _ -> Error(Malformed "link receipt")) }
+                 | LibraryArtifactStore.LinkCompletion _ -> Error(Malformed "link receipt")
+                 | LibraryArtifactStore.NativePartition _ -> Error(Malformed "partition receipt")) }
 
     /// The interface vector of a retained library's admitted image, computed once per artifact.
     let interfaceVector (artifact: LibraryArtifact) = artifact.Interface.Value
@@ -295,7 +312,8 @@ module internal LibraryCompilationMemo =
         (match role with
          | LibraryArtifactStore.Library -> "library-"
          | LibraryArtifactStore.Executable -> "executable-"
-         | LibraryArtifactStore.Link -> "link-")
+         | LibraryArtifactStore.Link -> "link-"
+         | LibraryArtifactStore.Partition -> "partition-")
         + suffix
 
     /// Each work owns its outcomes and handles; only exact immutable admissions are shared
@@ -319,6 +337,77 @@ module internal LibraryCompilationMemo =
     let private mirWorkTotal (work: CompilationWork) () =
         work.Queries.RequestWorkTotal "mir-work"
 
+    // A root receipt authenticates ordered references; every image and its actual cleanup
+    // work must be independently authenticated before a stored native product can be served.
+    let private loadObjects store (references: NativeObjectReference list) =
+        let count = references.Length - 1
+
+        let expected =
+            if count >= 1 && count <= 256 && (count &&& (count - 1)) = 0 then
+                "support" :: [ for index in 0 .. count - 1 -> $"bucket-{index:D3}" ]
+            else
+                []
+
+        if expected.IsEmpty || references |> List.map _.PartitionKey <> expected then
+            Error "native-membership"
+        else
+            let objects = ResizeArray<NativePartitionObject>()
+            let mutable failure = None
+
+            for reference in references do
+                if failure.IsNone then
+                    match
+                        LibraryArtifactStore.lookup store LibraryArtifactStore.Partition reference.CodegenIdentity
+                    with
+                    | LibraryArtifactStore.Hit entry ->
+                        match entry.Receipt with
+                        | LibraryArtifactStore.NativePartition receipt when
+                            receipt.PartitionKey = reference.PartitionKey
+                            && receipt.CodegenIdentity = reference.CodegenIdentity
+                            && receipt.ImageIdentity = reference.ImageIdentity
+                            ->
+                            objects.Add
+                                { PartitionKey = receipt.PartitionKey
+                                  CodegenIdentity = receipt.CodegenIdentity
+                                  ImageIdentity = receipt.ImageIdentity
+                                  Image = ImmutableBytes.ofArray entry.Object
+                                  CleanupWork = receipt.CleanupWork }
+                        | _ -> failure <- Some "native-reference"
+                    | LibraryArtifactStore.Miss -> failure <- Some "native-missing"
+                    | LibraryArtifactStore.Rejected reason -> failure <- Some("native-" + reason)
+
+            match failure with
+            | Some reason -> Error reason
+            | None ->
+                let objects = List.ofSeq objects
+
+                EmissionPlan.checkCleanupWork (objects |> List.map _.CleanupWork)
+                |> Result.bind (fun () -> NativeObjects.createSet objects)
+
+    let private publishObjects store objects =
+        let mutable failure = None
+
+        for object in NativeObjects.entries objects do
+            if failure.IsNone then
+                let entry: LibraryArtifactStore.Entry =
+                    { Receipt =
+                        LibraryArtifactStore.NativePartition
+                            { PartitionKey = object.PartitionKey
+                              CodegenIdentity = object.CodegenIdentity
+                              ImageIdentity = object.ImageIdentity
+                              CleanupWork = object.CleanupWork }
+                      Objects = []
+                      Object = object.Image.ToArray()
+                      Work = [] }
+
+                match LibraryArtifactStore.publish store object.CodegenIdentity entry with
+                | Ok() -> ()
+                | Error reason -> failure <- Some reason
+
+        match failure with
+        | Some reason -> Error reason
+        | None -> Ok()
+
     // Publishes a retained artifact (its receipt, object and recorded trace) to `store`; a
     // failure is counted and never fails the request.
     let private publish (work: CompilationWork) role key store (artifact: LibraryArtifact) =
@@ -326,12 +415,15 @@ module internal LibraryCompilationMemo =
             work.Queries.Measure(
                 (telemetry role "store-publish"),
                 fun () ->
-                    LibraryArtifactStore.publish
-                        store
-                        key
-                        { LibraryArtifactStore.Receipt = artifact.Product.Receipt
-                          LibraryArtifactStore.Object = artifact.Product.Object
-                          LibraryArtifactStore.Work = artifact.Work }
+                    publishObjects store artifact.Product.Objects
+                    |> Result.bind (fun () ->
+                        LibraryArtifactStore.publish
+                            store
+                            key
+                            { LibraryArtifactStore.Receipt = artifact.Product.Receipt
+                              LibraryArtifactStore.Objects = NativeObjects.references artifact.Product.Objects
+                              LibraryArtifactStore.Object = [||]
+                              LibraryArtifactStore.Work = artifact.Work })
             )
         with
         | Ok() -> ()
@@ -425,17 +517,21 @@ module internal LibraryCompilationMemo =
                 )
             | LibraryArtifactStore.Rejected reason -> rejected reason
             | LibraryArtifactStore.Hit entry ->
-                match work.Queries.Measure((telemetry role "store-admit"), fun () -> admitStored entry.Receipt) with
+                match
+                    work.Queries.Measure(
+                        (telemetry role "store-admit"),
+                        fun () ->
+                            admitStored entry.Receipt
+                            |> Result.bind (fun receipt ->
+                                loadObjects store entry.Objects |> Result.map (fun objects -> receipt, objects))
+                    )
+                with
                 | Error reason -> rejected reason
-                | Ok receipt ->
+                | Ok(receipt, objects) ->
                     work.Queries.Measure(
                         (telemetry role "store-hit"),
                         fun () ->
-                            retain
-                                { Receipt = receipt
-                                  Object = entry.Object }
-                                entry.Work
-                                []
+                            retain { Receipt = receipt; Objects = objects } entry.Work []
                             |> serve work runQuery
                             |> Result.map (fun artifact -> artifact, true)
                     )
@@ -446,7 +542,12 @@ module internal LibraryCompilationMemo =
     // fills the request's store (PERF-PRODUCTS-001 R53).
     let private publishServed memo (work: CompilationWork) role key (artifact: LibraryArtifact) =
         match storeFor memo work with
-        | Some(LibraryArtifactStore.Enabled store) when not (LibraryArtifactStore.contains store role key) ->
+        | Some(LibraryArtifactStore.Enabled store) when
+            not (LibraryArtifactStore.contains store role key)
+            || (NativeObjects.entries artifact.Product.Objects
+                |> List.exists (fun object ->
+                    not (LibraryArtifactStore.contains store LibraryArtifactStore.Partition object.CodegenIdentity)))
+            ->
             publish work role key store artifact
         | _ -> ()
 
@@ -519,7 +620,7 @@ module internal LibraryCompilationMemo =
                 compile ()
                 |> Result.map (fun product ->
                     { Receipt = LibraryArtifactStore.LibraryInterface product.Bundle
-                      Object = product.Object }))
+                      Objects = product.Objects }))
 
     /// Root reuse is opt-in with the host's authenticated persistent store. In-process
     /// semantic test hosts and aggregate sessions retain the ordinary compilation route.
@@ -555,7 +656,7 @@ module internal LibraryCompilationMemo =
                 QueryKey.create (DriverKey.name "ExecutableCompilation" package (ContentHash.value identity)),
                 work.Cancellation,
                 compute,
-                (fun (product: PackageProduct) -> ContentHash.ofBytes product.Object)
+                (fun (product: PackageProduct) -> NativeObjects.identity product.Objects)
             )
             |> CompilerFailure.ofQueryResult
 
@@ -576,11 +677,11 @@ module internal LibraryCompilationMemo =
                 |> Result.map (fun (artifact: BackendArtifact) ->
                     { Receipt =
                         LibraryArtifactStore.ExecutableCompilation { CodegenIdentity = artifact.CodegenIdentity }
-                      Object = artifact.ObjectBytes }))
+                      Objects = artifact.Objects }))
         |> Result.map (fun artifact ->
             match artifact.Product.Receipt with
             | LibraryArtifactStore.ExecutableCompilation receipt ->
-                { ObjectBytes = Array.copy artifact.Product.Object
+                { Objects = artifact.Product.Objects
                   Inspection = None
                   LlvmTextRenderCount = 0
                   CodegenIdentity = receipt.CodegenIdentity }

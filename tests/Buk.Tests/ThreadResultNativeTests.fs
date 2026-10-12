@@ -121,15 +121,17 @@ type ThreadResultNativeTests() =
 
             let consumerObject = Path.Combine(isolated, "consumer.obj")
             let executable = Path.Combine(isolated, "consumer.exe")
-            File.WriteAllBytes(consumerObject, compilation.Artifact.ObjectBytes)
+
+            let consumerObjects =
+                NativeSupport.writeObjects consumerObject compilation.Artifact.Objects
 
             let plan =
                 Buk.Compiler.Service.createLinkPlanMany
                     target
                     (Helpers.nativeLinker ())
-                    (consumerObject
-                     :: (packages
-                         |> List.map (fun package -> Path.Combine(isolated, package + objectExtension))))
+                    (consumerObjects
+                     @ (packages
+                        |> List.collect (fun package -> NativeSupport.packageObjects isolated package objectExtension)))
                     executable
                 |> Buk.Compiler.Service.verifyLinkPlan
                 |> Helpers.get

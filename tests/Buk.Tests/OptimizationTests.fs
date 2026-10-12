@@ -73,7 +73,7 @@ type OptimizationTests() =
         )
 
         Assert.NotEmpty(artifact.RawLlvmText.Value |> Helpers.get)
-        Assert.NotEmpty(File.ReadAllBytes artifact.ObjectPath)
+        Assert.All(artifact.ObjectPaths, fun path -> Assert.NotEmpty(File.ReadAllBytes path))
 
         let evidence =
             Path.Combine(
@@ -112,7 +112,7 @@ type OptimizationTests() =
                 (artifact.LlvmText.Value |> Helpers.get)
             )
 
-            Assert.NotEmpty(File.ReadAllBytes artifact.ObjectPath)
+            Assert.All(artifact.ObjectPaths, fun path -> Assert.NotEmpty(File.ReadAllBytes path))
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``host observations bind baseline and O2 plans``() =
@@ -501,14 +501,17 @@ type OptimizationTests() =
                 |> Helpers.get
 
             let consumerObject = Path.Combine(output, $"{profile}-source-free.obj")
-            File.WriteAllBytes(consumerObject, sourceFree.Artifact.ObjectBytes)
+
+            let consumerObjects =
+                NativeSupport.writeObjects consumerObject sourceFree.Artifact.Objects
+
             let executable = Path.Combine(output, $"{profile}-source-free.exe")
 
             let rawPlan =
                 Service.createLinkPlanMany
                     Helpers.target
                     (Helpers.executableOnPath "lld-link.exe")
-                    [ consumerObject; Path.Combine(output, "lib.obj") ]
+                    (consumerObjects @ [ yield! NativeSupport.packageObjects output "lib" ".obj" ])
                     executable
 
             match

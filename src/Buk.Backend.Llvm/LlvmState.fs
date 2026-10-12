@@ -115,7 +115,20 @@ module internal LlvmState =
           // (RS4); one per module, created on first use.
           RecursiveReclaimRoutines: Dictionary<int, LLVMValueRef * LLVMTypeRef> }
 
-    type CleanupState = { mutable EmissionWork: int }
+    // Request-local actual emission charges. Definition names are stable symbols, including
+    // generated helpers; the plan counts an equal shared definition exactly once.
+    type CleanupState =
+        { mutable EmissionWork: int
+          TypeKey: TypeId -> Buk.Semantics.StableKey
+          Owners: ResizeArray<string>
+          Operations: Dictionary<string, ResizeArray<CleanupWorkOperation>> }
+
+    let cleanupReceipt (state: CleanupState) : CleanupWorkReceipt =
+        state.Owners
+        |> Seq.map (fun owner ->
+            { Owner = owner
+              Operations = List.ofSeq state.Operations[owner] })
+        |> Seq.toList
 
     /// Adds a module function under a name no other symbol of the module holds: LLVM would
     /// silently rename a duplicate, so one is an invariant failure.
@@ -149,7 +162,7 @@ module internal LlvmState =
             | _ -> 0
 
         naming.Ordinals[(owner, role)] <- ordinal + 1
-        NativeSymbols.helper naming.Package owner role (string ordinal)
+        NativeSymbols.helper naming.Package owner role (naming.PolicyIdentity + ":" + string ordinal)
 
     /// The name of a module-cached helper from its cache identity in stable keys.
     let keyedHelperName (naming: HelperNaming) (role: string) (identity: string list) =
@@ -157,7 +170,26 @@ module internal LlvmState =
             naming.Package
             ""
             role
-            (identity |> List.map (fun part -> $"{part.Length}:{part}") |> String.concat "")
+            (naming.PolicyIdentity :: identity
+             |> List.map (fun part -> $"{part.Length}:{part}")
+             |> String.concat "")
+
+    /// Duplicable helpers have one content-named COMDAT, like literals. Definition-local
+    /// receipt equality is checked before any partition is admitted for publication.
+    let shareHelper (naming: HelperNaming) (llvmModule: LLVMModuleRef) (value: LLVMValueRef) =
+        let mutable value = value
+        value.Linkage <- LLVMLinkage.LLVMLinkOnceODRLinkage
+        use name = new MarshaledString(value.Name)
+        let comdat = LLVM.GetOrInsertComdat(llvmModule, name.Value)
+
+        LLVM.SetComdatSelectionKind(
+            comdat,
+            match naming.LiteralComdat with
+            | ExactMatchSelection -> LLVMComdatSelectionKind.LLVMExactMatchComdatSelectionKind
+            | AnySelection -> LLVMComdatSelectionKind.LLVMAnyComdatSelectionKind
+        )
+
+        LLVM.SetComdat(value, comdat)
 
     /// A content-named constant (`__buk_lit_<64 hex>`): `linkonce_odr` in a COMDAT of its own
     /// name, selected per target; one name per module, created on first use.

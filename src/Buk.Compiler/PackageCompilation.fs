@@ -515,8 +515,8 @@ module internal PackageCompilation =
 
                 Ok(Projection.targetOverlayWithAsyncContracts snapshot.Target.Triple 64 layouts asyncAbis abiAnchors))
 
-    // A build places each dependency's package interface and object side by side in its
-    // private staging directory; the linker receives the object path from this pair.
+    // The interface location and native filename prefix in private staging. Materialization
+    // returns the actual ordered object paths; no object implies an interface by extension.
     let libraryPaths outputRoot (snapshot: WorkspaceSnapshot) =
         Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki"),
         Path.Combine(
@@ -640,7 +640,7 @@ module internal PackageCompilation =
                                             verifiedBundleBytes work trust package cohort bundlePath
                                             |> Result.map (fun bundle ->
                                                 { LibraryCompilationMemo.Bundle = bundle
-                                                  LibraryCompilationMemo.Object = artifact.ObjectBytes }))))))))))
+                                                  LibraryCompilationMemo.Objects = artifact.Objects }))))))))))
 
     // Why a module of a source dependency does not export a member: a declaration it declares
     // without `export` is reported with its declaring file.
@@ -933,7 +933,7 @@ module internal PackageCompilation =
                             verifiedBundleBytes work trust package cohort bundlePath
                             |> Result.map (fun bundle ->
                                 { LibraryCompilationMemo.Bundle = bundle
-                                  LibraryCompilationMemo.Object = compilation.Artifact.ObjectBytes }))))))
+                                  LibraryCompilationMemo.Objects = compilation.Artifact.Objects }))))))
 
     /// Runs compile and then rereads the authority inputs (grant and receipt content identities)
     /// that were read before it: a product compiled while they changed fails closed, so it is
@@ -957,7 +957,7 @@ module internal PackageCompilation =
     /// vector of its admitted image, which the keys of its dependents bind (decision ECUT1).
     type CompiledLibrary =
         { BundlePath: string
-          ObjectPath: string
+          ObjectPaths: string list
           Vector: InterfaceVector }
 
     /// A package's transitive dependency closure in load order: its direct dependencies in
@@ -1189,11 +1189,11 @@ module internal PackageCompilation =
                         |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
                         |> Result.map (fun vector ->
                             let bundlePath, objectPath = libraryPaths staging snapshot
-                            LibraryCompilationMemo.materialize artifact bundlePath objectPath
+                            let objectPaths = LibraryCompilationMemo.materialize artifact bundlePath objectPath
 
                             let library =
                                 { BundlePath = bundlePath
-                                  ObjectPath = objectPath
+                                  ObjectPaths = objectPaths
                                   Vector = vector }
 
                             compiled.Add(snapshot.ManifestPath, library)

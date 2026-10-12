@@ -81,9 +81,10 @@ module internal NativeBuild =
 
     // An unchanged output keeps its file (and last-write time); a missing or different one is
     // written in full, exactly as before.
-    let private writeOutput (destination: string) (bytes: byte array) (hash: unit -> byte array) =
-        if not (holds destination bytes.LongLength hash) then
-            File.WriteAllBytes(destination, bytes)
+    let private writeOutput (destination: string) (bytes: ImmutableBytes) (hash: unit -> byte array) =
+        if not (holds destination (int64 bytes.Length) hash) then
+            use stream = File.Create destination
+            stream.Write(bytes.AsSpan())
 
     // `hash` is the SHA-256 of `source`, computed at most once by its caller.
     let private copyHashedOutput (source: string) (hash: unit -> byte array) (destination: string) =
@@ -311,6 +312,7 @@ module internal NativeBuild =
                               Payloads =
                                 plan.Runtime.Payloads
                                 |> List.map (fun payload -> payload.Destination, payload.Identity) }
+                      Objects = []
                       Object = [||]
                       Work = [] }
         )
@@ -604,8 +606,9 @@ module internal NativeBuild =
 
                         let dependencyObjects =
                             compiled.Values
-                            |> Seq.map _.ObjectPath
-                            |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
+                            |> Seq.sortWith (fun left right ->
+                                StringComparer.Ordinal.Compare(left.BundlePath, right.BundlePath))
+                            |> Seq.collect _.ObjectPaths
                             |> Seq.toList
 
                         Directory.CreateDirectory outputRoot |> ignore
@@ -647,8 +650,24 @@ module internal NativeBuild =
 
                         // Every linked object is hashed at most once: for its write-if-changed
                         // publication and, when a receipt applies, for the receipt key.
-                        let objectHash = lazy (SHA256.HashData artifact.ObjectBytes)
-                        writeOutput objectPath artifact.ObjectBytes objectHash.Force
+                        let rootObjects =
+                            NativeObjects.entries artifact.Objects
+                            |> List.map (fun object ->
+                                let path =
+                                    Path.Combine(
+                                        outputRoot,
+                                        stem + "." + object.PartitionKey + Path.GetExtension objectPath
+                                    )
+
+                                let hash = lazy (Convert.FromHexString(ContentHash.value object.ImageIdentity))
+                                writeOutput path object.Image hash.Force
+                                path, hash, object.Image)
+
+                        // Interfaces follow explicit library records, never an object's extension.
+                        for library in compiled.Values do
+                            copyOutput
+                                library.BundlePath
+                                (Path.Combine(outputRoot, Path.GetFileName library.BundlePath))
 
                         let publishedObjects =
                             dependencyObjects
@@ -656,14 +675,10 @@ module internal NativeBuild =
                                 let target = Path.Combine(outputRoot, Path.GetFileName source)
                                 let hash = lazy (fileHash source)
                                 copyHashedOutput source hash.Force target
-
-                                copyOutput
-                                    (Path.ChangeExtension(source, ".bki"))
-                                    (Path.ChangeExtension(target, ".bki"))
-
                                 target, hash)
 
-                        let linkedObjects = (objectPath, objectHash) :: publishedObjects
+                        let linkedObjects =
+                            (rootObjects |> List.map (fun (path, hash, _) -> path, hash)) @ publishedObjects
 
                         let result () =
                             // The build's QueryExecutor is caller-serialized; the text lazies may
@@ -686,7 +701,7 @@ module internal NativeBuild =
                                          render "render-mir" (fun () -> Pipeline.dump compilation.Mir)))
 
                             { ExecutablePath = executablePath
-                              ObjectPath = objectPath
+                              ObjectPaths = rootObjects |> List.map (fun (path, _, _) -> path)
                               Bound = lazy (inspection.Value |> Result.map _.ProjectionBound)
                               HirText = hirText
                               MirText = mirText
@@ -723,13 +738,19 @@ module internal NativeBuild =
                             |> Result.bind (fun verifiedPlan ->
                                 let stagedLink = Path.Combine(staging, "link")
                                 Directory.CreateDirectory stagedLink |> ignore
-                                let stagedObject = Path.Combine(stagedLink, Path.GetFileName objectPath)
-                                File.WriteAllBytes(stagedObject, artifact.ObjectBytes)
+
+                                let stagedObjects =
+                                    rootObjects
+                                    |> List.map (fun (path, _, image) ->
+                                        let staged = Path.Combine(stagedLink, Path.GetFileName path)
+                                        use stream = File.Create staged
+                                        stream.Write(image.AsSpan())
+                                        staged)
 
                                 LinkPlan.relocate
                                     verifiedPlan
                                     (Path.Combine(stagedLink, Path.GetFileName executablePath))
-                                    (stagedObject :: dependencyObjects)
+                                    (stagedObjects @ dependencyObjects)
                                 |> Result.mapError InfrastructureFailure)
                             |> Result.bind (fun stagedPlan ->
                                 let staged = LinkPlan.value stagedPlan
@@ -1214,7 +1235,7 @@ module internal NativeBuild =
                     Path.Combine(evidenceDirectory, Path.GetFileNameWithoutExtension jsonPath)
 
                 Directory.CreateDirectory evidenceDirectory |> ignore
-                observedObjectBytes <- FileInfo(artifact.ObjectPath).Length
+                observedObjectBytes <- artifact.ObjectPaths |> List.sumBy (fun path -> FileInfo(path).Length)
                 observedExecutableBytes <- FileInfo(artifact.ExecutablePath).Length
 
                 let inspected =

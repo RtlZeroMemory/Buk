@@ -107,7 +107,7 @@ module internal CapsuleChains =
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -1070,7 +1070,7 @@ type CapsuleDispatchTests() =
 
         let freshCompilation = compile expected
         let reusedCompilation = compile current
-        Assert.Equal<byte>(freshCompilation.Artifact.ObjectBytes, reusedCompilation.Artifact.ObjectBytes)
+        NativeSupport.assertObjects freshCompilation.Artifact.Objects reusedCompilation.Artifact.Objects
 
         Assert.Equal(
             Pipeline.verifiedFingerprint freshCompilation.Mir,
@@ -1396,7 +1396,7 @@ type CapsuleDispatchTests() =
 
             for shape in shapes do
                 match CapsuleChains.sourceFree output bundles (valid shape) with
-                | Ok compiled -> Assert.NotEmpty compiled.Artifact.ObjectBytes
+                | Ok compiled -> Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
                 | Error failure -> failwithf "valid source-free capture shape failed: %A" failure
 
                 match CapsuleChains.sourceFree output bundles (invalid shape) with

@@ -196,7 +196,7 @@ export func Main(): i32 { return Invoked(Resource { Value: 2 }) + Dropped(Resour
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(output, "source-free"))
 

@@ -525,7 +525,7 @@ export func Main(): i32 {
             |> Helpers.get
 
         let executable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(output, "sf"))
 
         Assert.Equal(3, Helpers.run executable)
 
@@ -579,7 +579,7 @@ export func Main(): i32 {
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(output, "source-free"))
 
@@ -653,7 +653,7 @@ export func Probe(first: Entry[Tag], second: Entry[Tag], wrapped: Wrap[Tag]): i3
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(output, "source-free"))
 
@@ -730,7 +730,7 @@ export func Read[T](value: Box[T]): View[T]
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(output, "source-free"))
 
@@ -784,7 +784,7 @@ export func Read[T](value: Box[T]): View[T]
             |> Helpers.get
 
         let executable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(output, "sf"))
 
         Assert.Equal(42, Helpers.run executable)
 
@@ -844,7 +844,7 @@ export func Main(): i32 {
         let cSource = Path.Combine(root, "raw.c")
         let cObject = Path.Combine(root, "raw.obj")
         let executable = Path.Combine(root, "raw.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
 
         File.WriteAllText(
             cSource,
@@ -866,7 +866,7 @@ export func Main(): i32 {
         Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Service.verifyLinkPlan
         |> Helpers.get

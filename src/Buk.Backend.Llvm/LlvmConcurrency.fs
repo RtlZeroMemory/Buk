@@ -684,7 +684,7 @@ module internal LlvmConcurrency =
                                         [ Buk.Semantics.StableKey.value (caches.Naming.TypeKey shape.EventType) ])
                                     functionType
 
-                            function'.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                            shareHelper caches.Naming llvmModule function'
                             use builder = context.CreateBuilder()
 
                             builder.PositionAtEnd(context.AppendBasicBlock(function', "entry"))

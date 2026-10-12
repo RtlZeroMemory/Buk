@@ -208,7 +208,7 @@ module internal LlvmCallables =
             let mutable cleanupFunction =
                 addUniqueFunction llvmModule (siteHelperName caches.Naming builder "callable-cleanup") cleanupType
 
-            cleanupFunction.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+            shareHelper caches.Naming llvmModule cleanupFunction
 
             let callerBuilder = builder
             use builder = context.CreateBuilder()
@@ -379,7 +379,7 @@ module internal LlvmCallables =
                                       Buk.Semantics.StableKey.value (caches.Naming.TypeKey value.Type) ])
                                 (asyncInitializerType callablePassing contract.ParameterTypes)
 
-                        adapter.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                        shareHelper caches.Naming llvmModule adapter
                         use builder = context.CreateBuilder()
                         builder.PositionAtEnd(context.AppendBasicBlock(adapter, "entry"))
 
@@ -459,7 +459,7 @@ module internal LlvmCallables =
                                       Buk.Semantics.StableKey.value (caches.Naming.TypeKey value.Type) ])
                                 adapterType
 
-                        adapter.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                        shareHelper caches.Naming llvmModule adapter
 
                         use builder = context.CreateBuilder()
 
@@ -578,7 +578,7 @@ module internal LlvmCallables =
                 let mutable initializer =
                     addUniqueFunction llvmModule (siteHelperName caches.Naming builder "async-callable") initializerType
 
-                initializer.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                shareHelper caches.Naming llvmModule initializer
 
                 let callerBuilder = builder
                 use builder = context.CreateBuilder()
@@ -686,7 +686,7 @@ module internal LlvmCallables =
                 let mutable adapter =
                     addUniqueFunction llvmModule (siteHelperName caches.Naming builder "callable") adapterType
 
-                adapter.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                shareHelper caches.Naming llvmModule adapter
 
                 let callerBuilder = builder
                 use builder = context.CreateBuilder()
@@ -1009,7 +1009,7 @@ module internal LlvmCallables =
                                   Buk.Semantics.StableKey.value (naming.TypeKey conformance.TargetTypeId) ])
                             thunkType
 
-                    thunk.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                    shareHelper naming llvmModule thunk
 
                     let entry = context.AppendBasicBlock(thunk, "entry")
                     builder.PositionAtEnd entry

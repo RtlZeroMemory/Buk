@@ -696,7 +696,7 @@ int HeapFree(void* heap, DWORD flags, void* value) {
                     | Ok compiled -> compiled
                     | Error failure -> failwithf "the caller-allocator Upgrade consumer failed: %A" failure
 
-            Assert.NotEmpty compiled.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
 
             let imported =
                 compiled.ProjectionBound.ImportedFunctions
@@ -805,7 +805,7 @@ int HeapFree(void* heap, DWORD flags, void* value) {
                     dependency
                 |> Helpers.get
 
-            Assert.NotEmpty compiled.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
 
             let imported =
                 compiled.ProjectionBound.ImportedFunctions

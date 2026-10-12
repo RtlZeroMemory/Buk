@@ -375,7 +375,7 @@ type internal CompilerSession
                     |> Result.bind (fun each ->
                         Backend.emitVerifiedObject request.Workers cancellation each unit
                         |> Result.mapError InfrastructureFailure)))
-            (fun artifact -> ContentHash.ofBytes artifact.ObjectBytes)
+            (fun artifact -> NativeObjects.identity artifact.Objects)
 
     // The public projection pipeline over the package's prepared imports, with one projection
     // entry point: the interface itself, or the interface with its emitted symbol table.

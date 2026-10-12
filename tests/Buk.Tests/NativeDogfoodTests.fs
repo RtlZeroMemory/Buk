@@ -407,7 +407,7 @@ path = "vendor/short{extension}"
             |> Helpers.get
 
         let sourceFreeExecutable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] sourceFree
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] sourceFree
 
         let runOne executable arguments =
             let start =
@@ -661,7 +661,7 @@ path = "vendor/short{extension}"
             |> Helpers.get
 
         let sourceFreeExecutable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] sourceFree
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] sourceFree
 
         let inputs = Path.Combine(root, "inputs")
         Directory.CreateDirectory inputs |> ignore

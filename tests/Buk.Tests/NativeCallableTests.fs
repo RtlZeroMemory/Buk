@@ -167,7 +167,7 @@ export func Main(): i32 {
             let executable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    compiled.Artifact.ObjectBytes
+                    compiled.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
 
@@ -219,7 +219,7 @@ export func Main(): i32 {
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -615,14 +615,15 @@ export func Main(): i32 {
 
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
         let objectPath = Path.Combine(output, "consumer-free" + extension)
-        File.WriteAllBytes(objectPath, compiled.Artifact.ObjectBytes)
+        let objectPaths = NativeSupport.writeObjects objectPath compiled.Artifact.Objects
         let executable = Path.Combine(output, "consumer-free.exe")
 
         let plan =
             Buk.Compiler.Service.createLinkPlanMany
                 host
                 (Helpers.nativeLinker ())
-                [ objectPath; Path.Combine(output, "closuremodel" + extension) ]
+                (objectPaths
+                 @ [ yield! NativeSupport.packageObjects output "closuremodel" extension ])
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
@@ -953,7 +954,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -1009,7 +1010,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -1266,7 +1267,7 @@ path = "vendor/counter{extension}"
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
