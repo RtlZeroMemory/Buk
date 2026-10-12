@@ -396,6 +396,19 @@ type FunctionKeyParityTests() =
             // One package segment: the binder's identity package is projection's package key.
             Assert.Equal(StableKey.value projection.Package, bound.IdentityPackage)
 
+            let hir = Hir.lower { Module = bound; Main = None }
+
+            Assert.Equal<Map<FunctionId, FunctionKey>>(FunctionKeys.programFunctionKeys bound, hir.StableFunctionKeys)
+
+            for body in hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body) do
+                Assert.Equal(body.StableKey, hir.StableFunctionKeys[body.FunctionId])
+
+            for imported in bound.ImportedFunctions @ bound.ImportedFunctionTemplates do
+                Assert.Equal(
+                    FunctionKeys.declared (StableKey.create imported.DeclarationKey |> Helpers.get),
+                    hir.StableFunctionKeys[imported.FunctionId]
+                )
+
             // The keys HIR lowering records on every body (HirBody.StableKey).
             let hirKeys =
                 FunctionKeys.localKeys bound

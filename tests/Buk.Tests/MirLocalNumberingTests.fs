@@ -18,6 +18,8 @@
 namespace Buk.Tests
 
 open System
+open System.IO
+open Buk.Compiler
 open Buk.Base
 open Buk.Mir
 open Buk.Semantics
@@ -267,6 +269,284 @@ type MirLocalNumberingTests() =
 
         Assert.Throws<InvalidOperationException>(fun () -> program forged |> ignore)
         |> ignore
+
+[<Trait("Slice", "mir"); Trait("Category", "MirIdentity")>]
+type MirFunctionKeyTransportTests() =
+    static let key path =
+        StableKey.create path |> Helpers.get |> FunctionKeys.declared
+
+    static let imported (prototype: BoundFunction) id path : ImportedFunction =
+        { FunctionId = FunctionId.create id
+          BodyId = prototype.BodyId
+          Name = "Value"
+          DeclarationKey = path
+          LinkName = "shared_link_symbol"
+          Ffi = None
+          UnsafeCallerObligation = prototype.UnsafeCallerObligation
+          OwnerTypeId = None
+          ConcurrencyPrimitive = None
+          RuntimeLinkRole = None
+          IsCleanup = false
+          HasReceiver = false
+          ParameterNames = []
+          ParameterRoles = []
+          ParameterModes = []
+          ParameterTypes = []
+          TakeFailureDispositions = []
+          ResultType = prototype.ResultType
+          FailureType = prototype.FailureType
+          Pure = prototype.Pure
+          NoAlloc = prototype.NoAlloc
+          NonBlocking = prototype.NonBlocking
+          Effects = prototype.Effects
+          Blocking = prototype.Blocking
+          MayPanic = not prototype.NoPanic
+          MayTrap = not prototype.NoTrap
+          ActualExecution = prototype.ActualExecution
+          Execution = prototype.PublishedExecution
+          EntersRuntimeHost = prototype.EntersRuntimeHost
+          AsyncAbiDigest = None
+          Relations = prototype.Relations
+          LockOrder = LockOrderSummary.empty
+          AccessSummary = prototype.AccessSummary
+          OpaqueAccess = None }
+
+    [<Fact>]
+    member _.``imported declaration keys distinguish packages despite equal names and link symbols``() =
+        let program = Helpers.bind Helpers.canonical |> Helpers.get
+        let prototype = List.head program.Module.Functions
+        let first = imported prototype 100 "first/Module/function/Value"
+        let second = imported prototype 101 "second/Module/function/Value"
+
+        let module' =
+            { program.Module with
+                ImportedFunctions = [ first; second ]
+                ImportedFunctionTemplates = [ first ] }
+
+        let keys = FunctionKeys.programFunctionKeys module'
+        Assert.Equal(key first.DeclarationKey, keys[first.FunctionId])
+        Assert.Equal(key second.DeclarationKey, keys[second.FunctionId])
+        Assert.NotEqual(keys[first.FunctionId], keys[second.FunctionId])
+        Assert.Equal((FunctionKeys.localKeys module').Count + 2, keys.Count)
+
+        let reordered =
+            { module' with
+                ImportedFunctions = [ second; first ]
+                ImportedFunctionTemplates = [ second; first ] }
+
+        Assert.Equal<Map<FunctionId, FunctionKey>>(keys, FunctionKeys.programFunctionKeys reordered)
+
+    [<Fact>]
+    member _.``complete function map refuses conflicting local import and repeated claims``() =
+        let program = Helpers.bind Helpers.canonical |> Helpers.get
+        let prototype = List.head program.Module.Functions
+        let first = imported prototype 100 "first/Module/function/Value"
+
+        let conflict =
+            { first with
+                DeclarationKey = "second/Module/function/Value" }
+
+        let refuses module' =
+            let error =
+                Assert.Throws<InvalidOperationException>(fun () -> FunctionKeys.programFunctionKeys module' |> ignore)
+
+            Assert.Contains("BKI216", error.Message)
+
+        refuses
+            { program.Module with
+                ImportedFunctions = [ first ]
+                ImportedFunctionTemplates = [ conflict ] }
+
+        refuses
+            { program.Module with
+                ImportedFunctions =
+                    [ { first with
+                          FunctionId = prototype.FunctionId } ] }
+
+        refuses
+            { program.Module with
+                Functions = [ prototype; { prototype with Name = "Other" } ] }
+
+        let keys =
+            FunctionKeys.withFunctionKeys [ first.FunctionId, key first.DeclarationKey ] Map.empty
+
+        Assert.Equal<Map<FunctionId, FunctionKey>>(
+            keys,
+            FunctionKeys.withFunctionKeys [ first.FunctionId, key first.DeclarationKey ] keys
+        )
+
+        Assert.Throws<InvalidOperationException>(fun () ->
+            FunctionKeys.withFunctionKeys [ first.FunctionId, key conflict.DeclarationKey ] keys
+            |> ignore)
+        |> ignore
+
+    [<Fact>]
+    member _.``generated template and slot keys survive HIR completion MIR lowering and shifted IDs``() =
+        let declarations =
+            "interface Gate { func Check(self): i32; } type Work = func(): i32; func Apply(value: i32): i32 { var offset = value + 1; let add: Work = [copy offset] || offset + 1; defer { offset = 0; } return add(); } func Keep[T](take value: T): T { let kept = value; return kept; } export func Main(): i32 { return Apply(Keep(40)); }"
+
+        let lower inserted =
+            let program =
+                Helpers.bind ("module Main; " + inserted + declarations) |> Helpers.get
+
+            let expected = FunctionKeys.programFunctionKeys program.Module
+            let hir = Helpers.lowerHir program
+            Assert.Equal<Map<FunctionId, FunctionKey>>(expected, hir.StableFunctionKeys)
+
+            let bodies = hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body)
+
+            Assert.True(
+                bodies
+                |> List.exists (fun body -> (FunctionKeys.text body.StableKey).Contains "/closure/")
+            )
+
+            Assert.True(
+                bodies
+                |> List.exists (fun body -> (FunctionKeys.text body.StableKey).Contains "/defer/")
+            )
+
+            Assert.NotEmpty hir.FunctionTemplates
+            Assert.NotEmpty hir.FunctionApplications
+            Assert.NotEmpty hir.Interfaces
+
+            for body in bodies do
+                Assert.Equal(body.StableKey, hir.StableFunctionKeys[body.FunctionId])
+
+            for interface' in hir.Interfaces do
+                for method' in interface'.Methods do
+                    Assert.Equal(method'.StableKey, hir.StableFunctionKeys[method'.FunctionId])
+
+            let builtins = Helpers.builtins program.Module.Context
+            let admitted = Hir.verify builtins hir |> Helpers.get
+            let mir = MirLowering.lower builtins admitted
+            Assert.Equal<Map<FunctionId, FunctionKey>>(hir.StableFunctionKeys, mir.StableFunctionKeys)
+            mir.StableFunctionKeys
+
+        let before = lower ""
+        let after = lower "func Inserted(): i32 { return 0; } "
+
+        let byKey keys =
+            keys |> Map.toList |> List.map (fun (id, key) -> key, id) |> Map.ofList
+
+        let shifted = byKey after
+        Assert.True(before |> Map.exists (fun id key -> shifted[key] <> id), "the fixture shifted no function IDs")
+
+        for KeyValue(_, key) in before do
+            Assert.True(shifted.ContainsKey key)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``imported generic completion transports declaration keys and source-free execution``() =
+        let library =
+            CapsuleChains.library
+                "key-probe"
+                []
+                "module Probe; export func Keep[T](take value: T): T { return value; } export func Value(): i32 { return 42; }"
+
+        let consumer =
+            "module Main; import Probe.{Keep, Value}; export func Main(): i32 { return Keep(Value()); }"
+
+        let root, output, built =
+            CapsuleChains.build [ library ] consumer [ "key-probe" ] []
+
+        let artifact = built |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let session, _ =
+            PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let bound = session.BindModule() |> Helpers.get
+        let hir = session.HirBody() |> Helpers.get
+        Assert.NotEmpty hir.ImportedFunctions
+        Assert.NotEmpty hir.ImportedFunctionTemplates
+        Assert.NotEmpty hir.ImportedFunctionTemplateBodyIds
+
+        for function' in bound.ImportedFunctions @ bound.ImportedFunctionTemplates do
+            Assert.Equal(key function'.DeclarationKey, hir.StableFunctionKeys[function'.FunctionId])
+
+        for template in hir.FunctionTemplates do
+            Assert.Equal(template.Body.StableKey, hir.StableFunctionKeys[template.Body.FunctionId])
+
+        let _, mir =
+            ApplicationLocalsShape.parts (box (session.MirGeneric() |> Helpers.get))
+
+        Assert.Equal<Map<FunctionId, FunctionKey>>(hir.StableFunctionKeys, mir.StableFunctionKeys)
+        CapsuleChains.deleteSources root [ library ]
+
+        let compiled =
+            CapsuleChains.sourceFree output [ "key-probe", true ] consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact>]
+    member _.``relocating an application leaves the colliding declaration key on its declaration``() =
+        let program =
+            Helpers.bind
+                "module Main; func Keep[T](take value: T): T { return value; } export func Main(): i32 { return Keep(42); }"
+            |> Helpers.get
+
+        let hir = Hir.lower program
+        let main = hir.MainFunctionId |> Option.get
+        let application = List.head hir.FunctionApplications
+
+        let rewrite =
+            function
+            | HirReturn(local, value, origin) ->
+                match value.Kind with
+                | HirCall(target, failure, edge, arguments) when target = application.FunctionId ->
+                    HirReturn(
+                        local,
+                        { value with
+                            Kind = HirCall(main, failure, edge, arguments) },
+                        origin
+                    )
+                | _ -> invalidOp "fixture's Main return is not the application call"
+            | _ -> invalidOp "fixture's Main has an unexpected statement"
+
+        let colliding =
+            { hir with
+                FunctionApplications = [ { application with FunctionId = main } ]
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = main then
+                            { body with
+                                Statements = List.map rewrite body.Statements }
+                        else
+                            body) }
+
+        let contracts: ImportedContractSet =
+            { Contracts = []
+              TypeApplications = []
+              FixedArrays = []
+              Conformances = []
+              Relations = []
+              Generics = []
+              GenericAuthorities = []
+              CanonicalDisjointFunctionKeys = Set.empty
+              Names = ImportedNameSelection.empty }
+
+        let prepared =
+            ImportedDeclarations.prepare (ImportedTypeCatalog.prepare [] contracts Set.empty) contracts []
+            |> Helpers.get
+            |> ImportedGenericHir.prepare
+
+        let completed =
+            ImportedGenericHir.complete prepared program colliding |> Helpers.get |> _.Hir
+
+        Assert.NotEqual(main, (List.head completed.FunctionApplications).FunctionId)
+        Assert.True(completed.StableFunctionKeys.ContainsKey main, "relocation moved the declaration's stable key")
+        Assert.Equal<Map<FunctionId, FunctionKey>>(hir.StableFunctionKeys, completed.StableFunctionKeys)
+        let builtins = Helpers.builtins program.Module.Context
+        let admitted = Hir.verify builtins completed |> Helpers.get
+        let mir = MirLowering.lower builtins admitted
+        Assert.Equal<Map<FunctionId, FunctionKey>>(completed.StableFunctionKeys, mir.StableFunctionKeys)
 
 // MIR product translation must visit semantic leaves as well as locals. These raw shapes
 // assert exact rewritten operands; a roundtrip alone could hide an identity missed both ways.

@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member MIR5: completion matrix
 
-MIR5-g1 is the sole writer in `F:/Buk-worktrees/perf-parallel-001-mir5`,
+MIR5-g2 is the sole writer in `F:/Buk-worktrees/perf-parallel-001-mir5`,
 branch `slice/perf-parallel-001-mir5`, starting at
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. Tier C surface: MIR query
 families, translation, verification and parallel MIR. The coordinator owns
@@ -39,11 +39,13 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 | --- | --- | --- | --- |
 | A.1 | Phase A matrix and <=60-line design note committed and branch pushed | done | `1c93b295` pushed; coordinator GO received; no execution claimed at that checkpoint |
 | ID.0 | REPAIR prerequisite: extend the existing exhaustive MIR walk to semantic/function/block/header/cleanup/constant/unsafe/source identities | implemented-unverified | One MirIdentityRename owner, used by existing lowering/local allocation; shared BoundRewrite scalar/atomic/unsafe/extent/take leaves (S5-R10), exact FRONT5 BodyReuse visibility diff from `6defc961` (S5-R8). Focused 58/58; expanded identity/family/work/body-replay/PerfParity/architecture/FactProducer 707/707. Whole-corpus/numeric/final checks remain |
-| ID.transport | S5-R15 complete declaration FunctionKey transport through HIR/MIR and imported completion | implemented-unverified | WIP after `e5cc0dda`: FunctionKeys.withFunctionKeys/programFunctionKeys, HirProgram/UncheckedMir.StableFunctionKeys, HirLowering/MirLowering initialization, ImportedGenericHir canonical/extended map, STABLE-FUNCTION-TRANSPORT1 decision. Not formatted, built or tested; existing Release assembly is stale for this delta. Key-neighbor tests and possible constructor migrations remain |
+| ID.transport | S5-R15 complete declaration FunctionKey transport through HIR/MIR and imported completion | implemented-unverified | Formatted/build PASS; own focused key/walk/family/work/BodyReuse/Std-key/architecture/FactProducer run 302/302, zero skips (TRX `c0881173019e40f08699e79f0c60a620`). Five new key facts cover distinct admitted import keys with equal name/LinkName, repeated/conflicting claims, generated/template/slot/shifted transport, actual generic source-deleted native42 and colliding-application relocation. The last failed before the owning repair (TRX `f515123c9a8945918cee0efd07190bc5`): application aliases must not relocate declaration keys. Raw metadata fingerprint classification remains under S5-R20; no golden recapture |
+| ID.metadata | S5-R20 exact e5cc0dda/current old-new root hashes and field classification | open | Broad frozen run 486 executed, 91 passed, 395 failed, zero skips (TRX `79f08d4f76de4087832b3056871d01a5`). NativeOutputParity24/24, InterfaceRequest4/4, FunctionKeyParity20/20, key4/4, typed5/5, locals7/7 pass. Failures are complete sealed-MIR hashes and previous comparison forms; exact complete row/field comparison remains, and passing neighbors are not recapture clearance |
 | ID.1 | NEW: total dense-to-stable maps, extending `MirIdentityRename` in `MirLocals.fs` | open | Every identity in retained MIR and its product metadata has a canonical owner; no implicit unchanged-ID fallback |
 | ID.2 | Stable translation back into the current snapshot for lowering, contracts and verification | open | Shifted re-commit equals fresh MIR, diagnostics, work and admission |
 | ID.3 | NEW: function-local environment slices at `MirLowering`, `MirSummaryScheduler`, `MirFlowVerification` | open | Record all positive/absent reads and preserve fail-closed uncovered-read handling |
 | ID.4 | Declaration/body-relative positions through the existing `BodyReuse.encode/decode` owner (R94-a) | open | Imported/source/generated metadata shifts exactly; unsupported positions refuse reuse |
+| ID.coordinates | S5-R21 mirror the FRONT5-owned SourceCoordinates descriptor at HIR-to-MIR | dependency(FRONT5) | BodyReuse.Coordinates={Spans;Own}; HirProgram.SourceCoordinates then UncheckedMir.SourceCoordinates/MirLowering transport. Await the exact approved FRONT5 source seam; no second relativizer or fabricated imported/generated origin |
 | ID.5 | Refuse reuse on absent stable keys, unmapped IDs, unsupported sharing or incomplete slices | open | Fresh owning computation remains authoritative; no stale admission or partial product publication |
 | SUB.1 | NEW: content-keyed substitution products at `MirMaterialization.substituteWithCatalog` | open | Total symbolic identities and complete normalization/catalog inputs; exact result and work |
 | SUB.2 | Deterministic publication of substitution-generated applications, callables, tuples and structural types | open | Canonical replay reproduces catalogs and current-context IDs; hit/miss/access work exact |
@@ -164,3 +166,37 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
 - S5-R16: successor must price extra semantic/range metadata reconstruction
   on the local-only renumbering path within the same total walker, preserving
   the one-shot retention-only rule and exact work/output/admission/cleanup.
+- MIR5-g2: formatted and built the metadata WIP with zero warnings/errors. The
+  three root constructors compile without further migrations. Initial test build
+  failed on xUnit Map overload ambiguity and incorrect fixture accessor names;
+  those fixture compile errors were repaired before execution, not counted as
+  failed exact-translation approaches.
+- First key/materialization selection: 6 executed, 5 passed, 1 failed, zero skips,
+  TRX `7c3967a5b36f4700bf3807fc055d1dc8`. All four key facts and materialization
+  handover pass, including generic source-deleted native42. The old complete
+  keep-copy/generic hash `7d50bbfe...` changes to `74189481...` when the new root
+  StableFunctionKeys field participates in StructuralFingerprint. Materialization
+  diagnostics now report every mismatch, retaining the exact equality assertion.
+- Broad metadata classification selection, default heavy wrapper:
+  `Category=MirIdentity|FullyQualifiedName~FunctionKeyParityTests|FullyQualifiedName~MaterializationParityTests|Category=PerfParity|FullyQualifiedName~StructuralFingerprintTests`.
+  TRX `79f08d4f76de4087832b3056871d01a5`, 486/91 pass/395 fail/0 skip, 234.4s.
+  Failed classes: Primitive50, Defer122, Reclaim168, Specialization50,
+  Materialization1, StructuralFingerprint1, SealedShape2, MirRenumbering1.
+  Complete diagnostics are preserved; no tracked golden changed. Summary:
+  `.buk/perf/mir5-g2-metadata-parity-trx.json`.
+- The new application/declaration collision test fails 0/1 before repair, TRX
+  `f515123c9a8945918cee0efd07190bc5`. ImportedGenericHir relocates application
+  requests on collisions but preserves declaration headers. The added all-ID key
+  remap incorrectly moved Main's key; removed that remap, retaining the one final
+  imported-template extension through withFunctionKeys. No identity fallback.
+- After repair: `Category=MirIdentity|FullyQualifiedName~FunctionKeyParityTests|Category=MirFamily|FullyQualifiedName~MirWorkTests|FullyQualifiedName~BodyReuseParityTests|Slice=architecture|FullyQualifiedName~FactProducerGate`,
+  own TRX `c0881173019e40f08699e79f0c60a620`, 302/302, zero skips, 79.1s. Native
+  context sample 2026-10-12T19:08:00Z: 236,480/354,350 (input+output including
+  cached input), no compaction. S5-R19 is binding; earlier task-only estimates
+  are superseded by actual native samples. S5-R20/R21 now govern classification
+  and the pending coordinate transport. No rebase or whole-member clearance.
+- Metadata transport checkpoint `check` passes: truth, format, build,
+  architecture 33/33 (TRX `94080f2e093a45a7ac3c29a283b948b8`), ten locks,
+  scalars and diff-check. This is not clearance of the still-failing metadata
+  goldens. Log `.buk/perf/mir5-g2-transport-check.log`; source frozen for the
+  S5-R20 ignored classification against `e5cc0dda`.

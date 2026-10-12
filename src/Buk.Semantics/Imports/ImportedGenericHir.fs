@@ -732,11 +732,6 @@ module ImportedGenericHir =
 
         let hir =
             { hir with
-                StableFunctionKeys =
-                    hir.StableFunctionKeys
-                    |> Map.toSeq
-                    |> Seq.map (fun (functionId, key) -> canonicalFunction functionId, key)
-                    |> fun keys -> FunctionKeys.withFunctionKeys keys Map.empty
                 EntryFailureReports =
                     hir.EntryFailureReports
                     |> Map.toList
@@ -1274,6 +1269,8 @@ module ImportedGenericHir =
                         hir.StableInterfaceKeys
                         prepared.Imports.DeclarationKeys.Interfaces
                 StableFunctionKeys =
+                    // Aliases relocate application requests, including IDs that collide with
+                    // declarations. Declaration headers keep their IDs; their keys do too.
                     importedHirTemplates
                     |> Seq.map (fun template -> template.Body.FunctionId, template.Body.StableKey)
                     |> fun keys -> FunctionKeys.withFunctionKeys keys hir.StableFunctionKeys

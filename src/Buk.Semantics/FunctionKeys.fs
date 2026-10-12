@@ -396,11 +396,13 @@ module FunctionKeys =
     /// one identity; conflicting claims cannot choose a key by declaration or import order.
     let withFunctionKeys (additions: seq<FunctionId * FunctionKey>) (keys: Map<FunctionId, FunctionKey>) =
         additions
-        |> Seq.fold (fun keys (functionId, key) ->
-            match Map.tryFind functionId keys with
-            | None -> Map.add functionId key keys
-            | Some previous when previous = key -> keys
-            | Some _ -> invalidOp "BKI216 one function identity has conflicting stable keys") keys
+        |> Seq.fold
+            (fun keys (functionId, key) ->
+                match Map.tryFind functionId keys with
+                | None -> Map.add functionId key keys
+                | Some previous when previous = key -> keys
+                | Some _ -> invalidOp "BKI216 one function identity has conflicting stable keys")
+            keys
 
     /// The key of every local function of a bound module (functions, templates, closure and
     /// defer thunks, and interface slots, which generic interface applications instantiate),
