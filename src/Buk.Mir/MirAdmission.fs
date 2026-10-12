@@ -539,32 +539,42 @@ module internal MirAdmission =
     let primitive body =
         primitiveWithWork Paranoid (MirWork.unmetered ignore ignore) body
 
-    let codegenReadyWithWork
+    let codegenReadyWithChain
+        (chain: MirChainPass list)
         policy
         (work: MirWork)
         (MirBody(builtins, authority, body, facts, _): MirBody<PrimitiveState>)
         =
-        let ready, trace =
-            MirWork.phase work (fun recorder ->
-                let ready =
-                    MirWork.segment recorder (ProgramWork "codegen-ready") (fun () ->
-                        work.Check()
-                        MirTransforms.codegenReadyWithWork work.Check body)
-
+        // Each pass runs in its own program segment, then its Paranoid hook verifies its output at
+        // the pass's phase (Production skips it, Shadow records a rejection).
+        let pass recorder (current: UncheckedMir, rejections) (pass: MirChainPass) =
+            MirWork.segment recorder (ProgramWork pass.Name) (fun () ->
+                work.Check()
+                MirPhaseChain.apply work pass current)
+            |> Result.mapError InvariantViolation
+            |> Result.bind (fun rewritten ->
                 skippedCheck
                     policy
-                    "CodegenReady"
+                    pass.Check
                     (fun () ->
                         verifyFresh
                             facts.Structures
                             facts.SourceMetadata
                             work.CheckVerify
                             (functionSegment recorder)
-                            CodegenReady
+                            pass.Phase
                             builtins
                             authority
-                            ready)
-                    ready)
+                            rewritten)
+                    rewritten)
+            |> Result.map (fun (verified, recorded) -> verified, rejections @ recorded)
+
+        let ready, trace =
+            MirWork.phase work (fun recorder ->
+                chain
+                |> List.fold
+                    (fun state next -> state |> Result.bind (fun state -> pass recorder state next))
+                    (Ok(body, [])))
 
         ready
         |> Result.map (fun (verified, rejections) ->
@@ -579,6 +589,9 @@ module internal MirAdmission =
                         WorkTrace = trace }
                 )
             ))
+
+    let codegenReadyWithWork policy work body =
+        codegenReadyWithChain MirPhaseChain.ready policy work body
 
     let codegenReady body =
         codegenReadyWithWork Paranoid (MirWork.unmetered ignore ignore) body

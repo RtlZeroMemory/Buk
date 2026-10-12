@@ -68,6 +68,15 @@ module internal MirAdmission =
 
     val primitive: MirBody<SpecializedState> -> Result<MirBody<PrimitiveState>, MirRejection>
 
+    /// The ready chain after Primitive: each registered pass (MirPhaseChain), then its Paranoid
+    /// verification hook at the pass's phase (decision VC1, rulings R73, R102).
+    val codegenReadyWithChain:
+        MirChainPass list ->
+        VerificationPolicy ->
+        MirWork ->
+        MirBody<PrimitiveState> ->
+            Result<VerifiedCodegenReady, MirRejection>
+
     val codegenReadyWithWork:
         VerificationPolicy -> MirWork -> MirBody<PrimitiveState> -> Result<VerifiedCodegenReady, MirRejection>
 

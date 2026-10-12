@@ -31,6 +31,7 @@ module Pipeline =
     let primitiveWithWork = MirAdmission.primitiveWithWork
     let codegenReady = MirAdmission.codegenReady
     let codegenReadyWithWork = MirAdmission.codegenReadyWithWork
+    let codegenReadyWithChain = MirAdmission.codegenReadyWithChain
     let value = MirAdmission.value
     let builtins = MirAdmission.builtins
     let nativeThreadTemplates = MirAdmission.nativeThreadTemplates

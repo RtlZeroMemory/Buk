@@ -3253,53 +3253,47 @@ module internal MirTransforms =
                     Functions = functions },
                 primitiveOrigins expanded reclaimed functions asyncOrigins))
 
-    let codegenReadyWithWork (checkWork: unit -> unit) (body: UncheckedMir) =
-        let ready =
-            { body with
-                Phase = CodegenReady
-                Functions =
-                    body.Functions
-                    |> List.map (fun function' ->
+    /// One function's codegen-ready rewrite: a retiring local is read by a final transfer. The
+    /// first registered pass of the ready chain (MirPhaseChain.ready).
+    let codegenReadyFunction (checkWork: unit -> unit) (function': MirFunction) =
+        checkWork ()
+        let mutable changed = false
+
+        let blocks =
+            function'.Blocks
+            |> List.map (fun block ->
+                checkWork ()
+                let mutable blockChanged = false
+
+                let instructions =
+                    block.Instructions
+                    |> List.map (fun instruction ->
                         checkWork ()
-                        let mutable changed = false
 
-                        let blocks =
-                            function'.Blocks
-                            |> List.map (fun block ->
-                                checkWork ()
-                                let mutable blockChanged = false
+                        match instruction with
+                        | MirRetireLocal(local, typeId) ->
+                            blockChanged <- true
 
-                                let instructions =
-                                    block.Instructions
-                                    |> List.map (fun instruction ->
-                                        checkWork ()
+                            MirEvaluate
+                                { Kind =
+                                    MirTransfer(
+                                        true,
+                                        None,
+                                        { Kind = MirLoadLocal local
+                                          Type = typeId }
+                                    )
+                                  Type = typeId }
+                        | instruction -> instruction)
 
-                                        match instruction with
-                                        | MirRetireLocal(local, typeId) ->
-                                            blockChanged <- true
+                if blockChanged then
+                    changed <- true
 
-                                            MirEvaluate
-                                                { Kind =
-                                                    MirTransfer(
-                                                        true,
-                                                        None,
-                                                        { Kind = MirLoadLocal local
-                                                          Type = typeId }
-                                                    )
-                                                  Type = typeId }
-                                        | instruction -> instruction)
+                    { block with
+                        Instructions = instructions }
+                else
+                    block)
 
-                                if blockChanged then
-                                    changed <- true
-
-                                    { block with
-                                        Instructions = instructions }
-                                else
-                                    block)
-
-                        if changed then
-                            { function' with Blocks = blocks }
-                        else
-                            function') }
-
-        ready
+        if changed then
+            { function' with Blocks = blocks }
+        else
+            function'

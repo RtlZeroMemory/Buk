@@ -518,11 +518,10 @@ type SummaryProductionTests() =
                     QueryKey.create<UncheckedMir> "codegen-retirement",
                     token,
                     (fun () ->
-                        Ok(
-                            MirTransforms.codegenReadyWithWork
-                                (fun () -> queries.CheckWork(token, "mir-work", maximum))
-                                body
-                        )),
+                        MirPhaseChain.apply
+                            (MirWork.unmetered (fun () -> queries.CheckWork(token, "mir-work", maximum)) ignore)
+                            MirPhaseChain.ready.Head
+                            body),
                     StructuralFingerprint.ofValue
                 )
 

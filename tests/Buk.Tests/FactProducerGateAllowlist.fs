@@ -593,7 +593,7 @@ module internal FactProducerGateAllowlist =
               "cancellationStorageReclaims/semanticReclaims", 1, absent
               "primitiveWithWork/validateDisjointTerminator", 1, accepts
               "primitiveWithWork/specializedFunctions", 1, leaves
-              "codegenReadyWithWork/ready/blocks/instructions", 1, leaves ]
+              "codegenReadyFunction/blocks/instructions", 1, leaves ]
         @ inFile
             (mir "MirContracts")
             [ "invalidSnapshots/writes", 1, selects
