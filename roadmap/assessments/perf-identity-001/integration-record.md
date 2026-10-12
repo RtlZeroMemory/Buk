@@ -581,3 +581,54 @@ nested candidate's demand budget and first crossing with a full parent budget,
 including shared cache hits and Internal-query neighbors. This is a settled
 request-scope repair if the probe confirms it; optional production wiring is a
 separate disposition.
+
+## 14. FRONT2 phase-2 merge
+
+INT-g5 fetched and verified the exact frozen FRONT2 head
+`60db1846f7e632cb1c0d14d77d2a84e8f3d08eca`, tree
+`914956a57c64d11b6dea200ed76687c9094f54d0`, then merged the complete member
+with `--no-ff`: merge `7c91db21d094a3bc7ebb5bbcf4a4bbfecdee0c2e`, tree
+`1956072cefdb9b5f2adb56c04e4487233e9de5de`. Its final source checkpoint is
+`ea69b0f92ada0679f2e19c5799f007b6f803b789`; later member changes are records.
+
+Five conflicts were resolved at their owners. Query's `Evaluate` keeps both
+MIRQ's transience declaration and FRONT2's current-value predicate; BinderNodes
+names the predicate argument. NativeBuild selects FRONT2's retained workspace
+executor while keeping MIRQ's aggregate-work flag and measurement mode. The
+decision-log and test-project/test-source conflicts retain both members' rows.
+IncrementalParity retains both workspace retention and `runAggregate`. R114's
+unused ImportLayer API remains deleted. BodyReuse.encode/decode is the one
+declaration-relative range owner. No output golden changed.
+
+Format passed with zero changes. The heavy-wrapped full Release build passed
+with zero warnings/errors (94.4 s build); grants refreshed and prepared all 20
+libraries. The frozen combined interaction selection executed **7,851/7,851**,
+zero skipped, 857.6 s command wall. TRX
+`.buk/test-results/ab924936498341199ffc3deba50821aa/k3nig_NULLPTRXDE_2026-10-12_11_38_15_net10.0.trx`;
+summary `.buk/int/g5-front2-trx-summary.json`. Selection:
+`Category=Corpus|Category=BorrowMatrixSample|FullyQualifiedName~MirVerifierTests|FullyQualifiedName~Hostile|Category=Native|Category=PerfParity|Slice=architecture|FullyQualifiedName~FactProducerGate|Category=MirFamily|FullyQualifiedName~QueryTests|FullyQualifiedName~FfiTests|FullyQualifiedName~MirWorkTests|FullyQualifiedName~AwaitFactTests|FullyQualifiedName~IncrementalParity|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~CompilerCliTests|FullyQualifiedName~ContractScheduleTests|FullyQualifiedName~SummaryProductionTests|FullyQualifiedName~VerificationPolicyTests|FullyQualifiedName~BodyReplayTests|FullyQualifiedName~BodyReuse|FullyQualifiedName~HostTests|FullyQualifiedName~SourceParseTests|FullyQualifiedName~CompilationDriverTests|FullyQualifiedName~ImportFactsTests|FullyQualifiedName~FunctionKeyParityTests|FullyQualifiedName~BinderNodeTests|FullyQualifiedName~LayerTableTests`.
+
+This includes all-domain claim rehydration, R115 simultaneous-first-use,
+construction-failure retry and inventory isolation, R110 cached-root retention,
+R112 authority/policy isolation, retained body and aggregate comparators, and
+both 50k parity/reuse pins. Inputs stayed frozen during build/grants/tests.
+No full pre-check, S3 or host measurement was performed for this merge.
+
+## 15. R113 request-scope budget matrix
+
+R97 requires an independent nested request's demand retention budget, including
+cached child demands, while preserving ordinary nonnested semantics. Before
+implementation, the finite probe matrix is:
+
+| Contract | Scenario | Expected result | Disposition |
+| --- | --- | --- | --- |
+| Independent retention | Parent fills limits 0/1/2/4; candidate uses shared hits or all-new identities | Fresh/nested acceptance and exact first crossing (key, limit, maximum, observed) agree | probe pending |
+| Parent isolation | Candidate-only Demand products followed by another parent demand | Candidate records do not consume the parent's budget; parent work/counters/capacity are restored | probe pending |
+| Cached dependencies | Demand root/child at limit 2, then third key; repeated/diamond dependencies | Every unique reached Demand identity counts, including child work replay, in original trace order | probe pending |
+| QC1 | Internal root/children at zero demand limits | Internal products remain outside retention/evaluation/depth limits | probe pending |
+| Nested lifecycle | Repeated and nested scopes, throwing callback, capacity failure | Independent budgets and exception-safe restoration; candidate-only Internal products sweep at outer completion | probe pending |
+| Ordinary semantics | Existing evaluation/depth/retained-record tests across BeginRequest | No new evaluation/depth attempts from replay; existing nonnested limits remain unchanged | existing combined selection passes; repair recheck pending |
+
+R113 is an existing-owner REPAIR if confirmed. Production candidate wiring is
+a separate lean-optional R97 task; its disposition cannot close a failed scope
+contract or weaken this matrix.
