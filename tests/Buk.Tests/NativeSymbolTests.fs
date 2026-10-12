@@ -340,11 +340,22 @@ type NativeSymbolTests() =
                 "module Main; func Length(s: StringView): usize { return s.ByteLength(); } export func Main(): i32 { return i32.Truncate(Length(\"elf text\")); }"
 
         let render target =
-            ready |> Abi.plan target |> Helpers.get |> Backend.render |> Helpers.get
+            ready
+            |> Abi.plan target
+            |> Helpers.get
+            |> Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Helpers.get
 
         Assert.Matches(@"\$__buk_lit_[0-9a-f]{64} = comdat any", render linux)
         Assert.Matches(@"\$__buk_lit_[0-9a-f]{64} = comdat exactmatch", render windows)
-        Assert.True(ready |> Abi.plan linux |> Helpers.get |> Backend.emitObject |> Result.isOk)
+
+        Assert.True(
+            ready
+            |> Abi.plan linux
+            |> Helpers.get
+            |> Backend.emitObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Result.isOk
+        )
 
 /// HIR-side function keys (FunctionKeys.localKeys over the binder's recorded keys) equal the
 /// keys projection publishes for the same functions (FunctionKeys over projection's prepared

@@ -102,6 +102,11 @@
     <Compile Include="RuntimeConfigTests.fs" />
     <Compile Include="RuntimeCancellationTests.fs" />
     <Compile Include="QueryTests.fs" />
+    <Compile Include="QueryWorkRecorderTests.fs" />
+    <Compile Include="WorkerBudgetTests.fs" />
+    <Compile Include="WorkerFlightResolutionTests.fs" />
+    <Compile Include="WorkerConfigurationTests.fs" />
+    <Compile Include="WorkerEmissionTests.fs" />
     <Compile Include="StructuralFingerprintTests.fs" />
     <Compile Include="MaterializationParityTests.fs" />
     <Compile Include="CheckedArithmeticNativeTests.fs" />

@@ -187,6 +187,8 @@ type internal DriverInputs =
         ImportScope: Lazy<string list>
         Verification: Lazy<Result<DriverVerification, CompilerFailure>>
         Work: DriverWork
+        Workers: WorkerBudget
+        Jobs: int
         LoaderProfile: string
         Target: TargetIdentity
         ToolchainIdentity: string
@@ -287,6 +289,8 @@ module internal DriverInputs =
            ImportScope = lazy []
            Verification = verification work snapshot.Sources
            Work = DriverWork.ofCompilation work snapshot.Target.Triple
+           Workers = work.Workers
+           Jobs = work.Jobs
            LoaderProfile = loaderProfile
            Target = snapshot.Target
            ToolchainIdentity = toolchainIdentity }
@@ -348,6 +352,7 @@ module internal DriverParse =
     let parsePackage
         (queries: QueryExecutor)
         (cancellation: CancellationToken)
+        (workers: WorkerBudget)
         (key: string)
         (syntaxCapacity: bool)
         (sources: PackageSources)
@@ -356,7 +361,7 @@ module internal DriverParse =
             queries.Evaluate(
                 QueryKey.create key,
                 cancellation,
-                compute,
+                (fun () -> workers.Run(cancellation, compute)),
                 fingerprint,
                 QueryAccounting.Internal,
                 ownsWork = true
@@ -436,7 +441,7 @@ type internal CompilationDriver
             QueryKey.create name,
             cancellation,
             (fun () ->
-                match compute () with
+                match inputs.Workers.Run(cancellation, compute) with
                 | Ok value -> Ok(Ok value)
                 | Error(UserDiagnostics diagnostics) -> Ok(Error diagnostics)
                 | Error failure -> Error failure),
@@ -471,6 +476,7 @@ type internal CompilationDriver
             DriverParse.parsePackage
                 queries
                 cancellation
+                inputs.Workers
                 (DriverKey.name "ParsePackage" inputs.Package baseIdentity)
                 route.SyntaxCapacity
                 inputs.Sources)
@@ -487,7 +493,7 @@ type internal CompilationDriver
                 QueryKey.create name,
                 cancellation,
                 (fun () ->
-                    match inputs.Imports tree with
+                    match inputs.Workers.Run(cancellation, fun () -> inputs.Imports tree) with
                     | Ok product -> Ok(Ok product)
                     | Error(UserDiagnostics diagnostics) -> Ok(Error diagnostics)
                     | Error failure -> Error failure),
@@ -837,6 +843,8 @@ type internal CompilationDriver
                                                      Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
                                                  else
                                                      Backend.emitVerifiedObjectWithAsyncAbiAnchors)
+                                                    inputs.Workers
+                                                    cancellation
                                                     verifyEach
 
                                             queries.Measure(
@@ -874,6 +882,8 @@ type internal CompilationDriver
                                                          Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
                                                      else
                                                          Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors)
+                                                        inputs.Workers
+                                                        cancellation
                                                         verifyEach
 
                                                 queries.Measure(

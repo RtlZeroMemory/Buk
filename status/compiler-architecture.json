@@ -230,6 +230,18 @@
       "assembly": "Buk.Backend.Llvm"
     },
     {
+      "id": "worker-budget",
+      "state": "actual",
+      "productionOwner": "Buk.Base.WorkerBudget",
+      "assembly": "Buk.Base"
+    },
+    {
+      "id": "query-work-recorder",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.QueryWorkRecorder",
+      "assembly": "Buk.Semantics"
+    },
+    {
       "id": "llvm-backend",
       "state": "actual",
       "productionOwner": "Buk.Backend.Llvm.Backend",
@@ -650,6 +662,22 @@
       "constructs": []
     },
     {
+      "id": "worker-budget",
+      "ownerIds": ["worker-budget"],
+      "files": ["src/Buk.Base/WorkerBudget.fs"],
+      "uses": ["base"],
+      "stateLifetime": "One process-wide physical-worker ceiling shared by requests; jobs limits batch width. Same-thread nested scopes reuse permits, children inherit logical scope but never physical permits, and joins/waits surrender and restore them. One request-local flight registry and bidirectional graph coordinate complete acyclic products or unfinished cyclic captures. Explicit disposable WorkerFlightTask continuations run on one iterative frame stack per root: Advance(None) starts once, Advance(Some child) resumes once per completed dependency. Dependency-only Demand issues an opaque single-use live owner/scope/actual-parent-generation descriptor; children only construct ordered steps. Invalid or unconsumed descriptors refuse success and release factories. Edges live through child Dispose until parent resume/unwind; disposal runs once before publication or during full failure/cancel cleanup, followed by pending/cancel/live checks. Original real failure/cancel outranks cleanup failure; cleanup failure outranks only private cycle interruption. Capture marks cyclic flights and active consumers pending without a domain value/callback. Drained exclusive Resolve uses fresh private tasks and the same registry/driver under inherited RunCanonical. Complete disposed children retain safe immutable owning receipts, replayed only by the canonical Query publication owner. Failed cells retire by reference equality; canceled waiters preserve owners. One private ambient root guard spans every registry/budget instance: inherited live/stale contexts refuse root entry before private work; independent external contexts remain concurrent. No callback replay, retained query cache, alternate executor or old opaque flight overload remains.",
+      "constructs": []
+    },
+    {
+      "id": "query-work-recorder",
+      "ownerIds": ["query-work-recorder"],
+      "files": ["src/Buk.Semantics/QueryWorkRecorder.fs"],
+      "uses": ["base"],
+      "stateLifetime": "One worker or query capture owns each ordered charge recorder. Consecutive unit charges coalesce; distinct and non-unit charges preserve their position. Take flushes and drains. The single-threaded QueryExecutor alone replays charges and decides capacity.",
+      "constructs": []
+    },
+    {
       "id": "syntax",
       "ownerIds": [
         "source-text",
@@ -729,6 +757,7 @@
         "src/Buk.Semantics/FfiHeader.fs"
       ],
       "uses": [
+        "query-work-recorder",
         "base",
         "syntax",
         "project"
@@ -1074,6 +1103,7 @@
         "src/Buk.Backend.Llvm/BackendApi.fs"
       ],
       "uses": [
+        "worker-budget",
         "base",
         "semantic-core",
         "mir",
@@ -1128,6 +1158,7 @@
         "src/Buk.Compiler/Program.fs"
       ],
       "uses": [
+        "worker-budget",
         "syntax",
         "project",
         "semantic-core",

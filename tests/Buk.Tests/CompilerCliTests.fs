@@ -198,6 +198,7 @@ type CompilerCliTests() =
                     (BuildRequest.ofProcess ())
                     (QueryExecutor())
                     snapshot
+                |> Helpers.get
 
             let retained = session.Candidate(snapshot, QueryExecutor())
             let diagnostics = fresh.Diagnostics() |> Helpers.get
@@ -256,6 +257,7 @@ type CompilerCliTests() =
                     (BuildRequest.ofProcess ())
                     (QueryExecutor())
                     snapshot
+                |> Helpers.get
 
             let retained = session.Candidate(snapshot, QueryExecutor())
             let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
@@ -1458,7 +1460,7 @@ type CompilerCliTests() =
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``every Flag spelling is parsed and every command-table flag is a Flag``() =
         let spellings = CommandLine.allFlags |> List.map CommandLine.spelling |> set
-        Assert.Equal(20, spellings.Count)
+        Assert.Equal(21, spellings.Count)
         Assert.Equal<Set<string>>(spellings, Set.union CommandLine.optionFlags CommandLine.switchFlags)
         Assert.Empty(Set.intersect CommandLine.optionFlags CommandLine.switchFlags)
 
@@ -1692,6 +1694,7 @@ type CompilerCliTests() =
                 (BuildRequest.ofProcess ())
                 (QueryExecutor())
                 edited
+            |> Helpers.get
 
         let reused = session.Candidate(edited, QueryExecutor())
         let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
@@ -1739,6 +1742,7 @@ type CompilerCliTests() =
                 (BuildRequest.ofProcess ())
                 (QueryExecutor())
                 edited
+            |> Helpers.get
 
         let reused = session.Candidate(edited, QueryExecutor())
         let freshDiagnostics = fresh.Diagnostics() |> Helpers.get

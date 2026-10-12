@@ -237,13 +237,13 @@ module internal IncrementalParity =
         Abi.loaderProfile "baseline"
         |> Result.mapError InfrastructureFailure
         |> Result.bind (CompilationHost.loadWorkspace request limits manifest)
-        |> Result.map (fun (snapshot, linker) ->
+        |> Result.bind (fun (snapshot, linker) ->
             PackageCompilation.sessionFromSnapshot
                 context.Memo
                 request
                 (QueryExecutor(limits, measure = true))
-                snapshot,
-            linker)
+                snapshot
+            |> Result.map (fun session -> session, linker))
 
     let private execute (executable: string) (directory: string) (run: RunSpec) =
         let start =

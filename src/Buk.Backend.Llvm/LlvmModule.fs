@@ -20,6 +20,7 @@ open System.IO
 open System.Runtime.InteropServices
 open Microsoft.FSharp.NativeInterop
 open LLVMSharp.Interop
+open Buk.Base
 open Buk.Codegen
 open Buk.Mir
 open LlvmLowering
@@ -31,9 +32,6 @@ module internal LlvmModule =
             LLVM.InitializeX86Target()
             LLVM.InitializeX86TargetMC()
             LLVM.InitializeX86AsmPrinter()
-
-    // ponytail: one native-emission gate; use isolated compiler processes if throughput matters.
-    let private nativeEmissionGate = obj ()
 
     // Each scope owns one successful acquisition. An Error or thrown exception is
     // already the primary outcome; a failing cleanup must not replace it. On Ok,
@@ -249,6 +247,8 @@ module internal LlvmModule =
         | :? BadImageFormatException as problem -> Error $"LLVM006 native library: {problem}"
 
     let internal withModule
+        (workers: WorkerBudget)
+        cancellation
         verifyEachPass
         functionSymbols
         emitStartup
@@ -259,24 +259,39 @@ module internal LlvmModule =
         unit
         action
         =
-        lock nativeEmissionGate (fun () ->
-            withModuleCore
-                verifyEachPass
-                functionSymbols
-                emitStartup
-                providedAsyncAbiAnchor
-                requiredAsyncAbiAnchors
-                needsTargetMachine
-                captureInspection
-                unit
-                action)
+        workers.Run(
+            cancellation,
+            fun () ->
+                withModuleCore
+                    verifyEachPass
+                    functionSymbols
+                    emitStartup
+                    providedAsyncAbiAnchor
+                    requiredAsyncAbiAnchors
+                    needsTargetMachine
+                    captureInspection
+                    unit
+                    action
+        )
 
-    let render verifyEachPass (unit: VerifiedCodegenUnit) =
-        withModule verifyEachPass (Abi.value unit).CExports true None [] false false unit (fun _ _ _ renderText _ ->
-            Ok(renderText ()))
-
-    let renderLibrary verifyEachPass functionSymbols unit =
+    let render workers cancellation verifyEachPass (unit: VerifiedCodegenUnit) =
         withModule
+            workers
+            cancellation
+            verifyEachPass
+            (Abi.value unit).CExports
+            true
+            None
+            []
+            false
+            false
+            unit
+            (fun _ _ _ renderText _ -> Ok(renderText ()))
+
+    let renderLibrary workers cancellation verifyEachPass functionSymbols unit =
+        withModule
+            workers
+            cancellation
             verifyEachPass
             functionSymbols
             false
@@ -287,8 +302,10 @@ module internal LlvmModule =
             unit
             (fun _ _ _ renderText _ -> Ok(renderText ()))
 
-    let renderWithAsyncAbiAnchors verifyEachPass required unit =
+    let renderWithAsyncAbiAnchors workers cancellation verifyEachPass required unit =
         withModule
+            workers
+            cancellation
             verifyEachPass
             (Abi.value unit).CExports
             true
@@ -349,8 +366,20 @@ module internal LlvmModule =
             finally
                 LLVM.DisposeMemoryBuffer buffer
 
-    let private emitObjectWith verifyEachPass captureInspection functionSymbols emitStartup provided required unit =
+    let private emitObjectWith
+        workers
+        cancellation
+        verifyEachPass
+        captureInspection
+        functionSymbols
+        emitStartup
+        provided
+        required
+        unit
+        =
         withModule
+            workers
+            cancellation
             verifyEachPass
             functionSymbols
             emitStartup
@@ -375,28 +404,62 @@ module internal LlvmModule =
                       CodegenIdentity = CodegenPolicy.identity (Abi.value unit).Policy
                       ObjectBytes = objectBytes }))
 
-    let emitObject verifyEachPass (unit: VerifiedCodegenUnit) =
-        emitObjectWith verifyEachPass false (Abi.value unit).CExports true None [] unit
+    let emitObject workers cancellation verifyEachPass (unit: VerifiedCodegenUnit) =
+        emitObjectWith workers cancellation verifyEachPass false (Abi.value unit).CExports true None [] unit
 
-    let emitObjectWithAsyncAbiAnchors verifyEachPass required unit =
-        emitObjectWith verifyEachPass false (Abi.value unit).CExports true None required unit
+    let emitObjectWithAsyncAbiAnchors workers cancellation verifyEachPass required unit =
+        emitObjectWith workers cancellation verifyEachPass false (Abi.value unit).CExports true None required unit
 
-    let emitLibraryObject verifyEachPass functionSymbols unit =
-        emitObjectWith verifyEachPass false functionSymbols false (Some (Abi.value unit).Runtime.AsyncAbiSymbol) [] unit
+    let emitLibraryObject workers cancellation verifyEachPass functionSymbols unit =
+        emitObjectWith
+            workers
+            cancellation
+            verifyEachPass
+            false
+            functionSymbols
+            false
+            (Some (Abi.value unit).Runtime.AsyncAbiSymbol)
+            []
+            unit
 
-    let emitLibraryObjectWithAsyncAbiAnchors verifyEachPass functionSymbols provided required unit =
-        emitObjectWith verifyEachPass false functionSymbols false (Some provided) required unit
+    let emitLibraryObjectWithAsyncAbiAnchors
+        workers
+        cancellation
+        verifyEachPass
+        functionSymbols
+        provided
+        required
+        unit
+        =
+        emitObjectWith workers cancellation verifyEachPass false functionSymbols false (Some provided) required unit
 
     // Explicit inspections use the same admitted emission and native lifetime.
     // Only managed strings and bytes survive the module, target machine and directory.
-    let emitInspectedObject verifyEachPass (unit: VerifiedCodegenUnit) =
-        emitObjectWith verifyEachPass true (Abi.value unit).CExports true None [] unit
+    let emitInspectedObject workers cancellation verifyEachPass (unit: VerifiedCodegenUnit) =
+        emitObjectWith workers cancellation verifyEachPass true (Abi.value unit).CExports true None [] unit
 
-    let emitInspectedObjectWithAsyncAbiAnchors verifyEachPass required unit =
-        emitObjectWith verifyEachPass true (Abi.value unit).CExports true None required unit
+    let emitInspectedObjectWithAsyncAbiAnchors workers cancellation verifyEachPass required unit =
+        emitObjectWith workers cancellation verifyEachPass true (Abi.value unit).CExports true None required unit
 
-    let emitInspectedLibraryObject verifyEachPass functionSymbols unit =
-        emitObjectWith verifyEachPass true functionSymbols false (Some (Abi.value unit).Runtime.AsyncAbiSymbol) [] unit
+    let emitInspectedLibraryObject workers cancellation verifyEachPass functionSymbols unit =
+        emitObjectWith
+            workers
+            cancellation
+            verifyEachPass
+            true
+            functionSymbols
+            false
+            (Some (Abi.value unit).Runtime.AsyncAbiSymbol)
+            []
+            unit
 
-    let emitInspectedLibraryObjectWithAsyncAbiAnchors verifyEachPass functionSymbols provided required unit =
-        emitObjectWith verifyEachPass true functionSymbols false (Some provided) required unit
+    let emitInspectedLibraryObjectWithAsyncAbiAnchors
+        workers
+        cancellation
+        verifyEachPass
+        functionSymbols
+        provided
+        required
+        unit
+        =
+        emitObjectWith workers cancellation verifyEachPass true functionSymbols false (Some provided) required unit

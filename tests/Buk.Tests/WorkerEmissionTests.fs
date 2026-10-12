@@ -1,0 +1,104 @@
+// What this file is:
+// Concurrent LLVM emission parity and native worker-lifetime tests.
+// What it does:
+// Emits sixteen distinct admitted programs serially and at explicit jobs 1, 2 and 8.
+// Why and how:
+// One injected budget owns every emission; exact object bytes and counters prove parity and release.
+namespace Buk.Tests
+
+open System
+open System.IO
+open System.Threading
+open Buk.Backend.Llvm
+open Buk.Base
+open Buk.Codegen
+open Xunit
+
+[<Trait("Slice", "workers"); Trait("Category", "Native"); Trait("Category", "PerfParity")>]
+type WorkerEmissionTests() =
+    [<Theory; InlineData(1); InlineData(2); InlineData(8)>]
+    member _.``sixteen concurrent LLVM programs exactly match serial object bytes``(jobs: int) =
+        let budget = WorkerBudget.create WorkerBudget.shared.Capacity jobs
+
+        let units =
+            [| for index in 0..15 ->
+                   let source =
+                       $"module Main; func Marker(): StringView {{ return \"case-{index}\"; }} func Add(value: i32): i32 {{ return value + {index}; }} export func Main(): i32 {{ return Add({42 - index}); }}"
+
+                   Helpers.codegenReadySource source
+                   |> Abi.planVerified Helpers.target
+                   |> Helpers.get |]
+
+        let emit unit =
+            Backend.emitVerifiedObject budget CancellationToken.None false unit
+            |> Helpers.get
+            |> _.ObjectBytes
+
+        let serial = Array.map emit units
+
+        for _ in 1..5 do
+            let width = min jobs budget.Capacity
+            use entered = new Barrier(width)
+            use first = new ThreadLocal<bool>(fun () -> true)
+
+            let concurrent =
+                budget.Map(
+                    jobs,
+                    CancellationToken.None,
+                    units,
+                    fun unit ->
+                        if first.Value then
+                            first.Value <- false
+                            Assert.True(entered.SignalAndWait(TimeSpan.FromSeconds 20.0))
+
+                        emit unit
+                )
+
+            for index in 0..15 do
+                Assert.Equal<byte>(serial[index], concurrent[index])
+
+            Assert.Equal(0, budget.Active)
+
+        Assert.Equal(min jobs WorkerBudget.shared.Capacity, budget.Peak)
+
+    [<Fact>]
+    member _.``canceled emission never acquires a native worker and a fresh emission still succeeds``() =
+        let budget = WorkerBudget.create 8 1
+
+        let unit =
+            Helpers.codegenReadySource "module Main; export func Main(): i32 { return 42; }"
+            |> Abi.planVerified Helpers.target
+            |> Helpers.get
+
+        use cancellation = new CancellationTokenSource()
+        cancellation.Cancel()
+
+        Assert.ThrowsAny<OperationCanceledException>(fun () ->
+            Backend.emitVerifiedObject budget cancellation.Token false unit |> ignore)
+        |> ignore
+
+        Assert.Equal(0, budget.Active)
+        Assert.Equal(0, budget.Peak)
+
+        let artifact =
+            Backend.emitVerifiedObject budget CancellationToken.None false unit
+            |> Helpers.get
+
+        Assert.NotEmpty artifact.ObjectBytes
+        Assert.Equal(0, budget.Active)
+
+[<Trait("Slice", "workers"); Trait("Slice", "architecture"); Trait("Category", "Architecture")>]
+type WorkerBudgetArchitectureTests() =
+    [<Fact>]
+    member _.``LLVM uses the shared worker owner and contains no process-wide backend emission lock``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let directory = Path.Combine(repository, "src", "Buk.Backend.Llvm")
+        let moduleSource = File.ReadAllText(Path.Combine(directory, "LlvmModule.fs"))
+        Assert.DoesNotContain("nativeEmissionGate", moduleSource)
+        Assert.Contains("workers.Run", moduleSource)
+
+        for path in Directory.EnumerateFiles(directory, "*.fs") do
+            let source = File.ReadAllText path
+            Assert.DoesNotMatch(@"(?m)^\s*lock\s+", source)
+            Assert.DoesNotContain("Monitor.Enter", source)
+            Assert.DoesNotContain("SemaphoreSlim", source)

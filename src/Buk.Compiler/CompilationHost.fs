@@ -184,6 +184,9 @@ module internal CompilationHost =
             /// The request this work compiles for; every environment, directory, temporary-path
             /// and child-process input of the compilation is read from it.
             Request: BuildRequest
+            /// One process-wide counting owner and this request's scheduling width.
+            Workers: WorkerBudget
+            Jobs: int
             /// The request's verification policy (BUK_VERIFY, decision VC1), parsed once when the
             /// work is created; every phase, key and backend switch of this work reads it here.
             Verification: VerificationPolicy
@@ -204,9 +207,12 @@ module internal CompilationHost =
     /// every route), never a default policy.
     let compilationWorkOn (request: BuildRequest) (queries: QueryExecutor) =
         BuildRequest.verification request
+        |> Result.bind (fun verification -> BuildRequest.jobs request |> Result.map (fun jobs -> verification, jobs))
         |> Result.mapError InfrastructureFailure
-        |> Result.map (fun verification ->
+        |> Result.map (fun (verification, jobs) ->
             { Request = request
+              Workers = request.Workers
+              Jobs = jobs
               Verification = verification
               ShadowFindings = ShadowFindingCount()
               Queries = queries

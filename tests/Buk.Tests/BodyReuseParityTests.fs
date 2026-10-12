@@ -362,6 +362,7 @@ type BodyReuseParityTests() =
                 request
                 first.Queries
                 fixedSnapshot
+            |> Helpers.get
 
         Assert.Empty(second.Diagnostics() |> Helpers.get)
         Assert.Equal<Diagnostic list>(broken, first.Diagnostics() |> Helpers.get)
@@ -407,6 +408,7 @@ type BodyReuseParityTests() =
                 (Buk.Compiler.BuildRequest.ofProcess ())
                 queries
                 snapshot
+            |> Helpers.get
 
         Assert.Empty(opened().Diagnostics() |> Helpers.get)
         let granted = File.ReadAllBytes grant
@@ -447,6 +449,7 @@ type BodyReuseParityTests() =
                 request
                 queries
                 template.Snapshot
+            |> Helpers.get
 
         Assert.Empty((opened request).Diagnostics() |> Helpers.get)
 

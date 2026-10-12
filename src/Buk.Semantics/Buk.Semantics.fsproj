@@ -7,6 +7,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Diagnostics.fs" />
+    <Compile Include="QueryWorkRecorder.fs" />
     <Compile Include="Query.fs" />
     <Compile Include="Builtins.fs" />
     <Compile Include="SemanticContext.fs" />

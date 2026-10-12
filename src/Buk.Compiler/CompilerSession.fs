@@ -91,6 +91,7 @@ type internal CompilerSession
         snapshot: WorkspaceSnapshot,
         queries: QueryExecutor,
         request: BuildRequest,
+        jobs: int,
         dependencyImports:
             QueryExecutor
                 -> WorkspaceSnapshot
@@ -193,6 +194,8 @@ type internal CompilerSession
           Work =
             { Inference = fun () -> queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork)
               Mir = mirWork }
+          Workers = request.Workers
+          Jobs = jobs
           LoaderProfile = snapshot.Profile
           Target = snapshot.Target
           ToolchainIdentity = snapshot.ToolchainIdentity }
@@ -241,7 +244,7 @@ type internal CompilerSession
     /// A session of another snapshot of this package (a candidate repair) that binds through the
     /// same route as this one, with the supplied query executor.
     member _.Candidate(candidate: WorkspaceSnapshot, candidateQueries: QueryExecutor) =
-        CompilerSession(candidate, candidateQueries, request, dependencyImports)
+        CompilerSession(candidate, candidateQueries, request, jobs, dependencyImports)
 
     /// Evaluates a candidate within its own request scope (R97). Equal limits share the
     /// parent's content-keyed cache; a different policy gets a fresh executor. The callback
@@ -370,7 +373,8 @@ type internal CompilerSession
                 |> Result.bind (fun unit ->
                     this.VerifiesEachLlvmPass()
                     |> Result.bind (fun each ->
-                        Backend.emitVerifiedObject each unit |> Result.mapError InfrastructureFailure)))
+                        Backend.emitVerifiedObject request.Workers cancellation each unit
+                        |> Result.mapError InfrastructureFailure)))
             (fun artifact -> ContentHash.ofBytes artifact.ObjectBytes)
 
     // The public projection pipeline over the package's prepared imports, with one projection
