@@ -26,11 +26,11 @@ in order, at `2d5e2a3b`; proposed for coordinator/LLVM review, with no evidence 
    assigned bodies. Storage, runtime programs, startup, process globals, trap,
    ABI anchors and llvm.used definitions belong to support. Literals and truly
    duplicable helpers retain content/stable names with linkonce_odr/COMDAT.
-6. **Cleanup.** `LlvmCleanup.reclaimValueWith` currently charges a module-wide
-   16,384-call bound. Preserve its original total, including one charge per
-   shared routine body: move the owning accounting into a plan-owned cleanup
-   operation trace consumed by lowering, with one check before partition/cache
-   selection. No per-partition reset, raised bound or duplicated estimator.
+6. **Cleanup (S5-R11).** Record actual `LlvmCleanup.reclaimValueWith` operations
+   per stable content owner. Fresh/cached receipts contribute to the original
+   16,384 bound through `EmissionPlan.checkCleanupWork` before any publication.
+   Dedup helpers only for identical operation receipts; incomplete early stops
+   stay private. No per-partition reset, raised bound or duplicated estimator.
 7. **Artifact flow.** Replace `BackendModel`/driver/library product single-object
    fields with ordered partition objects. `NativeBuild` materializes and leases
    that order; `LinkPlan.createManyWithNativeForToolchain` already accepts lists.
@@ -55,6 +55,6 @@ in order, at `2d5e2a3b`; proposed for coordinator/LLVM review, with no evidence 
     Price host edits/50k cold LLVM; stop for concurrency corruption, behavioral
     drift or two failed approaches to one invariant.
 
-Open ruling: WorkerBudget API/capture seam. S5-R3 fixes buk.native.partition.v1;
-S5-R4 permits only attributed final partition golden recapture; S5-R5 requires
-uncapped jobs probes via heavy.ps1 -Slots 1. Defaults await T5.7 pricing.
+S5-R6/R7 settle WorkerBudget/capture APIs; S5-R3 fixes buk.native.partition.v1;
+S5-R4 permits attributed final golden recapture; S5-R5 requires uncapped jobs
+probes via heavy.ps1 -Slots 1. T5.7 is priced; defaults await explicit owner.

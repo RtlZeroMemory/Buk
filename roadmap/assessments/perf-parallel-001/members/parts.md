@@ -7,8 +7,8 @@ partitions, symbols, ABI and cleanup budget. Scope/order: T5.7, T5.4, T5.5.
 [slice](../../../slices/PERF-PARALLEL-001.md), compiler performance plan 4/5/10.1/10.6,
 CS-NATIVE1/CS-NATIVE2, DS1, Sprint 4 R73/R100/R121 and Sprint 5 S5-R1/R3/R4/R5.
 
-All rows are `open`: Phase A permits research and records only. No compiler
-change, build, test, measurement, parity recapture or clearance is claimed.
+Phase A is accepted; GO authorizes T5.7 then T5.4. T5.7 is measured below;
+T5.4/T5.5 remain open. No compiler change, test or parity clearance is claimed.
 Evidence will name this worktree's assemblies, exact commit, commands, TRX
 executed counts and raw reports. Timings are indicative on a shared machine.
 
@@ -16,10 +16,10 @@ executed counts and raw reports. Timings are indicative on a shared machine.
 
 | Row | Contract or required evidence | Disposition | Evidence / acceptance |
 | --- | --- | --- | --- |
-| P7.1 | T5.7 baseline versus development, bsum private edit | open | Alternating A/B, N >= 5; llvm-emit, object size, link time |
-| P7.2 | T5.7 baseline versus development, 50k private edit | open | Alternating A/B, N >= 5; same columns |
-| P7.3 | T5.7 pricing acceptance | open | Priced table below, raw report identities, CPU/allocation |
-| P7.4 | Default profile remains an owner decision | open | Report measured recommendation if justified; no unapproved default change |
+| P7.1 | T5.7 baseline versus development, bsum private edit | done | Five alternating A/B host pairs at f9ebdf97; llvm-emit, object bytes, link below |
+| P7.2 | T5.7 baseline versus development, 50k private edit | done | Same five pairs and exact runtime/input/host-route checks |
+| P7.3 | T5.7 pricing acceptance | done | Priced table below; hashed raw records, CPU/allocation in summary.json |
+| P7.4 | Default profile remains an owner decision | done | CODEGEN-DEFAULT1 proposed with prices; baseline unchanged pending explicit owner |
 | P4.1 | Sealed EmissionPlan from admitted Codegen only | open | New Codegen owner, fsproj dependency order, architecture ledger |
 | P4.2 | Stable symbol names retain NativeSymbols ownership | open | Public/export symbols and .bki unchanged; no dense/order keys |
 | P4.3 | Fixed hash buckets from function count | open | 1..256, power of two >= ceil(functions/64), exact hash spelling |
@@ -78,10 +78,42 @@ executed counts and raw reports. Timings are indicative on a shared machine.
 
 | Program / private edit | Profile | N | llvm-emit ms, median [min-max] | Object bytes | link-execute ms | CPU / allocated bytes | Disposition |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| bsum | baseline | 0 | unmeasured | unmeasured | unmeasured | unmeasured | open |
-| bsum | development | 0 | unmeasured | unmeasured | unmeasured | unmeasured | open |
-| 50k | baseline | 0 | unmeasured | unmeasured | unmeasured | unmeasured | open |
-| 50k | development | 0 | unmeasured | unmeasured | unmeasured | unmeasured | open |
+| bsum | baseline | 5 | 126.8587 [118.8209-145.8594] | 47,986 | 67.5072 [64.1759-94.0352] | 546.875 ms / 488,990,888 | done |
+| bsum | development | 5 | 45.4183 [44.4674-58.7480] | 73,401 | 83.4776 [64.8016-96.7150] | 562.500 ms / 489,120,200 | done |
+| 50k | baseline | 5 | 9,064.6275 [9,022.9415-9,664.5998] | 2,750,223 | 70.9658 [68.2484-131.6441] | 21,859.375 ms / 12,756,569,496 | done |
+| 50k | development | 5 | 2,990.8112 [2,823.5592-3,377.9534] | 4,433,850 | 88.2368 [77.9582-103.7166] | 16,093.750 ms / 12,765,005,200 | done |
+
+The CPU and managed-allocation columns cover the compiler report's full build
+interval. Object sizes are the root object's bytes, constant in each group;
+each group has one object hash across its five independent runs. All 20 timed
+edit cells are valid, host-served, and perform exactly one llvm-emit. This is
+profile pricing on unchanged compiler code at f9ebdf97, not a compiler speedup
+or a quiet-machine gate. Host wall medians: bsum 618.8399 -> 603.1005 ms; 50k
+19,093.5063 -> 14,047.6430 ms. Root executable sizes: bsum 229,376 -> 527,360;
+50k 2,140,160 -> 3,992,576 bytes. Runtime output/exit checks pass per sample;
+generated-program performance has not been priced.
+
+Recommendation CODEGEN-DEFAULT1: consider development for the CLI/host default
+under R73's build-speed priority, subject to explicit owner decision. LLVM
+medians fall 64.20%/67.01%; objects grow 52.96%/61.22%, executables also grow,
+and link medians rise about 16/17 ms. The baseline/development meanings and
+current defaults are unchanged. Partitioning must still be priced separately.
+
+Raw evidence: this worktree's `.buk/parts/t5-7/summary.json` holds exact rows,
+object hashes/counters and SHA-256 of all ten `host-<profile>-r<1..5>/results.json`
+reports; each report retains invocation, compiler hashes, input/output hashes,
+route/PID and validation results. `resources-before.json`/`resources-after.json`
+record machine noise: free physical memory 15,542,836 -> 14,773,232 KiB, free
+virtual memory 7,442,764 -> 7,949,572 KiB. Shared-machine pricing used
+DOTNET_PROCESSOR_COUNT=2, MSBUILDDISABLENODEREUSE=1, default heavy wrapper slots.
+Release/user-image build passed with zero warnings/errors; grants passed.
+
+Command, from this worktree, alternating baseline then development for five
+pairs through the existing heavy wrapper (each invocation discards round 0):
+
+```powershell
+& ./tools/buk.ps1 scale -Workloads @('bsum','scale') -Sizes 50000 -Repeat 1 -Seed 1 -OrdinaryBuilds -SkipRust -ViaHost -Optimization <profile> -Output <absolute-run-directory>
+```
 
 Historical input only: Sprint 4's packet reports host 50k private edit 18.1 s,
 of which llvm-emit is 9.3 s. This is neither a T5.7 profile comparison nor a
@@ -105,4 +137,11 @@ half; partition emission needs its own explicitly attributed golden transition.
    uncapped child DOTNET_PROCESSOR_COUNT, preserving MSBUILDDISABLENODEREUSE=1.
    Ordinary heavy runs retain two slots; do not run two jobs probes concurrently.
 
-No hypothesis has been tried or rejected; no task is killed or deferred.
+S5-R6/R7 settle the shared WorkerBudget/recorder/single-flight API. S5-R11
+replaces the Phase A pre-emission cleanup-trace hypothesis with actual-emission
+operation receipts and one `EmissionPlan.checkCleanupWork` before publication.
+S5-R13 fixes physical object-set/payload ownership; the exact proposed seam is
+in [parts-native-schema.md](parts-native-schema.md), awaiting coordination before
+native schema source edits. T5.5 awaits the coordinator's exact BUDGET merge.
+
+No task is killed or deferred; T5.4/T5.5 implementation and tests are pending.
