@@ -80,6 +80,7 @@
     <Compile Include="Binding/Binding.fs" />
     <Compile Include="EntryPoint.fs" />
     <Compile Include="Hir/HirModel.fs" />
+    <Compile Include="Hir/HirIdentityRewrite.fs" />
     <Compile Include="Hir/HirFacts.fs" />
     <Compile Include="Hir/HirAuthority.fs" />
     <Compile Include="Hir/HirLowering.fs" />

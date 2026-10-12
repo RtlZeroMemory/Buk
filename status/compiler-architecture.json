@@ -881,6 +881,7 @@
       ],
       "files": [
         "src/Buk.Semantics/Hir/HirModel.fs",
+        "src/Buk.Semantics/Hir/HirIdentityRewrite.fs",
         "src/Buk.Semantics/Hir/HirFacts.fs",
         "src/Buk.Semantics/Hir/HirAuthority.fs",
         "src/Buk.Semantics/Hir/HirLowering.fs",
