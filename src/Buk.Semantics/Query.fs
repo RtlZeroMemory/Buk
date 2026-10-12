@@ -1308,7 +1308,13 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
 
         try
             if cancellation.IsCancellationRequested then
-                if exceeded.IsNone || records.ContainsKey key then
+                // A cached record from another scope does not admit a canceled demand
+                // whose current retention budget already refused it.
+                if
+                    exceeded.IsNone
+                    || demandScopes[demandScopes.Count - 1].Contains key
+                    || (internalKeys.Contains key && records.ContainsKey key)
+                then
                     publishRecord
                         key
                         (queryRecord name [] None (backingGeneration key) CancelledRun "cancelled before execution")

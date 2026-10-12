@@ -619,6 +619,27 @@ The exact-name intersection with FRONT2's 2,418-test frozen focus is 1,037;
 therefore also requires its complete semantic/projection focus after the R113
 repair. This run alone does not complete FRONT2's combined READY selection.
 
+The expanded owning selection at the first R113 repair (`afc01bdd`) passed
+**2,953/2,953**, zero skipped, 459.6 s command wall. TRX
+`.buk/test-results/ccd8e1fa63db4ea3853db5def6f18138/k3nig_NULLPTRXDE_2026-10-12_12_11_39_net10.0.trx`;
+`.buk/int/g5-r113-owning-trx-summary.json`. It includes Slice=semantics and
+Slice=projection, BodyReplay/BodyReuse (including Scale), Host, Query,
+SourceParse, CompilationDriver, architecture, PerfParity, every IncrementalParity
+pin, MirFamily/MirWork, imports/function keys, policy, borrow/await, summary and
+contract-schedule checks. Exact-name comparison finds 1,377 of the 1,381 missing
+names and 2,414 of FRONT2's 2,418 names. The other four were replaced deliberately
+by MIRQ (`11252dda` to `6cc360ef`), rather than lost at merge; every current
+replacement below also passed this run. There are zero unexplained omissions.
+The retired names themselves were not executed. Comparison/mapping:
+`.buk/int/g5-front2-focus-coverage.json`.
+
+| FRONT2 inherited test name | Current passing test |
+| --- | --- |
+| QueryTests.retained flow proofs exclude roots that enter crossing owners | MirQueryFamilyTests.roots that enter the shared crossing owner are transient |
+| QueryTests.fresh candidate binding reuses only completed exact input function proofs | QueryTests.fresh candidate binding has identical output and work to a clean session |
+| QueryTests.a seeded candidate rejects an unchanged caller whose callee now retains another argument | QueryTests.a candidate rejects an unchanged caller whose callee now retains another argument |
+| QueryTests.retained flow proofs compare current type and function header meanings | QueryTests.a retained lowering misses exactly the bodies a type or header meaning change reaches |
+
 ## 15. R113 request-scope budget matrix
 
 R97 requires an independent nested request's demand retention budget, including
@@ -663,3 +684,19 @@ TRX `.buk/test-results/f372e2e6cade4e8b83670425e88a79c2/k3nig_NULLPTRXDE_2026-10
 The initial before-fix run contains 15 rows; no before-fix result is claimed for
 the later neighbor. Full semantic/projection and owning interaction rechecks
 remain pending. Production R97 wiring is still a separate pending disposition.
+
+The first owning recheck is the 2,953-test result in section 14. A subsequent
+producer audit found one additional cancellation boundary: a pre-canceled hit
+to a parent-only cached Demand key still published a record after the candidate's
+retention budget refused it. The newly added probe failed **0/1** on `afc01bdd`,
+TRX `.buk/test-results/7d87f71ec28c4f0a837be58bdde51fcc/k3nig_NULLPTRXDE_2026-10-12_12_24_22_net10.0.trx`.
+That publication enlarged the candidate set and made the next crossing observed
+3 instead of fresh observed 2. The producer now tests the current scope's Demand
+membership, preserving the existing cancellation-before-capacity precedence
+without admitting an unrelated cached record. This completes the same scope
+repair, not a second replay approach.
+
+All **80/80 Query tests** pass after this delta (17 R113 rows), zero skipped,
+TRX `.buk/test-results/e214908b49e0422c986562e5b531c551/k3nig_NULLPTRXDE_2026-10-12_12_28_10_net10.0.trx`.
+The fresh/nested canceled-hit crossing is exactly `third`, retained-queries,
+maximum 1, observed 2. The final expanded owning recheck remains pending.

@@ -3463,3 +3463,41 @@ type QueryTests() =
             Assert.Equal(2, capacity.Maximum)
             Assert.Equal(3L, capacity.Observed)
         | other -> failwithf "expected first crossing at the replayed child, got %A" other
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``nested canceled cache hits cannot enlarge the demand budget``() =
+        let limits =
+            { QueryLimits.defaults with
+                MaxRetainedQueries = 1 }
+
+        use cancellation = new CancellationTokenSource()
+        cancellation.Cancel()
+
+        let run (queries: QueryExecutor) name token : Result<int, QueryError<string>> =
+            queries.Evaluate(
+                QueryKey.create<int> name,
+                token,
+                (fun () ->
+                    queries.ChargeWork("probe-work", 100, 1L) |> ignore
+                    Ok 1),
+                string >> ContentHash.ofString
+            )
+
+        let candidate (queries: QueryExecutor) =
+            Assert.Equal(Ok 1, run queries "candidate" CancellationToken.None)
+            Assert.Equal(Error Cancelled, run queries "parent" cancellation.Token)
+            run queries "third" CancellationToken.None, queries.Statistics().RequestWork
+
+        let fresh = QueryExecutor(limits)
+        let expected = candidate fresh
+        let parent = QueryExecutor(limits)
+        Assert.Equal(Ok 1, run parent "parent" CancellationToken.None)
+        Assert.Equal(expected, parent.Nested(fun () -> candidate parent))
+
+        match fst expected with
+        | Error(Capacity capacity) ->
+            Assert.Equal("third", capacity.Key)
+            Assert.Equal("retained-queries", capacity.Limit)
+            Assert.Equal(1, capacity.Maximum)
+            Assert.Equal(2L, capacity.Observed)
+        | other -> failwithf "expected unchanged canceled-hit retention, got %A" other
