@@ -40,12 +40,12 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 | A.1 | Phase A matrix and <=60-line design note committed and branch pushed | done | `1c93b295` pushed; coordinator GO received; no execution claimed at that checkpoint |
 | ID.0 | REPAIR prerequisite: extend the existing exhaustive MIR walk to semantic/function/block/header/cleanup/constant/unsafe/source identities | implemented-unverified | One MirIdentityRename owner, used by existing lowering/local allocation; shared BoundRewrite scalar/atomic/unsafe/extent/take leaves (S5-R10), exact FRONT5 BodyReuse visibility diff from `6defc961` (S5-R8). Focused 58/58; expanded identity/family/work/body-replay/PerfParity/architecture/FactProducer 707/707. Whole-corpus/numeric/final checks remain |
 | ID.transport | S5-R15 complete declaration FunctionKey transport through HIR/MIR and imported completion | implemented-unverified | Formatted/build PASS; own focused key/walk/family/work/BodyReuse/Std-key/architecture/FactProducer run 302/302, zero skips (TRX `c0881173019e40f08699e79f0c60a620`). Five new key facts cover distinct admitted import keys with equal name/LinkName, repeated/conflicting claims, generated/template/slot/shifted transport, actual generic source-deleted native42 and colliding-application relocation. The last failed before the owning repair (TRX `f515123c9a8945918cee0efd07190bc5`): application aliases must not relocate declaration keys. Raw metadata fingerprint classification remains under S5-R20; no golden recapture |
-| ID.metadata | S5-R20 exact e5cc0dda/current old-new root hashes and field classification | open | Broad frozen run 486 executed, 91 passed, 395 failed, zero skips (TRX `79f08d4f76de4087832b3056871d01a5`). NativeOutputParity24/24, InterfaceRequest4/4, FunctionKeyParity20/20, key4/4, typed5/5, locals7/7 pass. Failures are complete sealed-MIR hashes and previous comparison forms; exact complete row/field comparison remains, and passing neighbors are not recapture clearance |
+| ID.metadata | S5-R20 exact e5cc0dda/current old-new root hashes and field classification | done (S5-R23 classification only) | Same 515 programs/rows at exact `e5cc0dda` and `c0b2beb0`: 415 complete authority/body hashes change, 100 unchanged, 0 missing/added/unmatched/unscoped. Every existing rank text matches after removal of exactly one added StableFunctionKeys field; complete added-field texts and all old/new hashes saved. All 410 baseline file goldens equal the canonical authority/body pair. Original controlling test baseline 1/1 pass, candidate 0/1 pass remains; broad 395 failures preserved. S5-R23 permits this attributed metadata transition, defers one consolidated refresh until the S5-R21 coordinate feature is separately classified. No current golden recapture or whole-member clearance |
 | ID.1 | NEW: total dense-to-stable maps, extending `MirIdentityRename` in `MirLocals.fs` | open | Every identity in retained MIR and its product metadata has a canonical owner; no implicit unchanged-ID fallback |
 | ID.2 | Stable translation back into the current snapshot for lowering, contracts and verification | open | Shifted re-commit equals fresh MIR, diagnostics, work and admission |
 | ID.3 | NEW: function-local environment slices at `MirLowering`, `MirSummaryScheduler`, `MirFlowVerification` | open | Record all positive/absent reads and preserve fail-closed uncovered-read handling |
 | ID.4 | Declaration/body-relative positions through the existing `BodyReuse.encode/decode` owner (R94-a) | open | Imported/source/generated metadata shifts exactly; unsupported positions refuse reuse |
-| ID.coordinates | S5-R21 mirror the FRONT5-owned SourceCoordinates descriptor at HIR-to-MIR | dependency(FRONT5) | BodyReuse.Coordinates={Spans;Own}; HirProgram.SourceCoordinates then UncheckedMir.SourceCoordinates/MirLowering transport. Await the exact approved FRONT5 source seam; no second relativizer or fabricated imported/generated origin |
+| ID.coordinates | S5-R21 mirror the FRONT5-owned SourceCoordinates descriptor at HIR-to-MIR | dependency(FRONT5-g3, S5-R24) | BodyReuse.Coordinates={Spans;Own}; HirProgram.SourceCoordinates then UncheckedMir.SourceCoordinates/MirLowering transport. Do not copy provisional `2e71b275` whole-map application-alias maintenance. FRONT5-g3 first proves/repairs the declaration/application coordinate domain under S5-R24; await final coordinator-named regions. No second relativizer or fabricated imported/generated origin |
 | ID.5 | Refuse reuse on absent stable keys, unmapped IDs, unsupported sharing or incomplete slices | open | Fresh owning computation remains authoritative; no stale admission or partial product publication |
 | SUB.1 | NEW: content-keyed substitution products at `MirMaterialization.substituteWithCatalog` | open | Total symbolic identities and complete normalization/catalog inputs; exact result and work |
 | SUB.2 | Deterministic publication of substitution-generated applications, callables, tuples and structural types | open | Canonical replay reproduces catalogs and current-context IDs; hit/miss/access work exact |
@@ -200,3 +200,51 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
   scalars and diff-check. This is not clearance of the still-failing metadata
   goldens. Log `.buk/perf/mir5-g2-transport-check.log`; source frozen for the
   S5-R20 ignored classification against `e5cc0dda`.
+- S5-R20/R23 exact classification (all paths under this worktree's ignored
+  `.buk/perf/mir5-g2-classification/`): temporarily restore production `src/`
+  exactly to `e5cc0dda`, assert empty source diff, apply diagnostic hooks only
+  to the existing MirRenumbering test. Its original assertions stay controlling.
+  Baseline TRX `d6768eda42ff49d787c64d616cc41bd7` 1/1 pass, 0 skips, 150.2s;
+  candidate restored to `c0b2beb0`, same hooks, TRX
+  `20f650706243420da00db50ce12274e8` 0/1 pass, 1 failed, 0 skips, 157.6s.
+  Both captures have exactly 515 rows; all source/test hooks are restored.
+- `summary.json`, `all-rows.json`, `changed-rows.json`, `complete-field-diff.json`
+  and `provenance.json` preserve complete hashes, bare-body hashes, rank texts,
+  the added field contents and source/assembly/image identities. Changed rows:
+  t1-4 50, t1-5 20, t1-6 50, t3-2 122, t3-3 168, sealed-phase 5; t3-7 100
+  unchanged. Every pre-existing rendered field is exactly equal after removal
+  of the new field; 0 mismatches, missing/added rows or unscoped locals. The
+  existing rank owner normalizes function locals and omits binder NextLocal
+  equally on both sides; it is classification, never a production exclusion.
+- `baseline-golden-coverage.json` matches all 410 file goldens to baseline
+  complete `(EventEffectAuthority, UncheckedMir)` hashes. The first diagnostic
+  mistakenly compared the bare body, producing 410 differences; that attempted
+  comparison is preserved in `baseline-golden-bare-body-mismatch.json`. Correct
+  root ownership is MirAdmission.createBody's canonical pair; its comparison has
+  zero differences. No compiler/test oracle changed to correct that diagnostic.
+- Baseline R2R input identity `f6507036f0b2f36db157d7c49054e5d2b1d1007431b242e9b0e1720cc253e47b`;
+  candidate `4daf8147e40b12201ccd2b1e369c28c6c84ab8f92244585e9e41a9fbe58da449`.
+  `baseline-image.json`, `candidate-image.json` bind actual input/output assembly
+  hashes; exact hook patch and test-assembly hashes are preserved separately.
+  An initial saved-patch check failed before execution because PowerShell added
+  CRLF patch line endings; normalizing only the ignored patch to LF repaired it.
+  That context miss made no source change and was not an exactness attempt.
+- Exact restored-candidate native/work/admission refresh: 61/61, 0 skipped,
+  TRX `32f7c90b69de42caac4af1989977174a`, 39.8s, through heavy wrapper.
+  NativeOutputParity24, InterfaceRequest4, MirWork5, function-key transport5,
+  MirQueryFamily20, ContractScheduleParity1 and DenseParity2 all pass.
+  Byte/diagnostic/work/retained-capacity/source-free native42 neighbors stay exact.
+- S5-R23 accepts only the 415 classified internal metadata hash changes. No
+  tracked golden has changed; all original hash assertions remain controlling.
+  S5-R22 orders clean checkpoint rotation before total stable-product work.
+  S5-R24 reserves the sibling coordinate alias repair to FRONT5-g3 before seam
+  copying; no provisional coordinate plumbing is present in this worktree.
+- Final generation checkpoint `check` passes after diagnostic hooks/source
+  restoration and S5-R23 decision records: architecture 33/33, TRX
+  `8977f89b6da84892bfb375926b983a54`, plus truth, format, build, ten locks,
+  scalars and diff-check. Log `.buk/perf/mir5-g2-final-check.log`.
+  Native sample 2026-10-12T19:36:09Z is 291,835/354,350, no compaction.
+  No owned run remains. Rotation handoff `.buk/rotation/handoff-g3.md`
+  preserves all S5-R1 through S5-R24 and exact remaining work. READY, whole
+  corpus/sample/numeric/M5/host/S3 and stable-product/parallel-MIR clearance
+  remain unclaimed.
