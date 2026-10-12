@@ -11,6 +11,12 @@ open Buk.Codegen
 
 [<RequireQualifiedAccess>]
 module Backend =
+    /// Actual loaded toolchain images, available only for Buk's fixed resolver cohort.
+    let nativeImageFiles () = LlvmModule.nativeImageFiles ()
+
+    /// Borrows loaded bases only while the caller binds their backing through its lease.
+    let withNativeImageFiles bind = LlvmModule.withNativeImageFiles bind
+
     // The verified family is the compiler's route: its caller passes per-pass verification
     // (the request's Paranoid verification policy) from its request. Raw supplied plans are test inputs and run
     // without per-pass verification.

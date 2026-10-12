@@ -293,6 +293,17 @@ and request-work trace. A library receipt holds exact producer-verified `.bki`
 bytes; an executable receipt holds only CodegenIdentity; ordinary object emission never renders LLVM text.
 An interface and an object from different entries can
 therefore never be paired, and an entry renamed to another key is rejected.
+
+Native physical reuse additionally requires a complete loaded-image observation.
+One root-owned ToolchainFileLease spans dependency/root emission, global cleanup
+admission, object/root receipt publication and linking; nested memo, driver Emit
+and session ObjectFile consumers borrow its status. Link inputs use that same
+scope. Refusal keeps semantic preparation and demand/work accounting, emits fresh
+native objects, and serves/publishes no retained native artifact or link receipt.
+The current PERF-PARALLEL-001 checkpoint refuses all native physical authority
+until R63's complete typed IAT binding/current witness is implemented; file hashes
+alone cannot certify a same-provider export rebind. Root/leaf keys remain
+conservative complete-input keys, with no sliced native cache qualification.
 Entries are published by atomic rename from a private temporary file in the
 store directory and read once with bounds into a private array. A missing key
 is generated once. A key store that cannot be used (no location, an unreadable,

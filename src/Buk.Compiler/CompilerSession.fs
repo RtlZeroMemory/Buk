@@ -10,6 +10,8 @@
 // QueryExecutor owns caching, dependency tracking, cancellation and query limits. The driver runs
 // on the session route (R21): package-wide syntax capacity, FFI treaty authentication, localized
 // failures are session-only inputs of the same phases.
+// Object requests retain physical results only under the held native image scope;
+// refusal retains semantic preparation with its original demand accounting and emits fresh.
 namespace Buk.Compiler
 
 open System.Threading
@@ -193,6 +195,7 @@ type internal CompilerSession
           Verification = lazy verification
           Work =
             { Inference = fun () -> queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork)
+              NativeImages = ref None
               Mir = mirWork }
           Workers = request.Workers
           Jobs = jobs
@@ -366,16 +369,31 @@ type internal CompilerSession
         this.VerifiedCodegenUnit() |> Result.map Abi.value
 
     member this.ObjectFile() =
-        query
-            "ObjectFile:Main"
-            (fun () ->
-                this.VerifiedCodegenUnit()
-                |> Result.bind (fun unit ->
-                    this.VerifiesEachLlvmPass()
-                    |> Result.bind (fun each ->
-                        Backend.emitVerifiedObject request.Workers cancellation each unit
-                        |> Result.mapError InfrastructureFailure)))
-            (fun artifact -> NativeObjects.identity artifact.Objects)
+        CompilerBuildIdentity.withNativeImages inputs.Work.NativeImages (fun native ->
+            let identity =
+                native
+                |> Result.map ContentHash.value
+                |> Result.defaultValue "unqualified-native"
+
+            let emit unit =
+                this.VerifiesEachLlvmPass()
+                |> Result.bind (fun each ->
+                    Backend.emitVerifiedObject request.Workers cancellation each unit |> Result.mapError InfrastructureFailure)
+
+            match native with
+            | Ok _ ->
+                query
+                    ("ObjectFile:Main@" + identity)
+                    (fun () -> this.VerifiedCodegenUnit() |> Result.bind emit)
+                    (fun artifact -> NativeObjects.identity artifact.Objects)
+            | Error _ ->
+                // Keep the original demand/accounting envelope over semantic preparation,
+                // but neither retain nor replay a native artifact without image authority.
+                query
+                    "ObjectFileInput:Main@unqualified-native"
+                    this.VerifiedCodegenUnit
+                    (Abi.value >> StructuralFingerprint.ofValue)
+                |> Result.bind emit)
 
     // The public projection pipeline over the package's prepared imports, with one projection
     // entry point: the interface itself, or the interface with its emitted symbol table.

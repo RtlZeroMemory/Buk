@@ -163,6 +163,7 @@
     <Compile Include="ImportFactsTests.fs" />
     <Compile Include="WireClosureParityTests.fs" />
     <Compile Include="ToolchainFileLeaseTests.fs" />
+    <Compile Include="NativeImageTests.fs" />
     <Compile Include="PrimitiveParityTests.fs" />
     <Compile Include="DenseParityTests.fs" />
     <Compile Include="ContractScheduleTests.fs" />

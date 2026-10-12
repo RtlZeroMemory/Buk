@@ -12,6 +12,36 @@ and the permitted native mechanics boundary.
 LLVMSharp types never leave Buk.Backend.Llvm. Source, syntax, semantics, HIR,
 services, and adapters cannot import LLVMSharp.
 
+Native initialization establishes one fixed assembly resolver before Buk's first
+LLVM call. It preserves the original `LLVMSharp.Interop.DisableResolveLibraryHook`
+AppContext data, forces the pinned vendor initializer with its hook disabled,
+then installs the resolver and initializes targets. An originally disabled hook
+uses the original logical `libLLVM` runtime search; otherwise Windows tries
+`LLVM-C.dll` before that same runtime search. Every LLVM P/Invoke receives the
+same selected handle. Late vendor event handlers cannot change this cohort.
+
+The backend exposes actual loaded paths and temporarily borrowed bases to the
+compiler's file lease. Windows import closure follows resolved IAT addresses,
+with borrowed `GetModuleHandleExW` handles, rather than guessing module names.
+MSVC redistributables remain physical dependencies even in System32. Known
+Windows system modules in the actual system directory bind their own images;
+their internal dependency behavior belongs to the explicit Windows build and
+architecture cohort. Non-system delay imports or uncovered addresses refuse
+physical reuse. Prior/custom/unobserved initialization and other platforms keep
+fresh emission but cannot use or publish physical native cache products. Linux
+mapped-backing qualification remains open. This is NATIVE-LLVM-IMAGE1's internal
+toolchain contract; startup, hostile closure and publication evidence are still
+being qualified in PERF-PARALLEL-001.
+
+The current partial checkpoint deliberately grants no native cache authority:
+provider files alone do not identify a rebound IAT target within the same image.
+R62/R63 approve actual-parent delay completion and one opaque observation carrying
+complete typed binding rows plus current checks through publication. Those remain
+implementation work. Shipped `libLLVM.dll` currently has unresolved delay imports
+for `SHELL32.dll`/`SHGetKnownFolderPath` and `ole32.dll`/`CoTaskMemFree`; their
+names alone cannot supply provider identity. Existing fresh native calls remain
+available under refusal. No default build profile or public language rule changes.
+
 The backend creates modules/functions/blocks/values/debug locations, translates
 verified primitive MIR, applies explicit plans, emits proof-backed
 attributes/metadata, invokes verification and profile-selected passes, and

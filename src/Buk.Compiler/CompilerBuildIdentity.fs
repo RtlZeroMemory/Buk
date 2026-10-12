@@ -1,10 +1,12 @@
 // What this file is:
-// CompilerBuildIdentity, the process-immutable compiler build identity owner.
+// CompilerBuildIdentity, the authority and physical compiler image identity owner.
 // What it does:
 // Names IL module/dependency identities for grants and verified loaded-image backing for physical caches.
 // Why and how:
 // R2R preserves authority semantics but has different physical images. Each consumer binds its
 // required observations; missing or unqualified images disable equality with a process-unique identity.
+// Native consumers borrow one caller scope through emission and publication; incomplete
+// native import/binding observations refuse physical caching while fresh calls remain ordinary.
 namespace Buk.Compiler
 
 open System
@@ -91,6 +93,66 @@ module internal CompilerBuildIdentity =
 
     let physicalImage =
         lazy (physicalImageFor (compilerAssemblies @ [ typeof<int list>.Assembly ]))
+
+    /// The caller owns this one scope through native admission and publication. Static
+    /// compiler stamps are still process-private on refusal; this never upgrades them.
+    let nativeImageFor (scope: ToolchainFileLease.Scope) : Result<ContentHash, string> =
+        if physicalImage.Value.StartsWith("unavailable:", StringComparison.Ordinal) then
+            Error "compiler loaded image backing is unqualified"
+        else
+            try
+                Backend.withNativeImageFiles (fun native ->
+                    let compiler =
+                        compilerAssemblies @ [ typeof<int list>.Assembly ]
+                        |> List.map (fun assembly -> assembly.Location, Marshal.GetHINSTANCE assembly.ManifestModule)
+
+                    let files = compiler @ native |> List.distinctBy fst
+
+                    files
+                    |> List.fold
+                        (fun state (path, address) ->
+                            state
+                            |> Result.bind (fun images ->
+                                scope.LoadedIdentity(path, address)
+                                |> Result.map (fun identity ->
+                                    IO.Path.GetFileName path + "=" + ContentHash.value identity :: images)))
+                        (Ok [])
+                    |> Result.map (fun images ->
+                        scope.Retain(files |> Seq.map fst)
+
+                        "buk.native-image.fixed-resolver.v1\n"
+                        + RuntimeInformation.OSArchitecture.ToString()
+                        + "\n"
+                        + Environment.OSVersion.Version.ToString()
+                        + "\n"
+                        + (images
+                           |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
+                           |> String.concat "\n")
+                        |> ContentHash.ofString))
+                // File identities alone cannot certify a same-image export rebind.
+                // R63's complete actual binding/current witness remains unimplemented.
+                |> Result.bind (fun _ -> Error "complete native import bindings are not yet qualified")
+            with
+            | :? IO.IOException as problem -> Error problem.Message
+            | :? UnauthorizedAccessException as problem -> Error problem.Message
+            | :? DllNotFoundException as problem -> Error problem.Message
+            | :? EntryPointNotFoundException as problem -> Error problem.Message
+
+    /// Nested native consumers borrow the same caller-owned status and lease.
+    /// Only its outer physical consumer acquires/disposes files; workers read the
+    /// frozen status while that caller joins them and completes publication.
+    let withNativeImages (current: (ToolchainFileLease.Scope * Result<ContentHash, string>) option ref) action =
+        match current.Value with
+        | Some(_, identity) -> action identity
+        | None ->
+            use scope = ToolchainFileLease.hold ()
+            let identity = nativeImageFor scope
+            current.Value <- Some(scope, identity)
+
+            try
+                action identity
+            finally
+                current.Value <- None
 
     // Compilation products also depend on the embedding host's resolved packages.
     // Retain the memo's existing complete host-manifest guard without making authority

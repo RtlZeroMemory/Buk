@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member PARTS completion matrix
 
-Single writer: PARTS-g4. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
+Single writer: PARTS-g5. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
 branch `slice/perf-parallel-001-parts`, base `2d5e2a3b`. Tier C surface: LLVM
 partitions, symbols, ABI and cleanup budget. Scope/order: T5.7, T5.4, T5.5.
 [Phase A design](parts-design.md). Controlling contracts: the
@@ -378,6 +378,64 @@ record-only check02 follows this matrix update. No broad/full/S3, publication
 or new performance acceptance is inferred. The branch is committed/pushed,
 all owned processes are stopped, and the <=250-line all-ruling handoff is
 `.buk/rotation/handoff-g5.md` before ROTATED.
+
+## Generation 5 partial native refusal/lifetime checkpoint
+
+R52/R62/R63 are binding; R63 orders rotation before the remaining coupled
+delay-import/binding/current mechanism. The fixed resolver and ordinary actual-IAT
+closure are written. One NativeBuild scope reaches dependency/root emission,
+global admission, linking and complete receipt publication; nested memo/Emit/
+ObjectFile consumers and original linker observations borrow that same scope.
+Unqualified native status keeps semantic preparation/demand/work, emits fresh,
+and serves/publishes no native query, memo, disk or link receipt.
+
+The native image owner deliberately refuses **all** physical native authority
+until R63's total typed binding/current witness is implemented: file hashes
+cannot identify a same-provider export rebind. This is a fail-closed partial
+boundary, not a completed cache or a retention-policy change. No capacities,
+default profile, original native goldens, MIR catalog or WorkerBudget were changed.
+
+Actual default libLLVM.dll has delay directory RVA106388180,size96, attributes1:
+SHELL32.dll/SHGetKnownFolderPath and ole32.dll/CoTaskMemFree. The focused controlling
+default failure is TRXe9adf4a2. R62 authorizes documented actual-parent delay
+completion, then R63 requires actual source-image/IAT-RVA to provider-image/
+target-RVA identity and current checks through every native consumer/publication.
+Neither mechanism was started here. P5.8 and all complete native/cache/job rows
+remain open; no R52 complete, T5.4/T5.5 or READY is claimed.
+
+Final-source NativeImages refusal04 passes4/4,0skips on this worktree's
+Release/net10.0/win-x64/Buk.Tests.dll, TRX82578beba1c3490daa73b551f4e97856.
+The prior/owner/handler/conditional modes each build cold/warm root+library,
+perform2 fresh LLVM emissions per build, preserve equal MIR work, retain
+Products0 and publish .entry0 including root/link receipts, then execute42.
+The held scope blocks writes and releases on typed refusal, identical original
+IOException and OperationCanceledException; state clears and disposed reuse
+refuses. Earlier accepted4/4 TRXs5242e0c0 and54835b5f remain historical.
+
+NativeImages03's0/14 FSI-reference failures and NativeImages04's4/14 with10
+positive qualification failures remain preserved. Native-refusal01's0/4
+TRX0f3ed709 is INVALID: a fixture lacked package.entry and wrote under a managed
+binary directory, so the harness rejected input drift. The fixture now uses
+absolute private artifacts and cloned actual toolchain assemblies. All tracked
+files, including documents, stayed frozen until every harness/wrapper completed.
+
+Fresh private grants pass one grant round/20prepared packages, followed through
+the heavy wrapper by strict Production numeric39sources/0violations and exact
+mirWork5344379. distinctMirWork is5344379 versus g4's1019595: deliberately refused
+physical products recompile, so no unchanged execution-cost/performance claim is
+made. BUK_VERIFY was absent; stores/keys are private g5-final-numeric
+directories. Report .buk/parts/g5-final-numeric.json SHA256
+07345ad3be150eb3e2f719f5035f8174b06f071d5342151fe40f34d7bc933fe2;
+raw .buk/parts/g5-final-grants-numeric.log. All original failures/build logs and
+accepted summaries are under .buk/parts/g5-*. Check01 fully returned pass on all
+cheap gates and33/33 architecture facts,0skips, TRXa5bb186abedb42368a87c3104383f93f;
+raw .buk/parts/g5-check-01.log. Final record-only check02 follows this update.
+
+R63 successor disposition is REPAIR of physical-image/cache admission, with
+the irreducible Windows delay-loader observation approved by R62. No wrong-code
+acceptance is deferred: incomplete binding observations have no physical cache
+authority. Full binding/current hostile proof precedes sliced keys or T5.5;
+rebase still requires the coordinator's named reviewed BUDGET integration.
 
 ## Generation 1 rotation
 

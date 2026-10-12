@@ -85,8 +85,21 @@ event handlers cannot change its selected image. Prior/custom/unobserved or
 already-owned resolver cohorts refuse native physical reuse/publication while
 their original fresh route remains intact and public data is restored as
 appropriate. NR1 grants no event-field reflection exemption. Root/leaf native
-scope integration and complete managed/native/IAT closure proof remain open;
-S5-R53 ends PARTS-g4 at the proven loaded-backing prerequisite checkpoint.
+scope integration and complete managed/native/IAT closure proof remain open.
+S5-R62 additionally approves documented Windows ResolveDelayLoadsFromDll for
+the actual selected importing base and validated mapped descriptor name, flags0,
+with success0 and every patched address verified through the same closure/lease.
+Unsupported attributes/unload/notify/rebinding/failure stubs remain refused. This
+eager native dependency completion changes internal toolchain startup only.
+S5-R63 requires one opaque complete Files/Bindings/current witness: source image
+and IAT slot RVA bind actual provider image and target RVA through the existing
+CompilerBuildIdentity owner, with no absolute ASLR pointers in content identity.
+The partial PARTS-g5 source conservatively refuses all physical native authority
+until that witness is complete, preserving fresh native calls and semantic work;
+its existing root scope reaches link/publication and nested native consumers.
+Delay completion/binding/current qualification remains successor work. The
+four-mode refusal/runtime/scope evidence is recorded in the PARTS matrix; no
+complete R52 or partition-cache milestone is claimed.
 
 ## 2026-10-09: compiler performance plan (COMPILER-PERF-PLAN-001)
 

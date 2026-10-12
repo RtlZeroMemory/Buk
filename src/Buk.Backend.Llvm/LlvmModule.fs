@@ -4,6 +4,9 @@
 // Emits the sealed plan's ordered support/bucket modules and checks captured cleanup work
 // before admitting their object set. Inspection links complete modules into verified LLVM IR.
 // Why and how:
+// The same lazy initialization fixes one Interop resolver and selected native handle.
+// Borrowed image observations follow actual ordinary IAT addresses; delay inputs
+// still refuse pending the complete R62/R63 binding/current witness.
 // Nested cleanup scopes keep handles alive through their consumers and preserve an
 // existing failure during disposal. Native failures stay distinct from admission.
 // The whole module is verified before any pipeline and again after an optimization pipeline
@@ -19,6 +22,9 @@ namespace Buk.Backend.Llvm
 open System
 open System.IO
 open System.Runtime.InteropServices
+open System.Runtime.CompilerServices
+open System.Text
+open System.Diagnostics
 open Microsoft.FSharp.NativeInterop
 open LLVMSharp.Interop
 open Buk.Base
@@ -28,12 +34,294 @@ open System.Collections.Generic
 open LlvmLowering
 
 module internal LlvmModule =
+    [<Struct; StructLayout(LayoutKind.Sequential)>]
+    type private ModuleInformation =
+        { Base: nativeint
+          Size: uint32
+          Entry: nativeint }
+
+    [<DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)>]
+    extern uint32 private GetModuleFileNameW(nativeint image, StringBuilder path, uint32 capacity)
+
+    [<DllImport("kernel32.dll", EntryPoint = "GetModuleHandleExW", SetLastError = true)>]
+    extern bool private moduleAtAddress(uint32 flags, nativeint address, nativeint& image)
+
+    [<DllImport("kernel32.dll", SetLastError = true)>]
+    extern bool private K32GetModuleInformation(
+        nativeint processHandle,
+        nativeint image,
+        ModuleInformation& information,
+        uint32 size
+    )
+
+    [<DllImport("kernel32.dll", CharSet = CharSet.Unicode)>]
+    extern uint32 private GetSystemDirectoryW(StringBuilder path, uint32 capacity)
+
+    let private loadedPath image =
+        let path = StringBuilder(32768)
+        let length = GetModuleFileNameW(image, path, uint32 path.Capacity)
+
+        if length = 0u || length >= uint32 path.Capacity then
+            Error "loaded image path is unavailable or truncated"
+        else
+            Ok(path.ToString())
+
+    // These are Windows platform contracts, not all files installed in System32. In
+    // particular the MSVC redistributables must enter the actual non-system closure.
+    // Their transitive OS implementation is qualified by the Windows build cohort.
+    let private systemImage (path: string) =
+        let directory = StringBuilder(32768)
+        let length = GetSystemDirectoryW(directory, uint32 directory.Capacity)
+
+        length > 0u
+        && length < uint32 directory.Capacity
+        && String.Equals(Path.GetDirectoryName path, directory.ToString(), StringComparison.OrdinalIgnoreCase)
+        && (match Path.GetFileName(path).ToLowerInvariant() with
+            | "ntdll.dll"
+            | "kernel32.dll"
+            | "kernelbase.dll"
+            | "advapi32.dll"
+            | "sechost.dll"
+            | "rpcrt4.dll"
+            | "ucrtbase.dll" -> true
+            | _ -> false)
+
+    // Read the actual mapped PE import table and resolved IAT, never an on-disk
+    // replacement or a basename-selected module. The OS-loaded image supplies the
+    // bound, and every offset/table termination is checked before dereferencing it.
+    let private importedImages image =
+        use currentProcess = Process.GetCurrentProcess()
+        let mutable information = Unchecked.defaultof<ModuleInformation>
+
+        if
+            not (
+                K32GetModuleInformation(
+                    currentProcess.Handle,
+                    image,
+                    &information,
+                    uint32 (Marshal.SizeOf<ModuleInformation>())
+                )
+            )
+        then
+            Error "loaded image extent is unavailable"
+        else
+            let size = int64 information.Size
+            let mutable refusal = None
+
+            let require offset count =
+                if
+                    offset < 0L
+                    || count < 0L
+                    || offset > size - count
+                    || offset > int64 Int32.MaxValue
+                then
+                    refusal <- Some "loaded image import table is out of bounds"
+                    false
+                else
+                    true
+
+            let word offset =
+                if require offset 4L then
+                    uint32 (Marshal.ReadInt32(image, int offset))
+                else
+                    0u
+
+            let half offset =
+                if require offset 2L then
+                    uint16 (Marshal.ReadInt16(image, int offset))
+                else
+                    0us
+
+            let pe = int64 (word 60L)
+            let optional = pe + 24L
+            let magic = half optional
+            let directories = optional + (if magic = 0x20bus then 112L else 96L)
+            let width = if magic = 0x20bus then 8L else 4L
+            let imports = int64 (word (directories + 8L))
+            let importBytes = int64 (word (directories + 12L))
+            let delayed = word (directories + 104L)
+            let results = ResizeArray<nativeint>()
+
+            if
+                half 0L <> 0x5a4dus
+                || word pe <> 0x4550u
+                || (magic <> 0x20bus && magic <> 0x10bus)
+            then
+                refusal <- Some "loaded native image has an unsupported PE header"
+            elif width <> int64 IntPtr.Size then
+                refusal <- Some "loaded native image has a different pointer width"
+            elif delayed <> 0u then
+                refusal <- Some "loaded non-system image has delay imports"
+            elif imports = 0L && importBytes <> 0L then
+                refusal <- Some "loaded native image has an invalid import directory"
+            elif imports <> 0L && require imports importBytes then
+                let mutable descriptor = imports
+                let mutable finished = false
+
+                while not finished && refusal.IsNone do
+                    if descriptor > imports + importBytes - 20L then
+                        refusal <- Some "loaded native image has an unterminated import directory"
+                    else
+                        let lookup = word descriptor
+                        let name = word (descriptor + 12L)
+                        let firstThunk = word (descriptor + 16L)
+
+                        if lookup = 0u && name = 0u && firstThunk = 0u then
+                            finished <- true
+                        elif name = 0u || firstThunk = 0u then
+                            refusal <- Some "loaded native image has an incomplete import descriptor"
+                        else
+                            let mutable thunk = int64 firstThunk
+                            let mutable ended = false
+
+                            while not ended && refusal.IsNone do
+                                if require thunk width then
+                                    let address = Marshal.ReadIntPtr(image, int thunk)
+
+                                    if address = 0n then
+                                        ended <- true
+                                    else
+                                        let mutable provider = 0n
+                                        // FROM_ADDRESS | UNCHANGED_REFCOUNT: borrowed handles
+                                        // belong to the selected LLVM image's import lifetime.
+                                        if moduleAtAddress (6u, address, &provider) && provider <> 0n then
+                                            results.Add provider
+                                        else
+                                            refusal <- Some "loaded native import has no address-selected image"
+
+                                    thunk <- thunk + width
+
+                        descriptor <- descriptor + 20L
+
+            match refusal with
+            | Some reason -> Error reason
+            | None -> Ok(List.ofSeq results)
+
+    let private nativeClosure image =
+        let pending = Queue<nativeint>()
+        let observed = HashSet<nativeint>()
+        let files = ResizeArray<string * nativeint>()
+        let mutable refusal = None
+        pending.Enqueue image
+
+        while pending.Count > 0 && refusal.IsNone do
+            let current = pending.Dequeue()
+
+            if observed.Add current then
+                match loadedPath current with
+                | Error reason -> refusal <- Some reason
+                | Ok path ->
+                    files.Add(path, current)
+
+                    if not (systemImage path) then
+                        match importedImages current with
+                        | Error reason -> refusal <- Some(path + ": " + reason)
+                        | Ok imports -> imports |> List.iter pending.Enqueue
+
+        match refusal with
+        | Some reason -> Error reason
+        | None -> Ok(List.ofSeq files)
+
+    let private llvmAlreadyLoaded () =
+        use currentProcess = Process.GetCurrentProcess()
+
+        currentProcess.Modules
+        |> Seq.cast<ProcessModule>
+        |> Seq.exists (fun image ->
+            let mutable address = 0n
+            NativeLibrary.TryGetExport(image.BaseAddress, "LLVMContextCreate", &address))
+
     let private initialization =
         lazy
+            let key = "LLVMSharp.Interop.DisableResolveLibraryHook"
+            let original = AppContext.GetData key
+
+            let disabled =
+                match original with
+                | :? bool as value -> value
+                | :? string as value ->
+                    match Boolean.TryParse value with
+                    | true, value -> value
+                    | false, _ -> false
+                | _ -> false
+
+            let mutable image = 0n
+
+            let mutable ownership =
+                Error "native image resolver is not qualified on this platform"
+
+            if OperatingSystem.IsWindows() then
+                if llvmAlreadyLoaded () then
+                    ownership <- Error "LLVM was loaded before Buk native initialization"
+                else
+                    AppContext.SetData(key, true)
+
+                    try
+                        try
+                            // Force the vendor initializer before installing our resolver. If
+                            // its resolver already owns this assembly, refusal leaves it intact.
+                            RuntimeHelpers.RunClassConstructor typeof<LLVM>.TypeHandle
+                            let gate = obj ()
+
+                            let resolver =
+                                DllImportResolver(fun name assembly search ->
+                                    if name <> "libLLVM" then
+                                        0n
+                                    else
+                                        lock gate (fun () ->
+                                            if image = 0n then
+                                                let alternatives = if disabled then [] else [ "LLVM-C.dll" ]
+
+                                                for alternative in alternatives do
+                                                    if image = 0n then
+                                                        NativeLibrary.TryLoad(alternative, assembly, search, &image)
+                                                        |> ignore
+
+                                                if image = 0n then
+                                                    image <- NativeLibrary.Load(name, assembly, search)
+
+                                            image))
+
+                            NativeLibrary.SetDllImportResolver(typeof<LLVM>.Assembly, resolver)
+
+                            ownership <-
+                                if llvmAlreadyLoaded () then
+                                    Error "LLVM was loaded while Buk established resolver ownership"
+                                else
+                                    Ok()
+                        with :? InvalidOperationException ->
+                            ownership <- Error "LLVM assembly resolver was already owned"
+                    finally
+                        AppContext.SetData(key, original)
+
             LLVM.InitializeX86TargetInfo()
             LLVM.InitializeX86Target()
             LLVM.InitializeX86TargetMC()
             LLVM.InitializeX86AsmPrinter()
+            ownership |> Result.map (fun () -> image)
+
+    let withNativeImageFiles bind =
+        initialization.Value
+        |> Result.bind (fun image ->
+            nativeClosure image
+            |> Result.bind (fun files ->
+                // LLVMSharp is the pinned managed facade even when its current native
+                // calls use Interop directly; let the CLR resolve that actual assembly.
+                let managed =
+                    [ typeof<LLVM>.Assembly; Reflection.Assembly.Load "LLVMSharp" ]
+                    |> List.map (fun assembly -> assembly.Location, Marshal.GetHINSTANCE assembly.ManifestModule)
+
+                if
+                    managed
+                    |> List.exists (fun (path, address) ->
+                        String.IsNullOrWhiteSpace path || address = 0n || address = -1n)
+                then
+                    Error "LLVM managed image backing is unavailable"
+                else
+                    bind (managed @ files)))
+
+    let nativeImageFiles () =
+        withNativeImageFiles (List.map fst >> Ok)
 
     // Each scope owns one successful acquisition. An Error or thrown exception is
     // already the primary outcome; a failing cleanup must not replace it. On Ok,
@@ -155,7 +443,7 @@ module internal LlvmModule =
         let facts = Abi.value unit
 
         try
-            initialization.Force()
+            initialization.Force() |> ignore
             let mutable context = LLVMContextRef.Create()
 
             withCleanup (fun () -> context.Dispose()) (fun () ->

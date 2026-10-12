@@ -29,6 +29,8 @@
 // and selection indexes (SourceFreeDependencies.BundleSelectionIndex) of exact admissions for later
 // consumers in this process. Products, import facts and selection indexes are separate tables of the
 // one SingleFlightLru mechanism under the memo's capacity and bypass policy.
+// Physical lookup, emission and publication borrow one verified native image scope;
+// an incomplete/refused image cohort bypasses every native retained/disk product.
 namespace Buk.Compiler
 
 open System
@@ -193,6 +195,13 @@ module internal LibraryCompilationMemo =
         field "schema" "buk.library-memo.v5"
         field "compiler" CompilerBuildIdentity.value.Value
         field "compiler-image" CompilerBuildIdentity.physicalImage.Value
+
+        field
+            "native-image"
+            (match work.NativeImages.Value with
+             | Some(_, Ok identity) -> ContentHash.value identity
+             | _ -> "unqualified-native")
+
         field "host-dependencies" CompilerBuildIdentity.hostDependencies.Value
         field "cohort" projectionCohort
         field "package" (ContentHash.value snapshot.OwnIdentity)
@@ -574,32 +583,73 @@ module internal LibraryCompilationMemo =
         prepare
         (compile: 'prepared -> Result<PackageProduct, CompilerFailure>)
         =
-        if memo.Capacity = 0 then
-            work.Queries.Measure(
-                (telemetry role "cache-disabled"),
-                fun () -> produce memo work role owner key admitStored runQuery prepare compile
-            )
-            |> Result.map fst
-        else
-            SingleFlightLru.obtainWhere
-                memo.Products
-                work.Cancellation
-                (fun wait -> work.Queries.Measure((telemetry role "cache-wait"), wait))
-                key
-                (fun artifact ->
+        // This is the physical-product owner for both libraries and roots. Its
+        // one held scope covers lookup, actual native emission, global cleanup
+        // admission and all leaf/root publication, including an in-memory hit.
+        CompilerBuildIdentity.withNativeImages work.NativeImages (fun native ->
+            match native with
+            | Error _ ->
+                work.Queries.Count(telemetry role "cache-unqualified-native")
+
+                compileAndPublish work role owner key None (fun compute -> compute ()) prepare compile
+                |> Result.map fst
+            | Ok nativeIdentity ->
+                let key =
+                    ContentHash.ofString (
+                        "buk.native-root.v1\n"
+                        + ContentHash.value key
+                        + "\n"
+                        + ContentHash.value nativeIdentity
+                    )
+
+                let runQuery = runQuery key
+
+                let physicalCompile prepared =
+                    compile prepared
+                    |> Result.bind (fun product ->
+                        // Until the total sliced catalog seam is proved, independent
+                        // leaves conservatively bind the complete physical root too.
+                        NativeObjects.entries product.Objects
+                        |> List.map (fun object ->
+                            { object with
+                                CodegenIdentity =
+                                    ContentHash.ofString (
+                                        "buk.native-leaf.v1\n"
+                                        + ContentHash.value key
+                                        + "\n"
+                                        + ContentHash.value object.CodegenIdentity
+                                    ) })
+                        |> NativeObjects.createSet
+                        |> Result.mapError InfrastructureFailure
+                        |> Result.map (fun objects -> { product with Objects = objects }))
+
+                if memo.Capacity = 0 then
                     work.Queries.Measure(
-                        (telemetry role "cache-hit"),
-                        fun () ->
-                            serve work runQuery artifact
-                            |> Result.map (fun served ->
-                                publishServed memo work role key served
-                                served)
-                    ))
-                (fun () ->
-                    work.Queries.Measure(
-                        (telemetry role "cache-miss"),
-                        fun () -> produce memo work role owner key admitStored runQuery prepare compile
-                    ))
+                        (telemetry role "cache-disabled"),
+                        fun () -> produce memo work role owner key admitStored runQuery prepare physicalCompile
+                    )
+                    |> Result.map fst
+                else
+                    SingleFlightLru.obtainWhere
+                        memo.Products
+                        work.Cancellation
+                        (fun wait -> work.Queries.Measure((telemetry role "cache-wait"), wait))
+                        key
+                        (fun artifact ->
+                            work.Queries.Measure(
+                                (telemetry role "cache-hit"),
+                                fun () ->
+                                    serve work runQuery artifact
+                                    |> Result.map (fun served ->
+                                        publishServed memo work role key served
+                                        served)
+                            ))
+                        (fun () ->
+                            work.Queries.Measure(
+                                (telemetry role "cache-miss"),
+                                fun () ->
+                                    produce memo work role owner key admitStored runQuery prepare physicalCompile
+                            )))
 
     /// Library admission remains the ordinary reseal/verify route. Owner is the compiled
     /// (package, target) that an aggregate session's work attribution charges.
@@ -614,7 +664,7 @@ module internal LibraryCompilationMemo =
             | LibraryArtifactStore.LibraryInterface bytes ->
                 admitStored bytes |> Result.map LibraryArtifactStore.LibraryInterface
             | _ -> Error "role")
-            (fun compute -> compute ())
+            (fun _ compute -> compute ())
             (fun () -> Ok())
             (fun () ->
                 compile ()
@@ -624,17 +674,23 @@ module internal LibraryCompilationMemo =
 
     /// Root reuse is opt-in with the host's authenticated persistent store. In-process
     /// semantic test hosts and aggregate sessions retain the ordinary compilation route.
-    let executableReuseEnabled memo work =
-        match storeFor memo work with
-        | Some(LibraryArtifactStore.Enabled _) -> true
+    let executableReuseEnabled memo (work: CompilationWork) =
+        match work.NativeImages.Value with
+        | Some(_, Ok _) ->
+            match storeFor memo work with
+            | Some(LibraryArtifactStore.Enabled _) -> true
+            | _ -> false
         | _ -> false
 
     /// The persistent store that completed-link receipts (decision XR1) use: the same enabled
     /// store and policy as executable reuse, so in-process hosts and aggregate sessions always
     /// link.
-    let linkStore memo work =
-        match storeFor memo work with
-        | Some(LibraryArtifactStore.Enabled store) -> Some store
+    let linkStore memo (work: CompilationWork) =
+        match work.NativeImages.Value with
+        | Some(_, Ok _) ->
+            match storeFor memo work with
+            | Some(LibraryArtifactStore.Enabled store) -> Some store
+            | _ -> None
         | _ -> None
 
     /// An executable object's startup and physical policy differ from a library's. The closure's
@@ -649,9 +705,7 @@ module internal LibraryCompilationMemo =
 
     // The executable's query key follows decision DK1: `ExecutableCompilation:<package>@<memo key>`.
     let obtainExecutable memo work (package: string) key codegenIdentity prepare compile =
-        let (LibraryKey identity) = key
-
-        let runQuery compute =
+        let runQuery identity compute =
             work.Queries.Evaluate(
                 QueryKey.create (DriverKey.name "ExecutableCompilation" package (ContentHash.value identity)),
                 work.Cancellation,
