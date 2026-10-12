@@ -159,6 +159,8 @@ complete package/module/type/conformance/default declaration key comes from
 FunctionKeys at the completed header boundary, the same rule HIR and projection
 read. Unrelated same-named declaration insertion/reorder preserves the prefix;
 generated closures and defer thunks remain inside their parent's Body product.
+Header identity reads use the existing discarded layer frame, so derived type-key
+memo offers do not alter the declaration catalog or bypass body write capture.
 The hash binds position-independent body lexemes and the declaration-layer
 fingerprint: header syntax, constants, bare-`fails` bodies, member identity and
 the driver's imports, authority and route inputs. This is stage 1 dependency

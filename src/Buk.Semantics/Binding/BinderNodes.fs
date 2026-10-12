@@ -890,13 +890,16 @@ module internal BinderNodes =
 
         let interfaces = InterfaceBinding.drafts state.InterfaceCompletions |> Seq.toList
 
-        headers
-        |> List.map (fun header ->
-            let key =
-                FunctionKeys.headerPath resolvers interfaces header
-                |> Result.defaultWith invalidOp
+        // Type-key reads may offer derived structural keys to the catalog. Header identity
+        // is observational: discard those memo offers before any body captures/replays writes.
+        state.Layers.Speculate(fun () ->
+            headers
+            |> List.map (fun header ->
+                let key =
+                    FunctionKeys.headerPath resolvers interfaces header
+                    |> Result.defaultWith invalidOp
 
-            header, key)
+                header, key))
 
     // One body through the `Body` family: replayed when its kept product is current, otherwise
     // bound (and kept). Returns the product or the body's diagnostics.

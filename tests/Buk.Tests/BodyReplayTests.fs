@@ -719,6 +719,12 @@ type BodyReplayTests() =
 
         let bound, boundCount, _ = request queries source
         let bound = Helpers.get bound
+
+        Assert.Equal(
+            ContentHash.value (StructuralFingerprint.ofValue (fresh source |> Helpers.get)),
+            ContentHash.value (StructuralFingerprint.ofValue bound)
+        )
+
         let canonical = FunctionKeys.localKeys bound
 
         let prefixes =
