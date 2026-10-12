@@ -11,10 +11,14 @@
 // the MIR forms; allocation reads the function through it. Semantic leaf shapes use
 // BoundRewrite's existing walker. A caller translating retained products supplies total
 // mappings; this walker never falls back to the source identity when a mapping refuses it.
+// An explicit work stack preserves ordinary depth-first mapping calls. Only the retained
+// whole-function entry prepares reference-identity state; it preserves that owner's aliases
+// and rejects cycles, without certifying aliases that cross function owners.
 namespace Buk.Mir
 
 open Buk.Base
 open Buk.Semantics
+open System.Collections.Generic
 
 // Lowering and retained-product translation share this exhaustive typed walk. Local-only
 // renaming uses BoundRewrite.identity with its local/cleanup callbacks replaced; a complete
@@ -212,88 +216,225 @@ module MirIdentityRename =
           ReclaimOrigins = plan.ReclaimOrigins |> List.map (place mapping)
           Reclaims = plan.Reclaims |> List.map (place mapping) }
 
-    let rec value (mapping: IdentityMapping) block (value': MirValue) : MirValue =
-        let recurse = value mapping block
-        let many = List.map recurse
+    // A staged result is read only after its action completes. Staging mappings as well as
+    // children keeps the original depth-first callback order without a CLR frame per value.
+    let private step (steps: ResizeArray<unit -> unit>) compute =
+        let mutable result = None
+        steps.Add(fun () -> result <- Some(compute ()))
+        fun () -> Option.get result
 
-        let kind =
-            match value'.Kind with
-            | MirFloatConstant _
-            | MirInt32Constant _
-            | MirInt64Constant _
-            | MirUnsignedConstant _
-            | MirStringConstant _
-            | MirBooleanConstant _
-            | MirUnitConstant -> value'.Kind
-            | MirConstantParameter typeId -> MirConstantParameter(mapping.Type typeId)
-            | MirScalarConstantRecipe term -> MirScalarConstantRecipe(BoundRewrite.scalarTerm mapping term)
-            | MirFunctionAddress target -> MirFunctionAddress(mapping.Function target)
-            | MirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
-                MirInterfaceMethodAddress(
-                    mapping.Type subject,
-                    mapping.Interface interfaceId,
-                    mapping.Function target,
-                    List.map mapping.Type arguments
-                )
-            | MirInvokeSuccess source -> MirInvokeSuccess(block source)
-            | MirInvokeFailure source -> MirInvokeFailure(block source)
-            | MirLoadLocal root -> MirLoadLocal(mapping.Local root)
-            | MirScratchAllocator(root, extent) ->
-                MirScratchAllocator(mapping.Local root, BoundRewrite.extent mapping extent)
-            | MirTransfer(retires, owner, nested) ->
-                MirTransfer(retires, Option.map mapping.Cleanup owner, recurse nested)
-            | MirPass(index, mode, retires, owner, nested) ->
-                MirPass(index, mode, retires, Option.map mapping.Cleanup owner, recurse nested)
-            | MirCall(target, values) -> MirCall(mapping.Function target, many values)
-            | MirCallableCall(callable, values) -> MirCallableCall(recurse callable, many values)
-            | MirClosedThunk(target, captures, result, failure, plan) ->
-                MirClosedThunk(
-                    mapping.Function target,
-                    captures
-                    |> List.map (fun (field, captured) -> mapping.Field field, recurse captured),
-                    mapping.Type result,
-                    Option.map mapping.Type failure,
-                    closurePlan mapping plan
-                )
-            | MirInterfaceCall(subject, interfaceId, target, values, arguments) ->
-                MirInterfaceCall(
-                    mapping.Type subject,
-                    mapping.Interface interfaceId,
-                    mapping.Function target,
-                    many values,
-                    List.map mapping.Type arguments
-                )
-            | MirOpaquePack(typeId, nested) -> MirOpaquePack(mapping.Type typeId, recurse nested)
-            | MirErasedPack(typeId, interfaceId, nested) ->
-                MirErasedPack(mapping.Type typeId, mapping.Interface interfaceId, recurse nested)
-            | MirUnary(operation, nested) -> MirUnary(unary mapping operation, recurse nested)
-            | MirBinary(left, operation, right) -> MirBinary(recurse left, binary mapping operation, recurse right)
-            | MirAtomicOperation(operation, plan, values) ->
-                MirAtomicOperation(operation, BoundRewrite.atomicPlan mapping plan, many values)
-            | MirFloatOperation(operation, values) -> MirFloatOperation(operation, many values)
-            | MirIntegerNamed(operation, values) -> MirIntegerNamed(operation, many values)
-            | MirStructuredCallbackScope(target, values) ->
-                MirStructuredCallbackScope(mapping.Function target, many values)
-            | MirProduct(typeId, fields) ->
-                MirProduct(
-                    mapping.Type typeId,
-                    fields |> List.map (fun (field, item) -> mapping.Field field, recurse item)
-                )
-            | MirFixedArrayValue values -> MirFixedArrayValue(many values)
-            | MirFixedArrayRepeat(item, extent) -> MirFixedArrayRepeat(recurse item, BoundRewrite.extent mapping extent)
-            | MirField(receiver, field) -> MirField(recurse receiver, mapping.Field field)
-            | MirSumCase(typeId, caseId, values) -> MirSumCase(mapping.Type typeId, mapping.Case caseId, many values)
-            | MirCaseTest(subject, caseId) -> MirCaseTest(recurse subject, mapping.Case caseId)
-            | MirCasePayload(subject, caseId, field, moved) ->
-                MirCasePayload(recurse subject, mapping.Case caseId, mapping.Field field, moved)
-            | MirAwait nested -> MirAwait(recurse nested)
+    type private ValueTranslation =
+        { Values: Dictionary<MirValue, MirValue>
+          Active: HashSet<MirValue> }
 
-        { Kind = kind
-          Type = mapping.Type value'.Type }
+    let private valueWith
+        (sharing: ValueTranslation option)
+        (mapping: IdentityMapping)
+        block
+        (root: MirValue)
+        : MirValue =
+        let pending = Stack<unit -> unit>()
 
-    let instruction (mapping: IdentityMapping) block instruction' =
-        let value = value mapping block
+        let rec schedule (value': MirValue) accept =
+            let construct () =
+                let steps = ResizeArray<unit -> unit>()
 
+                let recurse nested =
+                    let mutable result = None
+                    steps.Add(fun () -> schedule nested (fun rewritten -> result <- Some rewritten))
+                    fun () -> Option.get result
+
+                let many values =
+                    let results = List.map recurse values
+                    fun () -> results |> List.map (fun result -> result ())
+
+                let mapped transform input = step steps (fun () -> transform input)
+
+                let kind =
+                    match value'.Kind with
+                    | MirFloatConstant _
+                    | MirInt32Constant _
+                    | MirInt64Constant _
+                    | MirUnsignedConstant _
+                    | MirStringConstant _
+                    | MirBooleanConstant _
+                    | MirUnitConstant -> fun () -> value'.Kind
+                    | MirConstantParameter typeId ->
+                        let typeId = mapped mapping.Type typeId
+                        fun () -> MirConstantParameter(typeId ())
+                    | MirScalarConstantRecipe term ->
+                        let term = mapped (BoundRewrite.scalarTerm mapping) term
+                        fun () -> MirScalarConstantRecipe(term ())
+                    | MirFunctionAddress target ->
+                        let target = mapped mapping.Function target
+                        fun () -> MirFunctionAddress(target ())
+                    | MirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
+                        let subject = mapped mapping.Type subject
+                        let interfaceId = mapped mapping.Interface interfaceId
+                        let target = mapped mapping.Function target
+                        let arguments = mapped (List.map mapping.Type) arguments
+                        fun () -> MirInterfaceMethodAddress(subject (), interfaceId (), target (), arguments ())
+                    | MirInvokeSuccess source ->
+                        let source = mapped block source
+                        fun () -> MirInvokeSuccess(source ())
+                    | MirInvokeFailure source ->
+                        let source = mapped block source
+                        fun () -> MirInvokeFailure(source ())
+                    | MirLoadLocal root ->
+                        let root = mapped mapping.Local root
+                        fun () -> MirLoadLocal(root ())
+                    | MirScratchAllocator(root, extent) ->
+                        let root = mapped mapping.Local root
+                        let extent = mapped (BoundRewrite.extent mapping) extent
+                        fun () -> MirScratchAllocator(root (), extent ())
+                    | MirTransfer(retires, owner, nested) ->
+                        let owner = mapped (Option.map mapping.Cleanup) owner
+                        let nested = recurse nested
+                        fun () -> MirTransfer(retires, owner (), nested ())
+                    | MirPass(index, mode, retires, owner, nested) ->
+                        let owner = mapped (Option.map mapping.Cleanup) owner
+                        let nested = recurse nested
+                        fun () -> MirPass(index, mode, retires, owner (), nested ())
+                    | MirCall(target, values) ->
+                        let target = mapped mapping.Function target
+                        let values = many values
+                        fun () -> MirCall(target (), values ())
+                    | MirCallableCall(callable, values) ->
+                        let callable = recurse callable
+                        let values = many values
+                        fun () -> MirCallableCall(callable (), values ())
+                    | MirClosedThunk(target, captures, result, failure, plan) ->
+                        let target = mapped mapping.Function target
+
+                        let captures =
+                            captures
+                            |> List.map (fun (field, captured) -> mapped mapping.Field field, recurse captured)
+
+                        let result = mapped mapping.Type result
+                        let failure = mapped (Option.map mapping.Type) failure
+                        let plan = mapped (closurePlan mapping) plan
+
+                        fun () ->
+                            MirClosedThunk(
+                                target (),
+                                captures |> List.map (fun (field, captured) -> field (), captured ()),
+                                result (),
+                                failure (),
+                                plan ()
+                            )
+                    | MirInterfaceCall(subject, interfaceId, target, values, arguments) ->
+                        let subject = mapped mapping.Type subject
+                        let interfaceId = mapped mapping.Interface interfaceId
+                        let target = mapped mapping.Function target
+                        let values = many values
+                        let arguments = mapped (List.map mapping.Type) arguments
+                        fun () -> MirInterfaceCall(subject (), interfaceId (), target (), values (), arguments ())
+                    | MirOpaquePack(typeId, nested) ->
+                        let typeId = mapped mapping.Type typeId
+                        let nested = recurse nested
+                        fun () -> MirOpaquePack(typeId (), nested ())
+                    | MirErasedPack(typeId, interfaceId, nested) ->
+                        let typeId = mapped mapping.Type typeId
+                        let interfaceId = mapped mapping.Interface interfaceId
+                        let nested = recurse nested
+                        fun () -> MirErasedPack(typeId (), interfaceId (), nested ())
+                    | MirUnary(operation, nested) ->
+                        let operation = mapped (unary mapping) operation
+                        let nested = recurse nested
+                        fun () -> MirUnary(operation (), nested ())
+                    | MirBinary(left, operation, right) ->
+                        let left = recurse left
+                        let operation = mapped (binary mapping) operation
+                        let right = recurse right
+                        fun () -> MirBinary(left (), operation (), right ())
+                    | MirAtomicOperation(operation, plan, values) ->
+                        let plan = mapped (BoundRewrite.atomicPlan mapping) plan
+                        let values = many values
+                        fun () -> MirAtomicOperation(operation, plan (), values ())
+                    | MirFloatOperation(operation, values) ->
+                        let values = many values
+                        fun () -> MirFloatOperation(operation, values ())
+                    | MirIntegerNamed(operation, values) ->
+                        let values = many values
+                        fun () -> MirIntegerNamed(operation, values ())
+                    | MirStructuredCallbackScope(target, values) ->
+                        let target = mapped mapping.Function target
+                        let values = many values
+                        fun () -> MirStructuredCallbackScope(target (), values ())
+                    | MirProduct(typeId, fields) ->
+                        let typeId = mapped mapping.Type typeId
+
+                        let fields =
+                            fields
+                            |> List.map (fun (field, item) -> mapped mapping.Field field, recurse item)
+
+                        fun () -> MirProduct(typeId (), fields |> List.map (fun (field, item) -> field (), item ()))
+                    | MirFixedArrayValue values ->
+                        let values = many values
+                        fun () -> MirFixedArrayValue(values ())
+                    | MirFixedArrayRepeat(item, extent) ->
+                        let item = recurse item
+                        let extent = mapped (BoundRewrite.extent mapping) extent
+                        fun () -> MirFixedArrayRepeat(item (), extent ())
+                    | MirField(receiver, field) ->
+                        let receiver = recurse receiver
+                        let field = mapped mapping.Field field
+                        fun () -> MirField(receiver (), field ())
+                    | MirSumCase(typeId, caseId, values) ->
+                        let typeId = mapped mapping.Type typeId
+                        let caseId = mapped mapping.Case caseId
+                        let values = many values
+                        fun () -> MirSumCase(typeId (), caseId (), values ())
+                    | MirCaseTest(subject, caseId) ->
+                        let subject = recurse subject
+                        let caseId = mapped mapping.Case caseId
+                        fun () -> MirCaseTest(subject (), caseId ())
+                    | MirCasePayload(subject, caseId, field, moved) ->
+                        let subject = recurse subject
+                        let caseId = mapped mapping.Case caseId
+                        let field = mapped mapping.Field field
+                        fun () -> MirCasePayload(subject (), caseId (), field (), moved)
+                    | MirAwait nested ->
+                        let nested = recurse nested
+                        fun () -> MirAwait(nested ())
+
+                pending.Push(fun () ->
+                    let rewritten =
+                        { Kind = kind ()
+                          Type = mapping.Type value'.Type }
+
+                    sharing
+                    |> Option.iter (fun context ->
+                        context.Values.Add(value', rewritten)
+                        context.Active.Remove value' |> ignore)
+
+                    accept rewritten)
+
+                for index = steps.Count - 1 downto 0 do
+                    pending.Push steps[index]
+
+            match sharing with
+            | Some context ->
+                match context.Values.TryGetValue value' with
+                | true, rewritten -> accept rewritten
+                | false, _ ->
+                    if not (context.Active.Add value') then
+                        invalidOp "cyclic MIR value in retained identity translation"
+
+                    construct ()
+            | None -> construct ()
+
+        let mutable result = None
+        schedule root (fun rewritten -> result <- Some rewritten)
+
+        while pending.Count > 0 do
+            pending.Pop () ()
+
+        Option.get result
+
+    let value mapping block root = valueWith None mapping block root
+
+    let private instructionWith (mapping: IdentityMapping) block value instruction' =
         match instruction' with
         | MirDeclareLocal(root, mutable', typeId) -> MirDeclareLocal(mapping.Local root, mutable', mapping.Type typeId)
         | MirInitializeLocal(root, item) -> MirInitializeLocal(mapping.Local root, value item)
@@ -327,12 +468,14 @@ module MirIdentityRename =
                 Option.map (cancellation mapping) invoke
             )
 
+    let instruction mapping block instruction' =
+        instructionWith mapping block (value mapping block) instruction'
+
     let private initialization (mapping: IdentityMapping) block (plan: MirInitializationPlan) =
         { Initializer = mapping.Function plan.Initializer
           Panic = Option.map block plan.Panic }
 
-    let terminator (mapping: IdentityMapping) block terminator' =
-        let value = value mapping block
+    let private terminatorWith (mapping: IdentityMapping) block value terminator' =
         let many = List.map value
 
         match terminator' with
@@ -463,6 +606,9 @@ module MirIdentityRename =
         | MirTrap
         | MirUnreachable -> terminator'
 
+    let terminator mapping block terminator' =
+        terminatorWith mapping block (value mapping block) terminator'
+
     let private runtimeHost (mapping: IdentityMapping) (roles: RuntimeHostSemanticRoles) =
         { ConfigType = mapping.Type roles.ConfigType
           ConfigRepresentationType = mapping.Type roles.ConfigRepresentationType
@@ -498,7 +644,9 @@ module MirIdentityRename =
 
     /// A complete function, including headers and nested semantic metadata. Mapping failures
     /// propagate; retained-product owners handle them as refusal before publishing any product.
-    let function' (mapping: IdentityMapping) block (function': MirFunction) =
+    let private functionWith sharing (mapping: IdentityMapping) block (function': MirFunction) =
+        let translate = valueWith sharing mapping block
+
         { function' with
             FunctionId = mapping.Function function'.FunctionId
             BodyId = mapping.Body function'.BodyId
@@ -518,8 +666,20 @@ module MirIdentityRename =
                 function'.Blocks
                 |> List.map (fun current ->
                     { Id = block current.Id
-                      Instructions = List.map (instruction mapping block) current.Instructions
-                      Terminator = Option.map (terminator mapping block) current.Terminator }) }
+                      Instructions = List.map (instructionWith mapping block translate) current.Instructions
+                      Terminator = Option.map (terminatorWith mapping block translate) current.Terminator }) }
+
+    let function' mapping block function' =
+        functionWith None mapping block function'
+
+    /// One explicit function owner and one mapping scope. This context preserves aliases
+    /// across its actual roots; it cannot certify aliases crossing other function owners.
+    let functionWithSharing mapping block function' =
+        let sharing =
+            { Values = Dictionary<MirValue, MirValue>(HashIdentity.Reference)
+              Active = HashSet<MirValue>(HashIdentity.Reference) }
+
+        functionWith (Some sharing) mapping block function'
 
     let sourcePoint (mapping: IdentityMapping) block (point: MirSourcePoint) =
         { FunctionId = mapping.Function point.FunctionId

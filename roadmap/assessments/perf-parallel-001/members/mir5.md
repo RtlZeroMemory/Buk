@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member MIR5: completion matrix
 
-MIR5-g6 is the sole writer in `F:/Buk-worktrees/perf-parallel-001-mir5`,
+MIR5-g7 is the sole writer in `F:/Buk-worktrees/perf-parallel-001-mir5`,
 branch `slice/perf-parallel-001-mir5`, starting at
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. Tier C surface: MIR query
 families, translation, verification and parallel MIR. The coordinator owns
@@ -43,6 +43,7 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 | ID.metadata | S5-R20 exact e5cc0dda/current old-new root hashes and field classification | done (S5-R23 classification only) | Same 515 programs/rows at exact `e5cc0dda` and `c0b2beb0`: 415 complete authority/body hashes change, 100 unchanged, 0 missing/added/unmatched/unscoped. Every existing rank text matches after removal of exactly one added StableFunctionKeys field; complete added-field texts and all old/new hashes saved. All 410 baseline file goldens equal the canonical authority/body pair. Original controlling test baseline 1/1 pass, candidate 0/1 pass remains; broad 395 failures preserved. S5-R23 permits this attributed metadata transition, defers one consolidated refresh until the S5-R21 coordinate feature is separately classified. No current golden recapture or whole-member clearance |
 | ID.1 | NEW: total dense-to-stable maps, extending MirIdentityRename | implemented-unverified (phase products open) | S5-R39/R41/R48/R54 shared immutable HirIdentityCatalog and existing Bound/HIR declaration observations implemented. Catalog19/HIRwalk7, actual FunctionKeyParity20 and inventory/typed-leaf requalification69/69 pass; prior owning544=543/1 exact inventory admission failure preserved/corrected. Shared-source check and fresh private strict Production numeric pass; actual retained MIR products/read slices remain open |
 | ID.hir | S5-R25 sole typed raw-HIR identity/range walker | implemented-unverified (product integration open) | `HirIdentityRewrite.body` uses IdentityMapping and BoundRewrite leaves with one explicit work stack. Six facts assert exact semantic/header/pattern/cleanup/unsafe/await operands, observing/refusing callbacks, bound-to-HIR commuting and 20,000-node mixed trees/patterns. Final owning selection 409/409, zero skips, TRX `3ebd6077d813493598dc0fb342c49940`; includes existing HIR verification, body/store replay, MIR identity/families/work, Std keys and architecture/FactProducer. FRONT5 retains HIR scheduling/admission; stable normalization/replay wiring remains open |
+| ID.value | S5-R59 iterative MIR value core, scoped aliases and one sharing-fingerprint owner | implemented-unverified (source qualified; actual products open) | One iterative exhaustive `MirIdentityRename` core preserves ordinary mapping order/counts, with no ordinary sharing dictionaries; retained whole-function context preserves aliases/distinct-equal nodes and rejects cycles. Crossing function aliases remain unsupported. Exact sharing digest moved to MirFacts; Flow delegates. Focus12/12 and frozen owning847/847,0skip,TRX9a598cdb42374317b28d648122152e02 qualify20k mixed depth, actual combined lower/generic/use/closure graphs, admission and work/query/native neighbors. Fresh private strict Production numeric5344379/distinct1019595 exact. [Scoped allocation/time cost and source proof](mir5-value-proof.md). R61/full read/current/work/admission remains open |
 | ID.2 | Stable translation back into the current snapshot for lowering, contracts and verification | open | Shifted re-commit equals fresh MIR, diagnostics, work and admission |
 | ID.3 | NEW: function-local environment slices at `MirLowering`, `MirSummaryScheduler`, `MirFlowVerification` | open | Record all positive/absent reads and preserve fail-closed uncovered-read handling |
 | ID.4 | Declaration/body-relative positions through the existing `BodyReuse.encode/decode` owner (R94-a) | open | Imported/source/generated metadata shifts exactly; unsupported positions refuse reuse |
@@ -134,6 +135,44 @@ interface; FRONT5's source-coordinate descriptor seam into MIR using the one
 BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
 
 ## Execution log
+
+- MIR5-g7 took sole ownership at clean18bf8a56, with shared catalog source
+  immutable for root-authorized consumers. S5-R59 assigns the one iterative MIR
+  value core and scoped physical aliases; the exact old sharing digest moved to
+  MirFacts and Flow delegates. Ordinary entries preserve callback order/count and
+  prepare no reference dictionaries. Cross-function aliases remain explicitly
+  unsupported by a function-local context; complete consuming-phase proof is open.
+- Frozen R59 focus12/12,0skip,TRX39a487fd5aee4956a26b9a580661c6c2;
+  expanded actual owning847/847,0skip,TRX9a598cdb42374317b28d648122152e02,
+  test wall53.4s/default heavy wrapper. Actual MIRtyped12/HIRcatalog19/HIRwalk7/
+  key6/local7/family20/work5/Query92/verifier214/Borrow53/Async28/NativeCallable77/
+  Generic53/Output24/inventory18/ownership5/FactProducer28 and scalar/policy/artifact
+  neighbors passed. Complete census .buk/perf/mir5-g7-value-owning-classes.json.
+  Compiler/test builds0warnings/errors; all tracked files frozen through accepted
+  harness/wrapper completion. Initial test compilation failures01/02 and corrected
+  trx-summary parameter/reporting errors remain preserved; no failed translation
+  assertion or weakened oracle followed them.
+- R16 indicative local-only owner price,N5 interleaved same-process exact18bf
+  recursive owner versus current iterative owner:6 actual generic/use/closure
+  functions,106 value occurrences,100 repetitions/sample. Medians2.0659ms to
+  3.8063ms; allocation3,389,600 to8,299,200bytes. Full hashes/sharing equal;
+  temporary probe1/1,TRX633db92b471a452ca64eec34dd88ed8f. Hook removed, frozen
+  test SHA936e0903053f0843d1e6b69873270bead7244e48f0690bbea969ef2b8d75fab6
+  restored before owning qualification. This safety cost is not a whole-phase/M5
+  price or speed gain; the remaining one-shot/pathology pricing stays open.
+- Fresh private grants/strict Production numeric passed after rebuild,verification
+  variables absent,20packages/one grant pass,39sources/0violations/compliant,true,
+  mirWork5344379/distinct1019595 exact. Report mir5-g7-production-numeric.json,
+  SHA256d1280b30aa49f2553fe6913915b90958474b92c86943e011a6d9c22afa225320;
+  log mir5-g7-grants-numeric-01.log. User store/keys unchanged.
+- Final frozen R59 check PASS:truth/format/verified Release reuse/architecture33,
+  TRX083c3f5644f64874b73ef8a7fbfd9ebb,10locks/scalars/diff; log
+  .buk/perf/mir5-g7-final-check-01.log. Later edits only record completed results;
+  source/test inputs match owning/check evidence. Coordinator orders rotation
+  before the larger S5-R61 helpers/CopyBounds transport and actual MirLowered
+  complete input/output/reads/current/recommit/work/admission owner. No actual
+  retained MIR reuse, R95 transience removal, READY, golden refresh, rebase,
+  full suite/S3/PR/publication is claimed. [Exact supported/refused scope](mir5-value-proof.md).
 
 - MIR5-g5 S5-R37: copied the exact R29 guard at FRONT `70284232` in
   Binding.SourceBodies, HirLowering source-map construction and ImportedGenericHir

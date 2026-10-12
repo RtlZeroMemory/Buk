@@ -1237,6 +1237,21 @@ type MirFunctionKeyTransportTests() =
 // assert exact rewritten operands; a roundtrip alone could hide an identity missed both ways.
 [<Trait("Slice", "mir"); Trait("Category", "MirIdentity")>]
 type MirIdentityTranslationTests() =
+    static let prototype =
+        lazy
+            (let bound = Helpers.bind Helpers.canonical |> Helpers.get
+             let builtins = Helpers.builtins bound.Module.Context
+             let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+             let _, body = ApplicationLocalsShape.parts (box (Pipeline.lower builtins hir))
+             List.head body.Functions)
+
+    static let withRoots roots terminator =
+        { prototype.Value with
+            Blocks =
+                [ { Id = BlockId.create 0
+                    Instructions = roots
+                    Terminator = Some terminator } ] }
+
     static let mapping =
         { BoundRewrite.identity with
             Type = TypeId.value >> ((+) 100) >> TypeId.create
@@ -1262,6 +1277,223 @@ type MirIdentityTranslationTests() =
         { Site = UnsafeSiteId.create "Main" "Value" AssumeAlignment (TextRange.create start 3)
           Reason = "aligned by caller"
           AssertedProofClasses = Set.singleton AlignmentProof }
+
+    [<Fact>]
+    member _.``ordinary iterative MIR value walk preserves callback order and repeated occurrences``() =
+        let calls = ResizeArray<string>()
+
+        let observe name raw value =
+            calls.Add(name + string (raw value))
+            value
+
+        let observing =
+            { BoundRewrite.identity with
+                Type = observe "type:" TypeId.value
+                Local = observe "local:" LocalId.value
+                Cleanup = observe "cleanup:" CleanupId.value
+                Function = observe "function:" FunctionId.value }
+
+        let shared = item (MirPass(0, Take, false, Some(CleanupId.create 9), local)) 3
+        let root = item (MirBinary(shared, MirScopeSpawn(FunctionId.create 7), shared)) 4
+        let rewritten = MirIdentityRename.value observing id root
+        Assert.Equal(root, rewritten)
+
+        Assert.Equal<string list>(
+            [ "cleanup:9"
+              "local:1"
+              "type:2"
+              "type:3"
+              "function:7"
+              "cleanup:9"
+              "local:1"
+              "type:2"
+              "type:3"
+              "type:4" ],
+            List.ofSeq calls
+        )
+
+        match rewritten.Kind with
+        | MirBinary(left, _, right) -> Assert.False(obj.ReferenceEquals(left, right))
+        | _ -> failwith "lost binary"
+
+    [<Fact>]
+    member _.``retained MIR translation preserves aliases across every root and distinct equal values``() =
+        let distinct = item local.Kind 2
+        Assert.Equal(local, distinct)
+        Assert.False(obj.ReferenceEquals(local, distinct))
+        let tree = item (MirBinary(local, MirAdd, local)) 2
+
+        let raw =
+            withRoots
+                [ MirEvaluate tree
+                  MirStoreLocal(LocalId.create 3, tree)
+                  MirReserveArgument(0, local)
+                  MirEvaluate distinct ]
+                (MirReturn tree)
+
+        let rewritten = MirIdentityRename.functionWithSharing mapping block raw
+        Assert.Equal(MirIdentityRename.function' mapping block raw, rewritten)
+        Assert.Equal(MirFacts.sharingDigest [ raw ], MirFacts.sharingDigest [ rewritten ])
+
+        match rewritten.Blocks.Head.Instructions, rewritten.Blocks.Head.Terminator with
+        | [ MirEvaluate first; MirStoreLocal(_, second); MirReserveArgument(_, operand); MirEvaluate other ],
+          Some(MirReturn returned) ->
+            Assert.True(obj.ReferenceEquals(first, second))
+            Assert.True(obj.ReferenceEquals(first, returned))
+            Assert.False(obj.ReferenceEquals(first, tree))
+            Assert.False(obj.ReferenceEquals(operand, other))
+
+            match first.Kind with
+            | MirBinary(left, _, right) ->
+                Assert.True(obj.ReferenceEquals(left, right))
+                Assert.True(obj.ReferenceEquals(left, operand))
+            | _ -> failwith "lost binary"
+        | _ -> failwith "lost roots"
+
+        let ordinary = MirIdentityRename.function' mapping block raw
+        Assert.NotEqual<string>(MirFacts.sharingDigest [ raw ], MirFacts.sharingDigest [ ordinary ])
+
+    [<Fact>]
+    member _.``retained MIR identity contexts never leak between function owners or mappings``() =
+        let raw = withRoots [ MirEvaluate local ] (MirReturn local)
+        let first = MirIdentityRename.functionWithSharing mapping block raw
+        let second = MirIdentityRename.functionWithSharing BoundRewrite.identity id raw
+        Assert.Equal(MirIdentityRename.function' mapping block raw, first)
+        Assert.Equal(raw, second)
+
+        match first.Blocks.Head.Terminator, second.Blocks.Head.Terminator with
+        | Some(MirReturn left), Some(MirReturn right) ->
+            Assert.False(obj.ReferenceEquals(left, right))
+            Assert.Equal(TypeId.create 102, left.Type)
+            Assert.Equal(TypeId.create 2, right.Type)
+        | _ -> failwith "lost return"
+        // A shared child spanning two function owners is outside the per-function contract.
+        let other =
+            { raw with
+                FunctionId = FunctionId.create 900
+                BodyId = BodyId.create 901 }
+
+        let before = MirFacts.sharingDigest [ raw; other ]
+
+        let after =
+            MirFacts.sharingDigest
+                [ MirIdentityRename.functionWithSharing BoundRewrite.identity id raw
+                  MirIdentityRename.functionWithSharing BoundRewrite.identity id other ]
+
+        Assert.NotEqual<string>(before, after)
+
+    [<Fact>]
+    member _.``iterative MIR translation handles deep mixed values without nesting the CLR stack``() =
+        let depth = 20000
+        let mutable root = local
+
+        for index in 1..depth do
+            root <-
+                if index % 2 = 0 then
+                    item (MirAwait root) 2
+                else
+                    item (MirBinary(root, MirAdd, item (MirInt32Constant index) 2)) 2
+
+        let raw = withRoots [ MirEvaluate root ] (MirReturn root)
+        let rewritten = MirIdentityRename.functionWithSharing mapping block raw
+        Assert.Equal(MirFacts.sharingDigest [ raw ], MirFacts.sharingDigest [ rewritten ])
+
+        let mutable current =
+            match rewritten.Blocks.Head.Terminator with
+            | Some(MirReturn value) -> value
+            | _ -> failwith "lost return"
+
+        for index in depth .. -1 .. 1 do
+            Assert.Equal(TypeId.create 102, current.Type)
+
+            match current.Kind with
+            | MirAwait child when index % 2 = 0 -> current <- child
+            | MirBinary(child, MirAdd, right) when index % 2 = 1 ->
+                Assert.Equal(MirInt32Constant index, right.Kind)
+                Assert.Equal(TypeId.create 102, right.Type)
+                current <- child
+            | _ -> failwith "changed deep value"
+
+        Assert.Equal(translatedLocal, current)
+        let ordinary = MirIdentityRename.value mapping block root
+
+        match ordinary.Kind with
+        | MirAwait _ -> ()
+        | _ -> failwith "lost deep ordinary value"
+
+    [<Fact>]
+    member _.``retained cyclic MIR refuses and a later fresh scope can retry``() =
+        let cyclic = item MirUnitConstant 2
+        // F# rejects cyclic immutable union construction; this hostile raw value deliberately
+        // forges the record's sole kind field, outside every production identity/admission owner.
+        let fields =
+            typeof<MirValue>
+                .GetFields(
+                    Reflection.BindingFlags.Instance
+                    ||| Reflection.BindingFlags.Public
+                    ||| Reflection.BindingFlags.NonPublic
+                )
+            |> Array.filter (fun field -> field.FieldType = typeof<MirValueKind>)
+
+        Assert.Equal(1, fields.Length)
+        fields[0].SetValue(cyclic, MirAwait cyclic)
+
+        let raw = withRoots [] (MirReturn cyclic)
+
+        let failure =
+            Assert.Throws<InvalidOperationException>(fun () ->
+                MirIdentityRename.functionWithSharing BoundRewrite.identity id raw |> ignore)
+
+        Assert.Equal("cyclic MIR value in retained identity translation", failure.Message)
+        let valid = withRoots [ MirEvaluate local ] (MirReturn local)
+        let rewritten = MirIdentityRename.functionWithSharing mapping block valid
+        Assert.Equal(MirIdentityRename.function' mapping block valid, rewritten)
+
+    [<Theory; InlineData(false); InlineData(true)>]
+    member _.``actual admitted lowering preserves the complete function template and closure alias graph``
+        (generic: bool)
+        =
+        let source =
+            if generic then
+                File.ReadAllText(
+                    Path.Combine(
+                        Helpers.repositoryRoot AppContext.BaseDirectory,
+                        "tests",
+                        "corpus",
+                        "run",
+                        "mir-identity",
+                        "generic-use-cleanup-guarded-alternatives.buk"
+                    )
+                )
+            else
+                Helpers.canonical
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let lowered = Pipeline.lower builtins hir
+        let _, raw = ApplicationLocalsShape.parts (box lowered)
+
+        let combined (body: UncheckedMir) =
+            body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+
+        let rewrite (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (MirIdentityRename.functionWithSharing BoundRewrite.identity id)
+                FunctionTemplates =
+                    body.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Function = MirIdentityRename.functionWithSharing BoundRewrite.identity id template.Function }) }
+
+        let translated = rewrite raw
+        Assert.Equal(StructuralFingerprint.ofValue raw, StructuralFingerprint.ofValue translated)
+        Assert.Equal<string>(MirFacts.sharingDigest (combined raw), MirFacts.sharingDigest (combined translated))
+        Assert.Equal(Ok(), Pipeline.tryAdmitSemanticGenericUnchecked rewrite lowered)
+        let instantiated = Pipeline.instantiate lowered |> Helpers.get
+        Assert.Equal(Ok(), Pipeline.tryAdmitInstantiatedUnchecked rewrite instantiated)
 
     [<Fact>]
     member _.``MIR semantic operands include constant atomic unsafe and callable leaves``() =
