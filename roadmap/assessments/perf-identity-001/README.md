@@ -42,12 +42,14 @@ diagnostics used the pushed records checkpoint `3911f37b6b758a1119f2cba6339da3b6
 
 GT4 was measured on the exact S3 code candidate before owner merge under R108
 (superseding earlier after-landing timing). The full 18-scenario comparison uses
-tracked GT1–GT3 history. Current timing/allocation cells are N=5 medians with
-min–max ranges; M1 uses three deterministic runs. Member/integration timings in
-later sections remain historical indications on a shared machine. The
+tracked GT1–GT3 history. Current timings are N=5 medians with min–max ranges;
+displayed allocation values retain all-sample arithmetic telemetry with the
+host metric limitation disclosed below. M1 uses three deterministic runs.
+Member/integration timings in later sections remain historical indications on
+a shared machine. The
 [full record](gate.md) retains all 35 M2/M3 cells, raw locations and routes.
 Timing units are seconds, allocation is decimal GB, S3 is minutes. “Unavailable”
-means no like-for-like historical row, not zero. No historical image was rebuilt.
+in historical columns means no like-for-like row, not zero. No historical image was rebuilt.
 
 | Scenario | Baseline 8c1767cb | GT1 | GT2 | GT3 | Sprint 4 target | Sprint 4 measured | Verdict |
 | --- | ---: | ---: | ---: | ---: | --- | --- | --- |
@@ -81,9 +83,36 @@ Every historical window retains its environment and route limits.
 Exact host bsum private edit is **652.2457 ms [607.3798–696.7717]**, rounded above
 to 0.652246 s. Host 50k edit is **18.145204 s [17.944817–18.5183737]**. Every
 50k edit binds 1/replays 4,215, lowers 1 and verifies 389 (388 transient); bsum
-binds 45/lowers 82/verifies 125 (72 transient). Host 50k allocation includes the
-round 3 outlier **40,801,700,136 bytes**; median 12,755,007,912 bytes. Edit rows have
-no executable physical hits.
+binds 45/lowers 82/verifies 125 (72 transient). Own-package private/public and 50k
+edits compile their own product with zero root executable-product memory/store
+hits. Kernel `std-private-edit` instead compiles Kernel and permits root-product
+early cutoff: all five `std-candidate-std-private-edit-r1` through `r5` CLI rows
+have `executable-store-hit.calls=1`; all five corresponding host rows have
+`executable-cache-hit.calls=1`. All ten have `library-store-miss.calls=1`,
+`llvm-emit.calls=1`, counter `link-store-miss=1` and `link-execute.calls=1`;
+host rows bind 279/lower 287/verify 294 (43 transient). The root executable
+product is reused from store (CLI) or memory (host), then the final executable
+is relinked. These dependency-edit rows do not claim root recompilation.
+
+**Allocation limitation:** host `buk-50000-candidate-missing-output-r3` has
+`gcAllocatedBytes=-27,644,485,232`, valid timing 657.8288 ms, PID 48636 and
+successful generated-model native exit 42/stdout `98021`. Timing/output N=5
+remains valid; allocation has only 4/5 nonnegative values and its reliable
+aggregate is **unavailable** in the [full timing table](gate.md#routes-all-timing-cells-and-runtime-counters).
+Raw r1–r5 allocation bytes are 402,218,504; 402,222,424; −27,644,485,232;
+402,222,392; 402,223,256. All-five arithmetic median 402,222,392 bytes
+(0.402222392 GB, rounded 0.402222) is reproducible but unqualified; min/max are
+−27,644,485,232/402,223,256 bytes. No filtered replacement median is supplied,
+and valid timings/zero invalid timings do not clear allocation telemetry.
+M2/M3/M5 top-level metric scans found no other negative value.
+
+Host 50k **edit** allocation keeps its all-five arithmetic median
+12,755,007,912 bytes and range 12,755,001,352–40,801,700,136, including the positive
+round 3 outlier. This is informative telemetry with interpretation limited by
+the same run's anomaly, not an independently reliable allocation qualification.
+No causal relationship between that outlier and the negative missing-output
+sample is established. Every raw sample and original summary/write-up remains
+preserved; timing/history, mirWork, M5 and heap targets/verdicts are unchanged.
 
 **Timing attribution (§5.9):** 50k `llvm-emit` 9.312736 s alone exceeds 4 s;
 T5.4/T5.5 own partitioned emission/object reuse and T5.7 prices codegen. Selected

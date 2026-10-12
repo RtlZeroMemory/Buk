@@ -35,7 +35,7 @@ M0–M5 snapshots: CPU 1.0–9.0%; free commit 9.5960–11.3610 GiB, free physic
 
 ## Full scenario comparison
 
-Historical columns come from the tracked GT1/GT2/GT3 assessments and Sprint 3’s preserved gate record; `sol/historical-gate-rows.json` is only a cross-check. No historical image was rebuilt. Timing units are seconds, allocation is decimal GB, S3 is minutes. “Unavailable” means no like-for-like historical row, not zero. All current timing/allocation cells are N=5, medians with min–max ranges.
+Historical columns come from the tracked GT1/GT2/GT3 assessments and Sprint 3’s preserved gate record; `sol/historical-gate-rows.json` is only a cross-check. No historical image was rebuilt. Timing units are seconds, allocation is decimal GB, S3 is minutes. “Unavailable” in the historical columns means no like-for-like row, not zero. Current timings are N=5 medians with min–max ranges. Displayed allocation medians/ranges retain all-sample arithmetic telemetry; the host allocation anomaly and qualification limit are disclosed below.
 
 | Scenario | Baseline 8c1767cb | GT1 | GT2 | GT3 | Sprint 4 target | Sprint 4 measured | Verdict |
 | --- | ---: | ---: | ---: | ---: | --- | --- | --- |
@@ -62,9 +62,9 @@ Prepared-Std first build differs from the historical bsum cold builds with Std f
 
 ## Routes, all timing cells and runtime counters
 
-M2 has 105 valid timed samples, zero invalid; M3 has 70 valid timed samples, zero invalid, and 14 discarded warm-up samples. Every host sample is served by PID 48636; the run stopped its host. Private/public/Kernel edits have pairwise distinct identities and require actual compile work; edit rows have no executable memory/store hits. Host 50k edits bind 1/replay 4,215, lower 1, verify 389 (388 transient); bsum edits bind 45, lower 82, verify 125 (72 transient), in every sample. `scale-*/results.json` retains input/authority/output hashes, invocations, correctness checks, serving PID, JIT/GC counters and phase records. Host process JIT/GC/peak gauges include accumulated host lifetime; they are not fresh-process per-row counters. `summary-scale-*.json` independently recomputes every median/range from valid samples; all assertions passed. Candidate-direct is a fresh direct `bukc-host` process, informative; it is separate from the retained host route.
+M2 has 105 valid timed samples, zero invalid timings; M3 has 70 valid timed samples, zero invalid timings, and 14 discarded warm-up samples. Timing validity does not qualify every allocation metric. Every host sample is served by PID 48636; the run stopped its host. Own-package private/public and 50k edits have pairwise distinct identities, compile their own product and have zero root executable-product memory/store hits. Kernel `std-private-edit` samples rebuild the dependency and permit root-product early cutoff: every `std-candidate-std-private-edit-r1` through `r5` in `scale-cli/results.json` has `executable-store-hit.calls=1`, while all five corresponding `scale-host/results.json` samples have `executable-cache-hit.calls=1`. All ten have `library-store-miss.calls=1` and `llvm-emit.calls=1`; all five host rows bind 279/lower 287/verify 294 (43 transient). All ten also record counter `link-store-miss=1` and `link-execute.calls=1`: Kernel compiles, the root executable product is reused from store (CLI) or memory (host), and the final executable is relinked. These are the permitted dependency-edit facts in `Assert-ScenarioWork`, not own-package root recompilation. Host 50k edits bind 1/replay 4,215, lower 1, verify 389 (388 transient); bsum edits bind 45, lower 82, verify 125 (72 transient), in every sample. `scale-*/results.json` retains input/authority/output hashes, invocations, correctness checks, serving PID, JIT/GC counters and phase records. Host process JIT/GC/peak gauges include accumulated host lifetime; they are not fresh-process per-row counters. `summary-scale-*.json` independently recomputes all-sample median/range arithmetic; numerical agreement does not qualify invalid allocation telemetry. Candidate-direct is a fresh direct `bukc-host` process, informative; it is separate from the retained host route.
 
-| Program | Route | Scenario | Median [min–max] | N | Allocated GB | Peak MB |
+| Program | Route | Scenario | Median [min–max] | Timing N | Allocated GB | Peak MB |
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | bsum | CLI one-shot, BUK_HOST=0 | cold | 7.597348 s [7.259956–7.889649] | 5 | 3.278414 | 317.334 |
 | bsum | CLI one-shot, BUK_HOST=0 | dependency-warm | 2.971102 s [2.944047–3.172403] | 5 | 1.097308 | 257.532 |
@@ -100,7 +100,11 @@ M2 has 105 valid timed samples, zero invalid; M3 has 70 valid timed samples, zer
 | buk-50000 | retained host | cold | 0.755851 s [0.720006–0.777146] | 5 | 0.417152 | 2434.392 |
 | buk-50000 | retained host | warm | 0.634217 s [0.611760–0.670463] | 5 | 0.401849 | 2434.392 |
 | buk-50000 | retained host | edit | 18.145204 s [17.944817–18.518374] | 5 | 12.755008 | 2434.392 |
-| buk-50000 | retained host | missing-output | 0.698003 s [0.657829–0.769025] | 5 | 0.402222 | 2434.392 |
+| buk-50000 | retained host | missing-output | 0.698003 s [0.657829–0.769025] | 5 | unavailable (invalid allocation metric; 4/5 nonnegative) | 2434.392 |
+
+**Host allocation limitation:** `buk-50000-candidate-missing-output-r3` reports `gcAllocatedBytes=-27,644,485,232`, with valid timing 657.8288 ms, serving PID 48636 and successful generated-model native exit 42/stdout `98021`. Timing/output remain N=5; only 4/5 allocation values are nonnegative, so a reliable allocation aggregate for this cell is **unavailable**. Raw r1–r5 values are 402,218,504; 402,222,424; −27,644,485,232; 402,222,392; 402,223,256 bytes. Reproducible all-five arithmetic is median 402,222,392 bytes (0.402222392 GB, previously rounded 0.402222), min −27,644,485,232 and max 402,223,256 bytes; it is unqualified telemetry, not a valid allocation median. No sample is removed to compute a replacement median. A scan of M2/M3 top-level scalar metrics and M5 top-level metrics found no other negative value.
+
+Host 50k **edit** allocation remains all-five arithmetic telemetry: median 12,755,007,912 bytes, range 12,755,001,352–40,801,700,136, including the positive r3 outlier. Those values and the comparison row remain informative, with allocation interpretation limited by the same run's anomaly; they do not establish an independently reliable allocation qualification. No causal relationship between the negative missing-output sample and positive edit outlier is established. All raw samples and the original summaries/write-up remain preserved. Timing, historical comparison, mirWork, M5 and heap targets/verdicts are unchanged.
 
 ## Attribution and missed timing rows (§5.9)
 
