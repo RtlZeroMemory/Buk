@@ -138,6 +138,7 @@ type BodyReuseParityTests() =
 
             let session =
                 Buk.Compiler.PackageCompilation.sessionFromSnapshot memo request queries snapshot
+                |> Helpers.get
 
             let bound = session.BindModule() |> Helpers.get
             let hir = session.HirBody() |> Helpers.get

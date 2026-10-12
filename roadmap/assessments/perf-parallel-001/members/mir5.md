@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member MIR5: completion matrix
 
-MIR5-g7 is the sole writer in `F:/Buk-worktrees/perf-parallel-001-mir5`,
+MIR5-g8 is the sole writer in `F:/Buk-worktrees/perf-parallel-001-mir5`,
 branch `slice/perf-parallel-001-mir5`, starting at
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. Tier C surface: MIR query
 families, translation, verification and parallel MIR. The coordinator owns
@@ -34,6 +34,21 @@ processor count 2 and node reuse disabled. Heavy runs use the prescribed
 two-slot wrapper, private stores and at most one heavy run from this member.
 
 ## Task rows
+
+The authorized one-time BUDGET rebase onto exact integration commit
+`9e1dd3f8b76c31df3b7d66932a3a6ec544fee1fb` completed without conflicts:
+`d875d30d` became `2f614f36`; the assigned branch was force-with-lease pushed.
+The first frozen post-rebase selection failed during test compilation (3 FS0039
+errors, no tests): the inherited R31 raw fixture had not unwrapped the newly
+fallible `PackageCompilation.sessionFromSnapshot`. The fixture now uses the
+existing `Helpers.get`; no production route changed. Failed log
+`.buk/perf/mir5-g8-post-rebase-focus-01.log` remains preserved.
+Corrected frozen proof passed232/232,zero skips,TRX
+`53e842799e3044d4b8e11079c7b29206`: bodyReuse23,catalog19,HIRwalk7,MIRtyped12,
+Query92,recorder2,WorkerBudget37,flightResolution40. Builds0warnings/errors;
+harness and heavy wrapper accepted completion before any tracked edits.
+This establishes post-rebase compatibility, not actual retained MIR reuse,
+parallel MIR, whole-member READY or publication clearance.
 
 | Row | Obligation / owning mechanism | Disposition | Evidence / required result |
 | --- | --- | --- | --- |
