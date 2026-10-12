@@ -13,19 +13,24 @@ MIRQ branched from the integration branch and are merged. The Once source
 checkpoint was `1d272814e6937378d53aaf2165600dde8fa0d764`; Once measurements and
 diagnostics used the pushed records checkpoint `3911f37b6b758a1119f2cba6339da3b63260a0ec`.
 
-> Status: The single final-review repair batch has complete owning proof at source
-> `22e0f2ce`: **1,048/1,048**, zero skips, and Production mirWork **5,344,379**
+> Status: Source repair checkpoint `22e0f2ce` has complete owning proof:
+> **1,048/1,048**, zero skips, and Production mirWork **5,344,379**
 > ([final repair evidence](integration-record.md#23-final-repair-owning-proof)).
-> Once evidence and every earlier failed execution remain preserved. PR77 is a
-> [draft candidate](https://github.com/RtlZeroMemory/Buk/pull/77). Final pre-check,
-> three Tier C reviews, S3 and quiet-machine GT4 remain pending. R108 requires
-> S3 and GT4 on the exact code candidate, followed by docs-only gate records and
-> Tier A review, before the owner's merge. “Landed through PR77” in the lane/spec
-> texts describes the state after that merge; it does not claim the draft is merged.
+> Exact code candidate `a0be1b5c01eb86037b26433b912cb4c9291f2c4c`, tree
+> `98149b27125db985f8eab261abde1830f2fa5d46`, passed the corrected authorized
+> full pre-check **11,067/11,067**, three independent final-r2 Tier C surfaces,
+> and authentic S3 **11,067/11,067**, zero skips, all ten steps passed.
+> [GT4](gate.md) is measured on that candidate before owner merge under R108:
+> comparator/output and carried mirWork gates are met; both host edit-time gates,
+> pathology no-regression and the 50k/50-cycle heap criterion are missed.
+> Tier A review of these four records is pending. [PR77](https://github.com/RtlZeroMemory/Buk/pull/77)
+> is an owner review/merge candidate; “landed through PR77” elsewhere describes
+> the state after merge. All earlier failed executions remain preserved.
 
 - [Integration record](integration-record.md): every merge, conflict decision, interaction fix,
   post-merge selection and the once-only integration work (FP1 §10).
-- [Coordinator decisions](coordinator-decisions.md): every ruling with its rationale.
+- [Coordinator decisions](coordinator-decisions.md): code-candidate snapshot R0–R124 with rationale; postqualification R125 is recorded in GT4 and the four-path amendment below.
+- [Measured GT4 record](gate.md): all 35 timing cells, raw paths, route/counter evidence, S3, pathology, heap, setup failures and environment deviations.
 - Member completion matrices: [AUDIT](members/audit.md), [SYNTAX](members/syntax.md),
   [DIAG](members/diag.md), [MIRID](members/mirid.md), [SYMBOLS](members/symbols.md),
   [SCC](members/scc.md), [PATH](members/path.md), [FRONT](members/front.md),
@@ -35,26 +40,121 @@ diagnostics used the pushed records checkpoint `3911f37b6b758a1119f2cba6339da3b6
 
 ## Sprint gate (spec Acceptance; plan §6)
 
-GT4 runs on the S3 code candidate before owner merge under R108 (superseding
-the earlier after-landing timing). Member and integration numbers remain
-indicative on a shared machine; neither their counters nor their timing is a
-quiet-machine M2/M3 gate receipt.
+GT4 was measured on the exact S3 code candidate before owner merge under R108
+(superseding earlier after-landing timing). The full 18-scenario comparison uses
+tracked GT1–GT3 history. Current timing/allocation cells are N=5 medians with
+min–max ranges; M1 uses three deterministic runs. Member/integration timings in
+later sections remain historical indications on a shared machine. The
+[full record](gate.md) retains all 35 M2/M3 cells, raw locations and routes.
+Timing units are seconds, allocation is decimal GB, S3 is minutes. “Unavailable”
+means no like-for-like historical row, not zero. No historical image was rebuilt.
 
-| # | Gate | Baseline (`8c1767cb`) | Sprint 1 (GT1) | Sprint 2 (GT2) | Sprint 3 (GT3) | Sprint 4 target | Sprint 4 result |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| 1 | Comparator on every pinned program and edit script | — | — | — | — | passes | combined retained ordinary/aggregate scripts, both 50k pins and negative oracle self-tests pass; final pre-check/S3 pending |
-| 2a | Host: 50k private edit | — | — | 33.27 s | 18.97 s | ≤ 4 s (LLVM one module) | quiet-machine GT4 on S3 code candidate pending; indicative20.72s, see R9 below |
-| 2b | Host: bsum private edit | — | — | 0.999 s | 0.789 s | ≤ 0.5 s | quiet-machine GT4 pending; indicative0.676s |
-| 3 | Memory plateau over 50 edit/revert cycles | — | — | — | — | plateau | four-body regression passes (+0.0751% after cycle 10); 50k/50-cycle protocol row not measured yet, belongs to GT4 |
-| 4 | Decided one-time changes only | — | — | — | — | ID1, DS1, CS-NATIVE2, MIR renumbering | [FP1 re-capture](integration-record.md#10-fp1-re-capture-and-phase1-baseline-rulings-r8-r90-r91); final diagnostics exactly 45 corpus +48 matrix DS1 changes versus 68061041, 0 phase-2 or package differences; phase-2 goldens unchanged |
-| 5 | mirWork (Production), carried from GT3 | 9,655,514 | 6,983,797 | 6,983,797 | 5,925,947 | ≤ 5.5M | combined strict numeric policy 5,344,379, distinct 1,019,595; exact unchanged phase-2 value, −581,568 versus Sprint 3; protocol M1/S3 still pending |
+| Scenario | Baseline 8c1767cb | GT1 | GT2 | GT3 | Sprint 4 target | Sprint 4 measured | Verdict |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- |
+| CLI bsum unchanged | 0.85 | 0.702 | 0.707 | 0.599 | none | 0.677845 s [0.658120–0.707569] | informative |
+| CLI bsum private edit | 3.78 | 3.153 | 3.14 | 2.623 | none | 2.983654 s [2.925749–3.066308] | informative |
+| CLI bsum first build prepared Std | unavailable | unavailable | 2.962 | 2.614 | none | 2.959479 s [2.944952–3.085906] | informative |
+| CLI Kernel edit to bsum | 9.94 | 7.89 | 3.391 | 2.709 | none | 3.219595 s [3.182225–3.306389] | informative |
+| CLI 50k private edit | 67.4 | 46.59 | 36.35 | 26.22 | none | 32.779582 s [31.875746–32.847685] | informative |
+| CLI 50k cold | 56.2 | 51.76 | 39.39 | 29.36 | none | 35.949802 s [34.177899–37.670960] | informative |
+| Host bsum unchanged | unavailable | unavailable | 0.0587 | 0.058 | none | 0.125417 s [0.114136–0.132276] | informative |
+| Host bsum private edit | unavailable | unavailable | 0.999 | 0.789 | ≤ 0.5 s | 0.652246 s [0.607380–0.696772] | missed |
+| Host bsum first build memory | unavailable | unavailable | unavailable | 0.42 | none | 0.159480 s [0.153148–0.184677] (memory) | informative |
+| Host Kernel edit to bsum | unavailable | unavailable | 1.541 | 1.152 | none | 1.134317 s [1.091712–1.174578] | informative |
+| Host 50k private edit | unavailable | unavailable | 33.27 | 18.97 | ≤ 4 s (R9) | 18.145204 s [17.944817–18.518374] | missed |
+| CLI 50k edit allocation GB | 47 | 41.6 | 41.6 | 19 | none | 21.888740 GB [21.887400–21.890370] | informative |
+| Host 50k edit allocation GB | unavailable | unavailable | unavailable | 18.3 | none | 12.755008 GB [12.755001–40.801700] | informative |
+| mirWork | 9,655,514 | 6,983,797 | 6,983,797 | 5,925,947 | ≤ 5,500,000 (GT3 carry) | 5,344,379 ×3 | met (exact work) |
+| S3 minutes | 31.5 | unavailable | 11.1 | 12 | none | 21.428986 min | informative |
+| 50k 50cycle compacted heap | unavailable | unavailable | unavailable | unavailable | ≤ 5% after cycle 10 | +32.044916% after cycle 10; 346,345,760 → 457,331,968 bytes | missed |
+| Comparator | unavailable | unavailable | unavailable | unavailable | all pinned programs/scripts pass | passes: exact S3 comparator/ordinary+aggregate/50k pins and negative oracle tests | met (S3 evidence) |
+| Decided outputs | unavailable | unavailable | unavailable | unavailable | approved one-time changes only | only the approved set; 45 corpus +48 matrix DS1 differences, no phase-2/package differences | met (reviewed output evidence) |
 
-**R9 (50k attribution).** At `2f25b663` the host 50k private edit is 18.97 s: `llvm-emit` 8.32 s
-(one LLVM module, fully re-emitted by every edit), `sf-mir-instantiate` 4.92, `sf-bind` 2.33,
-`sf-mir-lower` 1.40, `sf-hir-verify` 0.50, `sf-mir-primitive` 0.47, `link-execute` 0.34 s. With
-LLVM one module in this sprint, ≤ 4 s cannot be met while `llvm-emit` alone is 8.3 s; that cost is
-owned by PERF-PARALLEL-001 T5.4/T5.5 (and priced by its T5.7). This sprint removes the front-end and
-MIR share as far as its mechanisms reach and reports the row with this attribution.
+Prepared-Std differs from historical bsum cold builds with Std from source
+(baseline 10.17 s; GT1 8.11 s). Host cold/dependency-warm/prepared cells may use
+warmed memory products and establish no fresh CLI cold speed. GT1 has no S3
+receipt: its 14.9-minute quiet test step cannot fill end-to-end S3. GT2 host rows
+were measured after Sprint 3 on Sprint 2 compiler `efbff990` with the landed
+T3.16 route; no like-for-like GT2 host allocation is supplied in tracked history.
+Every historical window retains its environment and route limits.
+
+Exact host bsum private edit is **652.2457 ms [607.3798–696.7717]**, rounded above
+to 0.652246 s. Host 50k edit is **18.145204 s [17.944817–18.5183737]**. Every
+50k edit binds 1/replays 4,215, lowers 1 and verifies 389 (388 transient); bsum
+binds 45/lowers 82/verifies 125 (72 transient). Host 50k allocation includes the
+round 3 outlier **40,801,700,136 bytes**; median 12,755,007,912 bytes. Edit rows have
+no executable physical hits.
+
+**Timing attribution (§5.9):** 50k `llvm-emit` 9.312736 s alone exceeds 4 s;
+T5.4/T5.5 own partitioned emission/object reuse and T5.7 prices codegen. Selected
+front-end spans total 2.0334704 s, selected MIR spans 5.2265387 s, link 0.0680592 s.
+These phase medians overlap (`phaseSplitExact=false`) and are not an exact wall
+partition. Query/replay, HIR, identity translation and instance/transform costs
+remain priced in T5.8. No causal historical ratio, unmeasured saving or raised
+target is claimed.
+
+### M5 and the completed heap gate
+
+All four fixtures ran at N=5. The three successful fixtures are slower than GT3
+in the observed windows, so the no-regression check is **missed**:
+
+| Fixture | GT1 | GT2 | GT3 | GT4 median [min–max], seconds | Outcomes | Verdict |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| repeat-4096 | 0.96 | 0.99 | 0.90 | 1.108625 s [1.059104–1.206421] | ok ×5 | observed regression |
+| chained-8000 | 44.57 | 41.62 | 6.66 | 7.449487 s [7.250062–7.716377] | ok ×5 | observed regression |
+| independent-8000 | 3.59 | 3.57 | 2.58 | 3.007407 s [2.967680–3.032897] | ok ×5 | observed regression |
+| chained-generic-8000 | unavailable | unavailable | 46.09 (crash ×5) | 11.539247 s [11.352156–11.818095] | crash ×5 | known failure; no successful runtime claim |
+
+Chained-generic fails with CMP001 exit 2 and BND001 relation-budget refusal in all
+five runs, owned by RELATION-BUDGET-CAPACITY-001. Faster failure is not a
+compilation/runtime pass. Timing/PATH repricing stays at existing T5.8 and
+T5.2/T5.3 (codegen T5.7 as needed); raw errors and ranges remain in the gate.
+
+The heap probe completed all **50** 50k edit/revert cycles in one production
+`NativeBuild.buildWithSessionMeasured` route, PID 34564, one retained
+LibraryMemo/workspace, server GC, default product capacity 64 and workspace
+capacity 4. Every edit/revert executable matched model stdout/exit; all edits
+physically compiled and all reverts used permitted physical hits. Each cycle
+ended with LOH CompactOnce, forced blocking compacting gen-2 collection,
+finalizer wait, a second identical collection and `GetTotalMemory(false)` while
+the memo stayed live. Query entries stayed 14,481/14,482 with zero stale/dirty
+entries and active observations. Heap grew **+110,986,208 bytes (+32.044916%)**
+after cycle 10, from 346,345,760 to maximum cycles 11–50 457,331,968 bytes. The
+unchanged **≤5%** criterion is missed. Probe exit 1 is the completed criterion failure,
+not an infrastructure abort. Four-body HostTests cannot fill this 50k row.
+
+### Qualification and protocol limits
+
+Authentic receipt/TRX are named in [GT4](gate.md#evidence-and-environment):
+receipt SHA-256 `d2cdc5cf2559c629208bb014ac86cea49172b8907d2206d199e838c626a50734`,
+final Tier C report SHA-256 `69b10587523320912569e4532013cd47497f7205dd2a21f28f1958074cc50765`.
+M4 uses receipt interval **1285.739152 s = 21.4289858667 min**, not wrapper
+1291.3260618 s or separately timed 34.0722142 s pre-S3 grants. There is no Sprint 4
+S3 target. All 74 selected comparator/parity/host/retention S3 outcomes passed.
+M1 is compliant over 39 sources, zero violations, mirWork 5,344,379 and distinct
+work 1,019,595 ×3; wall median 22.6282033 s.
+
+Machine: uncapped Ryzen 7 9800X3D, 8 cores/16 threads, Windows 11 Pro 26200,
+SDK 10.0.303, LLD 21.1.8. Every step had fresh pre-step CPU <10%, free S3 slot
+and no active Buk build/test/host. Free commit missed the requested 16 GiB:
+M0–M5 snapshots 9.5960–11.3610 GiB, heap before/after 10.1394/9.3018 GiB.
+Unrelated resident dotnet/MSBuild PID 34000 remained, with idle checks retained;
+heap pre-step delta 0.015625 CPU seconds/4 seconds. Heap CPU 2% before/12% after;
+after-step readings are not preconditions. Private stores and inherited
+environment checks are retained. This is measured evidence with disclosed
+deviations, not fully strict protocol compliance or causal historical comparison.
+
+All failed setup is preserved and excluded: scratch compile errors, wrong RID,
+relocated graph-grant refusal, missing compiler dependency manifest and native
+lookup failures. Final probe identities are exact candidate assemblies/native/
+dependencies. Pre-validation metadata is explicitly INVALID and superseded by
+actual final hash checks; failed setup is not measured cycles or a pass.
+
+The frozen `lang.compiler-feedback-throughput` ledger stays **implemented**.
+Its pending-qualification blocker is the **12 October 2026 code-candidate
+pre-qualification checkpoint**, before reviews, corrected pre-check, S3 and GT4.
+Those executions are now complete here; owner merge, measured misses and priced
+carries remain open. No ledger promotion to validated or checkpoint edit occurs.
 
 ## Member results
 
@@ -135,13 +235,37 @@ wiring is a priced NEW mechanism. T4.10 remains measured-short.
   [GENERIC-FAILS-HEADER-ORDER-001](../../slices/GENERIC-FAILS-HEADER-ORDER-001.md) fixed here (R63).
 - Follow-ups: [NR1-TYPE-AWARE-001](../../slices/NR1-TYPE-AWARE-001.md) (R35, R69);
   PERF-PARALLEL-001 T5.7 development-build codegen cost (R73).
-- All actual phase-2 carries are priced with explicit REPAIR/NEW verdicts in
+- Existing phase-2 carries are priced with explicit REPAIR/NEW verdicts in
   [PERF-PARALLEL-001 T5.8](../../slices/PERF-PARALLEL-001.md#t58-priced-sprint-4-carries).
   The [EXPLAIN-BORROW-QUERY-001](../../slices/EXPLAIN-BORROW-QUERY-001.md) second
   carry records reachable-build versus all-materialized explain applications,
   requires today's complete-output golden first and keeps one witness/render owner.
   R97 is complete and has no candidate-wiring carry. No confirmed wrong-code
   acceptance, weaker verifier or increased budget is deferred.
-- New ledger evidence and the unchanged-state parse evidence are mapped to
-  exact passing names in `.buk/int/evidence-claims.json`. The coordinator
-  reconciles them with actual final pre-check and S3 names before clearance.
+- New ledger evidence and unchanged-state parse evidence were reconciled with
+  actual completed pre-check/S3 names; `.buk/int/evidence-claims.json` maps exact
+  passing names. The frozen ledger remains implemented as dated above.
+
+### R125 priced retention repair assignment
+
+Postqualification R125 assigns the measured **+110,986,208-byte** heap remainder
+to existing **PERF-PARALLEL-001 T5.8**, at **LibraryCompilationMemo physical-product
+retention** (T4.9 follow-up): **REPAIR** of retention ownership/representation.
+The [Sprint 4 spec amendment](../../slices/PERF-IDENTITY-001.md#r125-priced-retention-repair-assignment)
+is the tracked priced assignment within four authorized records paths; the
+later-slice spec and code-candidate coordinator snapshot are not edited. The
+snapshot covers **R0–R124**; [GT4](../../../development/decision-log.md) records R125.
+
+Attribute retained bytes and repair the owning representation while preserving
+default product capacity **64**, workspace capacity **4**, exact authority/
+admission, outputs, work/capacity, parent backing, cleanup and physical-hit
+policy. Repeat original **50k/50-cycle ≤5% post-cycle-10** compacted-heap gate,
+with eviction beyond existing capacity and cancellation/failure cleanup. No
+smaller cap, cache disabling, source/workload/GC tuning, weaker oracle or budget increase.
+
+Root object **2,750,223 bytes**, fixed queries **14,481/14,482**. Nine library
+products plus 51 root versions (**60 successful products**) are inferred from
+complete telemetry and existing below-capacity behavior, not a runtime table
+census or profiled heap attribution. Bounded warming is a hypothesis, not a
+leak finding or waiver. Timing/PATH repricing stays T5.4/T5.5/T5.7/T5.8
+(T5.2/T5.3 as appropriate); second Explain stays its own slice; R97 has no carry.
