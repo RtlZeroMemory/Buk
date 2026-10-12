@@ -475,4 +475,3 @@ stable keys are computed beside it); the MIR proof is the committed decided form
   preserve complete canonical roots ..." (its five inline sealed-phase values carry the MIR stable
   keys; the ledger missed it because the earlier selection did not run that class).
 - PHASE1 BASELINE for FRONT2 and MIRQ: any golden failure on top of it is theirs.
-
