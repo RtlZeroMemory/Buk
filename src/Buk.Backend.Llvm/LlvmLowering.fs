@@ -46,7 +46,11 @@ module internal LlvmLowering =
               Module = llvmModule
               Unit = unit }
 
-        let mir = Pipeline.value unit.Mir
+        // LLVM emits definitions in declaration order. The plan fixes that order as well
+        // as body order, so source declaration permutations cannot reorder object code.
+        let mir =
+            { Pipeline.value unit.Mir with
+                Functions = EmissionPlan.orderedFunctions plan }
 
         let bodyMir =
             { mir with

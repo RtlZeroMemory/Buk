@@ -30,6 +30,7 @@ type EmissionPlan =
           EmitStartup: bool
           ProvidedAnchor: string option
           RequiredAnchors: string list
+          OrderedFunctions: MirFunction list
           Partitions: NativePartition list }
 
 [<RequireQualifiedAccess>]
@@ -73,10 +74,15 @@ module EmissionPlan =
             (mir.Functions
              |> List.map (fun function' -> function'.FunctionId, function'.StableKey))
         |> Result.map (fun symbols ->
+            let orderedFunctions =
+                mir.Functions
+                |> List.sortWith (fun left right ->
+                    String.CompareOrdinal(FunctionKeys.text left.StableKey, FunctionKeys.text right.StableKey))
+
             let count = bucketCount mir.Functions.Length
             let buckets = Array.init count (fun _ -> ResizeArray<MirFunction>())
 
-            for function' in mir.Functions do
+            for function' in orderedFunctions do
                 buckets[bucketOf count function'.StableKey].Add function'
 
             // This complete Codegen input binds every physical read. The cache's sliced
@@ -107,17 +113,11 @@ module EmissionPlan =
               EmitStartup = emitStartup
               ProvidedAnchor = provided
               RequiredAnchors = required
+              OrderedFunctions = orderedFunctions
               Partitions =
                 partition "support" []
                 :: (buckets
-                    |> Array.mapi (fun index functions ->
-                        functions.Sort(fun left right ->
-                            String.CompareOrdinal(
-                                FunctionKeys.text left.StableKey,
-                                FunctionKeys.text right.StableKey
-                            ))
-
-                        partition $"bucket-{index:D3}" (List.ofSeq functions))
+                    |> Array.mapi (fun index functions -> partition $"bucket-{index:D3}" (List.ofSeq functions))
                     |> Array.toList) })
 
     let unit plan = plan.Unit
@@ -126,6 +126,7 @@ module EmissionPlan =
     let emitStartup plan = plan.EmitStartup
     let providedAnchor plan = plan.ProvidedAnchor
     let requiredAnchors plan = plan.RequiredAnchors
+    let orderedFunctions plan = plan.OrderedFunctions
     let partitions plan = plan.Partitions
     let partitionKey partition = partition.Key
     let functions partition = partition.Functions

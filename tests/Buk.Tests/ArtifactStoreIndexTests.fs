@@ -31,7 +31,7 @@ module private StoreIndexFixture =
     let entry (fill: byte) : LibraryArtifactStore.Entry =
         { Receipt = LibraryArtifactStore.LibraryInterface(Array.create 1000 fill)
           Objects = []
-          Object = Array.create 100 fill
+          Object = [||]
           Work = [] }
 
     let entryKey (index: int) = ContentHash.ofString $"entry-{index}"

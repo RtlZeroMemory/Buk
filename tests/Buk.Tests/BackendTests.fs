@@ -1170,8 +1170,8 @@ type BackendTests() =
 
         Assert.Empty plan.SdkLibraries
 
-    // RECURSIVE-STORAGE-001 evidence item 5 (RS4): one private reclaim routine per recursive
-    // cleanup component, named by its component index (stable: byte-identical IR across runs). A
+    // RECURSIVE-STORAGE-001 evidence item 5 (RS4): one content-named COMDAT reclaim routine per
+    // recursive cleanup component (stable: byte-identical IR across runs). A
     // linked list, a mutual forest and a generic tree at one argument are three components.
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     member _.``recursive reclaim routines are one per component with stable names``() =
@@ -1191,7 +1191,7 @@ type BackendTests() =
         let routines =
             Text.RegularExpressions.Regex.Matches(
                 first,
-                @"define private void @(__buk_helper_[0-9a-f]{64})\(i32 %0, ptr %1\)"
+                @"define linkonce_odr void @(__buk_helper_[0-9a-f]{64})\(i32 %0, ptr %1\) comdat"
             )
             |> Seq.map _.Groups[1].Value
             |> Seq.toList
@@ -1486,7 +1486,7 @@ export func Main(in storage: Allocator): i32
         Assert.Single(
             Text.RegularExpressions.Regex.Matches(
                 llvm,
-                @"define private void @__buk_helper_[0-9a-f]{64}\(i32 %0, ptr %1\)"
+                @"define linkonce_odr void @__buk_helper_[0-9a-f]{64}\(i32 %0, ptr %1\) comdat"
             )
         )
         |> ignore

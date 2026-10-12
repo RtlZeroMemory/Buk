@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member PARTS completion matrix
 
-Single writer: PARTS-g2. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
+Single writer: PARTS-g3. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
 branch `slice/perf-parallel-001-parts`, base `2d5e2a3b`. Tier C surface: LLVM
 partitions, symbols, ABI and cleanup budget. Scope/order: T5.7, T5.4, T5.5.
 [Phase A design](parts-design.md). Controlling contracts: the
@@ -23,9 +23,9 @@ executed counts and raw reports. Timings are indicative on a shared machine.
 | P7.4 | Default profile remains an owner decision | done | CODEGEN-DEFAULT1 proposed with prices; baseline unchanged pending explicit owner |
 | P4.1 | Sealed EmissionPlan from admitted Codegen only | open | New Codegen owner, fsproj dependency order, architecture ledger |
 | P4.2 | Stable symbol names retain NativeSymbols ownership | open | Public/export symbols and .bki unchanged; no dense/order keys |
-| P4.3 | Fixed hash buckets from function count | open | 1..256, power of two >= ceil(functions/64), exact hash spelling |
+| P4.3 | Fixed hash buckets from function count | done | R3 table/digest tests plus actual 65/71-function support+2-bucket emissions; g3 NativePartitions24/24 |
 | P4.4 | Membership independent of jobs/declaration order | open | Jobs 1/2/8; unrelated insertion/reorder; stable keys |
-| P4.5 | Threshold crossing deliberately repartitions | open | Zero/one functions, 64/65, power-of-two and 256-clamp boundaries |
+| P4.5 | Threshold crossing deliberately repartitions | done | NativePartitions count table covers zero/one,64/65, powers of two and overflow-safe256 clamp; g3 NativePartitions24/24 |
 | P4.6 | One support partition owns startup | open | Executable and library startup boundary |
 | P4.7 | Support owns ABI anchors and llvm.used | open | Provided/required anchors, imported neighbors, symbol tables |
 | P4.8 | Support owns runtime programs | open | Async, native-thread and callable runtime neighbors |
@@ -36,7 +36,7 @@ executed counts and raw reports. Timings are indicative on a shared machine.
 | P4.13 | Ordered multi-object LinkPlan | open | Stable support/bucket order across requests/jobs |
 | P4.14 | Library receipts carry an ordered object set | open | Authenticated exact .bki/object membership and work; no path pairing |
 | P4.15 | Same-policy fresh/incremental/serial/parallel byte parity | open | Ordered object hashes and executable bytes |
-| P4.16 | Insertion below a bucket threshold changes <=2 objects | open | Unchanged neighboring function/helper/literal objects exact |
+| P4.16 | Insertion below a bucket threshold changes <=2 objects | done | Actual71->72 scalar functions: unchanged support,1..2 changed bucket images; body edit changes exactly1; g3 NativePartitions24/24. Sliced cache emission counters remain P5.15 |
 | P4.17 | Public ABI/.bki and runtime/cleanup preserved | open | Native execution, corpus, projection and cleanup assertions |
 | P4.18 | T5.4 acceptance | open | Complete parity matrix green |
 | P4.19 | Cross-partition behavior KILL | open | Report any inlining-dependent behavioral change; policy stays decided |
@@ -71,7 +71,7 @@ executed counts and raw reports. Timings are indicative on a shared machine.
 | E6 | Strict numeric policy | open | Grants after rebuild; Production mirWork 5,344,379 unless ruled work removal |
 | E7 | Relevant M5 pathology fixtures | open | Native-phase price and no-regression evidence; known failures retained |
 | E8 | Host bsum/50k private-edit before/after | open | scale -ViaHost, A/B N >=5, one heavy run at a time |
-| E9 | check | open | Harness from assigned worktree; capped inner-loop environment |
+| E9 | check | done | g3-check-01.log passes truth, format, build,33 architecture facts, architecture/locks/scalars/diff; later code deltas require another check |
 | E10 | Final affected evidence | open | test -Affected or coordinator-authorized integration pre-check |
 | E11 | READY identity and pushed branch | open | Every row evidence-backed; tree identity; branch then frozen |
 
@@ -202,6 +202,58 @@ T5.5/cache/parallel milestone, golden refresh or default switch begins in g2.
 Remaining synthetic store fixtures and filename/IR expectations need broader
 contract migration/proof; these have not been hidden by the focused smoke.
 `check`, broad native/corpus/parity/numeric evidence and READY remain open.
+
+## Generation 3 owning proof checkpoint (WIP)
+
+The first broader store/index/Backend selection executed102,75passed/27failed,
+0skipped (TRX11e52b6144f44f07a67409595b5b6649). Failures exposed remaining
+package-v4 fixture paths, embedded root Object payloads, single-entry/render
+counts and private reclaim assertions. Fixtures now use the store directory
+owner, empty root payloads with ordered references, actual partition payloads
+for byte substitution, binary UTF-8 receipt bounds and content-named COMDAT
+reclaim definitions. Index eviction/atomicity assertions remain; cache rotation
+counts and removes every physical role. A surviving root receipt whose leaf was
+evicted is explicitly rejected as native-missing and rebuilt. The new partition
+protocol fact covers authenticated bytes/work, exact16384 receipt encoding,
+over-bound/conflicting-owner refusal, old-schema/role rejection, image mismatch
+and ordered reference round-trip/refusal.
+
+A new controlling declaration-order fact failed on the original migration:
+70 scalar functions plus Main produce support+2buckets, but reversing source
+declarations changed an image from2a8bbfc4.. to09f03295.. (TRX23a62b5e).
+LlvmDeclarations followed the original MIR list even though plan bodies were
+sorted. EmissionPlan now owns one ordinal FunctionKeys.text OrderedFunctions
+list, fills buckets from it, and LlvmLowering uses it for all local declarations
+and async signatures. This removes the per-bucket sort and fixes the actual
+LLVM definition order at its producer. No verifier, public ABI or default is
+changed; final named R4 golden classification/consolidation remains open.
+
+After that owner repair, the expanded store/index/Backend/LinkReceipt/partition/
+architecture selection executed328,327passed/1failed,0skipped (TRX2c54cf95).
+The sole failure was a mistaken test-only symbol prefix. That assertion now
+checks the exact sealed plan symbol. The final NativePartitions selection
+executed24,24passed/0failed/0skipped (TRXf377d507), including declaration-order
+byte/work parity, a one-body edit changing exactly one image, insertion71->72
+changing at most two images with unchanged support, and exact actual cleanup
+definition/type owners. Three real emitted programs spread work across two
+buckets:16383 and16384 actual charges admit;16385 returns the exact original
+LLVM003, followed by successful unrelated emission. Each successful boundary
+has64 distinct charged function owners and no support work. This is serial
+actual-emission admission proof; cached/mixed/jobs/cancellation/error-order
+proof remains open. No runtime claim is inferred from these static probes.
+
+All runs use this worktree's Release/net10.0/win-x64/Buk.Tests.dll, processor
+cap2 and MSBUILDDISABLENODEREUSE1; owning heavy runs use the existing wrapper.
+Raw logs and harness TRX summaries are under `.buk/parts/g3-*`; original failures
+remain. Initial fixture additions also exposed two F# overload annotations,
+repaired before executing their probes; failed build logs are preserved. Every
+successful rebuild reports0warnings/errors. Native broad/corpus/parity/numeric/
+and READY remain open. The g3 check checkpoint passes truth/format/build,33
+architecture facts, architecture/locks/scalars/diff; its raw log is preserved.
+T5.5 still awaits the exact reviewed BUDGET
+integration commit; whole-unit codegen identities are conservative, not sliced
+cache completion. FRONT5 retains immutable payload sharing/lifecycle ownership.
+No KILL, deferral, independent cache mechanism, golden refresh or default switch.
 
 ## Generation 1 rotation
 
