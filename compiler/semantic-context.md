@@ -227,8 +227,14 @@ and keyed lazy declaration completions participate in the same write log.
 `BodyReuse.encode`/`decode` own all declaration-relative positions (R94-a).
 `BoundRewrite` translates identities and every source range in bound trees.
 `ValueRewrite` translates the store values through cached per-type plans;
-NR1-REPLAY1 permits reflection only at this owner. An unsupported value fails
-closed with BND006. BND002 still rejects unclaimed allocations; BND003 checks
+NR1-REPLAY1 permits reflection only at this owner. Its reentrant metadata-plan
+lock covers construction and lookup, including recursive placeholders; value
+traversal runs after the lock is released. Construction failure clears all cached
+plans and their schema dependencies, so a descendant cannot retain an abandoned
+placeholder. An unresolved placeholder or unsupported value fails closed with
+BND006. Coverage follows only the requested inventory's schema dependencies,
+including absent union cases, independently of earlier unsupported-value probes.
+BND002 still rejects unclaimed allocations; BND003 checks
 the claimed identities of kept products through `BoundRewrite` before capture and fails on unmapped
 replay identities. The registered-store plan coverage, package-state audit,
 range-shift oracle and replay-versus-fresh corpus sweeps in `BodyReplayTests`

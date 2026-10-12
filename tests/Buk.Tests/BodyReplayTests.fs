@@ -20,6 +20,98 @@ open Buk.Base
 open Buk.Semantics
 open Xunit
 
+// Cold recursive schemas keep earlier corpus plans from masking first-use publication.
+type private ColdPlan<'marker> =
+    { Id: TypeId
+      Range: TextRange
+      Next: ColdPlan<'marker> option
+      Marker: 'marker option }
+
+// Malformed CLR record metadata reaches construction failure after a recursive child
+// plan has captured its parent's placeholder; neither root nor child may survive it.
+module private MalformedPlan =
+    open System.Reflection
+    open System.Reflection.Emit
+    open Microsoft.FSharp.Core
+
+    let record (builder: TypeBuilder) (fields: (string * Type) array) validConstructor =
+        let mapping = typeof<CompilationMappingAttribute>
+
+        builder.SetCustomAttribute(
+            CustomAttributeBuilder(
+                mapping.GetConstructor [| typeof<SourceConstructFlags> |],
+                [| box SourceConstructFlags.RecordType |]
+            )
+        )
+
+        let backing =
+            fields
+            |> Array.mapi (fun index (name, fieldType) ->
+                let field = builder.DefineField("_" + name, fieldType, FieldAttributes.Private)
+
+                let property =
+                    builder.DefineProperty(name, PropertyAttributes.None, fieldType, Type.EmptyTypes)
+
+                property.SetCustomAttribute(
+                    CustomAttributeBuilder(
+                        mapping.GetConstructor [| typeof<SourceConstructFlags>; typeof<int> |],
+                        [| box SourceConstructFlags.Field; box index |]
+                    )
+                )
+
+                let getter =
+                    builder.DefineMethod(
+                        "get_" + name,
+                        MethodAttributes.Public
+                        ||| MethodAttributes.SpecialName
+                        ||| MethodAttributes.HideBySig,
+                        fieldType,
+                        Type.EmptyTypes
+                    )
+
+                let il = getter.GetILGenerator()
+                il.Emit OpCodes.Ldarg_0
+                il.Emit(OpCodes.Ldfld, field)
+                il.Emit OpCodes.Ret
+                property.SetGetMethod getter
+                field)
+
+        let arguments =
+            if validConstructor then
+                fields |> Array.map snd
+            else
+                [| typeof<int> |]
+
+        let constructor =
+            builder.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, arguments)
+
+        let il = constructor.GetILGenerator()
+        il.Emit OpCodes.Ldarg_0
+        il.Emit(OpCodes.Call, typeof<obj>.GetConstructor Type.EmptyTypes)
+
+        if validConstructor then
+            backing
+            |> Array.iteri (fun index field ->
+                il.Emit OpCodes.Ldarg_0
+                il.Emit(OpCodes.Ldarg, index + 1)
+                il.Emit(OpCodes.Stfld, field))
+
+        il.Emit OpCodes.Ret
+
+    let types () =
+        let assembly =
+            AssemblyBuilder.DefineDynamicAssembly(
+                AssemblyName("MalformedPlan" + Guid.NewGuid().ToString "N"),
+                AssemblyBuilderAccess.RunAndCollect
+            )
+
+        let module' = assembly.DefineDynamicModule "records"
+        let parent = module'.DefineType("Parent", TypeAttributes.Public)
+        let child = module'.DefineType("Child", TypeAttributes.Public)
+        record parent [| "Child", child; "Id", typeof<TypeId> |] false
+        record child [| "Parent", parent |] true
+        parent.CreateType(), child.CreateType()
+
 // The package-wide binder state outside the layered stores, as observable counts and scalars: a
 // body bind may change it only where replay accounts for it (allocation cursors, the constant
 // budget a replay charges, the containment memo that refuses replay). Layered stores log their
@@ -261,6 +353,95 @@ type BodyReplayTests() =
         compared, reused, List.ofSeq violations
 
     [<Fact>]
+    member _.``simultaneous first use translates every recursive identity and range``() =
+        let mapping =
+            { BoundRewrite.identity with
+                Type = TypeId.value >> (+) 100 >> TypeId.create
+                Range =
+                    fun range ->
+                        { range with
+                            Start = range.Start + 1000 } }
+
+        let check (marker: 'marker option) =
+            let leaf =
+                { Id = TypeId.create 1
+                  Range = { Start = 10; Length = 2 }
+                  Next = None
+                  Marker = marker }
+
+            let source =
+                { leaf with
+                    Id = TypeId.create 2
+                    Next = Some leaf }
+
+            let expected =
+                { source with
+                    Id = TypeId.create 102
+                    Range = { Start = 1010; Length = 2 }
+                    Next =
+                        Some
+                            { leaf with
+                                Id = TypeId.create 101
+                                Range = { Start = 1010; Length = 2 } } }
+
+            use barrier = new Barrier(16)
+
+            let tasks =
+                Array.init 16 (fun _ ->
+                    Tasks.Task.Factory.StartNew(
+                        (fun () ->
+                            Assert.True(barrier.SignalAndWait(TimeSpan.FromSeconds 20.))
+
+                            let translation =
+                                ValueTranslation.create mapping (LayerScope()) (Dictionary<Type, obj -> obj option>())
+
+                            ValueRewrite.value translation (box source) |> unbox<ColdPlan<'marker>>),
+                        CancellationToken.None,
+                        Tasks.TaskCreationOptions.LongRunning,
+                        Tasks.TaskScheduler.Default
+                    ))
+
+            Tasks.Task.WaitAll(tasks |> Array.map (fun task -> task :> Tasks.Task))
+
+            for task in tasks do
+                Assert.Equal<ColdPlan<'marker>>(expected, task.GetAwaiter().GetResult())
+
+            let identity =
+                ValueTranslation.create BoundRewrite.identity (LayerScope()) (Dictionary<Type, obj -> obj option>())
+
+            Assert.Same(source, ValueRewrite.value identity (box source))
+
+        check (None: int option)
+        check (None: string option)
+        check (None: decimal option)
+
+    [<Fact>]
+    member _.``construction failure cannot poison root or recursive descendant retries``() =
+        let parent, child = MalformedPlan.types ()
+
+        let failures =
+            [ parent; parent; child; child ]
+            |> List.map (fun valueType -> Record.Exception(fun () -> ValueRewrite.uncovered [ valueType ] |> ignore))
+
+        for failure in failures do
+            Assert.IsType<KeyNotFoundException>(failure) |> ignore
+
+        Assert.Empty(ValueRewrite.uncovered [ typeof<LayerList<TypeId * TextRange>> ])
+
+    [<Fact>]
+    member _.``coverage belongs to the requested inventory after unsupported values``() =
+        let translation =
+            ValueTranslation.create BoundRewrite.identity (LayerScope()) (Dictionary<Type, obj -> obj option>())
+
+        let failure =
+            Assert.Throws<InvalidOperationException>(fun () ->
+                ValueRewrite.value translation (box (Action(fun () -> ()))) |> ignore)
+
+        Assert.StartsWith("BND006", failure.Message)
+        Assert.Equal<string list>([ typeof<Action>.FullName ], ValueRewrite.uncovered [ typeof<LayerList<Action>> ])
+        Assert.Empty(ValueRewrite.uncovered [ typeof<LayerList<TypeId * TextRange>> ])
+
+    [<Fact>]
     member _.``positions encode relative to their body or in layer coordinates and decode after a move``() =
         let spans = BodyReuse.spans [ 10, 20; 30, 45 ]
         let moved = BodyReuse.spans [ 10, 25; 35, 50 ]
@@ -449,8 +630,6 @@ type BodyReplayTests() =
             registrations |> Seq.sort
         )
 
-        Assert.Empty(ValueRewrite.uncovered storeTypes)
-
         let translation =
             ValueTranslation.create BoundRewrite.identity (LayerScope()) (Dictionary<Type, obj -> obj option>())
 
@@ -459,3 +638,5 @@ type BodyReplayTests() =
                 ValueRewrite.value translation (box (Action(fun () -> ()))) |> ignore)
 
         Assert.StartsWith("BND006", failure.Message)
+
+        Assert.Empty(ValueRewrite.uncovered storeTypes)

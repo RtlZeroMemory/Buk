@@ -13,10 +13,11 @@
 // can be missed when a field is added; an unchanged value is returned as the same object. A type
 // the plan cannot see through (a function, an unknown class) fails closed (BND006) instead of
 // being copied unchanged.
+// Reentrant synchronization publishes complete metadata plans; failed construction clears
+// descendants that captured a placeholder. Actual value traversal runs outside that lock.
 namespace Buk.Semantics
 
 open System
-open System.Collections.Concurrent
 open System.Collections.Generic
 open System.Linq.Expressions
 open System.Reflection
@@ -53,8 +54,11 @@ module internal ValueTranslation =
 module internal ValueRewrite =
     type private Plan = ValueTranslation -> obj -> obj
 
-    let private plans = ConcurrentDictionary<Type, Plan option>()
-    let private unsupported = ConcurrentDictionary<Type, byte>()
+    let private planGate = obj ()
+    let private plans = Dictionary<Type, Plan option>()
+    let private unsupported = HashSet<Type>()
+    let private dependencies = Dictionary<Type, HashSet<Type>>()
+    let private building = Stack<Type>()
 
     let private flags =
         BindingFlags.Public ||| BindingFlags.NonPublic ||| BindingFlags.Instance
@@ -132,23 +136,43 @@ module internal ValueRewrite =
             valueType
 
     let rec private planOf (valueType: Type) : Plan option =
-        match plans.TryGetValue valueType with
-        | true, plan -> plan
-        | _ ->
-            // A recursive type reaches its own plan through this indirection while it is built.
-            let pending = ref Unchecked.defaultof<Plan option>
+        // Monitor is reentrant: recursive schemas may capture their own placeholder, but
+        // another translator cannot obtain it before construction completes. Traversal runs
+        // after this lock is released; no compiler request or backend work is serialized here.
+        lock planGate (fun () ->
+            if building.Count > 0 then
+                dependencies[building.Peek()].Add valueType |> ignore
 
-            let deferred: Plan =
-                fun translation value ->
-                    match pending.Value with
-                    | Some plan -> plan translation value
-                    | None -> value
+            match plans.TryGetValue valueType with
+            | true, plan -> plan
+            | _ ->
+                let pending = ref None
 
-            plans[valueType] <- Some deferred
-            let plan = build valueType
-            pending.Value <- plan
-            plans[valueType] <- plan
-            plan
+                let deferred: Plan =
+                    fun translation value ->
+                        match pending.Value with
+                        | Some plan -> plan translation value
+                        | None -> invalidOp $"BND006 a binder store plan for {valueType.FullName} is incomplete"
+
+                plans[valueType] <- Some deferred
+                dependencies[valueType] <- HashSet()
+                building.Push valueType
+
+                try
+                    try
+                        let plan = build valueType
+                        pending.Value <- plan
+                        plans[valueType] <- plan
+                        plan
+                    finally
+                        building.Pop() |> ignore
+                with _ ->
+                    // A completed descendant can capture this abandoned placeholder, so
+                    // removing just the failed root would still publish poisoned plans.
+                    plans.Clear()
+                    dependencies.Clear()
+                    unsupported.Clear()
+                    reraise ())
 
     and private fieldPlan (valueType: Type) : Plan option =
         if inert valueType then None else planOf valueType
@@ -446,7 +470,7 @@ module internal ValueRewrite =
                     | Some plan -> plan translation value
                     | None -> value)
         | None ->
-            unsupported[valueType] <- 0uy
+            unsupported.Add valueType |> ignore
             Some(fun _ _ -> invalidOp $"BND006 a binder store value of type {valueType.FullName} cannot be translated")
 
     and private dynamic (translation: ValueTranslation) (value: obj) =
@@ -463,7 +487,21 @@ module internal ValueRewrite =
     /// Test seam: build every registered store's complete field plan, including empty stores
     /// and absent union cases. Unsupported types still fail only when a value reaches them.
     let uncovered (storeTypes: Type seq) =
-        for storeType in storeTypes do
-            planOf storeType |> ignore
+        lock planGate (fun () ->
+            let pending = Stack<Type>(storeTypes)
+            let reached = HashSet<Type>()
+            let missing = ResizeArray<string>()
 
-        unsupported.Keys |> Seq.map _.FullName |> Seq.sort |> Seq.toList
+            while pending.Count > 0 do
+                let valueType = pending.Pop()
+
+                if reached.Add valueType then
+                    planOf valueType |> ignore
+
+                    if unsupported.Contains valueType then
+                        missing.Add valueType.FullName
+
+                    for child in dependencies[valueType] do
+                        pending.Push child
+
+            missing |> Seq.sort |> Seq.toList)
