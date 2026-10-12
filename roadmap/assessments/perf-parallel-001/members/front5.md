@@ -25,6 +25,11 @@ physical object bytes. Generation 4 consumes S5-R28's exact shared walker;
 S5-R32 changes the shared flight contract before any parallel work/rebase.
 S5-R39 assigns the shared stable-reference catalog to MIR5; FRONT5 consumes
 the exact coordinated resolver and keeps HIR scheduling/admission ownership.
+S5-R41 approves its concrete opaque catalog/capture/recommit API, with exact
+clean source consumption still pending. S5-R40 replaces synchronous flights
+with explicit iterative tasks; compiler use still waits for reviewed BUDGET
+integration. S5-R42 ends generation 4 at the proved walker/N=5 price checkpoint,
+before the complete per-body HIR read/effect/admission mechanism.
 
 Dispositions after GO: `implemented-unverified`, `done`, `measured-short`,
 `killed`, `skipped-ruling`, `dependency`, `integration-only`, `out-of-scope`.
@@ -91,6 +96,8 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 S5-R35 ended generation 3 at the guarded seam/census checkpoint. Generation 4
 consumes the shared walker before implementing HIR products. No full-member, golden,
 parallel/jobs, retained-heap repair, S3 or BUDGET integration clearance is claimed.
+Generation 4 rotates under S5-R42 after the green N=5 records/check checkpoint;
+every unresolved matrix item above remains open, not deferred or cleared.
 
 Historical prices are provenance, not new results: complete import preparation
 36.3800 ms (50k) / 37.0536 ms (bsum); 50k HIR lower/verify 331.9244/637.0297 ms,
