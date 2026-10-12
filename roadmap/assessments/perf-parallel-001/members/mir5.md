@@ -49,6 +49,7 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 | ID.coordinates | S5-R21 mirror the FRONT5-owned SourceCoordinates descriptor at HIR-to-MIR | implemented-unverified (R29 guard/classification open) | Copied only exact corrected source regions at FRONT5 `94b677852d9cbd273591b972a807776a1b762334`; matching UncheckedMir/MirLowering transport passes 12/12 focus, 529/529 neighbors and separate InterfaceRequest4/4. Generated/template/source-free/colliding-declaration descriptors and actual earlier-body edit HIR/local/range/MIR-sourcepoint translation equal fresh lowering. S5-R29 assigns the single retained-only producer guard to FRONT5; consume that settled seam before exact new-field classification and R23's consolidated refresh. Provisional whole-map alias rewrites remain forbidden; no second relativizer or fabricated origin |
 | ID.retention | S5-R16/R29 one-shot metadata and local-walk cost | dependency(FRONT5 guard); pricing open | Source trace shows SourceBodies/Spans/SourceCoordinates are retention inputs with no ordinary native/verifier reads. FRONT5 guards the existing BodyReuseInputs.Queries.Retained producer and empty-map construction; no new flag/signature/route. StableFunctionKeys aliases the same lazy programFunctionKeys consumed by every body's and slot's native StableKey, preserving mandatory validation. G4 must prove no one-shot products/source maps and exact outputs/work/admission, price incremental imported-key completion and extra local-only typed-walk reconstruction; no price or saving is claimed yet |
 | ID.capability | S5-R33 expose the existing MIR family retention decision before identity preparation | implemented-unverified (product integration open) | `IMirFamilies.Retained` mirrors the existing `QueryExecutor.Retained` branch; in-place/unmetered false; all seven implementations migrated. Positive coordinate fixtures use independently empty retained observing binders and release them. Own focused 322/322, zero skips, TRX `20de8bf145e14eadb49ee237f4000cd7` includes explicit one-shot/retained/unmetered state assertions, six key/coordinate facts and existing query/family/work/FFI/raw-HIR neighbors. This does not implement stable products, certify the pending FRONT guard or claim zero metadata work |
+| ID.validity | S5-R34 forward the existing Query current-value validity callback through MIR families | implemented-unverified (actual maps/slices open) | Optional `current` forwarded only through `IMirFamilies.Product` and `QueryExecutor.EvaluateOrRaise` to existing `Evaluate.current`; no new validity algorithm or product table. Four adapter facts pass 4/4, no skips, TRX `0febaf89be2c4e52b396f35c6fe827c8`: one-shot/unmetered invoke no retained callbacks; positive/absent reads and unsupported-owner transience; dependency invalidation/cancellation/exception/retry; valid/refused fresh capacity owner and partial work. These synthetic captures qualify forwarding, not complete actual HIR/MIR environment slices or recommit |
 | ID.5 | Refuse reuse on absent stable keys, unmapped IDs, unsupported sharing or incomplete slices | open | Fresh owning computation remains authoritative; no stale admission or partial product publication |
 | SUB.1 | NEW: content-keyed substitution products at `MirMaterialization.substituteWithCatalog` | open | Total symbolic identities and complete normalization/catalog inputs; exact result and work |
 | SUB.2 | Deterministic publication of substitution-generated applications, callables, tuples and structural types | open | Canonical replay reproduces catalogs and current-context IDs; hit/miss/access work exact |
@@ -339,3 +340,28 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
   `.buk/perf/mir5-g4-retention-capability-trx.json`. This was a reporting-command
   error, not a failed compiler/test execution. S5-R34 forwarding is approved
   for the existing Query/MIR family methods and remains the next source change.
+- S5-R34 forwarding implemented only at the existing Query/MIR family methods;
+  all custom implementations forward the optional predicate. Production and
+  test builds pass with zero warnings/errors. Four focused adapter facts pass
+  4/4, no skips, TRX `0febaf89be2c4e52b396f35c6fe827c8`; test wall5.3s.
+  The valid/refused capacity oracle preserves the canonical phase key,
+  maximum2/observed3 and exact partial mir-work3; exception/cancellation and
+  dependency invalidation/retry pass without publishing unsupported captures.
+- Frozen R34 owning neighbors through the default heavy wrapper pass 579/579,
+  zero skips, TRX `47c4759ebbba4614b6b50ff019c70bc3`, test wall118.7s. The
+  four new adapter facts and existing query/FFI/HIR/key-coordinate/MIR-family/
+  work/body-replay/body-reuse/native-output/interface/architecture surfaces
+  executed. Raw summary and complete class census are
+  `.buk/perf/mir5-g4-current-neighbors-trx.json` and
+  `.buk/perf/mir5-g4-current-neighbor-classes.json`; log
+  `.buk/perf/mir5-g4-current-neighbors.log`. S5-R36 orders finalcheck and
+  checkpoint rotation before the full stable-map/slice/substitution owner.
+  No guarded seam, classification, stable-ID hit, timing saving or READY is
+  claimed by this API proof.
+- Final R34 checkpoint `check` passes: truth, format, reused Release build,
+  architecture33/33 (TRX `1df19a854bc44b6fb28f2e236069fa89`), ten locks,
+  scalars and diff-check. Log `.buk/perf/mir5-g4-current-check.log`.
+  S5-R36 rotation preserves all open member obligations. Current production
+  metadata remains the unguarded R27 transport; no R29 seam has been copied.
+  The new APIs qualify existing retention/validity owners only. Whole-member
+  corpus/sample/strict numeric/M5/host/jobs and stable products remain open.

@@ -35,9 +35,14 @@ type IMirFamilies =
     /// The executor's existing retention decision. Identity preparation and read logs are
     /// required only when a product can survive this request.
     abstract Retained: bool
+
     /// The product of `key`: reused when the executor retains it, else computed. `key` (and the
     /// input hash it spells) and `fingerprint` are evaluated only when products are retained.
-    abstract Product<'T> : key: (unit -> string) * compute: (unit -> 'T) * fingerprint: ('T -> ContentHash) -> 'T
+    /// `current`, when supplied, validates the stored snapshot's captured facts before Query's
+    /// existing replay/cutoff. In-place work invokes none of these retained callbacks.
+    abstract Product<'T> :
+        key: (unit -> string) * compute: (unit -> 'T) * fingerprint: ('T -> ContentHash) * ?current: ('T -> bool) -> 'T
+
     /// Declares the product being computed transient: it read or wrote state its scope owns
     /// (a shared verification catalog), so it is returned but never retained (ruling R95). A
     /// product computed in place is retained by nothing, so there it declares nothing.
@@ -91,7 +96,11 @@ module MirWork =
     let private inPlace count =
         { new IMirFamilies with
             member _.Retained = false
-            member _.Product<'T>(_: unit -> string, compute: unit -> 'T, _: 'T -> ContentHash) = compute ()
+
+            member _.Product<'T>(_: unit -> string, compute: unit -> 'T, _: 'T -> ContentHash, ?current: 'T -> bool) =
+                ignore current
+                compute ()
+
             member _.MarkTransient() = ()
             member _.Count name = count name }
 
@@ -114,14 +123,17 @@ module MirWork =
                 { new IMirFamilies with
                     member _.Retained = queries.Retained
 
-                    member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                    member _.Product<'T>
+                        (key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash, ?current: 'T -> bool)
+                        =
                         queries.EvaluateOrRaise(
                             QueryKey.create<'T> (key ()),
                             cancellation,
                             compute,
                             fingerprint,
                             QueryAccounting.Internal,
-                            QueryTransience.Propagate
+                            QueryTransience.Propagate,
+                            ?current = current
                         )
 
                     member _.MarkTransient() = queries.MarkTransient()

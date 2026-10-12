@@ -131,9 +131,11 @@ module internal MirWorkCheck =
                 { new IMirFamilies with
                     member _.Retained = work.Families.Retained
 
-                    member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                    member _.Product<'T>
+                        (key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash, ?current: 'T -> bool)
+                        =
                         demands.Value <- demands.Value + 1
-                        work.Families.Product(key, compute, fingerprint)
+                        work.Families.Product(key, compute, fingerprint, ?current = current)
 
                     member _.MarkTransient() = work.Families.MarkTransient()
                     member _.Count name = work.Families.Count name } }

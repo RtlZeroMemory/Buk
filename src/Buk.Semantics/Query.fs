@@ -1571,7 +1571,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
             compute: unit -> 'T,
             fingerprint: 'T -> ContentHash,
             accounting: QueryAccounting,
-            transience: QueryTransience
+            transience: QueryTransience,
+            ?current: 'T -> bool
         ) : 'T =
         match
             this.Evaluate<'T, string>(
@@ -1580,7 +1581,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                 (fun () -> Ok(compute ())),
                 fingerprint,
                 accounting,
-                transience
+                transience,
+                ?current = current
             )
         with
         | Ok value -> value

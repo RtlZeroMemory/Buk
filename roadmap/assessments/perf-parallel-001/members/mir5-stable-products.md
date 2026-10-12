@@ -11,7 +11,8 @@ typed walkers and metadata transport have the checkpoint evidence in the
    partially keyed retained body products. S5-R34 approves the narrow forwarding seam:
    is an optional `current` argument on the existing `EvaluateOrRaise` and
    `IMirFamilies.Product`, with unchanged lazy key/fingerprint, work replay,
-   transience, cancellation, capacity and cutoff. Implementation remains open.
+   transience, cancellation, capacity and cutoff. The forwarding and four adapter
+   facts are implemented; actual stable-map/read-slice consumers remain open.
 3. A MIR family's key binds the function/component's existing stable identity
    and normalized intrinsic input. Its stored typed product includes every
    external read and its stable owner. The executor's `current` callback must
