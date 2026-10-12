@@ -1,0 +1,125 @@
+# PERF-PARALLEL-001 member MIR5: completion matrix
+
+MIR5-g1 is the sole writer in `F:/Buk-worktrees/perf-parallel-001-mir5`,
+branch `slice/perf-parallel-001-mir5`, starting at
+`2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. Tier C surface: MIR query
+families, translation, verification and parallel MIR. The coordinator owns
+integration, the final review, full pre-check, S3, gates and publication.
+
+Contract: [Sprint 5 spec](../../../slices/PERF-PARALLEL-001.md), plan sections
+4, 5, 6, 10.1 and 10.6; MIR5 packet and writer brief; Sprint 5 S5-R1/S5-R2;
+Sprint 4 R92-R95, R100-R102 and R113-R124. The
+[design note](mir5-design.md) records the Phase A owner map and shared seams.
+Sprint 4 MIRQ, MIRID and SCC matrices are historical evidence, not this
+member's executed clearance.
+
+## State and evidence rules
+
+Phase A: no compiler or test changes, builds, tests or measurements have run.
+Every task, test and acceptance row starts `open`. After GO, dispositions are
+`done`, `implemented-unverified`, `measured-short`, `killed`,
+`dependency(owner)`, `integration-only(owner)` or `skipped-ruling(ruling)`.
+A deferral states REPAIR versus NEW, measured cost and a named destination.
+Executed evidence records candidate, exact harness command, TRX/raw path,
+executed count, result and any infrastructure retry. Timing indications use
+interleaved A/B N >= 5 with median/range and allocation where available.
+
+The current Production numeric-policy contract is mirWork **5,344,379**.
+No golden, work limit, verifier, admission or product-capacity change is implied.
+Each fresh/reused product replays exact recorded work; identities and counters
+never depend on declaration, demand or job order. All compiler commands will
+run in this worktree through `pwsh ./tools/buk.ps1`, with the inner-loop
+processor count 2 and node reuse disabled. Heavy runs use the prescribed
+two-slot wrapper, private stores and at most one heavy run from this member.
+
+## Task rows
+
+| Row | Obligation / owning mechanism | Disposition | Evidence / required result |
+| --- | --- | --- | --- |
+| A.1 | Phase A matrix and <=60-line design note committed and branch pushed | open | Planning checkpoint only; coordinator GO remains required |
+| ID.1 | NEW: total dense-to-stable maps, extending `MirIdentityRename` in `MirLocals.fs` | open | Every identity in retained MIR and its product metadata has a canonical owner; no implicit unchanged-ID fallback |
+| ID.2 | Stable translation back into the current snapshot for lowering, contracts and verification | open | Shifted re-commit equals fresh MIR, diagnostics, work and admission |
+| ID.3 | NEW: function-local environment slices at `MirLowering`, `MirSummaryScheduler`, `MirFlowVerification` | open | Record all positive/absent reads and preserve fail-closed uncovered-read handling |
+| ID.4 | Declaration/body-relative positions through the existing `BodyReuse.encode/decode` owner (R94-a) | open | Imported/source/generated metadata shifts exactly; unsupported positions refuse reuse |
+| ID.5 | Refuse reuse on absent stable keys, unmapped IDs, unsupported sharing or incomplete slices | open | Fresh owning computation remains authoritative; no stale admission or partial product publication |
+| SUB.1 | NEW: content-keyed substitution products at `MirMaterialization.substituteWithCatalog` | open | Total symbolic identities and complete normalization/catalog inputs; exact result and work |
+| SUB.2 | Deterministic publication of substitution-generated applications, callables, tuples and structural types | open | Canonical replay reproduces catalogs and current-context IDs; hit/miss/access work exact |
+| SUB.3 | Preserve R95 Refuse/Propagate/Scope until content-keyed replay proves total | open | No premature removal of transience; failure/cancellation never retained |
+| PAR.0 | Rebase once onto the coordinator-specified integration commit containing BUDGET | open | Dependency before any T5.3 implementation; update own branch with force-with-lease only |
+| PAR.1 | T5.3: contract SCC topological waves at `MirSummaryScheduler.produceWithBudgetAndWork` | open | One immutable wave input; canonical output/catalog/conformance merge; Jacobi/pass-budget outcomes identical |
+| PAR.2 | Production verification per function at `MirVerification.verifyScopedWithStructures` | open | Worker-local read logs, substitution state and borrow/crossing scratch; shared program work once |
+| PAR.3 | Specialize, primitive and codegen-ready per function under existing typed transitions and `MirPhaseChain` | open | Registry and phase admissions remain the sole scheduling/transition owners |
+| PAR.4 | Instantiation worklist over stable application keys at `MirTransforms`/`MirMaterialization` | open | New requests sorted/merged per round; no data-dependent recursive demands |
+| PAR.5 | Canonical GR1/SEM080 growth-chain decision, including a crossing within a wave | open | Same chosen application, chain, diagnostic, work and first crossing for every jobs value |
+| PAR.6 | Task-local work capture outside QueryExecutor; work/counters/products merge canonically | open | QueryExecutor stays single-threaded; capacity decided by canonical trace replay |
+| PAR.7 | Canonical diagnostic ordering, failure precedence, cancellation and failed-publication cleanup | open | Same serial first error/capacity cutoff; later diagnostics discarded as today |
+| PAR.8 | Re-entrant demands run on the waiting worker and await single-flight results | open | No fixed-pool deadlock; existing cycle and completed-external/own-SCC rules preserved |
+| FINE.1 | NEW: per-instance/finer transform products over existing transitions | open | Stable application/translation prerequisite; otherwise priced follow-up |
+| SHAPE.1 | REPAIR: existing shape check before P6 refinement at `MirAdmission`/`MirVerification` | open | Every shape/refinement pair preserves source-error precedence and full admission strength |
+| RECEIPT.1 | NEW: keyed product-work receipt dedup before removing target separation (R101) | open | Preserve exact per-package/target attribution and Production mirWork; coordinate receipt-format owner or price |
+| ONCE.1 | REPAIR: reprice remaining one-shot MIR transition overhead after PR77's family fix | open | Attribute specialize/ready/trace costs; retention-only recording gated only where exact |
+| PATH.1 | REPAIR: reprice remaining flow verification work on pathology fixtures | open | Existing flow owner, exact diagnostics/work/runtime; measured-short cost if no justified repair |
+| PATH.2 | REPAIR: reprice remaining addReclaims work on pathology fixtures | open | Existing reclaim owner and explicit backing/cleanup; no alternative borrow solver |
+| TESTFIX.1 | PR77 P3: aggregate mir-work row in ordinary retained/fresh capacity theory | open | Edited-function boundary, original success, first crossing, retry, revert/recovery and success boundary |
+
+## Behavioral, negative and boundary tests
+
+| Row | Required test / entry point | Disposition | Evidence / exact oracle |
+| --- | --- | --- | --- |
+| T.1 | Shifted re-commit oracle for all retained MIR products | open | Unrelated insertion/reorder and interning shifts; exact fresh MIR, ranges, work and admission |
+| T.2 | Stable maps: missing ID/key and unsupported metadata/sharing neighbors | open | Refusal with no stale product; covered imported, generic, closure, cleanup and generated neighbors |
+| T.3 | Function-slice positive/negative type, function, contract/body and conformance reads | open | Relevant changes invalidate; irrelevant shifts reuse; absent-to-present changes never alias |
+| T.4 | Substitution hit/miss and edited-fresh versus edited-reused work | open | Entire work map and complete catalog/MIR parity, including shared requests |
+| T.5 | Substitution normalization failure, capacity/cancellation and retry | open | No retained failure or poisoned/partial publication; R95 undeclared-parent neighbors preserved |
+| T.6 | SCC wave contracts, recursive members and exhaustion (`ContractScheduleTests`, `SummaryProductionTests`) | open | Same iterates, contracts, states, ceilings, budgets and diagnostics |
+| T.7 | Deep ordinary call chain and deep generic instance chain | open | Iterative product/worklist traversal; no stack or nesting-depth dependence |
+| T.8 | Registered function-pass own-SCC inputs and completed-callee outputs (`MirQueryFamilyTests`) | open | Both member orders and ContractRow/BodyRow; MIR089 for unfinished external components |
+| T.9 | Jobs 1/2/8, fresh/incremental, bsum | open | Diagnostics, MIR, .bki/object/executable bytes, work, counters and capacity identical |
+| T.10 | Jobs 1/2/8, fresh/incremental, 50k | open | Same complete parity oracle; explicit jobs under the process-wide budget |
+| T.11 | Jobs 1/2/8 over corpus | open | No result/diagnostic/runtime difference; member or coordinator parity composition recorded |
+| T.12 | Work limit crossed within parallel MIR functions/SCCs | open | Exact key, limit, maximum, observed, partial work and diagnostic cutoff |
+| T.13 | SEM080 growth limit crossed within an instantiation round/wave | open | Exact canonical divergence outcome and work across jobs/cache states |
+| T.14 | Re-entrant single-flight, cycle and cancellation neighbors | open | No deadlock, duplicate publication or failure retention |
+| T.15 | Ordinary capacity theory aggregate mir-work boundary (`IncrementalParityTests`) | open | Same limits on fresh/retained; output preservation and failed-workspace cleanup |
+| T.16 | Shape/refinement hostile pair matrix | open | Preserve the canonical source error and reject every hostile malformed shape |
+| T.17 | Keyed receipts Windows/Linux replay (if implemented) | open | `WorkAttribution.Exact=true`, exact per-target totals and complete request work |
+
+## Required member evidence and acceptance
+
+| Row | Obligation | Disposition | Evidence / criterion |
+| --- | --- | --- | --- |
+| E.1 | `MirQueryFamilyTests`, `MirWorkTests`, `QueryTests` and owned regressions | open | Count executed tests from this worktree's TRX |
+| E.2 | `Category=IncrementalParity` | open | Retained/fresh output, diagnostics, work/capacity and cleanup evidence |
+| E.3 | `Category=PerfParity` | open | Existing goldens unchanged absent a coordinator ruling |
+| E.4 | `Slice=architecture`, `FactProducerGate` | open | New source compile order/architecture and narrowing test-affinity rules if needed |
+| E.5 | Whole `Category=Corpus` | open | Heavy wrapper; complete executed corpus count and outcome |
+| E.6 | `Category=BorrowMatrixSample` | open | Heavy wrapper; exact executed sample and cleanup/borrow results |
+| E.7 | MIR verifier, hostile and native owning suites | open | `MirVerifierTests`, hostile admission/projection, `VerificationPolicyTests`, native borrowing/generic/cleanup cases |
+| E.8 | Grants after rebuild, strict numeric policy | open | Production mirWork exactly 5,344,379; report any proposed attributed work removal before committing |
+| E.9 | M5 repeat-4096, flat/chained 8000 and chained-generic fixtures | open | Base/candidate A/B N >= 5; wall and phase/allocation attribution; no regression |
+| E.10 | Indicative ordinary-host A/B over bsum and 50k edits | open | Private stores, owned host starts/stops, counters and median/range N >= 5 |
+| E.11 | `pwsh ./tools/buk.ps1 check` | open | Truth, format, build, architecture, locks and diff-check on final member candidate |
+| E.12 | Matrix current; commit, push and `identity`; READY report | open | Every assigned row has an evidence-backed disposition, changed paths and test entry points |
+| AC.1 | 50k cold MIR <=3 seconds at jobs 8 | open | Indicative member price; protocol gate owned by coordinator |
+| AC.2 | Equal-contract body edit re-verifies only its function | open | Functions-verified counter plus exact fresh work/MIR/admission |
+| AC.3 | bsum private edit reuses Std-instance MIR | open | Stable-product counters; complete fresh/reused parity |
+| AC.4 | One phase registration or query kind for a future optimization | open | Existing MirPhaseChain registry and typed transitions retained; no second ladder |
+| K.1 | Stop T5.3 on any job-count-dependent result | open | Report first observed divergence with exact jobs/input/results |
+| K.2 | Two failed exact-translation approaches stop that task and price it | open | Preserve attempts, failed invariant and measured cost; no weaker oracle |
+| INT.1 | Final affected/full pre-check, Tier C reviews, S3 and GT5 | open | Integration-only coordinator responsibility; member never claims this clearance |
+
+## Phase A observations and shared questions
+
+At the base, `MirIdentityRename` rewrites local/cleanup IDs, not the complete
+semantic identity graph. `MirLowered` binds a whole lowering environment;
+`Verified` binds a whole flow/borrow environment plus per-function slices.
+`MirMaterialization` owns mutable substitution catalogs, counters and interning.
+`MirSummaryScheduler` already owns SCC fixed points, kinded reads, transient
+coverage and finalized/conformance updates. `MirPhaseChain` owns the exact
+own-SCC input versus completed-external output rule. The ordinary capacity
+theory currently crosses inference-work; aggregate MIR failure remains a test
+obligation. No new implementation or execution result is claimed here.
+
+Questions to settle in GO: the shared canonical task/result/work merge
+interface; FRONT5's source-coordinate descriptor seam into MIR using the one
+BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
