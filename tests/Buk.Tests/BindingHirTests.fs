@@ -8,6 +8,7 @@ namespace Buk.Tests
 
 open System
 open System.IO
+open System.Threading
 open Buk.Base
 open Buk.Mir
 open Buk.Project
@@ -17,6 +18,33 @@ open Xunit
 
 [<Trait("Slice", "syntax")>]
 type BindingHirTests() =
+    let coordinateProgram text =
+        let context = Helpers.semanticContext ()
+        let queries = QueryExecutor(measure = true, retained = true)
+        queries.BeginRequest()
+
+        let reuse: BodyReuseInputs =
+            { Queries = queries
+              Cancellation = CancellationToken.None
+              Package = "buk.source"
+              Environment = "coordinate-fixture" }
+
+        let program =
+            Binding.bindPackageModuleWithWork
+                (Some reuse)
+                ignore
+                "buk.source"
+                None
+                None
+                None
+                context
+                (Helpers.parse text)
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+
+        queries.Release()
+        program
+
     [<Theory; Trait("Category", "HIR")>]
     [<InlineData("", false)>]
     [<InlineData("func Earlier(): i32 { return 0; } ", false)>]
@@ -27,7 +55,7 @@ type BindingHirTests() =
         (prefix: string, nested: bool)
         =
         let program =
-            Helpers.bind (
+            coordinateProgram (
                 "module Main; "
                 + prefix
                 + "func Keep[T](take value: T): T { return value; } "
@@ -36,7 +64,6 @@ type BindingHirTests() =
                    else
                        "export func Main(): i32 { return Keep(42); }")
             )
-            |> Helpers.get
 
         let hir = Hir.lower program
         let main = hir.MainFunctionId |> Option.get
@@ -160,12 +187,11 @@ type BindingHirTests() =
     [<Fact; Trait("Category", "HIR")>]
     member _.``source coordinates follow moved bodies and refuse positions in another body``() =
         let lower early =
-            Helpers.bind (
+            coordinateProgram (
                 "module Main; func Early(): i32 { "
                 + early
                 + " } export func Main(): i32 { return 42; }"
             )
-            |> Helpers.get
             |> Hir.lower
 
         let before = lower "return 0;"
@@ -193,9 +219,8 @@ type BindingHirTests() =
     [<Fact; Trait("Category", "HIR")>]
     member _.``closure and defer coordinates use their recorded declaration owner``() =
         let program =
-            Helpers.bind
+            coordinateProgram
                 "module Main; export func Main(): i32 { var value: i32 = 0; defer { value = 1; } let callback: func(): i32 = || 42; return callback(); }"
-            |> Helpers.get
 
         let hir = Hir.lower program
         let origins = program.Module.Modules.GeneratedFunctions
@@ -228,8 +253,8 @@ type BindingHirTests() =
     [<Fact; Trait("Category", "HIR")>]
     member _.``source coordinates never infer missing or header-affecting origins from ranges``() =
         let program =
-            Helpers.bind "module Main; func Header(): i32 fails { return 0; } export func Main(): i32 { return 42; }"
-            |> Helpers.get
+            coordinateProgram
+                "module Main; func Header(): i32 fails { return 0; } export func Main(): i32 { return 42; }"
 
         let hir = Hir.lower program
         let header = hir.Bodies |> List.find (fun body -> body.Name = "Header")

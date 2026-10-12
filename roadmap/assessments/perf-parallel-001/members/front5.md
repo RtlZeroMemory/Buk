@@ -18,6 +18,11 @@ S5-R17 settles PARTS's immutable native schema; S5-R19 requires native context
 samples; S5-R21 assigns the next minimal source-coordinate transport to FRONT5.
 S5-R24 repairs its declaration/application domain maintenance before MIR5 copy;
 S5-R25 assigns the sole typed HIR walker to MIR5 while FRONT5 retains admission.
+S5-R29/S5-R31 gate source descriptors at the existing retained binding boundary
+and preserve full-field fresh metadata comparisons in a newly empty retained
+executor. The [R125 census](front5-retention-census.md) attributes the miss to
+physical object bytes. S5-R28 walker consumption remains pending for generation 4;
+S5-R32 changes the shared flight contract before any parallel work/rebase.
 
 Dispositions after GO: `implemented-unverified`, `done`, `measured-short`,
 `killed`, `skipped-ruling`, `dependency`, `integration-only`, `out-of-scope`.
@@ -32,7 +37,7 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | I2 | Actual import → declaration → body bottom-layer wiring, with no dormant API or replacement route | NEW | done (structural stores) | `BindingImports.TypeLayer` is consumed; 13 maps and 2 lists share immutable lower backing and detach on first write; mutation/rollback/replay and fresh parity probes pass; derived normalization/completion remains request-local |
 | I3 | Fresh admission/authority and observed work precede reuse; consumer handles and cancellation are never retained | test | done (checkpoint) | Current overlay/wire precedes lookup, fresh capsule handles and observed sections proven; compiler/root/selection key and shifted-frontier refusal probes; broader retained authority negatives; work/numeric exact |
 | I4 | Import product publication and lifetime boundaries | test | done (checkpoint) | Final 12/12 includes failure/cancel/recovery, concurrent first use, capacity-4 eviction, shifted refusal/revert; broader native/generic/corpus oracles pass |
-| S2 | S5-R21/R24 source-coordinate descriptor transported to HIR for MIR5 | REPAIR | done (minimal seam) | [Exact regions/proof](front5-coordinate-seam.md); R24 before 0/1, after 10/10, zero skips; declarations/generated headers retain their descriptors, completed applications derive from actual template origins, imported/unknown/conflicting owners refuse. Includes shifted declarations, closure/defer, nested completion and fresh HIR admission. MIR5 owns matching MIR transport |
+| S2 | S5-R21/R24/R29/R31 source-coordinate descriptor transported to HIR for MIR5 | REPAIR | done (guarded minimal seam) | [Exact regions/proof](front5-coordinate-seam.md); R24 before 0/1, repaired 10/10, final guarded 23/23, zero skips; retained declaration/generated owners and actual template applications, unknown/conflict refusal, one-shot empty maps/no Body records with native/BKI/diagnostic/work/admission parity; all 13 BodyReplay facts preserve full-field fresh assertions. Check 33/33. MIR5 owns matching MIR transport/classification |
 | H1 | Per-body HIR lowering and verification retained with Body dependencies and exact identity/range translation | REPAIR | open | Parent ViaHost 50k edit lower/verify 350.8691/628.5427 ms, N=1 indicative; preserve verifier-only checked construction and final-fact timing |
 | H2 | Program-level HIR preparation/checks run once; post-binding facts remain inputs of body admission | REPAIR | open | Resolve Phase A HIR timing question; no early/fabricated summaries |
 | H3 | HIR identity/range and dependency matrix | test | open | Shifted re-commit; earlier/later edits; callee contracts/effects; unsafe sites; imported/generic/closure/thunk neighbors; fresh oracle |
@@ -42,9 +47,9 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | F3 | Header edit binds its actual dependents; unchanged bodies survive shifted declaration identities/ranges | acceptance | open | Parent bsum ViaHost private edit binds all 45, lowers 82, verifies 125 (72 transient); signature/lookup cause not isolated; header fixture/insertion/reorder still pending |
 | F4 | Lookup shadowing/absence and signature fan-out negative/boundary matrix | test | open | Added/removed name/member/conformance, overload candidates, failure signatures, imported neighbors and reverts |
 | F5 | Total frozen-layer identity translation and fail-closed replay | test | open | Existing `FunctionKeys`, `BoundRewrite`, `ValueRewrite`, `BodyReuse.encode/decode`; unmapped/unsupported inputs recompute and count |
-| R1 | Attribute R125 retained bytes on the original real 50k/50-cycle workload | REPAIR | open | Baseline managed heap and physical product/work/query ownership; stable query count is insufficient |
+| R1 | Attribute R125 retained bytes on the original real 50k/50-cycle workload | REPAIR | done (attribution only) | [Original 50-cycle census](front5-retention-census.md): all runtime/work oracles pass; physical byte arrays explain 99.632209% of 110,415,016 bytes growth; query/admission root counts fixed, ordered release corroborates ownership |
 | R2 | Repair physical-product retention representation/ownership with capacities 64 products and 4 workspaces | REPAIR | open | Preserve physical-hit policy, authority, admission, exact arrays/work, parent backing and cleanup |
-| R3 | Heap plateau: peak cycles 11–50 ≤ 1.05 × cycle-10 compacted heap | acceptance | open | Repeat original 50k edit/revert gate with unchanged source, GC protocol and oracles |
+| R3 | Heap plateau: peak cycles 11–50 ≤ 1.05 × cycle-10 compacted heap | acceptance | open (miss reproduced) | Current original 50-cycle run: 350,259,496 -> 460,674,512 bytes, +31.523775%; physical representation repair/recheck still required |
 | R4 | Physical-product eviction beyond capacity and workspace LRU eviction | test | open | More than 64 products / 4 workspaces; retained count, exact rematerialization, parent lifetime |
 | R5 | Cancellation, capacity, compilation failure and infrastructure failure release failed backing | test | open | Partial work remains observable; retry/revert succeeds; no cached failed product |
 | P0 | One coordinator-ordered rebase onto the BUDGET integration commit | dependency | open | Wait for named commit; force-with-lease only on this member branch |
@@ -78,6 +83,10 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | A1 | Integration cold/edit gates: 50k ≤ 8 s / ≤ 1 s; bsum edit ≤ 0.3 s / unchanged ≤ 30 ms | integration acceptance | open | Member front-end indication contributes; coordinator owns combined gate |
 | A2 | Integration S3 ≤ 16 min and full jobs × fresh/incremental/native parity | integration acceptance | open | INT/coordinator own S3 composition and native partitions; member evidence is not S3 clearance |
 | Z1 | READY: every row disposed with evidence, branch pushed, tree identity and changed paths reported | completion | open | Freeze after READY; same independent reviewer rechecks confirmed fixes |
+
+S5-R35 orders generation-3 rotation after the guarded seam/census checkpoint.
+R28's shared HIR walker is explicitly unconsumed. No full-member, golden,
+parallel/jobs, retained-heap repair, S3 or BUDGET integration clearance is claimed.
 
 Historical prices are provenance, not new results: complete import preparation
 36.3800 ms (50k) / 37.0536 ms (bsum); 50k HIR lower/verify 331.9244/637.0297 ms,

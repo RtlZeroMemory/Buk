@@ -70,3 +70,38 @@ The 5,320-row corpus/import/replay run and numeric/host sample belong to the
 preceding import checkpoint, not to this later metadata delta. This seam has
 focused evidence and its final check; it is not READY, S3, a heap gate, jobs
 parity or a new timing claim. S5-R22 orders generation-2 rotation here.
+
+S5-R29/S5-R31, 13 October 2026: the sole Binding SourceBodies producer now
+checks the existing reuse input's Queries.Retained. Ordinary one-shot maps stay
+empty. HirLowering and ImportedGenericHir return Map.empty before descriptor
+preparation when no source map exists; no new signature, flag or lowering route.
+Coordinate fixtures explicitly use retained binding. BodyReplay's fresh oracle
+uses a newly empty retained executor and asserts zero prior entries/hits/replays
+and every demand computed; all full-field comparisons remain. The actual driver
+one-shot test checks empty raw maps/no Body records, complete native outputs,
+diagnostics/work versus fresh retained/reused, emitted BKI bytes/work, ordinary
+admission and equal hostile effect-claim rejection. SOURCE-COORDINATE-TRANSPORT1
+records the deliberate internal metadata/stamp difference by mode; full hashes
+and MIR5 classification remain mandatory before goldens.
+
+Final guarded source selection 23/23, zero skips: TRX
+`95ecaacdbc0545fca6bb0b5db14c4dfd`, including all 13 BodyReplay facts (their
+corpus full-field assertions and edit/refusal sequences), eight coordinate rows,
+one actual imported completion/refusal and one direct one-shot parity fact.
+Earlier focused 11/11 TRX `16dcdf9ae01a4c50b2841506dca45180` predates the added
+emitted BKI/work assertion. Release builds have zero warnings/errors. An initial
+ImportFacts fixture indentation/format error is preserved and corrected.
+Exact guarded regions are the prior seam plus Binding SourceBodies guard,
+HirLowering's empty-source fast path and ImportedGenericHir's empty-map fast path;
+MIR5 retains its sole stable-key producer and all own transport regions. No
+R28 walker has been copied into this branch yet; successor consumes it verbatim.
+
+Guarded checkpoint `check` passes with architecture 33/33, zero skips, TRX
+`39f5b2dde8e74eca95145d780a4616d0`; raw `.buk/front5-g3/guard-check.log`.
+Exact current source regions: Binding SourceBodies guard at 1930–1946;
+HirLowering sourceCoordinates 398–430 (empty check 401), constructor field 597;
+ImportedGenericHir sourceCoordinates 1261–1277 (empty check 1262), field 1299.
+The prior BodyReuse.Coordinates/withApplications API and model fields remain
+unchanged. MIR5 copies these exact FRONT-owned regions without its own second
+producer or replacement of the mandatory stable-key map. S5-R35 closes this
+generation at the guarded checkpoint; no larger HIR migration has started.

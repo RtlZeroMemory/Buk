@@ -260,15 +260,30 @@ type ImportFactsTests() =
                     else
                         { imports with TypeLayer = None }
 
-                Binding.bindModuleWithImports
-                    imports
-                    "consumer"
-                    None
-                    None
-                    None
-                    (ImportedGenericHir.context prepared)
-                    tree
-                |> Helpers.get
+                let queries = QueryExecutor(retained = true)
+                queries.BeginRequest()
+
+                let reuse: BodyReuseInputs =
+                    { Queries = queries
+                      Cancellation = CancellationToken.None
+                      Package = "consumer"
+                      Environment = "coordinate-imports" }
+
+                let result =
+                    Binding.bindModuleWithImportsWithWork
+                        (Some reuse)
+                        ignore
+                        imports
+                        "consumer"
+                        None
+                        None
+                        None
+                        (ImportedGenericHir.context prepared)
+                        tree
+                    |> Helpers.get
+
+                queries.Release()
+                result
 
             let bind prepared shared =
                 bound prepared shared |> StructuralFingerprint.ofValue

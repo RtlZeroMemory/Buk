@@ -397,33 +397,37 @@ module internal HirLowering =
     let lower (program: ExecutableProgram) : HirProgram =
         let sourceCoordinates =
             let sources = program.Module.Modules.SourceBodies
-            let spans = sources |> Map.values |> BodyReuse.spans
 
-            let declared =
-                sources
-                |> Map.toSeq
-                |> Seq.choose (fun (identity, own) ->
-                    if BodyReuse.holds spans own then
-                        let coordinate: BodyReuse.Coordinates = { Spans = spans; Own = Some own }
-                        Some(identity, coordinate)
-                    else
-                        None)
-                |> Map.ofSeq
+            if sources.IsEmpty then
+                Map.empty
+            else
+                let spans = sources |> Map.values |> BodyReuse.spans
 
-            // ID1 records the actual enclosing declaration, including nested closure/defer
-            // origins. Neither origin ranges nor generated display names select that owner.
-            let generated =
-                program.Module.Modules.GeneratedFunctions
-                |> Map.fold
-                    (fun known identity origin ->
-                        match Map.tryFind origin.Declaration declared with
-                        | Some coordinate -> Map.add identity coordinate known
-                        | None -> known)
-                    declared
+                let declared =
+                    sources
+                    |> Map.toSeq
+                    |> Seq.choose (fun (identity, own) ->
+                        if BodyReuse.holds spans own then
+                            let coordinate: BodyReuse.Coordinates = { Spans = spans; Own = Some own }
+                            Some(identity, coordinate)
+                        else
+                            None)
+                    |> Map.ofSeq
 
-            program.Module.FunctionApplications
-            |> Seq.map (fun application -> application.FunctionId, application.TemplateFunctionId)
-            |> fun applications -> BodyReuse.withApplications applications generated
+                // ID1 records the actual enclosing declaration, including nested closure/defer
+                // origins. Neither origin ranges nor generated display names select that owner.
+                let generated =
+                    program.Module.Modules.GeneratedFunctions
+                    |> Map.fold
+                        (fun known identity origin ->
+                            match Map.tryFind origin.Declaration declared with
+                            | Some coordinate -> Map.add identity coordinate known
+                            | None -> known)
+                        declared
+
+                program.Module.FunctionApplications
+                |> Seq.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+                |> fun applications -> BodyReuse.withApplications applications generated
 
         let applicationEffects =
             [ yield!

@@ -1928,17 +1928,20 @@ module Binding =
                                                 |> Seq.filter (fst >> published.Contains)
                                                 |> Map.ofSeq
                                               SourceBodies =
-                                                let lexemes = BodyReuse.lexemes tree
-                                                let generated = generatedFunctions |> Seq.map fst |> Set.ofSeq
+                                                match reuse with
+                                                | Some inputs when inputs.Queries.Retained ->
+                                                    let lexemes = BodyReuse.lexemes tree
+                                                    let generated = generatedFunctions |> Seq.map fst |> Set.ofSeq
 
-                                                Seq.append headers syntheticHeaders
-                                                |> Seq.filter (fun header ->
-                                                    header.Syntax.InferredFailure.IsNone
-                                                    && not (generated.Contains header.FunctionId))
-                                                |> Seq.choose (fun header ->
-                                                    BodyReuse.span lexemes header.Syntax
-                                                    |> Option.map (fun span -> header.FunctionId, span))
-                                                |> Map.ofSeq
+                                                    Seq.append headers syntheticHeaders
+                                                    |> Seq.filter (fun header ->
+                                                        header.Syntax.InferredFailure.IsNone
+                                                        && not (generated.Contains header.FunctionId))
+                                                    |> Seq.choose (fun header ->
+                                                        BodyReuse.span lexemes header.Syntax
+                                                        |> Option.map (fun span -> header.FunctionId, span))
+                                                    |> Map.ofSeq
+                                                | _ -> Map.empty
                                               ClosureEnvironments =
                                                 let published =
                                                     bound.Types @ (bound.TypeTemplates |> List.map _.Definition)
