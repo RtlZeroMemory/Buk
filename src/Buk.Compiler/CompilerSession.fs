@@ -135,10 +135,6 @@ type internal CompilerSession
         MirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) generic
         >> CompilerFailure.localize snapshot.Sources
 
-    let query key compute fingerprint =
-        queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint)
-        |> CompilerFailure.ofQueryResult
-
     // The request's verification policy for this package (decision VC1); an invalid setting
     // refuses every MIR demand of the session.
     let verification =
@@ -200,6 +196,21 @@ type internal CompilerSession
           LoaderProfile = snapshot.Profile
           Target = snapshot.Target
           ToolchainIdentity = snapshot.ToolchainIdentity }
+
+    // Every own-session product binds the complete semantic input scope (H2-SCOPE1/R112),
+    // including a second session on the same snapshot. Forcing the existing ImportScope
+    // captures and checks current authority before a cached success can be returned.
+    let snapshotKey =
+        lazy
+            ("@"
+             + DriverKey.hash (
+                 [ ContentHash.value snapshot.Identity; inputs.Policy ]
+                 @ inputs.ImportScope.Value
+             ))
+
+    let query key compute fingerprint =
+        queries.Evaluate(QueryKey.create (key + snapshotKey.Value), cancellation, compute, fingerprint)
+        |> CompilerFailure.ofQueryResult
 
     let driver =
         CompilationDriver(

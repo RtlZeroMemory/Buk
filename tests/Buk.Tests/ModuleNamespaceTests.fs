@@ -38,7 +38,7 @@ type ModuleNamespaceTests() =
             |> Parser.parsePackage
 
         Assert.Empty tree.Diagnostics
-        let scope, problems = ModuleScope.create tree imported
+        let scope, problems = ModuleScope.create (LayerScope()) tree imported
         Assert.Empty problems
 
         let range name =

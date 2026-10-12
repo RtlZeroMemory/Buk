@@ -332,10 +332,28 @@ module internal NativeBuild =
         measure
         =
         let started: QueryExecutor option ref = ref None
+        // The request's executor: a compile host's retained executor of this workspace (T4.9), or a
+        // request executor. Completion keeps the products a completed request reached.
+        let mutable complete: bool -> bool -> unit = fun _ _ -> ()
+        let mutable physicalCacheHit = false
 
         session
         |> Result.bind (fun (session, linker) ->
-            compilationWorkMeasured session.Request session.Queries.Limits (measure <> WorkMeasure.Unmeasured)
+            let queries, completion =
+                LibraryCompilationMemo.workspaceQueries
+                    libraries
+                    (String.Join(
+                        "|",
+                        [ "build"
+                          PackageSources.manifest session.Snapshot.Sources
+                          session.Snapshot.Profile ]
+                    ))
+                    session.Queries.Limits
+                    (measure <> WorkMeasure.Unmeasured)
+
+            complete <- completion
+
+            compilationWorkOn session.Request queries
             |> Result.map (fun work ->
                 let work =
                     { work with
@@ -547,6 +565,10 @@ module internal NativeBuild =
 
                     authorityBracketed authorityInputs (FfiBindgen.capturedInputs authority) (fun () -> physical) ()
                     |> Result.bind (fun (artifact, executableKey) ->
+                        // Preparation can demand Parse/Imports even when the executable product
+                        // serves the root whole. Those reaches do not replace semantic backing.
+                        physicalCacheHit <- produced.IsNone
+
                         let inspection =
                             lazy
                                 (match produced with
@@ -816,6 +838,17 @@ module internal NativeBuild =
             with
             | :? OperationCanceledException -> Error CompilationCancelled
             | problem -> Error(InfrastructureFailure $"CMP001 {problem}"))
+        |> fun outcome ->
+            // A completed request (built, or rejected with source diagnostics) keeps its products;
+            // cancellation, capacity and compiler or infrastructure failures drop them (HOST1).
+            complete
+                (match outcome with
+                 | Ok _
+                 | Error(UserDiagnostics _) -> true
+                 | Error _ -> false)
+                physicalCacheHit
+
+            outcome
         |> Result.mapError (fun failure -> failure, started.Value)
 
     // Root failures leave the build in the root package's member-file coordinates. A failure

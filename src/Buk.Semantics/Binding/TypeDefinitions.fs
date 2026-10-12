@@ -751,6 +751,10 @@ module internal TypeDefinitions =
             | _ -> None
 
         let name, kind = builtinShape application.Arguments storage builtin
+        let (ApplicationState(scope, _)) = state
+        // The completed definition is one keyed entry of the body that demands it (as a declared
+        // materialization), so a later body's read records whether it was there.
+        scope.Open(DerivedKey("materialization", [ IdentityClaim.ofType application.TypeId ]))
 
         addApplication
             state
@@ -771,6 +775,8 @@ module internal TypeDefinitions =
                Cases = []
                FiniteScalar = None
                Origin = SyntheticOrigin.range })
+
+        scope.Close()
 
     let tryBuiltinApplicationShape
         (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)

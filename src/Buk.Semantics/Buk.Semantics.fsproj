@@ -18,6 +18,7 @@
     <Compile Include="SemanticModel.fs" />
     <Compile Include="BoundRewrite.fs" />
     <Compile Include="StableIdentity.fs" />
+    <Compile Include="ValueRewrite.fs" />
     <Compile Include="SemanticIdentity.fs" />
     <Compile Include="PatternCoverage.fs" />
     <Compile Include="Meta.fs" />
@@ -72,6 +73,7 @@
     <Compile Include="Binding/FunctionSummaries.fs" />
     <Compile Include="Binding/ExecutionBinding.fs" />
     <Compile Include="Binding/EntryFailureBinding.fs" />
+    <Compile Include="Binding/BodyReuse.fs" />
     <Compile Include="Binding/BinderNodes.fs" />
     <Compile Include="Binding/Binding.fs" />
     <Compile Include="FunctionKeys.fs" />

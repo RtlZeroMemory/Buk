@@ -19,6 +19,11 @@
 // declaration layer. An entry lists the identities it claims and the entries its creation
 // created or read, so a hit re-emits the whole entry. A body frame journals nothing; at its
 // end every identity the frame allocated must be claimed by a keyed entry (fail closed).
+// When the binding keeps body products across requests (FRONT2, T4.7 d), a body frame also logs
+// every layered-store write as data (`LayerWrite`), attributed to the keyed entry being created
+// or to the body: a replay re-applies an entry's writes only when it allocates the entry, and the
+// body's own writes always. Stores are found again by locator: a root store by its registration
+// ordinal, a store held in a map by its parent and key.
 namespace Buk.Semantics
 
 open System.Collections
@@ -39,8 +44,55 @@ type OverlayKey =
     /// among the body's owned entries of that role. Never shared, never deduplicated.
     | OwnedKey of role: string
 
+/// Where a layered store is found in one package binding: a root store by its registration
+/// ordinal in the scope (roots are created in a fixed order before any body binds), or the store
+/// held as the value of a map entry, by that map and the entry's key.
+type StoreLocator =
+    | RootStore of int
+    | ChildStore of parent: StoreLocator * key: obj
+    /// A store created inside a body frame and not yet placed in a map: never logged.
+    | PendingStore
+
+/// One write a body frame made to a layered store, as data (keys and values boxed).
+type LayerWrite =
+    | MapAdd of StoreLocator * key: obj * value: obj
+    | MapSet of StoreLocator * key: obj * value: obj
+    | MapRemove of StoreLocator * key: obj
+    /// A first-wins offer: `value` is added under `key` when the key is absent. Logged whether or
+    /// not it added, so a replay decides again against the stores as they stand.
+    | MapOffer of StoreLocator * key: obj * value: obj
+    | MapClear of StoreLocator
+    | SetAdd of StoreLocator * value: obj
+    | SetRemove of StoreLocator * value: obj
+    | ListAdd of StoreLocator * value: obj
+    | ListAddRange of StoreLocator * values: obj array
+    | ListSet of StoreLocator * index: int * value: obj
+    | ListClear of StoreLocator
+    /// The value a map holds under `key` was mutated in place with `value` (a typed mutation
+    /// its store owner defines: a mutable field set, or an item added when absent).
+    | MapMutated of StoreLocator * key: obj * value: obj * mutation: StoreMutation
+
+/// An in-place mutation of a store value: its name (diagnostics) and how it applies a translated
+/// argument to the held value. Defined by the store's owner next to the mutable field.
+and StoreMutation =
+    { Name: string
+      Apply: obj -> obj -> unit }
+
+/// A layered store as replay sees it: its locator, whether it is a body-owned output list
+/// (appended per body in commit order, never deduplicated), and the replay of one logged write
+/// whose keys and values `translate` maps into this binding.
+[<AllowNullLiteral>]
+type ILayerStore =
+    abstract Locator: StoreLocator with get, set
+    abstract BodyOwned: bool
+    abstract Describe: string
+    /// The store held under `key` (a map of stores), when present.
+    abstract Child: key: obj -> ILayerStore option
+    abstract Replay: write: LayerWrite * translate: (obj -> obj) -> unit
+
 /// One keyed overlay entry: the identities it claims and the entries its creation created or
-/// read, in order. Its primary identity is its first claim.
+/// read, in order, and (when the scope logs writes) the store writes its creation made. Its
+/// primary identity is its first claim.
 [<AllowNullLiteral>]
 type OverlayEntry(key: OverlayKey) =
     member _.Key = key
@@ -50,6 +102,7 @@ and OverlayEvent =
     | Claimed of IdentityClaim
     | Created of OverlayEntry
     | Referenced of OverlayEntry
+    | Wrote of LayerWrite
 
 /// The frames of one package binding. Writes made while a speculative frame is open are
 /// journaled and undone when the frame is discarded; committed frames keep their writes.
@@ -64,8 +117,15 @@ type LayerScope() =
     let creating = Stack<OverlayEntry>()
     let touched = HashSet<OverlayEntry>(HashIdentity.Reference)
     let created = ResizeArray<OverlayEntry>()
+    let stores = ResizeArray<ILayerStore>()
     let mutable frontier: SemanticContext option = None
+    let mutable importFrontier: SemanticContext option = None
     let mutable body: ResizeArray<OverlayEvent> = null
+    let mutable logWrites = false
+    let mutable detached = false
+    let mutable attached = 0
+    let createdHere = HashSet<IdentityClaim>()
+    let mutable unreplayable: string option = None
 
     let append event =
         if creating.Count > 0 then
@@ -85,6 +145,121 @@ type LayerScope() =
     /// The frozen declaration layer's frontier, once frozen.
     member _.Frontier = frontier
 
+    /// Records the bottom layer (rulings R23, R49): the imports' allocation frontier the
+    /// declaration layer starts from. Identities below it belong to the import layer.
+    member _.FreezeImports(context: SemanticContext) = importFrontier <- Some context
+
+    /// The import layer's frontier, once recorded.
+    member _.ImportFrontier = importFrontier
+
+    /// Whether body frames log their layered-store writes (a binding that keeps body products).
+    member _.LogWrites
+        with get () = logWrites
+        and set value = logWrites <- value
+
+    /// Registers a store; a store created outside a body frame is a root store.
+    member _.Register(store: ILayerStore) =
+        if isNull body && not detached then
+            store.Locator <- RootStore stores.Count
+            stores.Add store
+        else
+            store.Locator <- PendingStore
+
+    /// The store a locator names in this binding; `translate` maps a logged key into it.
+    member this.Resolve(locator: StoreLocator, translate: obj -> obj) : ILayerStore =
+        match locator with
+        | RootStore index when index < stores.Count -> stores[index]
+        | RootStore index -> invalidOp $"BND005 a replayed write names root store {index} that this binding lacks"
+        | ChildStore(parent, key) ->
+            match this.Resolve(parent, translate).Child(translate key) with
+            | Some store -> store
+            | None -> invalidOp "BND005 a replayed write names a child store this binding lacks"
+        | PendingStore -> invalidOp "BND005 a replayed write names a store that was never placed"
+
+    /// Logs one write of a store while a logging body frame records. A write to a shared store
+    /// outside a keyed entry makes the body's product unreplayable: whether a fresh bind makes it
+    /// can depend on what earlier bodies wrote, which no sharing signature records.
+    /// A `bodyDetermined` write (an in-place mutation whose occurrence depends only on the body's
+    /// own syntax) never refuses.
+    member _.Wrote(store: ILayerStore, write: LayerWrite, ?bodyDetermined: bool) =
+        if logWrites && not (isNull body) then
+            match store.Locator with
+            | PendingStore -> ()
+            | _ ->
+                if
+                    creating.Count = 0
+                    && attached = 0
+                    && not store.BodyOwned
+                    && not (defaultArg bodyDetermined false)
+                    && unreplayable.IsNone
+                then
+                    unreplayable <- Some $"shared write outside an entry: {store.Describe}"
+
+                body.Add(Wrote write)
+
+    /// Whether a body frame logging its writes is open.
+    member _.Logging = logWrites && not (isNull body)
+
+    /// Why the body frame being recorded cannot be replayed, if it cannot.
+    member _.Unreplayable = unreplayable
+
+    /// Marks the body frame being recorded unreplayable.
+    member _.RefuseReplay(reason: string) =
+        if not (isNull body) && unreplayable.IsNone then
+            unreplayable <- Some reason
+
+    /// Runs `action` with store registration detached: a store it creates (a translated nested
+    /// store of a kept or replayed product) is never a root store.
+    member _.Detached(action: unit -> 'T) =
+        let previous = detached
+        detached <- true
+
+        try
+            action ()
+        finally
+            detached <- previous
+
+    /// Runs `action` as part of creating the entry whose primary identity is `primary`, when this
+    /// body frame created that entry: writes the creation implies later in the body (adopting a
+    /// generated application) are then the entry's consequences, not shared writes of the body.
+    member _.Within(primary: IdentityClaim, action: unit -> 'T) =
+        if not (isNull body) && createdHere.Contains primary then
+            attached <- attached + 1
+
+            try
+                action ()
+            finally
+                attached <- attached - 1
+        else
+            action ()
+
+    /// Whether the body frame being recorded created the entry whose primary identity is `primary`.
+    member _.CreatedHere(primary: IdentityClaim) =
+        not (isNull body) && createdHere.Contains primary
+
+    /// The registered entry whose primary identity is `primary`.
+    member _.TryEntry(primary: IdentityClaim) =
+        match entries.TryGetValue primary with
+        | true, entry -> Some entry
+        | _ -> None
+
+    /// The registered derived entry of a role and subjects.
+    member _.TryDerived(role: string, subjects: IdentityClaim list) =
+        match derived.TryGetValue((role, subjects)) with
+        | true, entry -> Some entry
+        | _ -> None
+
+    /// Registers an entry a replayed product contributes, so later bodies' reads touch it.
+    member _.Adopt(entry: OverlayEntry) =
+        match entry.Key with
+        | DerivedKey(role, subjects) -> derived[(role, subjects)] <- entry
+        | ShapeKey
+        | OwnedKey _ -> ()
+
+        match Seq.tryHead entry.Events with
+        | Some(Claimed primary) -> entries[primary] <- entry
+        | _ -> ()
+
     /// Whether a body frame is recording its touch sequence.
     member _.Recording = not (isNull body)
 
@@ -96,6 +271,8 @@ type LayerScope() =
         body <- ResizeArray()
         touched.Clear()
         created.Clear()
+        createdHere.Clear()
+        unreplayable <- None
 
     /// Closes a body frame and returns its touch sequence. Every identity the frame allocated
     /// between `before` and `after`, locals and cleanups excepted (body ordinals), must be
@@ -111,7 +288,8 @@ type LayerScope() =
                 match event with
                 | Claimed claim -> claimed.Add claim |> ignore
                 | Created _
-                | Referenced _ -> ()
+                | Referenced _
+                | Wrote _ -> ()
 
         for domain in
             [ TypeDomain
@@ -130,6 +308,7 @@ type LayerScope() =
         body <- null
         touched.Clear()
         created.Clear()
+        createdHere.Clear()
         events
 
     /// Closes a body frame whose binding failed: its sequence is dropped (the package
@@ -139,6 +318,7 @@ type LayerScope() =
         creating.Clear()
         touched.Clear()
         created.Clear()
+        createdHere.Clear()
 
     /// Starts creating a keyed entry; claims and nested touches attach to it until `Close`.
     member _.Open(key: OverlayKey) =
@@ -172,6 +352,11 @@ type LayerScope() =
                 | OwnedKey _ -> invalidOp "BND002 a keyed overlay entry claims no identity"
 
             created.Add entry
+
+            match Seq.tryHead entry.Events with
+            | Some(Claimed primary) -> createdHere.Add primary |> ignore
+            | _ -> ()
+
             touched.Add entry |> ignore
             append (Created entry)
 
@@ -238,11 +423,38 @@ type LayerScope() =
         finally
             this.Discard()
 
-/// A dictionary whose writes are journaled by its scope.
-type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K, 'V>) =
-    new(scope) = LayerMap<'K, 'V>(scope, Dictionary<'K, 'V>())
+/// A dictionary whose writes are journaled by its scope and logged by a logging body frame.
+type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K, 'V>, _registered: unit) =
+    static let holdsStores = typeof<ILayerStore>.IsAssignableFrom typeof<'V>
 
-    new(scope, items: seq<KeyValuePair<'K, 'V>>) = LayerMap<'K, 'V>(scope, Dictionary<'K, 'V>(items))
+    let mutable locator = PendingStore
+    let mutable owned = false
+    let mutable journaled = true
+
+    let place (key: 'K) (value: 'V) =
+        if holdsStores then
+            match box value with
+            | :? ILayerStore as child -> child.Locator <- ChildStore(locator, box key)
+            | _ -> ()
+
+    new(scope: LayerScope, table: Dictionary<'K, 'V>) as this =
+        LayerMap<'K, 'V>(scope, table, ())
+        then scope.Register this
+
+    new(scope: LayerScope) = LayerMap<'K, 'V>(scope, Dictionary<'K, 'V>())
+
+    new(scope: LayerScope, items: seq<KeyValuePair<'K, 'V>>) = LayerMap<'K, 'V>(scope, Dictionary<'K, 'V>(items))
+
+    /// Marks the map a body-owned output (see ILayerStore).
+    member this.Owned() =
+        owned <- true
+        this
+
+    /// Exempts the map from speculative frames: its writes survive a discarded frame (they are
+    /// still logged for a kept body product).
+    member this.Unjournaled() =
+        journaled <- false
+        this
 
     member _.Count = table.Count
     member _.Keys = table.Keys
@@ -251,11 +463,15 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
 
     member _.TryGetValue(key, [<System.Runtime.InteropServices.Out>] value: byref<'V>) = table.TryGetValue(key, &value)
 
-    member _.Add(key, value) =
+    member this.Add(key, value) =
         table.Add(key, value)
+        place key value
 
-        if scope.Journaling then
+        if journaled && scope.Journaling then
             scope.Record(fun () -> table.Remove key |> ignore)
+
+        if scope.Logging then
+            scope.Wrote(this, MapAdd(locator, box key, box value))
 
     member this.TryAdd(key, value) =
         if table.ContainsKey key then
@@ -264,18 +480,35 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
             this.Add(key, value)
             true
 
-    member _.Item
+    /// Adds `value` under `key` when the key is absent (first wins). The caller ignores whether it
+    /// added and calls it only as the body being bound demands, so a replay re-offers it.
+    member this.Offer(key: 'K, value: 'V) =
+        if not (table.ContainsKey key) then
+            table.Add(key, value)
+            place key value
+
+            if journaled && scope.Journaling then
+                scope.Record(fun () -> table.Remove key |> ignore)
+
+        if scope.Logging then
+            scope.Wrote(this, MapOffer(locator, box key, box value), true)
+
+    member this.Item
         with get key = table[key]
         and set key value =
-            if scope.Journaling then
+            if journaled && scope.Journaling then
                 match table.TryGetValue key with
                 | true, previous -> scope.Record(fun () -> table[key] <- previous)
                 | _ -> scope.Record(fun () -> table.Remove key |> ignore)
 
             table[key] <- value
+            place key value
 
-    member _.Clear() =
-        if scope.Journaling then
+            if scope.Logging then
+                scope.Wrote(this, MapSet(locator, box key, box value))
+
+    member this.Clear() =
+        if journaled && scope.Journaling then
             let previous = Seq.toArray table
 
             scope.Record(fun () ->
@@ -286,16 +519,59 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
 
         table.Clear()
 
-    member _.Remove(key: 'K) =
+        if scope.Logging then
+            scope.Wrote(this, MapClear locator)
+
+    member this.Remove(key: 'K) =
         match table.TryGetValue key with
         | true, previous ->
             table.Remove key |> ignore
 
-            if scope.Journaling then
+            if journaled && scope.Journaling then
                 scope.Record(fun () -> table.Add(key, previous))
+
+            if scope.Logging then
+                scope.Wrote(this, MapRemove(locator, box key))
 
             true
         | _ -> false
+
+    /// Logs that the value held under `key` was mutated in place by `mutation` with `value`. The
+    /// caller made the mutation and journals its undo, and guarantees that whether it happens
+    /// depends only on the body being bound (an item of the body's own positions added when
+    /// absent, a set inside the entry the body creates). A replay applies it to the held value,
+    /// which may already hold it (a kept value is captured when its body ends), so a mutation
+    /// is idempotent.
+    member this.Mutated(key: 'K, value: obj, mutation: StoreMutation) =
+        if scope.Logging then
+            scope.Wrote(this, MapMutated(locator, box key, value, mutation), true)
+
+    interface ILayerStore with
+        member _.Locator
+            with get () = locator
+            and set value = locator <- value
+
+        member _.BodyOwned = owned
+        member _.Describe = $"LayerMap<{typeof<'K>.Name}, {typeof<'V>.Name}>"
+
+        member _.Child(key: obj) =
+            match table.TryGetValue(unbox<'K> key) with
+            | true, value ->
+                match box value with
+                | :? ILayerStore as child -> Some child
+                | _ -> None
+            | _ -> None
+
+        member this.Replay(write, translate) =
+            match write with
+            | MapAdd(_, key, value) -> this.Add(unbox<'K> (translate key), unbox<'V> (translate value))
+            | MapSet(_, key, value) -> this[unbox<'K> (translate key)] <- unbox<'V> (translate value)
+            | MapRemove(_, key) -> this.Remove(unbox<'K> (translate key)) |> ignore
+            | MapOffer(_, key, value) -> this.Offer(unbox<'K> (translate key), unbox<'V> (translate value))
+            | MapClear _ -> this.Clear()
+            | MapMutated(_, key, value, mutation) ->
+                mutation.Apply (box table[unbox<'K> (translate key)]) (translate value)
+            | _ -> invalidOp $"BND005 a replayed write does not fit {(this :> ILayerStore).Describe}"
 
     interface IReadOnlyDictionary<'K, 'V> with
         member _.Count = table.Count
@@ -314,28 +590,61 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
     interface IEnumerable with
         member _.GetEnumerator() = (table :> IEnumerable).GetEnumerator()
 
-/// A hash set whose writes are journaled by its scope.
-type LayerSet<'T when 'T: equality>(scope: LayerScope, table: HashSet<'T>) =
-    new(scope) = LayerSet<'T>(scope, HashSet<'T>())
+/// A hash set whose writes are journaled by its scope and logged by a logging body frame.
+type LayerSet<'T when 'T: equality>(scope: LayerScope, table: HashSet<'T>, _registered: unit) =
+    let mutable locator = PendingStore
+    let mutable owned = false
+
+    new(scope: LayerScope, table: HashSet<'T>) as this =
+        LayerSet<'T>(scope, table, ())
+        then scope.Register this
+
+    new(scope: LayerScope) = LayerSet<'T>(scope, HashSet<'T>())
+
+    /// Marks the set a body-owned output (see ILayerStore).
+    member this.Owned() =
+        owned <- true
+        this
 
     member _.Count = table.Count
     member _.Contains value = table.Contains value
 
-    member _.Add value =
+    member this.Add value =
         let added = table.Add value
 
         if added && scope.Journaling then
             scope.Record(fun () -> table.Remove value |> ignore)
 
+        if added && scope.Logging then
+            scope.Wrote(this, SetAdd(locator, box value))
+
         added
 
-    member _.Remove value =
+    member this.Remove value =
         let removed = table.Remove value
 
         if removed && scope.Journaling then
             scope.Record(fun () -> table.Add value |> ignore)
 
+        if removed && scope.Logging then
+            scope.Wrote(this, SetRemove(locator, box value))
+
         removed
+
+    interface ILayerStore with
+        member _.Locator
+            with get () = locator
+            and set value = locator <- value
+
+        member _.BodyOwned = owned
+        member _.Describe = $"LayerSet<{typeof<'T>.Name}>"
+        member _.Child _ = None
+
+        member this.Replay(write, translate) =
+            match write with
+            | SetAdd(_, value) -> this.Add(unbox<'T> (translate value)) |> ignore
+            | SetRemove(_, value) -> this.Remove(unbox<'T> (translate value)) |> ignore
+            | _ -> invalidOp $"BND005 a replayed write does not fit {(this :> ILayerStore).Describe}"
 
     interface IEnumerable<'T> with
         member _.GetEnumerator() =
@@ -344,15 +653,28 @@ type LayerSet<'T when 'T: equality>(scope: LayerScope, table: HashSet<'T>) =
     interface IEnumerable with
         member _.GetEnumerator() = (table :> IEnumerable).GetEnumerator()
 
-/// An append-ordered list whose writes are journaled by its scope.
-type LayerList<'T>(scope: LayerScope, items: ResizeArray<'T>) =
-    new(scope) = LayerList<'T>(scope, ResizeArray<'T>())
+/// An append-ordered list whose writes are journaled by its scope and logged by a logging body
+/// frame.
+type LayerList<'T>(scope: LayerScope, items: ResizeArray<'T>, _registered: unit) =
+    let mutable locator = PendingStore
+    let mutable owned = false
 
-    new(scope, initial: seq<'T>) = LayerList<'T>(scope, ResizeArray<'T>(initial))
+    new(scope: LayerScope, items: ResizeArray<'T>) as this =
+        LayerList<'T>(scope, items, ())
+        then scope.Register this
+
+    new(scope: LayerScope) = LayerList<'T>(scope, ResizeArray<'T>())
+
+    new(scope: LayerScope, initial: seq<'T>) = LayerList<'T>(scope, ResizeArray<'T>(initial))
+
+    /// Marks the list a body-owned output (see ILayerStore).
+    member this.Owned() =
+        owned <- true
+        this
 
     member _.Count = items.Count
 
-    member _.Item
+    member this.Item
         with get index = items[index]
         and set index value =
             let previous = items[index]
@@ -361,28 +683,58 @@ type LayerList<'T>(scope: LayerScope, items: ResizeArray<'T>) =
             if scope.Journaling then
                 scope.Record(fun () -> items[index] <- previous)
 
-    member _.Add value =
+            if scope.Logging then
+                scope.Wrote(this, ListSet(locator, index, box value))
+
+    member this.Add value =
         items.Add value
 
         if scope.Journaling then
             scope.Record(fun () -> items.RemoveAt(items.Count - 1))
 
-    member _.AddRange(values: seq<'T>) =
+        if scope.Logging then
+            scope.Wrote(this, ListAdd(locator, box value))
+
+    member this.AddRange(values: seq<'T>) =
         let first = items.Count
         items.AddRange values
 
         if scope.Journaling then
             scope.Record(fun () -> items.RemoveRange(first, items.Count - first))
 
-    member _.Clear() =
+        if scope.Logging then
+            let added = Array.init (items.Count - first) (fun index -> box items[first + index])
+            scope.Wrote(this, ListAddRange(locator, added))
+
+    member this.Clear() =
         if scope.Journaling then
             let previous = items.ToArray()
             scope.Record(fun () -> items.AddRange previous)
 
         items.Clear()
 
+        if scope.Logging then
+            scope.Wrote(this, ListClear locator)
+
     member _.ToArray() = items.ToArray()
     member _.Exists predicate = items.Exists predicate
+
+    interface ILayerStore with
+        member _.Locator
+            with get () = locator
+            and set value = locator <- value
+
+        member _.BodyOwned = owned
+        member _.Describe = $"LayerList<{typeof<'T>.Name}>"
+        member _.Child _ = None
+
+        member this.Replay(write, translate) =
+            match write with
+            | ListAdd(_, value) -> this.Add(unbox<'T> (translate value))
+            | ListAddRange(_, values) -> this.AddRange(values |> Array.map (translate >> unbox<'T>))
+            | ListSet(_, index, value) -> this[index] <- unbox<'T> (translate value)
+            | ListClear _ -> this.Clear()
+            | _ -> invalidOp $"BND005 a replayed write does not fit {(this :> ILayerStore).Describe}"
 
     interface IReadOnlyList<'T> with
         member _.Count = items.Count

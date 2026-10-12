@@ -208,7 +208,11 @@ type SourceParseTests() =
         let edited =
             PackageCompilation.sessionFromSnapshot LibraryCompilationMemo.shared request first.Queries clean.Snapshot
 
-        first.Queries.Invalidate(QueryKey.create<WorkspaceSnapshot> "Manifest:package")
+        for record in
+            first.Queries.Records()
+            |> List.filter (fun record -> record.Key.StartsWith "Manifest:package@") do
+            first.Queries.Invalidate(QueryKey.create<WorkspaceSnapshot> record.Key)
+
         let reused = edited.Parse() |> Helpers.get
         Assert.Equal(4L, parsed ())
 

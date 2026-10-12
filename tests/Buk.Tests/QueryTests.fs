@@ -489,7 +489,7 @@ type QueryTests() =
         Assert.Equal(
             Hit,
             (session.Queries.Records()
-             |> List.find (fun record -> record.Key = "Diagnostics:entry"))
+             |> List.find (fun record -> record.Key.StartsWith "Diagnostics:entry@"))
                 .Disposition
         )
 
@@ -2043,14 +2043,15 @@ type QueryTests() =
                     if operation = "retained-repeat-check" then
                         Assert.Contains(
                             records,
-                            fun (value: QueryRecord) -> value.Key = "Diagnostics:entry" && value.Disposition = Hit
+                            fun (value: QueryRecord) ->
+                                value.Key.StartsWith "Diagnostics:entry@" && value.Disposition = Hit
                         )
 
                     if operation = "retained-repeat-explain" then
                         Assert.Contains(
                             records,
                             fun (value: QueryRecord) ->
-                                value.Key = "SemanticExplanation:api" && value.Disposition = Hit
+                                value.Key.StartsWith "SemanticExplanation:api@" && value.Disposition = Hit
                         )
 
                     {| scenario = scenario
@@ -2231,7 +2232,7 @@ type QueryTests() =
             Assert.DoesNotContain("/", (phase name).Key)
 
         let diagnostics =
-            records |> List.find (fun record -> record.Key = "Diagnostics:entry")
+            records |> List.find (fun record -> record.Key.StartsWith "Diagnostics:entry@")
 
         // Each member file is parsed by its own query, keyed by its relative path, content and the
         // parser identity, never by its package-space base or file id (PERF-IDENTITY-001 T4.2,
@@ -2336,6 +2337,7 @@ type QueryTests() =
 
         let bind text check =
             Binding.bindPackageModuleWithWork
+                None
                 check
                 "Main"
                 None
@@ -2469,6 +2471,7 @@ type QueryTests() =
             source
             |> Helpers.parse
             |> Binding.bindPackageModuleWithWork
+                None
                 (fun () -> count <- count + 1)
                 "Main"
                 None
@@ -2523,7 +2526,7 @@ type QueryTests() =
         let tree = Helpers.parse source
 
         let bind check =
-            Binding.bindPackageModuleWithWork check "Main" None None None (Helpers.semanticContext ()) tree
+            Binding.bindPackageModuleWithWork None check "Main" None None None (Helpers.semanticContext ()) tree
 
         let mutable fullWork = 0
         let reference = bind (fun () -> fullWork <- fullWork + 1) |> Helpers.get
@@ -3087,3 +3090,72 @@ type QueryTests() =
         Assert.Equal(3, scope ())
         Assert.True((queries.TryPeekCompleted(QueryKey.create<int> "propagating")).IsNone)
         Assert.Equal(Some 3, queries.TryPeekCompleted(QueryKey.create<int> "scope"))
+
+    // R97: a nested request (a repair candidate) shares the parent's cache but keeps its own
+    // statistics, counters and work accounting, restores the parent's unchanged, and what only it
+    // reached is swept when the parent's request ends.
+    [<Fact; Trait("Category", "Query")>]
+    member _.``a nested request shares the cache but not the accounting or the retention``() =
+        let queries = QueryExecutor(QueryLimits.defaults, true, true)
+        let mutable computed = 0
+
+        let internalQuery name (charge: int64) =
+            queries.Evaluate(
+                QueryKey.create<int> name,
+                CancellationToken.None,
+                (fun () ->
+                    computed <- computed + 1
+                    queries.ChargeWork("imported-bytes", 1000000, charge) |> ignore
+                    Ok 1),
+                string >> ContentHash.ofString,
+                QueryAccounting.Internal
+            )
+            : Result<int, QueryError<string>>
+
+        queries.BeginRequest()
+        Assert.Equal(Ok 1, internalQuery "shared" 10L)
+        queries.Count "parent-counter"
+        let parentWork = queries.RequestWorkTotal "imported-bytes"
+
+        let nestedWork, nestedCounters =
+            queries.Nested(fun () ->
+                // A parent product is a hit inside the nested request; its own product is new.
+                Assert.Equal(Ok 1, internalQuery "shared" 10L)
+                Assert.Equal(Ok 1, internalQuery "candidate-only" 5L)
+                queries.Count "candidate-counter"
+                queries.RequestWorkTotal "imported-bytes", queries.Counters())
+
+        Assert.Equal(2, computed)
+        // The nested request replayed the hit's work and charged its own, on its own account.
+        Assert.Equal(15L, nestedWork)
+        Assert.Equal<(string * int64) list>([ "candidate-counter", 1L ], nestedCounters)
+        // The parent's accounting is unchanged.
+        Assert.Equal(parentWork, queries.RequestWorkTotal "imported-bytes")
+        Assert.Equal<(string * int64) list>([ "parent-counter", 1L ], queries.Counters())
+        queries.RetainCurrent()
+
+        // Next request: the parent's product is retained, the candidate's swept.
+        queries.BeginRequest()
+        Assert.Equal(Ok 1, internalQuery "shared" 10L)
+        Assert.Equal(2, computed)
+        Assert.Equal(Ok 1, internalQuery "candidate-only" 5L)
+        Assert.Equal(3, computed)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``a nested request cannot start during an evaluation``() =
+        let queries = QueryExecutor()
+
+        let result =
+            queries.Evaluate(
+                QueryKey.create<int> "outer",
+                CancellationToken.None,
+                (fun () ->
+                    Assert.Throws<InvalidOperationException>(fun () -> queries.Nested(fun () -> 0) |> ignore)
+                    |> ignore
+
+                    Ok 1),
+                string >> ContentHash.ofString
+            )
+            : Result<int, QueryError<string>>
+
+        Assert.Equal(Ok 1, result)

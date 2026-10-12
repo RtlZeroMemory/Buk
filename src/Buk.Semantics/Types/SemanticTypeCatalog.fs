@@ -255,7 +255,8 @@ module SemanticTypeCatalog =
           ApplicationsById = LayerMap(scope)
           ApplicationsByShape = LayerMap(scope)
           RepresentedApplications = LayerMap(scope)
-          GeneratedApplications = LayerList(scope)
+          // A queue each body drains: its writes are the body's own (see ILayerStore).
+          GeneratedApplications = LayerList(scope).Owned()
           ParametersById = LayerMap(scope)
           DeclaredTemplates = LayerSet(scope)
           TemplateParameters = LayerMap(scope)
@@ -534,15 +535,22 @@ module SemanticTypeCatalog =
         catalog.ApplicationsByShape.TryAdd((application.TemplateTypeId, application.Arguments), application.TypeId)
         |> ignore
 
-    let private createdShape catalog claims =
-        catalog.Layers.Created(ShapeKey, claims)
+    let private openShape catalog claims =
+        catalog.Layers.Open ShapeKey
+
+        for claim in claims do
+            catalog.Layers.Claim claim
+
+    // Closes the shape entry `openShape` opened, after every write that registers the shape, so
+    // the writes belong to the entry: a replay applies them exactly when it creates the shape.
+    let private closeShape catalog = catalog.Layers.Close()
 
     let requestApplication catalog context template arguments =
         match tryApplication catalog template arguments with
         | Some typeId -> readShape catalog typeId, context
         | None ->
             let typeId, context = SemanticContext.addType context
-            createdShape catalog [ IdentityClaim.ofType typeId ]
+            openShape catalog [ IdentityClaim.ofType typeId ]
 
             let application =
                 { TypeId = typeId
@@ -552,6 +560,7 @@ module SemanticTypeCatalog =
             registerApplication catalog application
             catalog.GeneratedApplications.Add application
 
+            closeShape catalog
             typeId, context
 
     let tryConstructor catalog typeId =
@@ -564,11 +573,12 @@ module SemanticTypeCatalog =
         | true, constructor -> readShape catalog constructor.TypeId, context
         | _ ->
             let typeId, context = SemanticContext.addType context
-            createdShape catalog [ IdentityClaim.ofType typeId ]
+            openShape catalog [ IdentityClaim.ofType typeId ]
             let constructor = Hkt.create typeId templateTypeId arguments
             catalog.Constructors.Add constructor
             catalog.ConstructorsById.Add(typeId, constructor)
             catalog.ConstructorsByShape.Add((templateTypeId, arguments), constructor)
+            closeShape catalog
             typeId, context
 
     let private definition typeId name kind moveOnly fields =
@@ -594,7 +604,7 @@ module SemanticTypeCatalog =
         | true, existing -> readShape catalog existing.TypeId, context
         | _ ->
             let typeId, context = SemanticContext.addType context
-            createdShape catalog [ IdentityClaim.ofType typeId ]
+            openShape catalog [ IdentityClaim.ofType typeId ]
 
             let created =
                 definition typeId "<extern-function>" (CFunctionPointerType(convention, parameters, result)) false []
@@ -603,6 +613,7 @@ module SemanticTypeCatalog =
             catalog.DefinitionsById.Add(typeId, created)
             registerBorrowType catalog typeId (SemanticBorrowTypes.describe created)
             catalog.ForeignByShape.Add((convention, parameters, result), created)
+            closeShape catalog
             typeId, context
 
     let requestCallable catalog context contract =
@@ -613,7 +624,7 @@ module SemanticTypeCatalog =
         | true, existing -> readShape catalog existing, context
         | _ ->
             let typeId, context = SemanticContext.addType context
-            createdShape catalog [ IdentityClaim.ofType typeId ]
+            openShape catalog [ IdentityClaim.ofType typeId ]
 
             let created =
                 { definition typeId "<callable>" (CallableType contract) (CallableContract.moveOnlyRoot contract) [] with
@@ -627,6 +638,7 @@ module SemanticTypeCatalog =
             if CallableContract.identityPending classifier contract then
                 catalog.PendingCallables.Add typeId |> ignore
 
+            closeShape catalog
             typeId, context
 
     let requestTuple catalog context elements =
@@ -649,7 +661,7 @@ module SemanticTypeCatalog =
                       Type = element
                       Origin = Buk.SourceSyntax.SyntheticOrigin.range })
 
-            createdShape
+            openShape
                 catalog
                 (IdentityClaim.ofType typeId
                  :: (fields |> List.map (fun field -> IdentityClaim.ofField field.FieldId)))
@@ -659,6 +671,7 @@ module SemanticTypeCatalog =
             catalog.DefinitionsById.Add(typeId, created)
             registerBorrowType catalog typeId (SemanticBorrowTypes.describe created)
             registerTupleIdentity catalog typeId elements
+            closeShape catalog
             typeId, context
 
     let requestFixedArray catalog context elementType length =
@@ -666,7 +679,7 @@ module SemanticTypeCatalog =
         | true, existing -> readShape catalog existing.TypeId, context
         | _ ->
             let typeId, context = SemanticContext.addType context
-            createdShape catalog [ IdentityClaim.ofType typeId ]
+            openShape catalog [ IdentityClaim.ofType typeId ]
 
             let created =
                 { TypeId = typeId
@@ -676,6 +689,7 @@ module SemanticTypeCatalog =
             catalog.Arrays.Add created
             catalog.ArraysById.Add(typeId, created)
             catalog.ArraysByShape.Add((elementType, length), created)
+            closeShape catalog
             typeId, context
 
     let constantArguments catalog =
@@ -800,10 +814,11 @@ module SemanticTypeCatalog =
                 | true, existing -> Ok(readShape catalog existing.TypeId, context)
                 | _ ->
                     let typeId, context = SemanticContext.addType context
-                    createdShape catalog [ IdentityClaim.ofType typeId ]
+                    openShape catalog [ IdentityClaim.ofType typeId ]
                     let created = { TypeId = typeId; Term = normalized }
                     catalog.ConstantArgumentsById.Add(typeId, created)
                     catalog.ConstantArgumentsByTerm.Add(normalized, created)
+                    closeShape catalog
                     Ok(typeId, context))
 
     let requestConstantArgument catalog context budget builtins fileId range substitution term =
@@ -975,8 +990,9 @@ module SemanticTypeCatalog =
                 active.Remove typeId |> ignore
                 memo[typeId] <- key
 
+                // A memo of a content key: first wins, and a replay offers it again.
                 if parameters.IsEmpty then
-                    catalog.StableTypeKeys[typeId] <- key
+                    catalog.StableTypeKeys.Offer(typeId, key)
 
                 key
 
@@ -1103,7 +1119,7 @@ module SemanticTypeCatalog =
                           FlagsRole = OrdinaryEnumCase
                           Origin = Buk.SourceSyntax.SyntheticOrigin.range })
 
-                createdShape
+                openShape
                     catalog
                     (IdentityClaim.ofType typeId
                      :: (cases
@@ -1122,6 +1138,7 @@ module SemanticTypeCatalog =
                 catalog.StableTypeKeys[typeId] <-
                     StableIdentity.failureSetKey (List.map (stableTypeKey catalog) members)
 
+                closeShape catalog
                 typeId, context
 
     // Declarations may intern a callable before its nominal inputs are complete.

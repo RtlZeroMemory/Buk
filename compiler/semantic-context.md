@@ -200,3 +200,46 @@ snapshot, reusing the identities of entries the target already holds (by spelled
 identity rewriter over bound functions; the commit translates a product through it. Sprint 5
 binds bodies isolated against the frozen layer with provisional identities and merges them
 through the same commit (R67 iv).
+
+## Cross-request body replay
+
+`BinderNodes.ordinaryBodies` demands the `Body` family on the workspace executor
+only when that executor is retained. A fresh one-shot compile captures no body
+write log or claim walk. Header-affecting inference remains the global
+`HeaderBodyScc` node (R44/R93); retained bindings measure its per-request cost as
+`binder-header-body-scc`. HIR lowering and verification remain whole-package
+operations, carried with fine-grained dependency recording to PERF-PARALLEL-001.
+`CompilationDriver.Imports`, `DriverImportProduct` and `ConsumerBinding` own the
+active import preparation. A frozen whole-closure import bottom layer is carried
+to PERF-PARALLEL-001 (R104/R114). The current exact key binds its import environment
+and the post-header frontier.
+
+For a retained body, layered-store writes are typed `StoreMutation` values with
+locators: root registration ordinals or child-store keys. An entry owns its
+consequent writes; replay applies them only when that entry is newly allocated,
+and always applies the body's own writes. Touches record local and cleanup
+cursors so a replayed shared entry interleaves its allocations exactly as a
+fresh bind does. Mutable records are copied once per replay and shared references
+resolve to that copy. Frozen declaration headers and syntax references resolve
+against the current layer. `ModuleScope.Reported`, body-local inference facts
+and keyed lazy declaration completions participate in the same write log.
+
+`BodyReuse.encode`/`decode` own all declaration-relative positions (R94-a).
+`BoundRewrite` translates identities and every source range in bound trees.
+`ValueRewrite` translates the store values through cached per-type plans;
+NR1-REPLAY1 permits reflection only at this owner. Its reentrant metadata-plan
+lock covers construction and lookup, including recursive placeholders; value
+traversal runs after the lock is released. Construction failure clears all cached
+plans and their schema dependencies, so a descendant cannot retain an abandoned
+placeholder. An unresolved placeholder or unsupported value fails closed with
+BND006. Coverage follows only the requested inventory's schema dependencies,
+including absent union cases, independently of earlier unsupported-value probes.
+BND002 still rejects unclaimed allocations; BND003 checks
+the claimed identities of kept products through `BoundRewrite` before capture and fails on unmapped
+replay identities. The registered-store plan coverage, package-state audit,
+range-shift oracle and replay-versus-fresh corpus sweeps in `BodyReplayTests`
+exercise those contracts. `BodyReuseParityTests` uses the full incremental
+comparator for imported programs, cross-body fact edits, generic requests and
+work/capacity outcomes. Requested applications replay in canonical body/touch
+order, including entries read from a preceding body; speculative inference
+rounds contribute no requests (R34/R83).

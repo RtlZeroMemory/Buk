@@ -400,6 +400,7 @@ module internal IncrementalParity =
     let runWithMeasure measure retainedObserve (pin: Pin) (steps: Step list) =
         let parity = Path.Combine(pin.Root, "parity")
         let retained = context (Path.Combine(parity, "retained", "store"))
+        LibraryCompilationMemo.retainWorkspaces retained.Memo LibraryCompilationMemo.defaultWorkspaces
         let retainedOutput = Path.Combine(parity, "retained", "out")
         let tree = Tree(Path.GetDirectoryName pin.Manifest)
         let clean = Dictionary<string, Observation>(StringComparer.Ordinal)

@@ -7,12 +7,17 @@
 // closure, the post-body recursive-storage check and the function-fact solvers.
 // Why and how:
 // Binding.bindModuleCore demands the nodes in the canonical order (header order for bodies,
-// demand order for applications, decision R34); in phase 1 every node runs on every request.
+// demand order for applications, decision R34). A binding that keeps body products across
+// requests (FRONT2, T4.7 d) demands each ordinary body as the Internal query `Body` (ruling R93):
+// an unchanged body whose sharing of keyed entries is unchanged replays its kept product through
+// the same commit (`replayCommit`) plus its logged store writes, translated into this binding;
+// any other body binds again (counter `bodies-bound`).
 // A node's diagnostics are its own contiguous slice of the package list, so a later phase can
 // attribute them to the node (a fact node's caller diagnostics never belong to a body).
 namespace Buk.Semantics
 
 open System.Collections.Generic
+open System.Threading
 open Buk.Base
 open Buk.SourceSyntax
 
@@ -54,12 +59,14 @@ module internal BinderNodes =
                     | Claimed claim -> claims.Add claim |> ignore
                     | Created child
                     | Referenced child -> walk child
+                    | Wrote _ -> ()
 
         for event in touches do
             match event with
             | Created entry
             | Referenced entry -> walk entry
             | Claimed claim -> claims.Add claim |> ignore
+            | Wrote _ -> ()
 
         claims
 
@@ -94,7 +101,8 @@ module internal BinderNodes =
               Local = seen IdentityClaim.ofLocal
               Cleanup = seen IdentityClaim.ofCleanup
               Interface = seen IdentityClaim.ofInterface
-              Conformance = seen IdentityClaim.ofConformance }
+              Conformance = seen IdentityClaim.ofConformance
+              Range = id }
 
         for function' in product.Function :: (product.Thunks |> List.map (fun (thunk, _, _) -> thunk)) do
             BoundRewrite.function' mapping function' |> ignore
@@ -234,8 +242,11 @@ module internal BinderNodes =
                   Before = before
                   After = after }
 
-            state.Layers.Frontier
-            |> Option.iter (fun frontier -> requireClaimed frontier product)
+            // Only a kept product is ever replayed, so only a kept product must prove that its
+            // touch closure claims every overlay identity it names (K4: no claim walk otherwise).
+            if state.Layers.LogWrites then
+                state.Layers.Frontier
+                |> Option.iter (fun frontier -> requireClaimed frontier product)
 
             Ok product
         | Ok(ConstantInitializerBinding _, _, _) ->
@@ -287,7 +298,8 @@ module internal BinderNodes =
         |> Seq.choose (function
             | Claimed claim -> Some claim
             | Created _
-            | Referenced _ -> None)
+            | Referenced _
+            | Wrote _ -> None)
         |> Seq.toList
 
     /// Commits one body product into a target through its touch sequence. A shared entry the
@@ -339,7 +351,8 @@ module internal BinderNodes =
                         match event with
                         | Created child
                         | Referenced child -> ensure child
-                        | Claimed _ -> ()
+                        | Claimed _
+                        | Wrote _ -> ()
                 | None ->
                     for event in entry.Events do
                         match event with
@@ -347,6 +360,7 @@ module internal BinderNodes =
                         | Claimed claim -> allocate claim
                         | Created child
                         | Referenced child -> ensure child
+                        | Wrote _ -> ()
 
                     key |> Option.iter (fun key -> assignedLater.Add((key, ownClaims entry)))
 
@@ -355,6 +369,7 @@ module internal BinderNodes =
             | Created entry
             | Referenced entry -> ensure entry
             | Claimed _ -> invalidOp "BND003 a body touch sequence claims an identity outside an entry"
+            | Wrote _ -> ()
 
         for domain in [ LocalDomain; CleanupDomain ] do
             for value = SemanticContext.next domain product.Before to SemanticContext.next domain product.After - 1 do
@@ -396,18 +411,25 @@ module internal BinderNodes =
                 | ShapeKey
                 | DerivedKey _ -> ()
 
-                entry.Events
-                |> Seq.iteri (fun index event ->
+                // An owned type is named by its claim ordinal within the entry, so logged writes
+                // between claims never change a spelling.
+                let mutable claimIndex = 0
+
+                for event in entry.Events do
                     match event with
-                    | Claimed claim -> owners[claim] <- (entry, index)
+                    | Claimed claim ->
+                        owners[claim] <- (entry, claimIndex)
+                        claimIndex <- claimIndex + 1
                     | Created child
-                    | Referenced child -> walk child)
+                    | Referenced child -> walk child
+                    | Wrote _ -> ()
 
         for event in product.Touches do
             match event with
             | Created entry
             | Referenced entry -> walk entry
-            | Claimed _ -> ()
+            | Claimed _
+            | Wrote _ -> ()
 
         let ownedTypes =
             owners
@@ -459,12 +481,502 @@ module internal BinderNodes =
             | ShapeKey
             | DerivedKey _ -> Some(spellEntry entry)
 
+    /// A body product kept across requests (FRONT2, T4.7 d): the product with every source
+    /// position encoded (`BodyReuse.encode`) and its created entries copied with encoded writes,
+    /// the spelled key of every shared entry it reaches, the entries it created, and why it cannot
+    /// be replayed, if it cannot. Dense identities stay those of the binding that bound it.
+    type KeptBody =
+        {
+            Product: BodyProduct
+            Spelled: Dictionary<OverlayEntry, string>
+            Created: HashSet<OverlayEntry>
+            /// The declaration-layer objects the product holds by reference, by function identity.
+            Declared: Dictionary<obj, FunctionId>
+            /// The package constant-evaluation budget the bind spent: a replay needs that much left
+            /// (a fresh bind with less would fail) and spends it.
+            ConstantSpend: int
+            Refused: string option
+        }
+
+    /// The `Body` query's product: a kept body, or a rejected one (never replayed; a rejected body
+    /// binds again on every request so its diagnostics and partial writes are fresh).
+    type BodyOutcome =
+        | KeptBody of KeptBody
+        | RejectedBody of Diagnostic list
+
+    let private translateWrite (value: obj -> obj) (write: LayerWrite) =
+        let rec locator =
+            function
+            | ChildStore(parent, key) -> ChildStore(locator parent, value key)
+            | other -> other
+
+        match write with
+        | MapAdd(store, key, item) -> MapAdd(locator store, value key, value item)
+        | MapSet(store, key, item) -> MapSet(locator store, value key, value item)
+        | MapRemove(store, key) -> MapRemove(locator store, value key)
+        | MapOffer(store, key, item) -> MapOffer(locator store, value key, value item)
+        | MapClear store -> MapClear(locator store)
+        | SetAdd(store, item) -> SetAdd(locator store, value item)
+        | SetRemove(store, item) -> SetRemove(locator store, value item)
+        | ListAdd(store, item) -> ListAdd(locator store, value item)
+        | ListAddRange(store, items) -> ListAddRange(locator store, Array.map value items)
+        | ListSet(store, index, item) -> ListSet(locator store, index, value item)
+        | ListClear store -> ListClear(locator store)
+        | MapMutated(store, key, item, mutation) -> MapMutated(locator store, value key, value item, mutation)
+
+    let private writeStore =
+        function
+        | MapAdd(store, _, _)
+        | MapSet(store, _, _)
+        | MapRemove(store, _)
+        | MapOffer(store, _, _)
+        | MapClear store
+        | SetAdd(store, _)
+        | SetRemove(store, _)
+        | ListAdd(store, _)
+        | ListAddRange(store, _)
+        | ListSet(store, _, _)
+        | ListClear store
+        | MapMutated(store, _, _, _) -> store
+
+    // Copies the entries a product created, mapping their claims and keys and their logged
+    // writes; an entry it only read is kept as it is (`existing` may name its counterpart).
+    let private copyCreated
+        (claim: IdentityClaim -> IdentityClaim)
+        (write: LayerWrite -> LayerWrite)
+        (existing: OverlayEntry -> OverlayEntry)
+        (touches: OverlayEvent array)
+        =
+        let copies = Dictionary<OverlayEntry, OverlayEntry>(HashIdentity.Reference)
+
+        let rec copy (entry: OverlayEntry) =
+            match copies.TryGetValue entry with
+            | true, value -> value
+            | _ ->
+                let key =
+                    match entry.Key with
+                    | DerivedKey(role, subjects) -> DerivedKey(role, List.map claim subjects)
+                    | other -> other
+
+                let target = OverlayEntry key
+                copies[entry] <- target
+
+                for event in entry.Events do
+                    target.Events.Add(event' event)
+
+                target
+
+        and event' =
+            function
+            | Claimed value -> Claimed(claim value)
+            | Created child -> Created(copy child)
+            | Referenced child -> Referenced(existing child)
+            | Wrote value -> Wrote(write value)
+
+        let events = touches |> Array.map event'
+        events, copies
+
+    /// The function headers of the frozen declaration layer and the imports, by identity, and each
+    /// header and its syntax by object. A kept value naming one of these objects (a template's header
+    /// or syntax inside an applied header) holds it by reference and records its identity, and a
+    /// replay resolves it to this binding's header of that identity (equal by the layer
+    /// fingerprint), never to a translated copy: the syntax spans the template's own body, which
+    /// is no input of the product.
+    type DeclaredLayer =
+        { Headers: Dictionary<FunctionId, FunctionHeader>
+          Objects: Dictionary<obj, FunctionId> }
+
+    let declaredLayer (state: DeclarationCompletion.State) =
+        let frontier = state.Layers.Frontier.Value
+        let headers = Dictionary<FunctionId, FunctionHeader>()
+        let objects = Dictionary<obj, FunctionId>(HashIdentity.Reference)
+
+        for header in
+            Seq.concat
+                [ state.Headers :> seq<_>
+                  state.ImportedHeaders
+                  state.ImportedTemplateHeaders ] do
+            if
+                FunctionId.value header.FunctionId < SemanticContext.next FunctionDomain frontier
+                && headers.TryAdd(header.FunctionId, header)
+            then
+                objects.TryAdd(box header, header.FunctionId) |> ignore
+                objects.TryAdd(box header.Syntax, header.FunctionId) |> ignore
+
+        { Headers = headers; Objects = objects }
+
+    // Keeping holds a declared object by reference and records its identity in `declared`.
+    let private keepingReferences (layer: DeclaredLayer) (declared: Dictionary<obj, FunctionId>) =
+        let keep (value: obj) : obj option =
+            match layer.Objects.TryGetValue value with
+            | true, functionId ->
+                declared[value] <- functionId
+                Some value
+            | _ -> None
+
+        readOnlyDict [ typeof<FunctionHeader>, keep; typeof<FunctionSyntax>, keep ]
+
+    // Replaying resolves a recorded object to this binding's header (or its syntax).
+    let private replayingReferences (layer: DeclaredLayer) (declared: Dictionary<obj, FunctionId>) =
+        let resolve (value: obj) =
+            match declared.TryGetValue value with
+            | true, functionId ->
+                match layer.Headers.TryGetValue functionId with
+                | true, header -> Some header
+                | _ -> invalidOp $"BND006 a replayed value names declaration function {functionId} this binding lacks"
+            | _ -> None
+
+        readOnlyDict
+            [ typeof<FunctionHeader>, (fun value -> resolve value |> Option.map box)
+              typeof<FunctionSyntax>, (fun value -> resolve value |> Option.map (fun header -> box header.Syntax)) ]
+
+    /// Keeps a freshly bound product: positions encoded against this binding's spans, created
+    /// entries copied with encoded writes, shared entries spelled.
+    let keep
+        (state: DeclarationCompletion.State)
+        (layer: DeclaredLayer)
+        (spans: BodyReuse.Spans)
+        (own: (int * int) option)
+        (product: BodyProduct)
+        =
+        let frontier = state.Layers.Frontier.Value
+        let mutable refused = state.Layers.Unreplayable
+
+        let range (value: TextRange) =
+            let encoded position =
+                match BodyReuse.encode spans own position with
+                | Some encoded -> encoded
+                | None ->
+                    if refused.IsNone then
+                        refused <- Some "a position inside another body"
+
+                    position
+
+            { Start = encoded value.Start
+              Length = encoded (value.Start + value.Length) }
+
+        let mapping =
+            { BoundRewrite.identity with
+                Range = range }
+
+        let declared = Dictionary<obj, FunctionId>(HashIdentity.Reference)
+
+        let translation =
+            ValueTranslation.create mapping state.Layers (keepingReferences layer declared)
+
+        let value = ValueRewrite.value translation
+
+        state.Layers.Detached(fun () ->
+            let touches, copies = copyCreated id (translateWrite value) id product.Touches
+
+            let fn = BoundRewrite.function' mapping product.Function
+
+            let encoded =
+                { product with
+                    Function = fn
+                    Thunks = product.Thunks |> List.map (fun thunk -> unbox (value (box thunk)))
+                    Touches = touches }
+
+            let spelled = Dictionary<OverlayEntry, string>(HashIdentity.Reference)
+
+            // Spelling memoizes stable type keys in the catalog; that cache is published with the
+            // module, so keeping a product must not fill it: the spelling runs in a discarded frame.
+            state.Layers.Speculate(fun () ->
+                let spell = spellEntries state.TypeCatalog frontier encoded
+                let visited = HashSet<OverlayEntry>(HashIdentity.Reference)
+
+                let rec walk (entry: OverlayEntry) =
+                    if visited.Add entry then
+                        spell entry |> Option.iter (fun key -> spelled[entry] <- key)
+
+                        for event in entry.Events do
+                            match event with
+                            | Created child
+                            | Referenced child -> walk child
+                            | Claimed _
+                            | Wrote _ -> ()
+
+                for event in touches do
+                    match event with
+                    | Created entry
+                    | Referenced entry -> walk entry
+                    | Claimed _
+                    | Wrote _ -> ())
+
+            { Product = encoded
+              Spelled = spelled
+              Created = HashSet(copies.Values, HashIdentity.Reference)
+              Declared = declared
+              ConstantSpend = 0
+              Refused = refused })
+
+    /// Registers the shared entries a freshly bound product created in the commit target, so a
+    /// later replayed product maps onto them (their identities are this binding's own).
+    let registerCreated (target: CommitTarget) (kept: KeptBody) =
+        for KeyValue(entry, key) in kept.Spelled do
+            if kept.Created.Contains entry then
+                target.Assigned[key] <- ownClaims entry
+
+    /// Whether a kept product's sharing matches the target: every shared entry it created is new
+    /// to the target and every one it read is held there. An owned entry it read (another body's)
+    /// cannot be mapped, so it refuses.
+    let sharingHolds (target: CommitTarget) (kept: KeptBody) =
+        let visited = HashSet<OverlayEntry>(HashIdentity.Reference)
+
+        let rec holds (entry: OverlayEntry) =
+            if not (visited.Add entry) then
+                true
+            else
+                let created = kept.Created.Contains entry
+
+                let matches =
+                    match kept.Spelled.TryGetValue entry with
+                    | true, key -> target.Assigned.ContainsKey key <> created
+                    | _ -> created
+
+                matches
+                && entry.Events
+                   |> Seq.forall (function
+                       | Created child
+                       | Referenced child -> holds child
+                       | Claimed _
+                       | Wrote _ -> true)
+
+        kept.Product.Touches
+        |> Array.forall (function
+            | Created entry
+            | Referenced entry -> holds entry
+            | Claimed _
+            | Wrote _ -> true)
+
+    /// Replays a kept product into this binding (T4.7 d): `replayCommit` maps its overlay
+    /// identities (declaration-layer identities are equal by the layer fingerprint), its logged
+    /// writes are applied in their original order, its created entries are registered for later
+    /// bodies, and its positions are decoded against this binding's spans. Returns the product in
+    /// this binding's identities, as a fresh bind would have produced it.
+    let replay
+        (state: DeclarationCompletion.State)
+        (layer: DeclaredLayer)
+        (target: CommitTarget)
+        (spans: BodyReuse.Spans)
+        (own: (int * int) option)
+        (header: FunctionHeader)
+        (kept: KeptBody)
+        =
+        let frontier = state.Layers.Frontier.Value
+        let before = state.Context
+        target.Cursor <- before
+
+        let spell (entry: OverlayEntry) =
+            match kept.Spelled.TryGetValue entry with
+            | true, key -> Some key
+            | _ -> None
+
+        let map = replayCommit target spell kept.Product
+        state.Context <- SemanticContext.merge state.Context target.Cursor
+
+        let claim (value: IdentityClaim) =
+            if value.Value < SemanticContext.next value.Domain frontier then
+                value
+            else
+                match map.TryGetValue value with
+                | true, mapped -> mapped
+                | _ ->
+                    invalidOp
+                        $"BND003 replayed body '{header.Name}' names {IdentityClaim.domainName value.Domain} {value.Value} its commit does not map"
+
+        let through read create value = value |> read |> claim |> create
+
+        let mapping: IdentityMapping =
+            { Type = through IdentityClaim.ofType IdentityClaim.typeId
+              Field = through IdentityClaim.ofField IdentityClaim.fieldId
+              Case = through IdentityClaim.ofCase IdentityClaim.caseId
+              Function = through IdentityClaim.ofFunction IdentityClaim.functionId
+              Body = through IdentityClaim.ofBody IdentityClaim.bodyId
+              Local = through IdentityClaim.ofLocal IdentityClaim.localId
+              Cleanup = through IdentityClaim.ofCleanup IdentityClaim.cleanupId
+              Interface = through IdentityClaim.ofInterface IdentityClaim.interfaceId
+              Conformance = through IdentityClaim.ofConformance IdentityClaim.conformanceId
+              Range =
+                fun value ->
+                    let start = BodyReuse.decode spans own value.Start
+                    let finish = BodyReuse.decode spans own value.Length
+
+                    { Start = start
+                      Length = finish - start } }
+
+        let translation =
+            ValueTranslation.create mapping state.Layers (replayingReferences layer kept.Declared)
+
+        let value = ValueRewrite.value translation
+
+        state.Layers.Detached(fun () ->
+            let rec apply (events: OverlayEvent seq) =
+                for event in events do
+                    match event with
+                    | Wrote write -> state.Layers.Resolve(writeStore write, value).Replay(write, value)
+
+                    | Created entry -> apply entry.Events
+                    | Referenced _
+                    | Claimed _ -> ()
+
+            apply kept.Product.Touches
+
+            let existing (entry: OverlayEntry) =
+                let found =
+                    match Seq.tryHead entry.Events, entry.Key with
+                    | Some(Claimed primary), _ -> state.Layers.TryEntry(claim primary)
+                    | _, DerivedKey(role, subjects) -> state.Layers.TryDerived(role, List.map claim subjects)
+                    | _ -> None
+
+                found |> Option.defaultValue entry
+
+            let touches, copies = copyCreated claim id existing kept.Product.Touches
+
+            for copy in copies.Values do
+                state.Layers.Adopt copy
+
+            let thunks =
+                kept.Product.Thunks
+                |> List.map (fun thunk ->
+                    unbox<BoundFunction * SemanticGenericParameter list * FunctionHeader> (value (box thunk)))
+
+            { Header = header
+              Function = BoundRewrite.function' mapping kept.Product.Function
+              Thunks = thunks
+              Context = target.Cursor
+              Touches = touches
+              Before = before
+              After = state.Context })
+
+    /// The inputs of the `Body` family in one binding (stage 1 of the dependency rule, R93).
+    type private ReuseFrame =
+        { Inputs: BodyReuseInputs
+          Spans: BodyReuse.Spans
+          Lexemes: Lexeme array
+          Layer: string
+          Target: CommitTarget
+          Declared: DeclaredLayer }
+
+    // The stable key of each ordinary body: its module, name and ordinal among equal names.
+    let private stableKeys (state: DeclarationCompletion.State) (headers: FunctionHeader list) =
+        let seen = Dictionary<string, int>()
+
+        headers
+        |> List.map (fun header ->
+            let name = $"{state.ModuleAt header.Syntax.Range}/{header.Name}"
+
+            let ordinal =
+                match seen.TryGetValue name with
+                | true, value -> value
+                | _ -> 0
+
+            seen[name] <- ordinal + 1
+            header, $"{name}#{ordinal}")
+
+    // One body through the `Body` family: replayed when its kept product is current, otherwise
+    // bound (and kept). Returns the product or the body's diagnostics.
+    let private demandBody
+        (moduleState: BodyBinding.ModuleState)
+        bindInitializer
+        (frame: ReuseFrame)
+        (replayable: bool)
+        (header: FunctionHeader, stableKey: string)
+        =
+        let state = moduleState.Declaration
+
+        let own =
+            BodyReuse.span frame.Lexemes header.Syntax
+            |> Option.filter (BodyReuse.holds frame.Spans)
+
+        let text =
+            match own with
+            | Some span -> BodyReuse.bodyHash frame.Lexemes span
+            | None -> "generated"
+
+        let key =
+            QueryKey.create<BodyOutcome> (BodyReuse.key frame.Inputs.Package stableKey text frame.Layer)
+
+        let current =
+            function
+            | KeptBody kept ->
+                let reason =
+                    if not replayable then
+                        Some "after-failure"
+                    elif kept.Refused.IsSome then
+                        kept.Refused
+                    elif (ConstantBinding.budget state.ConstantState).Remaining < kept.ConstantSpend then
+                        Some "constant budget"
+                    elif not (sharingHolds frame.Target kept) then
+                        Some "sharing"
+                    else
+                        None
+
+                reason.IsNone
+            | RejectedBody _ -> false
+
+        let mutable bound = false
+
+        let compute () : Result<BodyOutcome, unit> * BodyProduct option =
+            bound <- true
+            frame.Inputs.Queries.Count "bodies-bound"
+            frame.Target.Cursor <- state.Context
+
+            let budget = ConstantBinding.budget state.ConstantState
+            let remaining = budget.Remaining
+
+            match body moduleState bindInitializer header with
+            | Ok product ->
+                let kept =
+                    { keep state frame.Declared frame.Spans own product with
+                        ConstantSpend = remaining - budget.Remaining }
+
+                registerCreated frame.Target kept
+                frame.Target.Cursor <- state.Context
+                Ok(KeptBody kept), Some product
+            | Error problems -> Ok(RejectedBody problems), None
+
+        let mutable fresh = None
+        frame.Inputs.Queries.Count "bodies-demanded"
+
+        let outcome =
+            frame.Inputs.Queries.Evaluate(
+                key,
+                frame.Inputs.Cancellation,
+                (fun () ->
+                    let result, product = compute ()
+                    fresh <- product
+                    result),
+                (fun _ -> ContentHash.ofString (QueryKey.value key)),
+                QueryAccounting.Internal,
+                current = current
+            )
+
+        match outcome with
+        | Ok(KeptBody kept) when not bound ->
+            frame.Inputs.Queries.Count "bodies-replayed"
+
+            if not (Meta.trySpendConstantWork (ConstantBinding.budget state.ConstantState) kept.ConstantSpend) then
+                invalidOp "BND007 a replayed body's constant budget was checked current"
+
+            Ok(replay state frame.Declared frame.Target frame.Spans own header kept)
+        | Ok(KeptBody _) -> Ok fresh.Value
+        | Ok(RejectedBody problems) -> Error problems
+        | Error QueryError.Cancelled -> raise (System.OperationCanceledException frame.Inputs.Cancellation)
+        | Error(QueryError.Capacity capacity) -> QueryWork.raiseCapacity capacity
+        | Error(QueryError.Cycle cycle) -> invalidOp $"""BND007 body query cycle: {String.concat " -> " cycle}"""
+        | Error(QueryError.Failed _) -> invalidOp "BND007 a body query failed outside its product"
+
     /// Demands `Body` for every ordinary source header in header order and commits each product
     /// in that order. Finite-scalar members synthesized before header inference and externs
-    /// have no source body.
+    /// have no source body. With `reuse`, each body is the Internal query `Body` on the driver's
+    /// retained executor (R93): its key binds the body text and the declaration-layer fingerprint,
+    /// and a kept product is current only while its sharing holds and no earlier body of this
+    /// binding failed (a failed body's partial writes are unrecorded).
     let ordinaryBodies
         (moduleState: BodyBinding.ModuleState)
         bindInitializer
+        (reuse: BodyReuseInputs option)
         (observe: DeclarationCompletion.State -> BodyProduct -> unit)
         (synthesized: Set<FunctionId>)
         (bodies: BoundBodies)
@@ -476,18 +988,56 @@ module internal BinderNodes =
         // rounds are complete; bodies allocate from this frontier.
         state.Layers.Freeze state.Context
 
-        for header in
+        let headers =
             state.Headers
             |> Seq.filter (fun header ->
                 not (synthesized.Contains header.FunctionId)
                 && (header.Syntax.Attributes
                     |> List.exists (fun attribute -> attribute.Text = "extern")
-                    |> not)) do
-            match body moduleState bindInitializer header with
-            | Ok product ->
-                commit state bodies product
-                observe state product
-            | Error problems -> errors.AddRange problems
+                    |> not))
+            |> Seq.toList
+
+        match reuse with
+        | None ->
+            for header in headers do
+                match body moduleState bindInitializer header with
+                | Ok product ->
+                    commit state bodies product
+                    observe state product
+                | Error problems -> errors.AddRange problems
+        | Some inputs ->
+            let lexemes = BodyReuse.lexemes state.Tree
+
+            // A bare-`fails` body is an input of the declaration layer (its inference rounds), so
+            // its text stays in the layer fingerprint and it holds no span.
+            let spans =
+                headers
+                |> List.filter (fun header -> header.Syntax.InferredFailure.IsNone)
+                |> List.choose (fun header -> BodyReuse.span lexemes header.Syntax)
+                |> BodyReuse.spans
+
+            let frame =
+                { Inputs = inputs
+                  Spans = spans
+                  Lexemes = lexemes
+                  Layer = BodyReuse.layerFingerprint lexemes state.Tree spans inputs.Environment
+                  Target = commitTarget state.Context
+                  Declared = declaredLayer state }
+
+            let mutable replayable = true
+            state.Layers.LogWrites <- true
+
+            try
+                for keyed in stableKeys state headers do
+                    match demandBody moduleState bindInitializer frame replayable keyed with
+                    | Ok product ->
+                        commit state bodies product
+                        observe state product
+                    | Error problems ->
+                        replayable <- false
+                        errors.AddRange problems
+            finally
+                state.Layers.LogWrites <- false
 
         sliceSince errors first
 

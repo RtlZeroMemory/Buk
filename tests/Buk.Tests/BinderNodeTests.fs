@@ -60,6 +60,7 @@ type BinderNodeTests() =
             (fun state product ->
                 products.Add product
                 spelling <- Some(state.TypeCatalog, state.Layers.Frontier.Value))
+            None
             "Buk.Std.Kernel"
             (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
             (Helpers.semanticContext ())
@@ -99,7 +100,8 @@ type BinderNodeTests() =
               Local = fun value -> record (IdentityClaim.ofLocal value) value
               Cleanup = fun value -> record (IdentityClaim.ofCleanup value) value
               Interface = fun value -> record (IdentityClaim.ofInterface value) value
-              Conformance = fun value -> record (IdentityClaim.ofConformance value) value }
+              Conformance = fun value -> record (IdentityClaim.ofConformance value) value
+              Range = id }
             function'
         |> ignore
 
@@ -124,7 +126,8 @@ type BinderNodeTests() =
           Local = fun value -> LocalId.create (translate (IdentityClaim.ofLocal value))
           Cleanup = fun value -> CleanupId.create (translate (IdentityClaim.ofCleanup value))
           Interface = fun value -> InterfaceId.create (translate (IdentityClaim.ofInterface value))
-          Conformance = fun value -> ConformanceId.create (translate (IdentityClaim.ofConformance value)) }
+          Conformance = fun value -> ConformanceId.create (translate (IdentityClaim.ofConformance value))
+          Range = id }
 
     // R67 (iii)(a), R83: re-committing every product of a bind, in commit order, into a target
     // whose frontier is shifted maps every identity by exactly the shift (shift-exactness), and
@@ -459,7 +462,8 @@ type BinderNodeTests() =
                 match event with
                 | Referenced _ -> true
                 | Created _
-                | Claimed _ -> false
+                | Claimed _
+                | Wrote _ -> false
         )
 
         Assert.Equal((named "B" after).Function, replayed)

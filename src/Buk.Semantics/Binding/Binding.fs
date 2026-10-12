@@ -29,6 +29,7 @@ module Binding =
 
     let private bindModuleCore
         (observeBody: DeclarationCompletion.State -> BinderNodes.BodyProduct -> unit)
+        (reuse: BodyReuseInputs option)
         (checkInferenceWork: unit -> unit)
         (imports: BindingImports)
         (rawFfiPackage: string)
@@ -90,16 +91,18 @@ module Binding =
                 let errors = ResizeArray<Diagnostic>()
                 // The frames of this package binding over every layered binder store.
                 let layers = LayerScope()
-                let canonicalFixCandidates = LayerList<CanonicalFixCandidate>(layers)
-                let patternCallChecks = LayerList<FunctionId * Diagnostic>(layers)
-                let closureAuthorityFacts = LayerList<ClosureAuthorityFact>(layers)
-                let generatedFunctions = LayerList<FunctionId * GeneratedOrigin>(layers)
-                let generatedEnvironments = LayerList<TypeId * GeneratedOrigin>(layers)
-                let generativeSites = LayerList<TypeId * FunctionId * TextRange>(layers)
-                let expressionInferenceFacts = LayerList<ExpressionInferenceFact>(layers)
-                let unsafeOperations = LayerList<UnsafeOperation>(layers)
-                let suspensionHolds = LayerList<TypeId * string * TextRange>(layers)
-                let cancellationEdges = LayerList<Diagnostic>(layers)
+                // The bottom layer (R23, R49): the imports' frontier the declaration layer starts from.
+                layers.FreezeImports context
+                let canonicalFixCandidates = LayerList<CanonicalFixCandidate>(layers).Owned()
+                let patternCallChecks = LayerList<FunctionId * Diagnostic>(layers).Owned()
+                let closureAuthorityFacts = LayerList<ClosureAuthorityFact>(layers).Owned()
+                let generatedFunctions = LayerList<FunctionId * GeneratedOrigin>(layers).Owned()
+                let generatedEnvironments = LayerList<TypeId * GeneratedOrigin>(layers).Owned()
+                let generativeSites = LayerList<TypeId * FunctionId * TextRange>(layers).Owned()
+                let expressionInferenceFacts = LayerList<ExpressionInferenceFact>(layers).Owned()
+                let unsafeOperations = LayerList<UnsafeOperation>(layers).Owned()
+                let suspensionHolds = LayerList<TypeId * string * TextRange>(layers).Owned()
+                let cancellationEdges = LayerList<Diagnostic>(layers).Owned()
                 errors.AddRange derivation.Problems
                 canonicalFixCandidates.AddRange derivation.Fixes
 
@@ -111,7 +114,7 @@ module Binding =
                         errors.Add(reservedQualifierDiagnostic tree first "module")
                     | _ -> ()
 
-                let scope, scopeProblems = ModuleScope.create tree imports.Names
+                let scope, scopeProblems = ModuleScope.create layers tree imports.Names
                 errors.AddRange scopeProblems
                 canonicalFixCandidates.AddRange(ModuleScope.redundantPreludeImports scope)
                 // The one module-of-a-declaration owner: the member extent containing its syntax.
@@ -350,9 +353,9 @@ module Binding =
                 let entryFailureReports = Dictionary<FunctionId, EntryFailureReport>()
                 let syntheticHeaders = ResizeArray<FunctionHeader>()
 
-                let syntheticTypes = LayerList<SemanticTypeDefinition>(layers)
+                let syntheticTypes = LayerList<SemanticTypeDefinition>(layers).Owned()
 
-                let syntheticTypeTemplates = LayerList<SemanticTypeTemplate>(layers)
+                let syntheticTypeTemplates = LayerList<SemanticTypeTemplate>(layers).Owned()
 
                 let interfaceCompletions =
                     InterfaceBinding.create importedInterfaces uniqueInterfaceHeaders
@@ -1407,11 +1410,19 @@ module Binding =
 
                             let synthesizedFunctionIds = BinderNodes.synthesizedFunctions declarationState
 
-                            BinderNodes.headerFailures bodyModule bindInitializer |> ignore
+                            match reuse with
+                            | Some inputs ->
+                                inputs.Queries.Measure(
+                                    "binder-header-body-scc",
+                                    fun () -> BinderNodes.headerFailures bodyModule bindInitializer
+                                )
+                                |> ignore
+                            | None -> BinderNodes.headerFailures bodyModule bindInitializer |> ignore
 
                             BinderNodes.ordinaryBodies
                                 bodyModule
                                 bindInitializer
+                                reuse
                                 observeBody
                                 synthesizedFunctionIds
                                 bodies
@@ -1951,9 +1962,10 @@ module Binding =
 
     /// The package binding route with an observer of each committed body product: the
     /// re-commit oracle's seam (R67 iii). The observer never changes the binding.
-    let internal bindPackageModuleObserving observeBody rawFfiPackage canonicalStdAuthority context tree =
+    let internal bindPackageModuleObserving observeBody reuse rawFfiPackage canonicalStdAuthority context tree =
         bindModuleCore
             observeBody
+            reuse
             ignore
             BindingImports.empty
             rawFfiPackage
@@ -1964,14 +1976,15 @@ module Binding =
             tree
 
     let bindModule context tree =
-        bindModuleCore ignoreBody ignore BindingImports.empty "" None None None context tree
+        bindModuleCore ignoreBody None ignore BindingImports.empty "" None None None context tree
 
     let bindFfiModule package authority context tree =
-        bindModuleCore ignoreBody ignore BindingImports.empty package (Some authority) None None context tree
+        bindModuleCore ignoreBody None ignore BindingImports.empty package (Some authority) None None context tree
 
     let bindPackageModule rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree =
         bindModuleCore
             ignoreBody
+            None
             ignore
             BindingImports.empty
             rawFfiPackage
@@ -1992,6 +2005,7 @@ module Binding =
         =
         bindModuleCore
             ignoreBody
+            None
             ignore
             imports
             rawFfiPackage
@@ -2005,6 +2019,7 @@ module Binding =
     // The callback throws only the existing typed query interruption; no partial
     // module escapes this boundary and interruption is never a source diagnostic.
     let bindPackageModuleWithWork
+        reuse
         checkWork
         rawFfiPackage
         rawFfiAuthority
@@ -2015,6 +2030,7 @@ module Binding =
         =
         bindModuleCore
             ignoreBody
+            reuse
             checkWork
             BindingImports.empty
             rawFfiPackage
@@ -2025,6 +2041,7 @@ module Binding =
             tree
 
     let bindModuleWithImportsWithWork
+        reuse
         checkWork
         imports
         rawFfiPackage
@@ -2036,6 +2053,7 @@ module Binding =
         =
         bindModuleCore
             ignoreBody
+            reuse
             checkWork
             imports
             rawFfiPackage

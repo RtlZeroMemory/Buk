@@ -83,7 +83,8 @@ Sessions, roots, leaf and dependent libraries and source-free consumers demand
 the same phases from it: per-file `ParseFile`, `Imports`, `Bind`, `Program`,
 `HirLower`, `VerifyHir`, the five admitted MIR transitions, `CodegenUnit` and
 the consumer `Emit`. Each phase is a retained typed query on the caller's
-executor keyed `<Phase>:<package>@<first 16 hex>` (decision DK1): the hex hashes
+executor keyed `<Phase>:<package>@<full SHA-256>` (decision DK1; capacity text
+shows the first 16 hex digits): the hash binds
 the package's content identity, the route, the verification policy, the
 physical compile's root and authority scopes (`DriverInputs.Context`) and,
 from `Imports` on, the imports' identity; never a path, request object or
@@ -92,8 +93,66 @@ cancellation, capacity and compiler failures are outer and never cached. The
 base's route differences are explicit `DriverRoute` inputs (session-only
 syntax capacity, FFI treaty authentication, localized failures and MIR reuse
 facts; leaf libraries bind without import selection).
-This consolidation does not yet implement stable per-body products, source-edit
-rehydration or persistent query storage.
+The retained workspace executor now also serves the content-addressed `Body`
+family described below. HIR lowering and verification remain package phases;
+persistent query storage remains deferred.
+
+## Retained workspace requests and body products (PERF-IDENTITY-001)
+
+`LibraryCompilationMemo.workspaceQueries` checks out one executor per workspace
+identity, complete `QueryLimits` record and measurement mode. The compile host
+enables a four-workspace LRU in its injected memo; ordinary one-shot contexts
+retain nothing. Equal limits are required for reuse (R74): a smaller-limit
+request gets a different executor and the clean request's capacity outcome.
+`BeginRequest` resets work, capacity, counters and phase records while keeping
+successful Internal products. Session-only keys include the snapshot identity
+and the complete import authority (`ImportScope`) and verification-policy inputs
+through `DriverKey.hash` (H2-SCOPE1/R112). A second session, even over the same
+snapshot with revoked authority or an invalid policy, cannot hit another's
+diagnostics, object, interface, manifest or explanation.
+
+Completion calls `RetainCurrent`, keeping reached Internal products only when
+their complete dependency closure is also Internal and eligible. Demand records,
+dirty entries and stale backing are released. Cancellation, capacity, invariant
+and infrastructure failures drop the workspace executor. When the root physical
+compilation was served whole from the executable cache, an explicit completion
+signal preserves the last ordinary request's backing as well as current reaches
+(R110). A cached root still demands Parse/Imports; their presence cannot tell the
+executor that a semantic generation was computed. The outer `BeginRequest`
+checkpoints that generation; cached requests never add their reaches to it, so
+consecutive cached snapshots keep at most that generation plus the current
+request's products. An ordinary compile replaces the generation. The four-body
+`HostTests` regression runs 50 edit/revert cycles and measures compacted managed
+heap after every cycle; the separate 50k plateau belongs to the sprint gate.
+
+`Nested` runs a repair candidate on the same content-keyed cache with independent
+work, capacity, statistics and counters (R97). On return it restores the parent's
+accounting and retention checkpoint. Candidate-only products are swept at outer
+completion, including when a physical-cache hit preserves prior backing. The
+parent releases after its candidates. Integration wires the candidate calls;
+the API and isolation tests belong to the query owner.
+
+An ordinary body is an Internal query keyed
+`Body:<package>/<declaration stable key>@<input hash>` on this executor (R93).
+The hash binds position-independent body lexemes and the declaration-layer
+fingerprint: header syntax, constants, bare-`fails` bodies, member identity and
+the driver's imports, authority and route inputs. This is stage 1 dependency
+recording; fine-grained lookup answers and signature-edit fan-out are carried to
+PERF-PARALLEL-001. A hit must also pass the current sharing-signature check and
+constant budget. Unsupported shapes bind through the same binder, with counters
+`bodies-demanded`, `bodies-bound` and `bodies-replayed`. The executor replays its
+ordered work trace under the current identical limits; body replay separately
+charges captured constant work. Bodies are demanded iteratively in declaration
+order, including thousands-deep call chains.
+
+`BodyReuse.encode` and `BodyReuse.decode` are the declaration relativization
+owner (R94-a): positions are relative to the current body or to the declaration
+layer with ordinary body interiors removed. A position inside another ordinary
+body refuses reuse. `BinderNodes` captures the bound body, ordered keyed touches,
+typed store mutations, diagnostics and sharing facts. Replay re-interns shared
+entries, allocates owned identities at their recorded cursors and applies the
+write log in commit order; it never reads a retained request's mutable binder
+state. See [semantic context](semantic-context.md#cross-request-body-replay).
 
 Required families include ParseFile, ModuleHeader, PackageGraph,
 ResolveNativeDependencies, PackageNativeRequirements, NativeLinkClosure,

@@ -1796,8 +1796,10 @@ function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrin
 }
 
 # Compiler sources that used .NET reflection before decision NR1's gate (pre-existing debt,
-# removed by later work; never extended).
-$script:ReflectionDebtSources = @('src/Buk.Base/StructuralFingerprint.fs', 'src/Buk.Compiler/CommandLine.fs')
+# removed by later work; never extended except the decided NR1-REPLAY1 owner). ValueRewrite's
+# cached store plans require registered-store coverage and fail-closed replay/range oracles
+# (PERF-IDENTITY-001 R96/R103/R111). Formatting and text-key bans still apply to every source.
+$script:ReflectionDebtSources = @('src/Buk.Base/StructuralFingerprint.fs', 'src/Buk.Compiler/CommandLine.fs', 'src/Buk.Semantics/ValueRewrite.fs')
 
 # NR1 reflective formatting debt (PERF-IDENTITY-001 T4.11(f)): the `%A` specifiers each compiler
 # source held when the gate was extended, counted exactly. The list only shrinks: a removed use is
@@ -1941,8 +1943,7 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
         $raw = Get-Content -Raw -LiteralPath (Join-Path $Root $path)
         $code = Get-ArchitectureCode $raw
         if ($code -cmatch '\b(?:BodyBindingServices|MirCore)\b') { throw "displaced compiler owner reference in '$path'" }
-        # NR1: no .NET reflection in compiler code. The allowlist is today's pre-existing debt and
-        # only shrinks; a new use is refused.
+        # NR1: no .NET reflection outside the pre-existing debt and exact NR1-REPLAY1 owner.
         if ($path -cnotin $script:ReflectionDebtSources -and $code -cmatch '\bFSharp\s*\.\s*Reflection\b|\bFSharp(?:Value|Type)\b') {
             throw "reflection in compiler code (NR1) in '$path'"
         }
@@ -3398,6 +3399,25 @@ let structuredScopeShapeDescription = "a distinct identifier is not a displaced 
 '@
         $ledger = Read-Json (Join-Path $root 'status/compiler-architecture.json')
         Test-Architecture -Root $root -PreviousArchitecture $ledger
+        # NR1-REPLAY1 admits only the exact store-rewrite owner, including runtime-type dispatch.
+        $replaySource = $banner + "module ValueRewrite`nopen Microsoft.FSharp.Reflection`nlet runtimeType (value: obj) = value.GetType()`n"
+        Add-ArchitectureFixtureSource $root 'binding' 'src/Buk.Semantics/ValueRewrite.fs' $replaySource
+        $ledger = Read-Json (Join-Path $root 'status/compiler-architecture.json')
+        Test-Architecture -Root $root -PreviousArchitecture $ledger
+        Add-ArchitectureFixtureSource $root 'binding' 'src/Buk.Semantics/NeighborRewrite.fs' $replaySource
+        $ledger = Read-Json (Join-Path $root 'status/compiler-architecture.json')
+        Assert-HarnessRejects 'NR1-REPLAY1 neighboring source' 'reflection in compiler code (NR1)' { Test-Architecture -Root $root -PreviousArchitecture $ledger }
+        $neighborPath = Join-Path $root 'src/Buk.Semantics/NeighborRewrite.fs'
+        [IO.File]::WriteAllText($neighborPath, $banner + "module NeighborRewrite`nlet runtimeType (value: obj) = value.GetType()`n")
+        Assert-HarnessRejects 'NR1-REPLAY1 neighboring GetType' 'GetType() dispatch in compiler code (NR1)' { Test-Architecture -Root $root -PreviousArchitecture $ledger }
+        [IO.File]::WriteAllText($neighborPath, $banner + "module NeighborRewrite`nlet value = 0`n")
+        $replayPath = Join-Path $root 'src/Buk.Semantics/ValueRewrite.fs'
+        Add-Content -LiteralPath $replayPath -Value 'let shown = sprintf "%A" 1'
+        Assert-HarnessRejects 'NR1-REPLAY1 format remains refused' 'reflective format %A in compiler code (NR1)' { Test-Architecture -Root $root -PreviousArchitecture $ledger }
+        [IO.File]::WriteAllText($replayPath, $replaySource)
+        Add-Content -LiteralPath $replayPath -Value 'let ordered = [1; 2] |> List.sortBy string'
+        Assert-HarnessRejects 'NR1-REPLAY1 text keys remain refused' 'reflective text as an order or grouping key (NR1)' { Test-Architecture -Root $root -PreviousArchitecture $ledger }
+        [IO.File]::WriteAllText($replayPath, $replaySource)
         # The NR1 format debt is exact: a listed use passes, a stale count and an unknown path fail.
         Add-Content -LiteralPath (Join-Path $root 'src/Buk.Base/Fixture.fs') -Value 'let listed = sprintf "%A" 1'
         Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 1 }

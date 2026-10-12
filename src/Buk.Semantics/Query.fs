@@ -112,6 +112,11 @@ module QueryWork =
         | QueryWorkCapacityExceeded _ -> true
         | _ -> false
 
+    /// Raises a capacity outcome a nested Internal query returned, so the enclosing computation
+    /// stops exactly as the work check that crossed it would have stopped it.
+    let raiseCapacity (capacity: QueryCapacity) : 'T =
+        raise (QueryWorkCapacityExceeded capacity)
+
 type QueryStatistics =
     { Evaluations: int64
       ExecutedQueries: int64
@@ -344,9 +349,13 @@ type QueryRequests<'result>(?limits: QueryLimits) =
 
 // QueryExecutor is a caller-serialized cache, not a parallel evaluator. Successful values
 // and committed dependency edges survive requests; failed runs retain records, not successes.
-type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
+// `retained`: the executor serves a sequence of requests of one workspace (a compile host's,
+// PERF-IDENTITY-001 T4.9), so the families that keep products across requests (the binder's
+// `Body`) record what reuse needs; a request executor records nothing for them.
+type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
     let limits = defaultArg limits QueryLimits.defaults
     let measure = defaultArg measure false
+    let retained = defaultArg retained false
     let mutable evaluations = 0L
     let mutable executedQueries = 0L
     let mutable cacheHits = 0L
@@ -374,6 +383,13 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
     let queryWorkCaptures = ResizeArray<QueryWorkCapture>()
     let appliedQueryWork = HashSet<QueryWorkTrace>(HashIdentity.Reference)
     let mutable replayingQueryWork = false
+    // The Internal-class identities the current request demanded successfully: what a retained
+    // executor keeps for the next request (RetainCurrent).
+    let reachedInternal = HashSet<QueryIdentity>()
+    // The last ordinary request's backing and its outer-request checkpoint. Cache-served
+    // requests may keep that generation, but their own reached products never extend it.
+    let retainedBacking = HashSet<QueryIdentity>()
+    let requestBacking = HashSet<QueryIdentity>()
     // Limit and identity of every distinct charge accumulated in the current request.
     let distinctWork = HashSet<struct (string * string)>()
 
@@ -947,6 +963,9 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         requestWork.Clear()
         distinctWork.Clear()
         appliedQueryWork.Clear()
+        reachedInternal.Clear()
+        requestBacking.Clear()
+        requestBacking.UnionWith retainedBacking
 
     /// The current request's accumulated work of one limit (0 when nothing was charged).
     member _.RequestWorkTotal(limit: string) =
@@ -973,6 +992,161 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
             |> Seq.length
           LastCapacity = lastCapacity }
 
+    /// Ends a request of an executor retained across requests (a compile host's workspace,
+    /// PERF-IDENTITY-001 T4.9): keeps only the Internal-class products this request reached whose
+    /// whole dependency closure is Internal and reached, so the next request starts with the last
+    /// snapshot's products and no Demand-class record (its query capacity equals a fresh
+    /// executor's). A root served whole from the physical cache may preserve the last ordinary
+    /// request's backing as well: its parse/import demands do not replace a semantic generation.
+    /// Only that checkpoint and current reaches survive, never prior cache-served generations
+    /// or nested-only candidates. Everything else, stale backing included, is released.
+    member _.RetainCurrent(?preservePrevious: bool) =
+        if stack.Count <> 0 then
+            invalidOp "query backing cannot be swept during evaluation"
+
+        let kept = HashSet<QueryIdentity>()
+        let refused = HashSet<QueryIdentity>()
+        let preservePrevious = defaultArg preservePrevious false
+        let eligible = HashSet<QueryIdentity>(reachedInternal)
+
+        if preservePrevious then
+            eligible.UnionWith requestBacking
+
+        // An entry is kept when it was reached, is Internal, is cached and every child is kept.
+        let rec keep (key: QueryIdentity) (visiting: HashSet<QueryIdentity>) =
+            if kept.Contains key then
+                true
+            elif refused.Contains key || not (visiting.Add key) then
+                false
+            else
+                let children =
+                    match dependencies.TryGetValue key with
+                    | true, values -> Seq.toList values
+                    | false, _ -> []
+
+                let accepted =
+                    eligible.Contains key
+                    && internalKeys.Contains key
+                    && cache.ContainsKey key
+                    && not (dirty.Contains key)
+                    && children |> List.forall (fun child -> keep child visiting)
+
+                visiting.Remove key |> ignore
+
+                if accepted then
+                    kept.Add key |> ignore
+                else
+                    refused.Add key |> ignore
+
+                accepted
+
+        for key in eligible do
+            keep key (HashSet()) |> ignore
+
+        for key in Seq.toList cache.Keys do
+            if not (kept.Contains key) then
+                cache.Remove key |> ignore
+
+        stale.Clear()
+        dirty.Clear()
+        observed.Clear()
+
+        for key in Seq.toList dependencies.Keys do
+            if not (kept.Contains key) then
+                dependencies.Remove key |> ignore
+
+        reverseDependencies.Clear()
+
+        for KeyValue(parent, children) in dependencies do
+            for child in children do
+                match reverseDependencies.TryGetValue child with
+                | true, parents -> parents.Add parent |> ignore
+                | false, _ -> reverseDependencies[child] <- HashSet [ parent ]
+
+        for key in Seq.toList records.Keys do
+            if not (kept.Contains key) then
+                records.Remove key |> ignore
+
+        internalKeys.IntersectWith kept
+        internalRecords <- internalKeys |> Seq.filter records.ContainsKey |> Seq.length
+
+        if preservePrevious then
+            retainedBacking.IntersectWith kept
+        else
+            retainedBacking.Clear()
+            retainedBacking.UnionWith kept
+
+        requestBacking.Clear()
+        reachedInternal.Clear()
+
+    /// Clears the request statistics a retained executor reports per request (phase spans and
+    /// counters, ruling R10), before its next request.
+    member _.ResetStatistics() =
+        if stack.Count <> 0 then
+            invalidOp "query statistics cannot be reset during evaluation"
+
+        phases.Clear()
+        counters.Clear()
+
+    /// Runs `request` as a request nested in the current one (ruling R97: a session's repair
+    /// candidate demanding through its parent's executor): it shares the cache, but has its own
+    /// statistics, counters, phase records, work and capacity accounting under the executor's
+    /// limits, and what it reaches is not reached by the current request, so an entry only it
+    /// reached is swept at the current request's end (RetainCurrent). The current request's
+    /// accounting is restored unchanged afterwards. A nested request starts outside every
+    /// evaluation, capture and measurement span.
+    member _.Nested(request: unit -> 'T) : 'T =
+        if stack.Count <> 0 || workCaptures.Count <> 0 || queryWorkCaptures.Count <> 0 then
+            invalidOp "a nested query request cannot start during evaluation"
+
+        let savedEvaluations = requestEvaluations
+        let savedCapacity = lastCapacity
+        let savedWork = Seq.toArray requestWork
+        let savedDistinct = Seq.toArray distinctWork
+        let savedApplied = Seq.toArray appliedQueryWork
+        let savedReached = Seq.toArray reachedInternal
+        let savedBacking = Seq.toArray requestBacking
+        let savedPhases = Seq.toArray phases
+        let savedCounters = Seq.toArray counters
+        let savedSpans = Seq.toArray spanStack
+
+        let clear () =
+            requestEvaluations <- 0L
+            lastCapacity <- None
+            requestWork.Clear()
+            distinctWork.Clear()
+            appliedQueryWork.Clear()
+            reachedInternal.Clear()
+            phases.Clear()
+            counters.Clear()
+            spanStack.Clear()
+
+        clear ()
+
+        try
+            request ()
+        finally
+            clear ()
+            requestEvaluations <- savedEvaluations
+            lastCapacity <- savedCapacity
+
+            for KeyValue(key, value) in savedWork do
+                requestWork[key] <- value
+
+            distinctWork.UnionWith savedDistinct
+            appliedQueryWork.UnionWith savedApplied
+            reachedInternal.UnionWith savedReached
+            requestBacking.Clear()
+            requestBacking.UnionWith savedBacking
+
+            for KeyValue(key, value) in savedPhases do
+                phases[key] <- value
+
+            for KeyValue(key, value) in savedCounters do
+                counters[key] <- value
+
+            spanStack.AddRange savedSpans
+
     member this.Release() =
         if stack.Count <> 0 then
             invalidOp "query backing cannot be released during evaluation"
@@ -988,10 +1162,15 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         spanStack.Clear()
         records.Clear()
         internalKeys.Clear()
+        retainedBacking.Clear()
+        requestBacking.Clear()
         internalRecords <- 0
         this.BeginRequest()
 
     member _.MeasureEnabled = measure
+
+    /// Whether this executor is retained across the requests of one workspace (T4.9).
+    member _.Retained = retained
 
     member _.PhaseRecords() =
         phases.Values |> Seq.sortBy _.Name |> Seq.toList
@@ -1039,11 +1218,19 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
             compute: unit -> Result<'T, 'error>,
             fingerprint: 'T -> ContentHash,
             ?accounting: QueryAccounting,
-            ?transience: QueryTransience
+            ?transience: QueryTransience,
+            ?current: 'T -> bool
         ) =
         let key = { Name = name; ResultType = typeof<'T> }
         let accounting = defaultArg accounting QueryAccounting.Demand
         let transience = defaultArg transience QueryTransience.Refuse
+        // A retained value whose key names only part of its inputs (a body product validated
+        // against its request's sharing, FRONT2) is reused only while `current` accepts it;
+        // otherwise it is recomputed exactly like an invalidated entry.
+        let accepted (entry: CacheEntry) =
+            match current with
+            | Some check -> check (unbox<'T> entry.Value)
+            | None -> true
 
         if
             accounting = QueryAccounting.Internal
@@ -1095,7 +1282,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                 Error(Cycle((stack |> Seq.skip start |> Seq.map display |> Seq.toList) @ [ name ]))
             else
                 match cache.TryGetValue key with
-                | true, entry when not (dirty.Contains key) ->
+                | true, entry when not (dirty.Contains key) && accepted entry ->
                     let replayed =
                         try
                             this.ReplayQueryWork(cancellation, entry.Work)
@@ -1122,6 +1309,10 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                     match replayed with
                     | Ok() ->
                         successfulDemand <- true
+
+                        if accounting = QueryAccounting.Internal then
+                            reachedInternal.Add key |> ignore
+
                         cacheHits <- cacheHits + 1L
                         Ok(unbox<'T> entry.Value)
                     | Error Cancelled -> Error Cancelled
@@ -1287,6 +1478,10 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                             clearCleanDependents key
 
                         successfulDemand <- true
+
+                        if accounting = QueryAccounting.Internal then
+                            reachedInternal.Add key |> ignore
+
                         Ok value
         finally
             if not successfulDemand && queryWorkCaptures.Count > 0 then

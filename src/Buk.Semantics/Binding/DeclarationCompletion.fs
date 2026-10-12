@@ -593,6 +593,7 @@ module internal DeclarationCompletion =
             then
                 let previous = application.Requests
                 application.Requests <- previous @ [ origin ]
+                DeclarationIndex.recordedRequest state.SourceApplications application.TypeId origin
 
                 if state.Layers.Journaling then
                     state.Layers.Record(fun () -> application.Requests <- previous)
@@ -628,17 +629,23 @@ module internal DeclarationCompletion =
         let firstApplication = applications.Count
         DeclarationIndex.adoptApplications state.SourceApplications state.TypeCatalog state.Normalization state.Builtins
 
+        // Recording a newly adopted application's demand is a consequence of its creation.
         for index in firstApplication .. applications.Count - 1 do
-            recordDemand state applications[index]
-            recordRequest state applications[index]
+            let application = applications[index]
+
+            state.Layers.Within(
+                IdentityClaim.ofType application.TypeId,
+                fun () ->
+                    recordDemand state application
+                    recordRequest state application
+            )
 
         if state.NormalizationSites.Count > 0 then
             let origin = state.NormalizationSites.Peek().Range
 
             if not (SyntheticOrigin.isSynthetic origin) then
                 for index in firstApplication .. applications.Count - 1 do
-                    state.TypeApplicationOrigins.TryAdd(applications[index].TypeId, origin)
-                    |> ignore
+                    state.TypeApplicationOrigins.Offer(applications[index].TypeId, origin)
 
         // One failure reached through several applications (an expanding template is
         // found from each of its uses) is reported once at its origin.
@@ -698,7 +705,7 @@ module internal DeclarationCompletion =
             let origin = state.NormalizationSites.Peek().Range
 
             if not (SyntheticOrigin.isSynthetic origin) then
-                state.TypeApplicationOrigins.TryAdd(typeId, origin) |> ignore
+                state.TypeApplicationOrigins.Offer(typeId, origin)
 
         typeId
 
@@ -3384,6 +3391,12 @@ module internal DeclarationCompletion =
 
                 TypeDefinitions.publishMaterializedMappings draft
 
+                DeclarationIndex.publishedMappings
+                    state.SourceApplications
+                    application.TypeId
+                    application.FieldIds
+                    application.CaseIds
+
                 let materialized =
                     { template with
                         TypeId = application.TypeId
@@ -3394,13 +3407,16 @@ module internal DeclarationCompletion =
                         Fields = fields
                         Cases = cases }
 
-                state.Layers.Close()
+                // Publishing the definition belongs to the entry, so a replay publishes it exactly
+                // when it creates the materialization.
                 TypeDefinitions.addApplication state.ApplicationDefinitions (application.TypeId, materialized)
 
                 SemanticTypeCatalog.registerBorrowType
                     state.TypeCatalog
                     application.TypeId
                     (SemanticBorrowTypes.describe materialized)
+
+                state.Layers.Close()
 
     and findDefinition (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
         (if (DeclarationIndex.applicationsById state.SourceApplications).ContainsKey typeId then
@@ -3626,6 +3642,11 @@ module internal DeclarationCompletion =
         needle
         typeId
         =
+        // The containment memo and its cumulative work budget are package-wide and unkeyed, so
+        // a body that consults them cannot be replayed in a later request (its hits and its work
+        // depend on what earlier bodies cached).
+        state.Layers.RefuseReplay "type containment"
+
         match TypeDefinitions.tryContainment state.TypeContainment needle typeId with
         | true, result -> result
         | _ ->
@@ -4328,13 +4349,15 @@ module internal DeclarationCompletion =
                 let returnLocal, next = SemanticContext.addLocal state.Context
                 state.Context <- next
 
-                state.Layers.Created(
-                    DerivedKey("cleanup", [ IdentityClaim.ofType definition.TypeId ]),
+                // One keyed entry, closed after its header and function are published.
+                state.Layers.Open(DerivedKey("cleanup", [ IdentityClaim.ofType definition.TypeId ]))
+
+                for claim in
                     [ IdentityClaim.ofFunction functionId
                       IdentityClaim.ofBody bodyId
                       IdentityClaim.ofLocal ownerLocal
-                      IdentityClaim.ofLocal returnLocal ]
-                )
+                      IdentityClaim.ofLocal returnLocal ] do
+                    state.Layers.Claim claim
 
                 let header, function' =
                     StorageBinding.collectionCleanup
@@ -4349,6 +4372,7 @@ module internal DeclarationCompletion =
 
                 state.CollectionCleanupHeaders.Add header
                 state.CollectionCleanupFunctions.Add function'
+                state.Layers.Close()
             | _ -> ()
 
     and findOwnedFunctionCandidates
@@ -4507,6 +4531,19 @@ module internal DeclarationCompletion =
                     | None -> packageDiagnostic "SEM299" message
                 )
             else
+                // A new application is one keyed entry that owns its registration writes.
+                let fresh =
+                    not (FunctionApplications.hasInterface state.FunctionApplications method'.FunctionId arguments)
+
+                if fresh then
+                    state.Layers.Open(
+                        DerivedKey(
+                            "interface-application",
+                            IdentityClaim.ofFunction method'.FunctionId
+                            :: (arguments |> List.map IdentityClaim.ofType)
+                        )
+                    )
+
                 let functionId, next =
                     FunctionApplications.requestInterface
                         state.FunctionApplications
@@ -4514,19 +4551,16 @@ module internal DeclarationCompletion =
                         arguments
                         state.Context
 
-                if next = state.Context then
-                    state.Layers.Read(IdentityClaim.ofFunction functionId)
+                if fresh then
+                    state.Layers.Claim(IdentityClaim.ofFunction functionId)
+
+                    state.Layers.Claim
+                        { Domain = BodyDomain
+                          Value = SemanticContext.next BodyDomain next - 1 }
+
+                    state.Layers.Close()
                 else
-                    state.Layers.Created(
-                        DerivedKey(
-                            "interface-application",
-                            IdentityClaim.ofFunction method'.FunctionId
-                            :: (arguments |> List.map IdentityClaim.ofType)
-                        ),
-                        [ IdentityClaim.ofFunction functionId
-                          { Domain = BodyDomain
-                            Value = SemanticContext.next BodyDomain next - 1 } ]
-                    )
+                    state.Layers.Read(IdentityClaim.ofFunction functionId)
 
                 state.Context <- next
                 Ok functionId)
@@ -5237,9 +5271,7 @@ module internal DeclarationCompletion =
             |> Result.map (fun application ->
                 useRange
                 |> Option.filter (SyntheticOrigin.isSynthetic >> not)
-                |> Option.iter (fun origin ->
-                    state.FunctionApplicationOrigins.TryAdd(application.FunctionId, origin)
-                    |> ignore)
+                |> Option.iter (fun origin -> state.FunctionApplicationOrigins.Offer(application.FunctionId, origin))
 
                 application))
 
