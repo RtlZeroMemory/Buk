@@ -239,9 +239,32 @@ type internal CompilerSession
     member _.Driver = driver
 
     /// A session of another snapshot of this package (a candidate repair) that binds through the
-    /// same route as this one, with its own query executor.
+    /// same route as this one, with the supplied query executor.
     member _.Candidate(candidate: WorkspaceSnapshot, candidateQueries: QueryExecutor) =
         CompilerSession(candidate, candidateQueries, request, dependencyImports)
+
+    /// Evaluates a candidate within its own request scope (R97). Equal limits share the
+    /// parent's content-keyed cache; a different policy gets a fresh executor. The callback
+    /// covers the candidate's whole lifetime, so it never releases the shared parent.
+    member this.WithCandidate<'T>
+        (
+            candidate: WorkspaceSnapshot,
+            candidateLimits: QueryLimits,
+            candidateMeasure: bool,
+            evaluate: CompilerSession -> 'T
+        ) : 'T =
+        let run candidateQueries =
+            evaluate (this.Candidate(candidate, candidateQueries))
+
+        if candidateLimits = queries.Limits then
+            queries.Nested(fun () -> run queries)
+        else
+            let candidateQueries = QueryExecutor(candidateLimits, measure = candidateMeasure)
+
+            try
+                run candidateQueries
+            finally
+                candidateQueries.Release()
 
     member _.BorrowDiagnostics(body) =
         query

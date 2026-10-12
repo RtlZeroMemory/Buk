@@ -691,35 +691,40 @@ module internal SemanticOperations =
                         |> Result.bind (fun (source, sources) ->
                             let candidateSnapshot = WorkspaceSnapshot.withSources sources snapshot
 
-                            let candidate =
-                                session.Candidate(candidateSnapshot, QueryExecutor(session.Queries.Limits))
-
                             session.Hir()
                             |> Result.bind (fun originalHir ->
-                                candidate.Hir()
-                                |> Result.bind (fun candidateHir ->
-                                    if Hir.dump originalHir <> Hir.dump candidateHir then
-                                        Error(
-                                            InfrastructureFailure
-                                                "SVC011 repair equivalence is not proven by normalized verified HIR"
-                                        )
-                                    else
-                                        candidate.PublicProjection()
-                                        |> Result.bind (fun projection ->
-                                            let hash =
-                                                Projection.inputPublicContract projection |> ContentHash.value
-
-                                            if hash <> originalHash then
+                                session.WithCandidate(
+                                    candidateSnapshot,
+                                    session.Queries.Limits,
+                                    false,
+                                    fun candidate ->
+                                        candidate.Hir()
+                                        |> Result.bind (fun candidateHir ->
+                                            if Hir.dump originalHir <> Hir.dump candidateHir then
                                                 Error(
                                                     InfrastructureFailure
-                                                        "SVC012 repair changes the public contract"
+                                                        "SVC011 repair equivalence is not proven by normalized verified HIR"
                                                 )
                                             else
-                                                candidate.Mir()
-                                                |> Result.map (fun _ ->
-                                                    { Source = replacement
-                                                      SourceFingerprint = ContentHash.value (Text.hash source)
-                                                      PublicContractHash = hash })))))))
+                                                candidate.PublicProjection()
+                                                |> Result.bind (fun projection ->
+                                                    let hash =
+                                                        Projection.inputPublicContract projection
+                                                        |> ContentHash.value
+
+                                                    if hash <> originalHash then
+                                                        Error(
+                                                            InfrastructureFailure
+                                                                "SVC012 repair changes the public contract"
+                                                        )
+                                                    else
+                                                        candidate.Mir()
+                                                        |> Result.map (fun _ ->
+                                                            { Source = replacement
+                                                              SourceFingerprint =
+                                                                ContentHash.value (Text.hash source)
+                                                              PublicContractHash = hash })))
+                                )))))
 
     let applySemanticRepair manifestPath request =
         createSession manifestPath
@@ -1252,48 +1257,60 @@ module internal SemanticOperations =
                     |> Result.bind (fun () ->
                         let snapshot = editedSnapshot.Value |> Result.toOption |> Option.get
 
-                        let queries () =
-                            QueryExecutor(session.Queries.Limits, measure = true)
-
                         let control =
-                            sessionFromSnapshot LibraryCompilationMemo.shared session.Request (queries ()) snapshot
-
-                        let seeded = session.Candidate(snapshot, queries ())
-                        let mutable freshBytes = None
+                            sessionFromSnapshot
+                                LibraryCompilationMemo.shared
+                                session.Request
+                                (QueryExecutor(session.Queries.Limits, measure = true))
+                                snapshot
 
                         try
-                            measureRequest control "edited-fresh-codegen" control.CodegenUnit (record control)
-                            |> Result.bind (fun () ->
-                                measureRequest seeded "edited-reused-codegen" seeded.CodegenUnit (record seeded))
-                            |> Result.bind (fun () ->
-                                measureRequest
-                                    control
-                                    "edited-fresh-object"
-                                    (fun () ->
-                                        control.ObjectFile()
-                                        |> Result.map (fun artifact -> freshBytes <- Some artifact.ObjectBytes))
-                                    (record control))
-                            |> Result.bind (fun () ->
-                                measureRequest
-                                    seeded
-                                    "edited-reused-object"
-                                    (fun () ->
-                                        seeded.ObjectFile()
-                                        |> Result.bind (fun artifact ->
-                                            if freshBytes = Some artifact.ObjectBytes then
-                                                codegenIdentity <-
-                                                    ContentHash.value (ContentHash.ofBytes artifact.ObjectBytes)
+                            session.WithCandidate(
+                                snapshot,
+                                session.Queries.Limits,
+                                true,
+                                fun seeded ->
+                                    let mutable freshBytes = None
 
-                                                Ok()
-                                            else
-                                                Error(
-                                                    InfrastructureFailure
-                                                        "MEASURE001 edited fresh/reused object bytes differ"
-                                                )))
-                                    (record seeded))
+                                    measureRequest control "edited-fresh-codegen" control.CodegenUnit (record control)
+                                    |> Result.bind (fun () ->
+                                        measureRequest
+                                            seeded
+                                            "edited-reused-codegen"
+                                            seeded.CodegenUnit
+                                            (record seeded))
+                                    |> Result.bind (fun () ->
+                                        measureRequest
+                                            control
+                                            "edited-fresh-object"
+                                            (fun () ->
+                                                control.ObjectFile()
+                                                |> Result.map (fun artifact ->
+                                                    freshBytes <- Some artifact.ObjectBytes))
+                                            (record control))
+                                    |> Result.bind (fun () ->
+                                        measureRequest
+                                            seeded
+                                            "edited-reused-object"
+                                            (fun () ->
+                                                seeded.ObjectFile()
+                                                |> Result.bind (fun artifact ->
+                                                    if freshBytes = Some artifact.ObjectBytes then
+                                                        codegenIdentity <-
+                                                            ContentHash.value (
+                                                                ContentHash.ofBytes artifact.ObjectBytes
+                                                            )
+
+                                                        Ok()
+                                                    else
+                                                        Error(
+                                                            InfrastructureFailure
+                                                                "MEASURE001 edited fresh/reused object bytes differ"
+                                                        )))
+                                            (record seeded))
+                            )
                         finally
-                            control.Queries.Release()
-                            seeded.Queries.Release()))
+                            control.Queries.Release()))
 
             let result =
                 if requests then

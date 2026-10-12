@@ -87,8 +87,10 @@ type QueryTests() =
 
         let root = Helpers.tempSourcePackage source
 
-        let session, _ =
+        let loaded, _ =
             PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let session = loaded.Candidate(loaded.Snapshot, QueryExecutor(measure = true))
 
         let edited = source.Replace("value + 1;", "value + 2;")
 
@@ -113,24 +115,36 @@ type QueryTests() =
         let cold = session.Candidate(snapshot, QueryExecutor(measure = true))
         Assert.Equal(0L, session.Queries.Statistics().ExecutedQueries)
         session.CodegenUnit() |> Helpers.get |> ignore
-        let seeded = session.Candidate(snapshot, QueryExecutor(measure = true))
-        session.Queries.Release()
+        let originalBytes = session.ObjectFile() |> Helpers.get |> _.ObjectBytes
+        let originalDiagnostics = session.Diagnostics() |> Helpers.get
+        let originalWork = session.Queries.Statistics().RequestWork
+        let originalCounters = session.Queries.Counters()
         let coldReady = cold.Mir() |> Helpers.get
-        let seededReady = seeded.Mir() |> Helpers.get
+        let coldBytes = cold.ObjectFile() |> Helpers.get |> _.ObjectBytes
+
+        let seededReady, seededBytes, seededWork, seededCounters =
+            session.WithCandidate(
+                snapshot,
+                session.Queries.Limits,
+                true,
+                fun candidate ->
+                    let ready = candidate.Mir() |> Helpers.get
+                    let bytes = candidate.ObjectFile() |> Helpers.get |> _.ObjectBytes
+                    ready, bytes, candidate.Queries.Statistics().RequestWork, candidate.Queries.Counters() |> Map.ofList
+            )
+
         Assert.Equal(Pipeline.verifiedFingerprint coldReady, Pipeline.verifiedFingerprint seededReady)
-        Assert.Equal<Map<string, int64>>(cold.Queries.Statistics().RequestWork, seeded.Queries.Statistics().RequestWork)
-
-        // Lowering and verification reuse moved to the MirLowered and Verified(function) families
-        // on a retained executor (PERF-IDENTITY-001 T4.8); candidates share it at integration
-        // (ruling R97).
+        Assert.Equal<Map<string, int64>>(cold.Queries.Statistics().RequestWork, seededWork)
+        Assert.Equal(1L, seededCounters["functions-lowered"])
+        let coldCounters = cold.Queries.Counters() |> Map.ofList
+        Assert.True(seededCounters["functions-verified"] < coldCounters["functions-verified"])
         Assert.Equal(4, (Pipeline.value seededReady).Functions.Length)
-
         Pipeline.tryAdmitCodegenReadyUnchecked id seededReady |> Helpers.get
-
-        Assert.Equal<byte>(
-            cold.ObjectFile() |> Helpers.get |> _.ObjectBytes,
-            seeded.ObjectFile() |> Helpers.get |> _.ObjectBytes
-        )
+        Assert.Equal<byte>(coldBytes, seededBytes)
+        Assert.Equal<Map<string, int64>>(originalWork, session.Queries.Statistics().RequestWork)
+        Assert.Equal<(string * int64) list>(originalCounters, session.Queries.Counters())
+        Assert.Equal<byte>(originalBytes, session.ObjectFile() |> Helpers.get |> _.ObjectBytes)
+        Assert.Equal<Diagnostic list>(originalDiagnostics, session.Diagnostics() |> Helpers.get)
 
         let mirWork = cold.Queries.Statistics().RequestWork["mir-work"] |> int
 
@@ -146,9 +160,23 @@ type QueryTests() =
                     (QueryExecutor(limits))
                     snapshot
 
-            let reused = seeded.Candidate(snapshot, QueryExecutor(limits))
+            let budgetParent = session.Candidate(session.Snapshot, QueryExecutor(limits))
+            budgetParent.Mir() |> ignore
 
-            match fresh.Mir(), reused.Mir() with
+            let reused =
+                budgetParent.WithCandidate(snapshot, limits, false, fun candidate -> candidate.Mir())
+
+            let fallback =
+                session.WithCandidate(snapshot, limits, false, fun candidate -> candidate.Mir())
+
+            let expected = fresh.Mir()
+
+            Assert.Equal(
+                expected |> Result.map Pipeline.verifiedFingerprint,
+                fallback |> Result.map Pipeline.verifiedFingerprint
+            )
+
+            match expected, reused with
             | Ok fresh, Ok reused ->
                 Assert.Equal(mirWork, maximum)
                 Assert.Equal(Pipeline.verifiedFingerprint fresh, Pipeline.verifiedFingerprint reused)
@@ -156,6 +184,9 @@ type QueryTests() =
                 Assert.Equal(maximum + 1 |> int64, fresh.Observed)
                 Assert.Equal(fresh, reused)
             | other -> failwithf "candidate budget mismatch: %A" other
+
+            fresh.Queries.Release()
+            budgetParent.Queries.Release()
 
         let rejectedText =
             Text.admit
@@ -184,19 +215,34 @@ type QueryTests() =
                 (QueryExecutor())
                 rejectedSnapshot
 
-        let rejectedReused = seeded.Candidate(rejectedSnapshot, QueryExecutor())
         let freshDiagnostics = rejectedFresh.Diagnostics() |> Helpers.get
-        let reusedDiagnostics = rejectedReused.Diagnostics() |> Helpers.get
+
+        let reusedDiagnostics =
+            session.WithCandidate(
+                rejectedSnapshot,
+                session.Queries.Limits,
+                false,
+                fun candidate -> candidate.Diagnostics() |> Helpers.get
+            )
+
         Assert.Contains(freshDiagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         Assert.Equal<Diagnostic list>(freshDiagnostics, reusedDiagnostics)
 
-        let repeated = seeded.Candidate(snapshot, QueryExecutor(measure = true))
-        let repeatedReady = repeated.Mir() |> Helpers.get
+        let repeatedReady =
+            session.WithCandidate(
+                snapshot,
+                session.Queries.Limits,
+                true,
+                fun candidate -> candidate.Mir() |> Helpers.get
+            )
+
         Assert.Equal(Pipeline.verifiedFingerprint seededReady, Pipeline.verifiedFingerprint repeatedReady)
 
-        seeded.Queries.Release()
-        let released = seeded.Candidate(snapshot, QueryExecutor(measure = true))
-        released.Mir() |> Helpers.get |> ignore
+        Assert.Equal<byte>(originalBytes, session.ObjectFile() |> Helpers.get |> _.ObjectBytes)
+        Assert.Equal<Diagnostic list>(originalDiagnostics, session.Diagnostics() |> Helpers.get)
+        rejectedFresh.Queries.Release()
+        cold.Queries.Release()
+        session.Queries.Release()
 
     [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
     member _.``a candidate rejects an unchanged caller whose callee now retains another argument``() =
@@ -232,8 +278,12 @@ type QueryTests() =
         session.CodegenUnit() |> Helpers.get |> ignore
 
         // An unchanged repair candidate is admitted before the callee contract edit.
-        let unchanged = session.Candidate(snapshotOf source, QueryExecutor(measure = true))
-        unchanged.Mir() |> Helpers.get |> ignore
+        session.WithCandidate(
+            snapshotOf source,
+            session.Queries.Limits,
+            true,
+            fun candidate -> candidate.Mir() |> Helpers.get |> ignore
+        )
 
         let edited = snapshotOf (source.Replace("{ return left; }", "{ return right; }"))
 
@@ -244,11 +294,21 @@ type QueryTests() =
                 (QueryExecutor())
                 edited
 
-        let reused = session.Candidate(edited, QueryExecutor())
         let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
-        let reusedDiagnostics = reused.Diagnostics() |> Helpers.get
+
+        let reusedDiagnostics =
+            session.WithCandidate(
+                edited,
+                session.Queries.Limits,
+                false,
+                fun candidate -> candidate.Diagnostics() |> Helpers.get
+            )
+
         Assert.Contains(freshDiagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         Assert.Equal<Diagnostic list>(freshDiagnostics, reusedDiagnostics)
+        Assert.Empty(session.Diagnostics() |> Helpers.get)
+        fresh.Queries.Release()
+        session.Queries.Release()
 
     [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
     member _.``retained lowering reuses every unchanged body wherever the package's locals moved``() =
