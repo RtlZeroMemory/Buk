@@ -391,7 +391,7 @@ Bisected on the member heads (a detached `perf-s4-int-exp` worktree, removed aft
 - `numeric-policy -Strict`: 0 violations, mirWork 5,344,379 (unchanged since SCC);
   `harness-test` passed.
 
-## Phase-1 failure ledger (all awaiting the single FP1 re-capture, R8)
+## Phase-1 failure ledger (resolved by the FP1 re-capture, §10)
 
 | Set | Rows | Tests |
 | --- | --- | --- |
@@ -401,3 +401,78 @@ Bisected on the member heads (a detached `perf-s4-int-exp` worktree, removed aft
 | ID1 display names (SCC) | 1 | ContractScheduleParity t4-11a (§5) |
 | DS1 | 2 | DenseParity t3-7 (7 cases), PathologyParity t4-11d (3 cases) (§6, §7a) |
 | ID1 + DS1 in rank forms | 1 | MirRenumberingParity t4-5 (193 ID1 + 7 DS1 rows, §7a) |
+
+## 10. FP1 re-capture and PHASE1 BASELINE (rulings R8, R90, R91)
+
+The single re-capture of every golden the decided changes moved, on PHASE1 MERGED `737476b3`,
+before phase 2 branches. Commit `3bb1a626` (tests and fixtures only; recorded here).
+
+**Layout (R90, R91).** One golden set: every base file is rewritten in place with the combined
+tree's value of each of its keys; a `#decided-delta` key names the Sprint-4 changes and the proof,
+a `#history` key carries the notes of every folded overlay. Deleted: all 21 overlay files of
+Sprints 2-4 (`t1-10b`, `int-t1-7-over-t1-11`, `int-t1-10b-over-t1-7`, six `confref1-over-*`, eight
+`t4-5-over-*`, four `t4-6-over-*`) and every chain line (`PrimitiveParity.goldenChain` and
+`NativeOutputParity.goldenChain` removed; golden readers skip `#` keys). Deleted tests that only
+read overlays: NativeOutputParity "CONFREF1 deltas replace only the Kernel and Platform interface
+payloads" and "integration deltas are exactly the decided RA1 and FB4-OBJ deltas" (R91: their
+proofs stay in the Sprint 2 and Sprint 3 records and git history; the FB4-OBJ `#parent` keys of
+`t1-7` go with it), NativeSymbol "the stable symbol parity deltas replace only native outputs".
+
+**Moved rows (combined tree vs the committed chains before FP1; non-stopping capture).**
+
+| Golden | Rows | Moved vs base file | Decided changes |
+| --- | --- | --- | --- |
+| t1-11 (NativeOutput T1.11) | 280 | 155 (63 vs the chain: 40 `.ll` T4.5 x CS-NATIVE2, 20 `.bki` payloads ID1, 3 objects) | ID1, CS-NATIVE2, T4.5 local names |
+| t2-1 (ImportFacts) | 327 | 132 (45 vs chain: 34 payloads ID1, 11 objects ID1 x CS-NATIVE2) | ID1, CS-NATIVE2 |
+| t3-13 (WireClosure) | 129 | 87 (45 vs chain: 27 closures, 15 payloads, 3 objects) | ID1, CS-NATIVE2 |
+| t1-7 (InterfaceRequest) | 43 | 12 (4 vs chain: 3 `.bki`, 1 object) | ID1, CS-NATIVE2 |
+| t1-4, t3-2, t3-3, t1-6 | 50, 122, 168, 50 | all | MIR stable keys, T4.5, ID1 (C5 for one t1-6 row) |
+| t1-5 (Materialization) | 20 | 20 | MIR stable keys, T4.5 |
+| t3-fp1 (SealedShape) | 410 | 410 | as its source rows |
+| sealed-phase inline (StructuralFingerprint, SealedShapeParity) | 5 + 5 | all | MIR stable keys, T4.5 |
+| t3-7 (DenseParity) | 200 | 108: 7 DS1 corpus rows, 88 relation rows (DS1 error order), 13 T4.5 conflict locals | DS1, T4.5 |
+| t4-11a (ContractScheduleParity) | 100 | 33 (the test stopped at the first; the ledger's "1" undercounted) | ID1 display names (R58) |
+| t4-11d (PathologyParity) | 126 | 3 | DS1 |
+
+No other golden moved; no row moved outside these sets (the proofs below).
+
+**Recomputing proofs (committed).** Parent forms were computed by the same committed code from
+texts the parent `68061041` produced (an exp worktree, removed): the rank texts of all 515 rows
+(head's `MirRenumberingParityTests` copied to the parent with a text dump), the relation solutions,
+and SYMBOLS' 44 parent LLVM texts (`perf-s4-symbols-exp`, verified equal to the parent chain's
+hashes 44/44 before use).
+- `MirRenumberingParityTests` "sealed MIR parity rows differ from the parent only by the decided
+  changes": rank form with `StableKey`, `IdentityPackage`, `StableInterfaceKeys` and the generated
+  types' ID1 keys omitted and generated names erased to their kind (`MirRenumbering.decidedText`);
+  `t4-5.json` re-captured in that form (515 rows + `c5/` row). Exactly 8 rows differ, listed in the
+  test: the 7 DS1 t3-7 rows (R87 amended, R88: DIAG-alone dumps reproduce them) and C5's
+  `t1-6/run/memory-safety/carried-loan-channel-create.buk`, whose file-relative capsule positions
+  reorder the instance FunctionIds; its position-free form (FunctionIds, origin offsets and order
+  erased) equals the parent's, and under the legacy switch its form equals the parent's exactly.
+- `NativeOutputParity.checkDecided` in the dogfood and corpus-sample Native tests: both LLVM texts
+  rename-normalized (generated symbols by first occurrence across both spellings, literal
+  linkage/COMDAT spelling, per-function SSA values and labels) equal `t4-6.json` (44 texts).
+- `DenseParityTests` "seeded relation solutions differ from the parent only by the DS1 error
+  order": `relationDecidedHash` (errors in ordinal order) equals `t4-4.json` for all 100 seeds.
+
+**Legacy-spelling run (uncommitted, recorded).** SYNTAX's E5 switch (`BUK_ID1_LEGACY=1`; adapted:
+the generative-domain edit moved to `FunctionKeys.generativeDomainPaths`, and the decoder's
+canonical-order refusals BKI115/BKI154 added after E5 accept the legacy order) on `737476b3`:
+every non-native row equals its pre-Sprint-4 value (t1-11 95, t2-1 156, t3-13 72, t1-7 21 rows:
+payloads, selections, closures, diagnostics), every object and executable equals SYMBOLS'
+CS-NATIVE2 value exactly (108 + 88 + 45 + 5), the only other moved rows are t1-11's 40 `.ll`
+texts (T4.5 local names, covered by `t4-6`), and t4-11a equals its pre-Sprint-4 golden (33/33).
+The switch does not restore the MIR rank texts of closure rows on the combined tree (SYMBOLS'
+stable keys are computed beside it); the MIR proof is the committed decided form.
+
+**Evidence on `3bb1a626`.**
+- `Category=Corpus|Category=BorrowMatrixSample|Category=Native|StructuralFingerprintTests`:
+  5,984/5,984 (TRX `.buk/test-results/8b3e230ab69f450d967009e48c6d5f9c`).
+- `check`: passed.
+- Focused selection (the §9 filter plus `ImportFactsTests|InterfaceRequestTests|MirWorkTests|FactPlanTests|StructuralFingerprintTests|ApplicationLocalsTests|SpecializationResidualTests|MaterializationParityTests`):
+  2,911/2,911 (TRX `.buk/test-results/31a561bf987d4198915f07255e46cdbb`). A first run on the same
+  tests before the StructuralFingerprint inline update failed only "sealed phase fingerprints
+  preserve complete canonical roots ..." (its five inline sealed-phase values carry the MIR stable
+  keys; the ledger missed it because the earlier selection did not run that class).
+- PHASE1 BASELINE for FRONT2 and MIRQ: any golden failure on top of it is theirs.
+
