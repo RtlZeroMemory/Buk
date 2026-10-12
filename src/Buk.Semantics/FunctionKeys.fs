@@ -4,13 +4,14 @@
 // Spells the declaration key of a bound function (the source identity `.bki` projection
 // publishes and native private symbols hash), the key of a generic instance (its template's
 // key plus its argument type keys, in order), their canonical text and their SHA-256 digest,
-// and computes the keys of every local function of a bound module: a closure or defer thunk
+// and keys completed ordinary headers before Body binding and every local bound function:
+// a closure or defer thunk
 // below the key of the declaration that holds it, and a closure environment or generative
 // domain type below its origin (decision ID1, rulings R38/R55/R71).
 // Why and how:
 // A function's identity must not depend on dense IDs, allocation order or offsets, so that an
 // edit of one body leaves every other function's key, symbol and product key unchanged.
-// Projection, HIR lowering (for executables and libraries alike) and MIR read keys only from
+// Body binding, projection, HIR lowering (for executables and libraries alike) and MIR read keys only from
 // here; the declaration rule is the one projection always used, moved here unchanged. The
 // rule reads conformance, interface and type keys through resolvers, so projection keeps its
 // own prepared type keys while HIR lowering resolves them over the binder's recorded keys.
@@ -42,43 +43,51 @@ type FunctionKeyResolvers<'Error> =
 module FunctionKeys =
     /// The key path of a function declared at module level or as a member of an owner type:
     /// `<package>/<module>/function/<name>`, or `<owner type key>/member/<name>`.
-    let functionPath (resolvers: FunctionKeyResolvers<'Error>) (function': BoundFunction) =
-        match function'.OwnerTypeId with
+    let private functionPath (resolvers: FunctionKeyResolvers<'Error>) functionId (name: string) ownerTypeId =
+        match ownerTypeId with
         // The entry-failure reporters the binder synthesizes for `main` (`$MainReportLook`,
         // `$MainReportTake`, `$MainFailureDischarge`): `$` keeps them apart from source names
         // but is no key character, so they live under their own `entry` kind. Only executables
         // have them; projection never keys one.
-        | None when function'.Name.StartsWith('$') ->
-            Ok $"{resolvers.ModulePrefix function'.FunctionId}/entry/{function'.Name.Substring 1}"
-        | None -> Ok $"{resolvers.ModulePrefix function'.FunctionId}/function/{function'.Name}"
+        | None when name.StartsWith('$') -> Ok $"{resolvers.ModulePrefix functionId}/entry/{name.Substring 1}"
+        | None -> Ok $"{resolvers.ModulePrefix functionId}/function/{name}"
         | Some owner ->
             resolvers.TypeKey owner
-            |> Result.map (fun owner -> $"{StableKey.value owner}/member/{function'.Name}")
+            |> Result.map (fun owner -> $"{StableKey.value owner}/member/{name}")
 
     /// The declaration key path of a local function: a conformance member under its conformance,
     /// an interface default implementation under its interface (`.` in its name becomes `_`),
     /// anything else by `functionPath`.
-    let declarationPath
+    let private declarationPath
         (resolvers: FunctionKeyResolvers<'Error>)
-        (interfaces: SemanticInterface list)
-        (function': BoundFunction)
+        (interfaces: SemanticInterface<'Constant> list)
+        functionId
+        (name: string)
+        ownerTypeId
+        conformanceId
         =
-        match function'.ConformanceId |> Option.bind resolvers.ConformanceKey with
-        | Some(Ok conformance) -> Ok $"{StableKey.value conformance}/member/{function'.Name}"
+        match conformanceId |> Option.bind resolvers.ConformanceKey with
+        | Some(Ok conformance) -> Ok $"{StableKey.value conformance}/member/{name}"
         | Some(Error problem) -> Error problem
         | None ->
             interfaces
             |> List.tryPick (fun interface' ->
                 interface'.Methods
                 |> List.tryPick (fun method' ->
-                    if method'.DefaultImplementation = Some function'.FunctionId then
+                    if method'.DefaultImplementation = Some functionId then
                         resolvers.InterfaceKey interface'.InterfaceId
                         |> Option.map (fun owner ->
-                            let name = function'.Name.Replace('.', '_')
+                            let name = name.Replace('.', '_')
                             Ok $"{StableKey.value owner}/default/{name}")
                     else
                         None))
-            |> Option.defaultWith (fun () -> functionPath resolvers function')
+            |> Option.defaultWith (fun () -> functionPath resolvers functionId name ownerTypeId)
+
+    /// A completed ordinary header has the same declaration identity as its bound function.
+    /// Its Body product is keyed before binding; generated closures/defer thunks live inside
+    /// that parent product and use their recorded origins when the bound module is keyed.
+    let internal headerPath resolvers interfaces (header: FunctionHeader) =
+        declarationPath resolvers interfaces header.FunctionId header.Name header.OwnerTypeId header.ConformanceId
 
     /// The bound functions a generated function's origin may name (decision ID1).
     let generatedDeclarations (bound: BoundModule) =
@@ -98,7 +107,14 @@ module FunctionKeys =
         =
         match Map.tryFind function'.FunctionId modules.GeneratedFunctions with
         | Some origin -> generatedPath resolvers interfaces modules declarations origin
-        | None -> declarationPath resolvers interfaces function'
+        | None ->
+            declarationPath
+                resolvers
+                interfaces
+                function'.FunctionId
+                function'.Name
+                function'.OwnerTypeId
+                function'.ConformanceId
 
     /// The key path of a generated function (or, with `StableKey.environment`, of its closure's
     /// environment type) from its origin.

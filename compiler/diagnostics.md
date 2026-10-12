@@ -177,10 +177,9 @@ canonical request order: requesting bodies in declaration-phase order (bare-`fai
 inference rounds, free functions, type members, interface defaults, conformances;
 closures inside their body), then syntax order within a body, breadth first, one
 report per growth cycle. Dense IDs, list order and scheduling never select a
-diagnostic, with two interim exceptions: functions with one source origin (generic
-instances and closures of one declaration) keep list order until the function's
-stable key replaces the interim empty key (PERF-IDENTITY-001 R32, R37), and SEM150
-applications with equal displayed text keep type order.
+diagnostic. Functions with one source origin (generic instances and closures of
+one declaration) are ordered by their canonical FunctionKeys stable key. SEM150
+applications with equal displayed text still keep type order.
 
 Lexer, parser, project, semantics, HIR, MIR, borrowing, projection, ABI/layout,
 and backend own their diagnostics. Later stages may attach context but cannot

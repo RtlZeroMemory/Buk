@@ -84,6 +84,68 @@ module internal BodyReuseParity =
 [<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
 type BodyReuseParityTests() =
 
+    [<Fact>]
+    member _.``same-named module and type bodies keep canonical prefixes and native parity through insertion and reorder``
+        ()
+        =
+        let header = "module Main; import Other.{Value};\n"
+        let a = "struct A { func Value(self): i32 { return 20; } }\n"
+        let b = "struct B { func Value(self): i32 { return 22; } }\n"
+        let extra = "struct Extra { func Value(self): i32 { return 0; } }\n"
+
+        let main =
+            "export func Main(): i32 { return A {}.Value() + B {}.Value() + Value(); }\n"
+
+        let pin =
+            BodyReuseParity.package
+                "canonical-body"
+                [ "src/main.buk", header + a + b + main
+                  "src/other.buk", "module Other; internal func Value(): i32 { return 0; }" ]
+
+        let prefixes = ResizeArray<Set<string>>()
+
+        let observe pin context output =
+            let observation, queries = IncrementalParity.observe pin context output
+
+            prefixes.Add(
+                queries.Value.Records()
+                |> List.filter (fun row -> row.Key.StartsWith("Body:", StringComparison.Ordinal))
+                |> List.map (fun row -> (row.Key.Split('@')[0]).Substring("Body:".Length))
+                |> Set.ofList
+            )
+
+            observation, queries
+
+        let write name text : IncrementalParity.Step =
+            { Name = name
+              Edits = [ IncrementalParity.Write("src/main.buk", text) ]
+              Regrant = false }
+
+        let reports =
+            IncrementalParity.runWith
+                observe
+                pin
+                [ write "insert-Extra" (header + extra + a + b + main)
+                  write "reorder-Extra" (header + a + b + extra + main)
+                  IncrementalParityPins.revertStep ]
+
+        let expected =
+            [ "canonical-body/Main/function/Main"
+              "canonical-body/Main/type/A/member/Value"
+              "canonical-body/Main/type/B/member/Value"
+              "canonical-body/Other/function/Value" ]
+            |> Set.ofList
+
+        Assert.Equal<Set<string>>(expected, prefixes[0])
+        Assert.Equal<Set<string>>(expected.Add "canonical-body/Main/type/Extra/member/Value", prefixes[1])
+        Assert.Equal<Set<string>>(prefixes[1], prefixes[2])
+        // The revert is a physical whole-root hit: R110 preserves the last ordinary
+        // generation's backing, including Extra, without promoting cached-root reaches.
+        Assert.Equal<Set<string>>(prefixes[2], prefixes[3])
+
+        for report in reports do
+            Assert.Equal(Some(42, "", ""), report.Retained.Run)
+
     static member T47Scripts() =
         IncrementalParityPins.t47Scripts |> Seq.map (fun (name, _) -> [| box name |])
 

@@ -24,6 +24,7 @@ namespace Buk.Tests
 open System
 open System.IO
 open System.Text.Json
+open Buk.Base
 open Buk.Compiler
 open Xunit
 
@@ -373,6 +374,223 @@ module internal IncrementalParityPins =
 type IncrementalParityTests() =
     static member CorpusCases: obj array seq = IncrementalParityPins.corpusCases ()
     static member T47Cases: obj array seq = IncrementalParityPins.t47Cases ()
+
+    [<Theory; InlineData(false); InlineData(true)>]
+    member _.``ordinary retained body edits match fresh capacity boundaries retry and recovery``(aggregate: bool) =
+        let measure =
+            if aggregate then
+                WorkMeasure.Aggregate
+            else
+                WorkMeasure.Measured
+
+        let cheap = "return Use(1);"
+
+        let expensive =
+            "return Use("
+            + ([ 1..12 ] |> List.fold (fun value _ -> "[" + value + "]") "1")
+            + ");"
+
+        let package suffix : IncrementalParity.Pin =
+            let name = "capacity-body-" + suffix
+            let root = Helpers.testArtifactRoot name
+            Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(root, "buk.toml"),
+                $"[package]\nname = \"{name}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+            )
+
+            File.WriteAllText(
+                Path.Combine(root, "src", "main.buk"),
+                "module Main; func Stable(): i32 { return 22; } func Use[T](value: T): i32 { return 20; } func Value(): i32 { "
+                + cheap
+                + " } export func Main(): i32 { return Stable() + Value(); }"
+            )
+
+            { Name = name
+              Root = root
+              Manifest = Path.Combine(root, "buk.toml")
+              Grant = None
+              Run = Some { Arguments = [] } }
+
+        let edit: IncrementalParity.Step =
+            { Name = "expensive-body"
+              Edits = [ IncrementalParity.Replace("src/main.buk", cheap, expensive) ]
+              Regrant = false }
+
+        let suffix = if aggregate then "aggregate" else "measured"
+
+        let measured =
+            IncrementalParity.runWithLimits
+                QueryLimits.defaults
+                measure
+                (package (suffix + "-measure"))
+                [ edit; IncrementalParityPins.revertStep ]
+
+        let total (observation: IncrementalParity.Observation) =
+            observation.Work |> List.find (fst >> (=) "inference-work") |> snd
+
+        let originalWork = total measured.Head.Retained
+        let editedWork = total measured[1].Retained
+
+        Assert.True(
+            originalWork > 0L && editedWork > originalWork,
+            $"actual work must grow: original={originalWork}, edited={editedWork}"
+        )
+
+        for maximum in [ originalWork - 1L; originalWork; editedWork - 1L; editedWork ] do
+            let pin = package (suffix + "-" + string maximum)
+
+            let limits =
+                { QueryLimits.defaults with
+                    MaxInferenceWork = int maximum }
+
+            let outputs = Collections.Generic.List<(string * string) list>()
+            let counters = Collections.Generic.List<Map<string, int64>>()
+
+            let observe pin context output =
+                let observation, queries =
+                    IncrementalParity.observeWithLimits limits measure pin context output
+
+                if observation.Capacity.IsSome then
+                    let queries = queries.Value
+                    let statistics = queries.Statistics()
+                    Assert.True(queries.Retained)
+                    Assert.Equal(0, statistics.CacheEntries)
+                    Assert.Equal(0, statistics.StaleEntries)
+                    Assert.Equal(0, statistics.RetainedBackingGenerations)
+                    Assert.Equal(0, statistics.DependencyEdges)
+                    Assert.Equal(0, statistics.ActiveObservations)
+                    Assert.Empty(queries.Records())
+                    Assert.Empty(LibraryCompilationMemo.retainedWorkspaces context.Memo)
+                    Assert.Equal(observation.Capacity, statistics.LastCapacity)
+
+                outputs.Add(
+                    if Directory.Exists output then
+                        NativeOutputParity.fileHashes "out" output |> Array.toList
+                    else
+                        []
+                )
+
+                counters.Add(
+                    queries
+                    |> Option.map (fun value -> value.Counters() |> Map.ofList)
+                    |> Option.defaultValue Map.empty
+                )
+
+                observation, queries
+
+            let steps =
+                [ edit
+                  { Name = "retry-refused-tree"
+                    Edits = []
+                    Regrant = false }
+                  IncrementalParityPins.revertStep
+                  { edit with
+                      Name = "expensive-body-again" }
+                  { Name = "recovery-body"
+                    Edits = [ IncrementalParity.Replace("src/main.buk", expensive, cheap) ]
+                    Regrant = false }
+                  IncrementalParityPins.revertStep ]
+
+            let reports =
+                IncrementalParity.runWithMeasureAndLimits limits measure observe pin steps
+
+            for index, report in reports |> List.indexed do
+                let expensiveStep = index = 1 || index = 2 || index = 4
+                let expectedWork = if expensiveStep then editedWork else originalWork
+
+                if maximum < expectedWork then
+                    Assert.Equal(4, report.Retained.Exit)
+
+                    let capacity =
+                        report.Retained.Capacity
+                        |> Option.defaultWith (fun () -> failwith "lost typed capacity")
+
+                    Assert.Equal(report.Clean.Capacity, Some capacity)
+                    Assert.Equal("inference-work", capacity.Limit)
+                    Assert.Equal(int maximum, capacity.Maximum)
+                    Assert.Equal(maximum + 1L, capacity.Observed)
+                    Assert.Equal(maximum + 1L, total report.Retained)
+                    Assert.False(String.IsNullOrWhiteSpace capacity.Key)
+                    Assert.DoesNotContain(pin.Root, capacity.Key)
+                    use document = JsonDocument.Parse report.Retained.Diagnostics
+                    Assert.Equal("capacity", document.RootElement.GetProperty("failure").GetString())
+                    Assert.Equal(capacity.Limit, document.RootElement.GetProperty("limit").GetString())
+                    Assert.Equal(capacity.Key, document.RootElement.GetProperty("key").GetString())
+                    Assert.Equal(capacity.Maximum, document.RootElement.GetProperty("maximum").GetInt32())
+                    Assert.Equal(capacity.Observed, document.RootElement.GetProperty("observed").GetInt64())
+
+                    for changed in
+                        [ { capacity with
+                              Key = capacity.Key + "-stale" }
+                          { capacity with Limit = "stale-work" }
+                          { capacity with
+                              Maximum = capacity.Maximum + 1 }
+                          { capacity with
+                              Observed = capacity.Observed + 1L } ] do
+                        let stale =
+                            { report.Retained with
+                                Capacity = Some changed }
+
+                        Assert.Contains(
+                            IncrementalParity.differences stale report.Clean,
+                            fun field -> field.StartsWith("capacity:", StringComparison.Ordinal)
+                        )
+
+                    Assert.Empty(report.Retained.Files)
+                    Assert.Equal(None, report.Retained.Run)
+                    // A refusal publishes nothing into the retained output directory.
+                    if index > 0 then
+                        Assert.Equal<(string * string) list>(outputs[index - 1], outputs[index])
+                else
+                    Assert.Equal(0, report.Retained.Exit)
+                    Assert.Equal(None, report.Retained.Capacity)
+                    Assert.Equal(expectedWork, total report.Retained)
+                    Assert.Equal(Some(42, "", ""), report.Retained.Run)
+                    Assert.NotEmpty(report.Retained.Files)
+
+                    if aggregate then
+                        Assert.Contains(report.Retained.Work, fun (limit, amount) -> limit = "mir-work" && amount > 0L)
+                    else
+                        Assert.DoesNotContain(
+                            report.Retained.Work,
+                            fun (limit, _) -> limit = "mir-work" || limit = "verify-work"
+                        )
+
+            if maximum >= originalWork && maximum < editedWork then
+                Assert.Equal(maximum + 1L, total reports[1].Retained)
+                Assert.True(total reports[1].Retained <= editedWork)
+                // Crossing on the final unit has the full count, but still publishes nothing.
+                if maximum < editedWork - 1L then
+                    Assert.True(total reports[1].Retained < editedWork)
+
+                Assert.Equal<IncrementalParity.Observation>(reports.Head.Retained, reports[3].Retained)
+                Assert.Equal<IncrementalParity.Observation>(reports.Head.Retained, reports[5].Retained)
+                Assert.Equal<IncrementalParity.Observation>(reports[1].Retained, reports[2].Retained)
+                Assert.Equal<IncrementalParity.Observation>(reports[1].Retained, reports[4].Retained)
+
+                Assert.True(
+                    counters[1] |> Map.tryFind "bodies-replayed" |> Option.defaultValue 0L > 0L,
+                    "the edit must reach a retained ordinary body before refusing"
+                )
+
+            File.WriteAllText(
+                Path.Combine(pin.Root, "capacity-matrix.json"),
+                JsonSerializer.Serialize(
+                    reports
+                    |> List.map (fun report ->
+                        {| step = report.Step
+                           exit = report.Retained.Exit
+                           key = report.Retained.Capacity |> Option.map _.Key |> Option.defaultValue ""
+                           limit = report.Retained.Capacity |> Option.map _.Limit |> Option.defaultValue ""
+                           maximum = report.Retained.Capacity |> Option.map _.Maximum |> Option.defaultValue 0
+                           observed = report.Retained.Capacity |> Option.map _.Observed |> Option.defaultValue 0L
+                           originalWork = originalWork
+                           editedWork = editedWork
+                           work = report.Retained.Work |})
+                )
+            )
 
     [<Theory; MemberData(nameof IncrementalParityTests.CorpusCases)>]
     member _.``a corpus package's incremental builds equal clean builds``(case: string) =

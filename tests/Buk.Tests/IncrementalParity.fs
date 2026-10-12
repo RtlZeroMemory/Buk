@@ -79,6 +79,7 @@ module internal IncrementalParity =
           Warnings: string
           Files: (string * string) list
           Run: (int * string * string) option
+          Capacity: QueryCapacity option
           Work: (string * int64) list }
 
     /// One step of a script: the retained context's and the fresh context's observations, and
@@ -232,15 +233,15 @@ module internal IncrementalParity =
             UserStore = true }
 
     // The session of the host's `build --profile baseline` route, over the context's memo.
-    let private session (context: Context) (request: BuildRequest) manifest =
+    let private session limits (context: Context) (request: BuildRequest) manifest =
         Abi.loaderProfile "baseline"
         |> Result.mapError InfrastructureFailure
-        |> Result.bind (CompilationHost.loadWorkspace request QueryLimits.defaults manifest)
+        |> Result.bind (CompilationHost.loadWorkspace request limits manifest)
         |> Result.map (fun (snapshot, linker) ->
             PackageCompilation.sessionFromSnapshot
                 context.Memo
                 request
-                (QueryExecutor(QueryLimits.defaults, measure = true))
+                (QueryExecutor(limits, measure = true))
                 snapshot,
             linker)
 
@@ -277,7 +278,7 @@ module internal IncrementalParity =
     /// Builds the pin's current tree through `context` into `output` and observes everything
     /// the comparator compares, the request's work measured as `measure` says (ruling R92 Q4:
     /// aggregate mode charges mir-work and verify-work, AUDIT B6a).
-    let observeWith measure (pin: Pin) (context: Context) (output: string) =
+    let observeWithLimits limits measure (pin: Pin) (context: Context) (output: string) =
         let error = new StringWriter()
         let request = request pin context error
 
@@ -296,7 +297,7 @@ module internal IncrementalParity =
             NativeBuild.buildWithSessionMeasured
                 context.Memo
                 { Inspect = false }
-                (session context request pin.Manifest)
+                (session limits context request pin.Manifest)
                 true
                 output
                 measure
@@ -313,6 +314,7 @@ module internal IncrementalParity =
               Warnings = error.ToString()
               Files = files ()
               Run = run
+              Capacity = None
               Work = work (Some queries) },
             Some queries
         | Error(failure, queries) ->
@@ -334,8 +336,16 @@ module internal IncrementalParity =
                       |> List.filter (fun (name, _) -> not (present.Contains name))
                       |> List.map (fun (name, _) -> name, "deleted") ]
               Run = None
+              Capacity =
+                match failure with
+                | CompilationCapacity capacity -> Some capacity
+                | _ -> None
               Work = work queries },
             queries
+
+    /// Default-limit builds use the same observation route.
+    let observeWith measure pin context output =
+        observeWithLimits QueryLimits.defaults measure pin context output
 
     /// One build through `context` with ordinary measurement.
     let observe pin context output =
@@ -373,6 +383,8 @@ module internal IncrementalParity =
               $"files: {names}"
           if retained.Run <> clean.Run then
               $"run: retained %A{retained.Run}, clean %A{clean.Run}"
+          if retained.Capacity <> clean.Capacity then
+              $"capacity: retained %A{retained.Capacity}, clean %A{clean.Capacity}"
           if retained.Work <> clean.Work then
               $"work: retained %A{retained.Work}, clean %A{clean.Work}" ]
 
@@ -397,7 +409,7 @@ module internal IncrementalParity =
     /// fresh-context build of the same tree, and a difference fails with every differing field.
     /// `retainedObserve` builds through the retained context: `observe` itself, or in the
     /// comparator's self-tests a stand-in that returns a stale observation.
-    let runWithMeasure measure retainedObserve (pin: Pin) (steps: Step list) =
+    let runWithMeasureAndLimits limits measure retainedObserve (pin: Pin) (steps: Step list) =
         let parity = Path.Combine(pin.Root, "parity")
         let retained = context (Path.Combine(parity, "retained", "store"))
         LibraryCompilationMemo.retainWorkspaces retained.Memo LibraryCompilationMemo.defaultWorkspaces
@@ -433,7 +445,10 @@ module internal IncrementalParity =
                     | false, _ ->
                         let directory = Path.Combine(parity, $"clean-{index + 1}")
                         let fresh = context (Path.Combine(directory, "store"))
-                        let value, _ = observeWith measure pin fresh (Path.Combine(directory, "out"))
+
+                        let value, _ =
+                            observeWithLimits limits measure pin fresh (Path.Combine(directory, "out"))
+
                         clean[identity] <- value
                         value
 
@@ -452,6 +467,13 @@ module internal IncrementalParity =
                   Queries = queries })
 
         first :: later
+
+    /// One complete limit policy applies equally to retained and clean builds.
+    let runWithLimits limits measure pin steps =
+        runWithMeasureAndLimits limits measure (observeWithLimits limits measure) pin steps
+
+    let runWithMeasure measure retainedObserve pin steps =
+        runWithMeasureAndLimits QueryLimits.defaults measure retainedObserve pin steps
 
     /// `runWithMeasure` with ordinary measurement: an ordinary build charges inference-work only.
     let runWith retainedObserve pin steps =

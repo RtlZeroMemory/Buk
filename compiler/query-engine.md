@@ -113,9 +113,15 @@ snapshot with revoked authority or an invalid policy, cannot hit another's
 diagnostics, object, interface, manifest or explanation.
 
 Completion calls `RetainCurrent`, keeping reached Internal products only when
-their complete dependency closure is also Internal and eligible. Demand records,
+their complete dependency closure is also Internal, cached, clean and eligible.
+One iterative postorder traversal memoizes accepted and refused nodes; cycles and
+incomplete children refuse the whole dependent closure without a graph-depth cap.
+Demand records,
 dirty entries and stale backing are released. Cancellation, capacity, invariant
-and infrastructure failures drop the workspace executor. When the root physical
+and infrastructure failures drop the workspace executor and every product/work
+recipe, while terminal work, capacity, counters and phase statistics remain
+observable by the completed request's caller (R29/R123). They do not survive into
+the next workspace request. When the root physical
 compilation was served whole from the executable cache, an explicit completion
 signal preserves the last ordinary request's backing as well as current reaches
 (R110). A cached root still demands Parse/Imports; their presence cannot tell the
@@ -148,7 +154,11 @@ is obtained before entering the semantic-repair candidate, and measurement
 releases its independent fresh control rather than the shared parent.
 
 An ordinary body is an Internal query keyed
-`Body:<package>/<declaration stable key>@<input hash>` on this executor (R93).
+`Body:<declaration stable key>@<input hash>` on this executor (R93/R121). The
+complete package/module/type/conformance/default declaration key comes from
+FunctionKeys at the completed header boundary, the same rule HIR and projection
+read. Unrelated same-named declaration insertion/reorder preserves the prefix;
+generated closures and defer thunks remain inside their parent's Body product.
 The hash binds position-independent body lexemes and the declaration-layer
 fingerprint: header syntax, constants, bare-`fails` bodies, member identity and
 the driver's imports, authority and route inputs. This is stage 1 dependency
@@ -159,6 +169,13 @@ constant budget. Unsupported shapes bind through the same binder, with counters
 ordered work trace under the current identical limits; body replay separately
 charges captured constant work. Bodies are demanded iteratively in declaration
 order, including thousands-deep call chains.
+
+Stage-work capacity belongs to the driver's phase query (DK1/R123), independently
+of its finer Body/MIR families. The driver declares that ownership on the same
+Evaluate envelope; compute and ordered query replay enter the recorded scopes,
+including a transient scope whose work folds into its parent. Unowned query work
+keeps its existing query key. Query evaluation/depth/retention capacities and all
+work amounts, maxima and first crossings are unchanged.
 
 `BodyReuse.encode` and `BodyReuse.decode` are the declaration relativization
 owner (R94-a): positions are relative to the current body or to the declaration

@@ -36,6 +36,7 @@
     <Compile Include="Types/TypeNormalization.fs" />
     <Compile Include="SignatureBinding.fs" />
     <Compile Include="Binding/BindingModel.fs" />
+    <Compile Include="FunctionKeys.fs" />
     <Compile Include="Binding/CompilerDerivation.fs" />
     <Compile Include="Binding/ModuleScope.fs" />
     <Compile Include="Binding/TypeDisplay.fs" />
@@ -76,7 +77,6 @@
     <Compile Include="Binding/BodyReuse.fs" />
     <Compile Include="Binding/BinderNodes.fs" />
     <Compile Include="Binding/Binding.fs" />
-    <Compile Include="FunctionKeys.fs" />
     <Compile Include="EntryPoint.fs" />
     <Compile Include="Hir/HirModel.fs" />
     <Compile Include="Hir/HirFacts.fs" />

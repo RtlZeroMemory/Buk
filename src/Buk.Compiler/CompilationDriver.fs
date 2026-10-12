@@ -14,8 +14,11 @@
 // compiler failures stay outer and never acquire cache entries. A product is a function of its key,
 // so its fingerprint is that key's identity (structural fingerprints of large products are not
 // recomputed). Request inputs (cancellation, work checks, verification sinks) are supplied per
-// request and never captured in a retained key. Route differences that exist at the base (R21, R51)
-// are explicit DriverRoute inputs, one per difference: the session alone checks package-wide syntax
+// request and never captured in a retained key.
+// Stage-work capacity is owned by these phase queries, independent of Body/MIR family
+// granularity; the executor records that ownership for compute and replay (DK1/R123).
+// Route differences that exist at the base (R21, R51) are explicit DriverRoute inputs, one
+// per difference: the session alone checks package-wide syntax
 // capacity and authenticates FFI treaties; a leaf library binds without import selection;
 // spans keep each route's names (R22). Each MIR transition runs under the
 // request's verification policy (decision VC1); the rejections a Shadow transition records are
@@ -350,7 +353,14 @@ module internal DriverParse =
         (sources: PackageSources)
         =
         let query key compute fingerprint =
-            queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint, QueryAccounting.Internal)
+            queries.Evaluate(
+                QueryKey.create key,
+                cancellation,
+                compute,
+                fingerprint,
+                QueryAccounting.Internal,
+                ownsWork = true
+            )
             |> CompilerFailure.ofQueryResult
 
         // The product is file-relative and takes its member's file id and base only in
@@ -439,7 +449,8 @@ type internal CompilationDriver
                 |> String.concat "\n"
                 |> fun text -> ContentHash.ofString ("error|" + text)),
             QueryAccounting.Internal,
-            transience
+            transience,
+            ownsWork = true
         )
         |> CompilerFailure.ofQueryResult
         |> Result.bind (Result.mapError UserDiagnostics)
@@ -488,7 +499,8 @@ type internal CompilationDriver
                     |> List.map Diagnostics.render
                     |> String.concat "\n"
                     |> fun text -> ContentHash.ofString ("error|" + text)),
-                QueryAccounting.Internal
+                QueryAccounting.Internal,
+                ownsWork = true
             )
             |> CompilerFailure.ofQueryResult)
 

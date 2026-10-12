@@ -640,3 +640,139 @@ type BodyReplayTests() =
         Assert.StartsWith("BND006", failure.Message)
 
         Assert.Empty(ValueRewrite.uncovered storeTypes)
+
+    [<Fact>]
+    member _.``Body declaration prefixes stay canonical after unrelated same-named member insertion and reorder``() =
+        let queries = QueryExecutor(retained = true)
+        let a = "struct A { func Value(self): i32 { return 20; } }\n"
+        let b = "struct B { func Value(self): i32 { return 22; } }\n"
+        let extra = "struct Extra { func Value(self): i32 { return 0; } }\n"
+        let main = "export func Main(): i32 { return A {}.Value() + B {}.Value(); }\n"
+
+        let bind text =
+            let bound, _, _ = request queries text
+            let bound = Helpers.get bound
+
+            let keys =
+                queries.Records()
+                |> List.filter (fun row -> row.Key.StartsWith("Body:", StringComparison.Ordinal))
+                |> List.map (fun row -> (row.Key.Split('@')[0]).Substring("Body:".Length), row.Key)
+                |> Map.ofList
+
+            let canonical =
+                FunctionKeys.localKeys bound
+                |> Map.values
+                |> Seq.map FunctionKeys.text
+                |> Set.ofSeq
+
+            Assert.Equal<Set<string>>(canonical, keys.Keys |> Set.ofSeq)
+            bound, keys
+
+        let before, beforeKeys = bind ("module Main;\n" + a + b + main)
+        let inserted, insertedKeys = bind ("module Main;\n" + extra + a + b + main)
+        let reordered, reorderedKeys = bind ("module Main;\n" + a + b + extra + main)
+
+        for owner in [ "A"; "B" ] do
+            let key (bound: BoundModule) =
+                let function' =
+                    bound.Functions
+                    |> List.find (fun function' ->
+                        function'.OwnerTypeId
+                        |> Option.exists (fun identity ->
+                            bound.Types |> List.exists (fun t -> t.TypeId = identity && t.Name = owner)))
+
+                FunctionKeys.localKeys bound
+                |> Map.find function'.FunctionId
+                |> FunctionKeys.text
+
+            let prefix = key before
+            Assert.Equal(prefix, key inserted)
+            Assert.Equal(prefix, key reordered)
+
+            Assert.True(
+                beforeKeys.ContainsKey prefix
+                && insertedKeys.ContainsKey prefix
+                && reorderedKeys.ContainsKey prefix
+            )
+            // Stage 1 still fingerprints all declarations: insertion/reorder changes inputs,
+            // while the owning declaration prefix remains the same.
+            Assert.NotEqual<string>(beforeKeys[prefix], insertedKeys[prefix])
+            Assert.NotEqual<string>(insertedKeys[prefix], reorderedKeys[prefix])
+
+        queries.Release()
+
+    [<Fact>]
+    member _.``Body prefixes share FunctionKeys for type conformance default and generated neighbors``() =
+        let queries = QueryExecutor(measure = true, retained = true)
+
+        let source =
+            "module Main;\n"
+            + "interface Readable { func Read(self): i32; }\n"
+            + "interface DefaultReadable { func DefaultRead(self): i32 { return 0; } }\n"
+            + "struct Left { Value: i32; } struct Right { Value: i32; }\n"
+            + "struct Generic[T] { func Value(self): i32 { return 0; } }\n"
+            + "conform Left to Readable { func Read(self): i32 { return self.Value; } }\n"
+            + "conform Right to Readable { func Read(self): i32 { return self.Value; } }\n"
+            + "func Read(): i32 { return 0; }\n"
+            + "func Capturing(): i32 { let k: i32 = 42; defer { let y = k; } let c: func(): i32 = || k; return c(); }\n"
+            + "export func Main(): i32 { return Capturing(); }\n"
+
+        let bound, boundCount, _ = request queries source
+        let bound = Helpers.get bound
+        let canonical = FunctionKeys.localKeys bound
+
+        let prefixes =
+            queries.Records()
+            |> List.filter (fun row -> row.Key.StartsWith("Body:", StringComparison.Ordinal))
+            |> List.map (fun row -> (row.Key.Split('@')[0]).Substring("Body:".Length))
+            |> Set.ofList
+
+        let ordinary =
+            bound.Functions @ (bound.FunctionTemplates |> List.map _.Function)
+            |> List.filter (fun function' -> not (bound.Modules.GeneratedFunctions.ContainsKey function'.FunctionId))
+            |> List.map (fun function' -> FunctionKeys.text canonical[function'.FunctionId])
+            |> Set.ofList
+
+        Assert.Equal<Set<string>>(ordinary, prefixes)
+        Assert.Equal(int64 ordinary.Count, boundCount)
+        Assert.Equal(2, prefixes |> Seq.filter (fun key -> key.Contains("/conformance/")) |> Seq.length)
+
+        Assert.Contains(
+            "Buk.Std.Kernel/Std.Kernel/interface/DefaultReadable/default/DefaultReadable_DefaultRead_default",
+            prefixes
+        )
+
+        // A generic member's owner includes its complete type application identity.
+        let genericMember =
+            bound.Functions @ (bound.FunctionTemplates |> List.map _.Function)
+            |> List.find (fun function' -> function'.Name = "Value")
+
+        Assert.True(genericMember.OwnerTypeId.IsSome)
+        Assert.Contains(FunctionKeys.text canonical[genericMember.FunctionId], prefixes)
+        File.WriteAllLines(Path.Combine(Helpers.testArtifactRoot "body-canonical-neighbors", "prefixes.txt"), prefixes)
+
+        let generated =
+            bound.Modules.GeneratedFunctions
+            |> Map.keys
+            |> Seq.map (fun identity -> FunctionKeys.text canonical[identity])
+            |> Set.ofSeq
+
+        Assert.Equal(2, generated.Count)
+
+        Assert.True(
+            generated
+            |> Set.forall (fun key ->
+                key.StartsWith("Buk.Std.Kernel/Std.Kernel/function/Capturing/", StringComparison.Ordinal))
+        )
+
+        Assert.Empty(Set.intersect prefixes generated)
+        let repeated, boundAgain, replayed = request queries source
+
+        Assert.Equal(
+            ContentHash.value (StructuralFingerprint.ofValue bound),
+            ContentHash.value (StructuralFingerprint.ofValue (Helpers.get repeated))
+        )
+
+        Assert.Equal(0L, boundAgain)
+        Assert.Equal(boundCount, replayed)
+        queries.Release()

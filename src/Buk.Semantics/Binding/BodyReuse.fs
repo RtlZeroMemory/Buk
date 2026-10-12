@@ -243,10 +243,10 @@ module internal BodyReuse =
 
         digest hash
 
-    /// The `Body` family key (ruling R93): `Body:<package>/<stable key>@<input hash>`, the
+    /// The `Body` family key (rulings R93/R121): `Body:<declaration stable key>@<input hash>`, the
     /// input hash covering the body text and the declaration layer.
-    let key (package: string) (stableKey: string) (body: string) (layer: string) =
+    let key (stableKey: string) (body: string) (layer: string) =
         use hash = IncrementalHash.CreateHash HashAlgorithmName.SHA256
         append hash body
         append hash layer
-        $"Body:{package}/{stableKey}@{digest hash}"
+        $"Body:{stableKey}@{digest hash}"

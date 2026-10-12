@@ -664,6 +664,6 @@ module internal LibraryCompilationMemo =
                             memo.Workspaces.Entries.RemoveLast()
                             evicted.Release()
                     else
-                        queries.Release())
+                        queries.Release(preserveStatistics = true))
 
             queries, complete

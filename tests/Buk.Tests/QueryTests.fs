@@ -46,6 +46,366 @@ module internal QueryLowering =
 
 [<Trait("Slice", "query")>]
 type QueryTests() =
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Query")>]
+    member _.``stage work owners survive family replay and transient folding``(transient: bool) =
+        let hash = string >> ContentHash.ofString
+
+        let create () =
+            let queries = QueryExecutor(measure = true, retained = true)
+
+            let child () =
+                queries.Evaluate<int, string>(
+                    QueryKey.create<int> "child-stage",
+                    CancellationToken.None,
+                    (fun () ->
+                        for _ in 1..3 do
+                            queries.CheckWork(CancellationToken.None, "mir-work", 3)
+
+                        if transient then
+                            queries.MarkTransient()
+
+                        Ok 42),
+                    hash,
+                    QueryAccounting.Internal,
+                    ownsWork = transient
+                )
+
+            let run () =
+                queries.Evaluate(
+                    QueryKey.create<int> "phase",
+                    CancellationToken.None,
+                    child,
+                    hash,
+                    QueryAccounting.Internal,
+                    QueryTransience.Scope,
+                    ownsWork = true
+                )
+
+            let prefix () =
+                queries.Evaluate<int, string>(
+                    QueryKey.create<int> "prefix",
+                    CancellationToken.None,
+                    (fun () ->
+                        for _ in 1..2 do
+                            queries.CheckWork(CancellationToken.None, "mir-work", 3)
+
+                        Ok 0),
+                    hash,
+                    QueryAccounting.Internal,
+                    ownsWork = true
+                )
+                |> Helpers.get
+                |> ignore
+
+            queries, run, prefix
+
+        let retained, warm, prefix = create ()
+        Assert.Equal(Ok 42, warm ())
+        retained.BeginRequest()
+        prefix ()
+        let executed = retained.Statistics().ExecutedQueries
+        let replayed = warm ()
+        Assert.Equal(executed, retained.Statistics().ExecutedQueries)
+        let fresh, cold, freshPrefix = create ()
+        freshPrefix ()
+        let computed = cold ()
+        Assert.Equal(computed, replayed)
+
+        match replayed with
+        | Error(QueryError.Capacity capacity) ->
+            Assert.Equal(
+                { Key = (if transient then "child-stage" else "phase")
+                  Limit = "mir-work"
+                  Maximum = 3
+                  Observed = 4L },
+                capacity
+            )
+        | other -> failwithf "expected first scoped work crossing, got %A" other
+
+        Assert.Equal<Map<string, int64>>(fresh.Statistics().RequestWork, retained.Statistics().RequestWork)
+        retained.Release()
+        fresh.Release()
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``terminal accounting survives release while every backing and work recipe is dropped``() =
+        let queries = QueryExecutor(measure = true, retained = true)
+        let key = QueryKey.create<int> "terminal"
+
+        let run () =
+            queries.Evaluate<int, string>(
+                key,
+                CancellationToken.None,
+                (fun () ->
+                    queries.Count "terminal-count"
+                    queries.CheckWork(CancellationToken.None, "mir-work", 1)
+                    Ok 42),
+                string >> ContentHash.ofString,
+                QueryAccounting.Internal,
+                ownsWork = true
+            )
+
+        Assert.Equal(Ok 42, run ())
+        queries.RetainCurrent()
+        queries.BeginRequest()
+        queries.ResetStatistics()
+
+        queries.Evaluate<int, string>(
+            QueryKey.create<int> "prefix",
+            CancellationToken.None,
+            (fun () ->
+                queries.Count "prefix-count"
+                queries.CheckWork(CancellationToken.None, "mir-work", 1)
+                Ok 0),
+            string >> ContentHash.ofString,
+            QueryAccounting.Internal,
+            ownsWork = true
+        )
+        |> Helpers.get
+        |> ignore
+
+        match run () with
+        | Error(QueryError.Capacity capacity) ->
+            Assert.Equal(
+                { Key = "terminal"
+                  Limit = "mir-work"
+                  Maximum = 1
+                  Observed = 2L },
+                capacity
+            )
+        | other -> failwithf "expected terminal work crossing, got %A" other
+
+        let before = queries.Statistics()
+        let counters = queries.Counters()
+        let phases = queries.PhaseRecords()
+        queries.Release(preserveStatistics = true)
+        let after = queries.Statistics()
+        Assert.Equal(0, after.CacheEntries)
+        Assert.Equal(0, after.StaleEntries)
+        Assert.Equal(0, after.DirtyEntries)
+        Assert.Equal(0, after.DependencyEdges)
+        Assert.Equal(0, after.ActiveObservations)
+        Assert.Equal(0, after.RetainedBackingGenerations)
+        Assert.Empty(queries.Records())
+        Assert.Equal<Map<string, int64>>(before.RequestWork, after.RequestWork)
+        Assert.Equal(before.LastCapacity, after.LastCapacity)
+        Assert.Equal(before.RequestEvaluations, after.RequestEvaluations)
+        Assert.Equal<(string * int64) list>(counters, queries.Counters())
+        Assert.Equal<PhaseRecord list>(phases, queries.PhaseRecords())
+        queries.BeginRequest()
+        queries.ResetStatistics()
+        Assert.Empty(queries.Statistics().RequestWork)
+        Assert.Equal(None, queries.Statistics().LastCapacity)
+        Assert.Empty(queries.Counters())
+        Assert.Equal(Ok 42, run ())
+        Assert.Contains(("terminal-count", 1L), queries.Counters())
+        queries.Release()
+        Assert.Empty(queries.Statistics().RequestWork)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``a raised work owner restores the next query's default capacity owner``() =
+        let queries = QueryExecutor()
+
+        Assert.Throws<InvalidOperationException>(fun () ->
+            queries.Evaluate<int, string>(
+                QueryKey.create<int> "raised-owner",
+                CancellationToken.None,
+                (fun () -> invalidOp "raised-owner"),
+                string >> ContentHash.ofString,
+                QueryAccounting.Internal,
+                ownsWork = true
+            )
+            |> ignore)
+        |> ignore
+
+        match
+            queries.Evaluate<int, string>(
+                QueryKey.create<int> "next-owner",
+                CancellationToken.None,
+                (fun () ->
+                    queries.CheckWork(CancellationToken.None, "mir-work", 0)
+                    Ok 42),
+                string >> ContentHash.ofString
+            )
+        with
+        | Error(QueryError.Capacity capacity) -> Assert.Equal("next-owner", capacity.Key)
+        | other -> failwithf "expected next query's crossing, got %A" other
+
+        queries.Release()
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``retention refuses an Internal parent with a Demand child while independent siblings survive``() =
+        let queries = QueryExecutor(retained = true)
+        let hash = string >> ContentHash.ofString
+        let child = QueryKey.create<int> "demand-child"
+
+        let hit () =
+            queries.Evaluate<int, string>(child, CancellationToken.None, (fun () -> Ok 42), hash)
+
+        queries.Evaluate(
+            QueryKey.create<int> "internal-parent",
+            CancellationToken.None,
+            hit,
+            hash,
+            QueryAccounting.Internal
+        )
+        |> Helpers.get
+        |> ignore
+
+        queries.Evaluate<int, string>(
+            QueryKey.create<int> "independent",
+            CancellationToken.None,
+            (fun () -> Ok 7),
+            hash,
+            QueryAccounting.Internal
+        )
+        |> Helpers.get
+        |> ignore
+
+        queries.RetainCurrent()
+        Assert.Equal(1, queries.Statistics().CacheEntries)
+        Assert.Equal(0, queries.Statistics().DependencyEdges)
+        Assert.Empty(queries.Records() |> List.filter (fun row -> row.Key <> "independent"))
+        Assert.Equal(Some 7, queries.TryPeekCompleted(QueryKey.create<int> "independent"))
+        queries.Release()
+
+    [<Theory;
+      InlineData("valid");
+      InlineData("dirty");
+      InlineData("missing");
+      InlineData("cycle");
+      InlineData("no-previous");
+      Trait("Category", "Query")>]
+    member _.``retention sweeps deep current-first prior backing without recursion and refuses incomplete closures``
+        (mode: string)
+        =
+        let queries = QueryExecutor(retained = true)
+        let count = 12000
+
+        let key index =
+            QueryKey.create<int> ("retention-node-" + string index)
+
+        let fingerprint (_: int) = ContentHash.ofString "retention-node"
+
+        let hit index =
+            queries.Evaluate<int, string>(
+                key index,
+                CancellationToken.None,
+                (fun () -> failwith "unexpected recompute"),
+                fingerprint,
+                QueryAccounting.Internal
+            )
+
+        for index in 0 .. count - 1 do
+            queries.Evaluate<int, string>(
+                key index,
+                CancellationToken.None,
+                (fun () ->
+                    if index > 0 then
+                        hit (index - 1) |> Helpers.get |> ignore
+
+                    Ok index),
+                fingerprint,
+                QueryAccounting.Internal
+            )
+            |> Helpers.get
+            |> ignore
+
+        queries.RetainCurrent()
+        Assert.Equal(count, queries.Statistics().CacheEntries)
+        queries.BeginRequest()
+        Assert.Equal(count - 1, hit (count - 1) |> Helpers.get)
+
+        match mode with
+        | "dirty" -> queries.Invalidate(key 0)
+        | "missing"
+        | "cycle" ->
+            // Hostile graph fixtures exercise fail-closed sweeping after a valid cached hit.
+            // No production mutation/mapping API is added for these impossible states.
+            let flags = Reflection.BindingFlags.NonPublic ||| Reflection.BindingFlags.Instance
+
+            let field name =
+                typeof<QueryExecutor>.GetField(name, flags).GetValue queries
+
+            let dependencies = field "dependencies" :?> Collections.IDictionary
+
+            let identity index =
+                dependencies.Keys
+                |> Seq.cast<obj>
+                |> Seq.find (fun value ->
+                    value.GetType().GetProperty("Name", flags ||| Reflection.BindingFlags.Public).GetValue value
+                    :?> string = QueryKey.value (key index))
+
+            if mode = "missing" then
+                (field "cache" :?> Collections.IDictionary).Remove(identity 0)
+            else
+                let children = dependencies[identity 0]
+
+                children.GetType().GetMethod("Add").Invoke(children, [| identity (count - 1) |])
+                |> ignore
+        | "valid"
+        | "no-previous" -> ()
+        | _ -> failwith "unknown retention fixture"
+
+        let before = queries.Statistics()
+        queries.RetainCurrent(preservePrevious = (mode <> "no-previous"))
+        let after = queries.Statistics()
+        let expected = if mode = "valid" then count else 0
+        Assert.Equal(expected, after.CacheEntries)
+        Assert.Equal((if expected = 0 then 0 else count - 1), after.DependencyEdges)
+        Assert.Equal(0, after.DirtyEntries)
+        Assert.Equal(0, after.StaleEntries)
+        Assert.Equal(0, after.ActiveObservations)
+        Assert.Equal(before.RequestEvaluations, after.RequestEvaluations)
+        Assert.Equal<Map<string, int64>>(before.RequestWork, after.RequestWork)
+        Assert.Equal(before.LastCapacity, after.LastCapacity)
+        queries.Release()
+        Assert.Equal(0, queries.Statistics().CacheEntries)
+
+    [<Theory; InlineData(true); InlineData(false); Trait("Category", "Query")>]
+    member _.``retention memoizes diamond closures across current and prior backing``(preserve: bool) =
+        let queries = QueryExecutor(retained = true)
+        let fingerprint = string >> ContentHash.ofString
+
+        let run name compute =
+            queries.Evaluate(
+                QueryKey.create<int> name,
+                CancellationToken.None,
+                compute,
+                fingerprint,
+                QueryAccounting.Internal
+            )
+
+        let hit name =
+            run name (fun () -> failwith "unexpected recompute")
+
+        run "leaf" (fun () -> Ok 42) |> Helpers.get |> ignore
+
+        for name in [ "left"; "right" ] do
+            run name (fun () -> hit "leaf" |> Result.mapError (fun _ -> "child"))
+            |> Helpers.get
+            |> ignore
+
+        run "top" (fun () ->
+            hit "left" |> Helpers.get |> ignore
+            hit "right" |> Result.mapError (fun _ -> "child"))
+        |> Helpers.get
+        |> ignore
+
+        queries.RetainCurrent()
+        Assert.Equal(4, queries.Statistics().CacheEntries)
+        queries.BeginRequest()
+        // The current set starts at top; the first generation remains only in prior backing.
+        Assert.Equal(42, hit "top" |> Helpers.get)
+        run "current" (fun () -> Ok 7) |> Helpers.get |> ignore
+        queries.RetainCurrent(preservePrevious = preserve)
+        Assert.Equal((if preserve then 5 else 1), queries.Statistics().CacheEntries)
+        Assert.Equal(Some 7, queries.TryPeekCompleted(QueryKey.create<int> "current"))
+        // A cached request's current-only reach is not promoted into the prior generation.
+        queries.BeginRequest()
+        queries.RetainCurrent(preservePrevious = true)
+        Assert.Equal((if preserve then 4 else 1), queries.Statistics().CacheEntries)
+        queries.Release()
+
     [<Fact; Trait("Category", "Query")>]
     member _.``completed query observations neither demand nor revive dirty released or failed values``() =
         let queries = QueryExecutor()

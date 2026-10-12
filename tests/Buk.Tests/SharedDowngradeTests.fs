@@ -487,6 +487,30 @@ type SharedDowngradeTests() =
         let mirReach =
             BorrowTokenReach.body mirTypeDefinitions mirIsCopy Set.empty declared patterns mirFunction
 
+        // MIR locals are function-local identities. Match the existing source-origin rows,
+        // rather than comparing the HIR allocation numbers across lowering.
+        let declarationOrigin local =
+            mainBody.Statements
+            |> List.choose (function
+                | HirLocalDeclaration(identity, _, _, origin) when identity = local -> Some origin
+                | _ -> None)
+            |> List.exactlyOne
+
+        let mirLocal origin =
+            mir.LocalOrigins
+            |> List.filter (fun row -> row.FunctionId = mirFunction.FunctionId && row.Origin = origin)
+            |> List.exactlyOne
+            |> _.LocalId
+
+        let ownerLocal = mirLocal (declarationOrigin ownerLocal)
+        let projectionLocal = mirLocal (declarationOrigin projectionLocal)
+
+        let bindingLocal =
+            HirFacts.bodyPatternOrigins mainBody
+            |> List.find (fst >> (=) bindingLocal)
+            |> snd
+            |> mirLocal
+
         let rec isOwnerTransfer (value: MirValue) =
             match value.Kind with
             | MirTransfer(true, _, { Kind = MirLoadLocal source }) when source = ownerLocal -> true

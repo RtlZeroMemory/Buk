@@ -185,12 +185,14 @@ type private WorkCapture =
 [<ReferenceEquality>]
 type private QueryWorkTrace =
     { Owner: QueryIdentity
+      OwnsWork: bool
       Steps: QueryWorkStep list }
 
 and private QueryWorkStep =
     | Charges of WorkCharge list
     | Demand of QueryIdentity * ContentHash
     | RetainedDemand of QueryIdentity
+    | ScopedWork of QueryIdentity * QueryWorkStep list
 
 type private QueryWorkCapture =
     { OwnWork: WorkCapture
@@ -205,6 +207,8 @@ type private QueryWorkReplayStep =
     | EnterWork of QueryWorkTrace
     | LeaveWork of QueryWorkTrace
     | ReplayStep of QueryWorkStep
+    | EnterOwner of QueryIdentity
+    | LeaveOwner
 
 type private MeasurementSpan() =
     let timer = Stopwatch.StartNew()
@@ -488,7 +492,10 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
             if not (internalKeys.Contains trace.Owner) then
                 parent.Steps.Add(RetainedDemand trace.Owner)
 
-            parent.Steps.AddRange trace.Steps
+            if trace.OwnsWork then
+                parent.Steps.Add(ScopedWork(trace.Owner, trace.Steps))
+            else
+                parent.Steps.AddRange trace.Steps
 
             if not completed then
                 parent.Cacheable <- false
@@ -523,6 +530,11 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                         recordCapture capture charge.Limit charge.Maximum charge.Amount charge.Calls charge.Distinct
                 | ReplayStep(Demand(key, fingerprint)) -> pending.Push(EnterWork(currentWork key fingerprint))
                 | ReplayStep(RetainedDemand _) -> ()
+                | ReplayStep(ScopedWork(_, steps)) ->
+                    for step in List.rev steps do
+                        pending.Push(ReplayStep step)
+                | EnterOwner _
+                | LeaveOwner -> ()
 
     let emptyTiming record : QueryRecord =
         { record with
@@ -631,6 +643,9 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
         | _ -> None
 
     let stack = ResizeArray<QueryIdentity>()
+    // A phase declares its stage-work owner independently of finer family queries (DK1).
+    // Compute and ordered replay enter the same scopes; unowned queries keep their own key.
+    let workOwners = ResizeArray<QueryIdentity>()
 
     let retentionCapacity (key: QueryIdentity) =
         let demanded = demandScopes[demandScopes.Count - 1]
@@ -726,15 +741,21 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                 for parent in parents do
                     match cache.TryGetValue parent with
                     | true, entry ->
-                        let unchanged =
-                            entry.Work.Steps
-                            |> List.forall (function
-                                | Charges _
-                                | RetainedDemand _ -> true
-                                | Demand(dependency, fingerprint) ->
+                        let steps = Stack<QueryWorkStep>(entry.Work.Steps)
+                        let mutable unchanged = true
+
+                        while unchanged && steps.Count > 0 do
+                            match steps.Pop() with
+                            | Charges _
+                            | RetainedDemand _ -> ()
+                            | ScopedWork(_, children) ->
+                                for child in children do
+                                    steps.Push child
+                            | Demand(dependency, fingerprint) ->
+                                unchanged <-
                                     match cache.TryGetValue dependency with
                                     | true, child -> not (dirty.Contains dependency) && child.Fingerprint = fingerprint
-                                    | false, _ -> false)
+                                    | false, _ -> false
 
                         if unchanged && dirty.Remove parent then
                             pending.Push parent
@@ -774,7 +795,13 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
         if lastCapacity.IsNone && observed > int64 maximum then
             lastCapacity <-
                 Some
-                    { Key = CapacityKey.display stack[stack.Count - 1].Name
+                    { Key =
+                        CapacityKey.display (
+                            if workOwners.Count > 0 then
+                                workOwners[workOwners.Count - 1].Name
+                            else
+                                stack[stack.Count - 1].Name
+                        )
                       Limit = limit
                       Maximum = maximum
                       Observed = observed }
@@ -884,6 +911,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
 
     member private this.ReplayQueryWork(cancellation: CancellationToken, trace: QueryWorkTrace) =
         let previousDepth = stack.Count
+        let previousOwners = workOwners.Count
         let previousReplay = replayingQueryWork
         let pending = Stack<QueryWorkReplayStep>()
         let mutable result = Ok()
@@ -904,6 +932,10 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                     | None when appliedQueryWork.Contains trace -> ()
                     | None ->
                         stack.Add trace.Owner
+
+                        if trace.OwnsWork then
+                            workOwners.Add trace.Owner
+
                         pending.Push(LeaveWork trace)
 
                         for step in List.rev trace.Steps do
@@ -911,6 +943,9 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                 | LeaveWork trace ->
                     appliedQueryWork.Add trace |> ignore
                     stack.RemoveAt(stack.Count - 1)
+
+                    if trace.OwnsWork then
+                        workOwners.RemoveAt(workOwners.Count - 1)
                 | ReplayStep(Charges charges) -> result <- this.ReplayWork(cancellation, charges)
                 | ReplayStep(Demand(key, fingerprint)) -> pending.Push(EnterWork(currentWork key fingerprint))
                 | ReplayStep(RetainedDemand key) ->
@@ -919,12 +954,24 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                         lastCapacity <- Some capacity
                         result <- Error(Capacity capacity)
                     | None -> ()
+                | ReplayStep(ScopedWork(owner, steps)) ->
+                    pending.Push LeaveOwner
+
+                    for step in List.rev steps do
+                        pending.Push(ReplayStep step)
+
+                    pending.Push(EnterOwner owner)
+                | EnterOwner owner -> workOwners.Add owner
+                | LeaveOwner -> workOwners.RemoveAt(workOwners.Count - 1)
 
             cancellation.ThrowIfCancellationRequested()
             result
         finally
             if stack.Count > previousDepth then
                 stack.RemoveRange(previousDepth, stack.Count - previousDepth)
+
+            if workOwners.Count > previousOwners then
+                workOwners.RemoveRange(previousOwners, workOwners.Count - previousOwners)
 
             replayingQueryWork <- previousReplay
 
@@ -1051,36 +1098,47 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
         if preservePrevious then
             eligible.UnionWith requestBacking
 
-        // An entry is kept when it was reached, is Internal, is cached and every child is kept.
-        let rec keep (key: QueryIdentity) (visiting: HashSet<QueryIdentity>) =
-            if kept.Contains key then
-                true
-            elif refused.Contains key || not (visiting.Add key) then
-                false
-            else
-                let children =
-                    match dependencies.TryGetValue key with
-                    | true, values -> Seq.toList values
-                    | false, _ -> []
+        // Internal closure depth is not evaluation depth (QC1): use an explicit postorder
+        // stack. Accepted/refused nodes are memoized across roots; an active back edge refuses
+        // its cycle and ancestors, while independent eligible children can still survive.
+        let visiting = HashSet<QueryIdentity>()
+        let pending = Stack<QueryIdentity * bool>()
 
-                let accepted =
-                    eligible.Contains key
-                    && internalKeys.Contains key
-                    && cache.ContainsKey key
-                    && not (dirty.Contains key)
-                    && children |> List.forall (fun child -> keep child visiting)
+        for root in eligible do
+            pending.Push(root, false)
 
-                visiting.Remove key |> ignore
+            while pending.Count <> 0 do
+                let key, finish = pending.Pop()
 
-                if accepted then
-                    kept.Add key |> ignore
-                else
-                    refused.Add key |> ignore
+                if finish then
+                    visiting.Remove key |> ignore
 
-                accepted
+                    let complete =
+                        match dependencies.TryGetValue key with
+                        | true, children -> children |> Seq.forall kept.Contains
+                        | false, _ -> true
 
-        for key in eligible do
-            keep key (HashSet()) |> ignore
+                    if not (refused.Contains key) && complete then
+                        kept.Add key |> ignore
+                    else
+                        refused.Add key |> ignore
+                elif not (kept.Contains key || refused.Contains key) then
+                    if
+                        not (eligible.Contains key)
+                        || not (internalKeys.Contains key)
+                        || not (cache.ContainsKey key)
+                        || dirty.Contains key
+                        || not (visiting.Add key)
+                    then
+                        refused.Add key |> ignore
+                    else
+                        pending.Push(key, true)
+
+                        match dependencies.TryGetValue key with
+                        | true, children ->
+                            for child in children do
+                                pending.Push(child, false)
+                        | false, _ -> ()
 
         for key in Seq.toList cache.Keys do
             if not (kept.Contains key) then
@@ -1190,7 +1248,9 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
 
             spanStack.AddRange savedSpans
 
-    member this.Release() =
+    /// Releases every product, dependency and work-replay reference. A completed failed
+    /// workspace may keep only its terminal accounting for the caller's observation (R29/R123).
+    member this.Release(?preserveStatistics: bool) =
         if stack.Count <> 0 then
             invalidOp "query backing cannot be released during evaluation"
 
@@ -1200,8 +1260,12 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
         reverseDependencies.Clear()
         observed.Clear()
         dirty.Clear()
-        phases.Clear()
-        counters.Clear()
+        let preserveStatistics = defaultArg preserveStatistics false
+
+        if not preserveStatistics then
+            phases.Clear()
+            counters.Clear()
+
         spanStack.Clear()
         records.Clear()
         internalKeys.Clear()
@@ -1211,7 +1275,12 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
         for scope in demandScopes do
             scope.Clear()
 
-        this.BeginRequest()
+        reachedInternal.Clear()
+        appliedQueryWork.Clear()
+        distinctWork.Clear()
+
+        if not preserveStatistics then
+            this.BeginRequest()
 
     member _.MeasureEnabled = measure
 
@@ -1265,11 +1334,13 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
             fingerprint: 'T -> ContentHash,
             ?accounting: QueryAccounting,
             ?transience: QueryTransience,
-            ?current: 'T -> bool
+            ?current: 'T -> bool,
+            ?ownsWork: bool
         ) =
         let key = { Name = name; ResultType = typeof<'T> }
         let accounting = defaultArg accounting QueryAccounting.Demand
         let transience = defaultArg transience QueryTransience.Refuse
+        let ownsWork = defaultArg ownsWork false
         // A retained value whose key names only part of its inputs (a body product validated
         // against its request's sharing, FRONT2) is reused only while `current` accepts it;
         // otherwise it is recomputed exactly like an invalidated entry.
@@ -1377,6 +1448,9 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                     observed[key] <- HashSet<QueryIdentity>()
                     stack.Add key
 
+                    if ownsWork then
+                        workOwners.Add key
+
                     let capture =
                         { OwnWork =
                             { Charges = ResizeArray()
@@ -1438,11 +1512,16 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                                 reraise ()
                         finally
                             stack.RemoveAt(stack.Count - 1)
+
+                            if ownsWork then
+                                workOwners.RemoveAt(workOwners.Count - 1)
+
                             queryWorkCaptures.RemoveAt(queryWorkCaptures.Count - 1)
                             flushQueryWork capture
 
                             workTrace <-
                                 { Owner = key
+                                  OwnsWork = ownsWork
                                   Steps = List.ofSeq capture.Steps }
 
                             appliedQueryWork.Add workTrace |> ignore

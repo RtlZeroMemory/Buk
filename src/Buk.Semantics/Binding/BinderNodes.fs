@@ -858,21 +858,45 @@ module internal BinderNodes =
           Target: CommitTarget
           Declared: DeclaredLayer }
 
-    // The stable key of each ordinary body: its module, name and ordinal among equal names.
-    let private stableKeys (state: DeclarationCompletion.State) (headers: FunctionHeader list) =
-        let seen = Dictionary<string, int>()
+    // Header completion has registered the canonical type/interface keys and conformance
+    // heads. Supply those facts to FunctionKeys, the same declaration rule HIR/projection use.
+    let private stableKeys package (state: DeclarationCompletion.State) (headers: FunctionHeader list) =
+        let byId =
+            headers |> List.map (fun header -> header.FunctionId, header) |> Map.ofList
+
+        let conformances =
+            ConformanceDeclarations.drafts state.ConformanceDeclarations
+            |> Seq.map (fun draft -> draft.ConformanceId, draft)
+            |> Map.ofSeq
+
+        let resolvers: FunctionKeyResolvers<string> =
+            { ModulePrefix = fun identity -> package + "/" + state.ModuleAt byId[identity].Syntax.Range
+              TypeKey = fun identity -> Ok(SemanticTypeCatalog.stableTypeKey state.TypeCatalog identity)
+              ConformanceKey =
+                fun identity ->
+                    Map.tryFind identity conformances
+                    |> Option.map (fun draft ->
+                        Ok(
+                            SemanticTypeCatalog.conformanceKey
+                                state.TypeCatalog
+                                (package + "/" + state.ModuleAt draft.Syntax.Range)
+                                draft.Interface.InterfaceId
+                                draft.TargetTypeId
+                                draft.InterfaceArguments
+                                draft.Parameters
+                        ))
+              InterfaceKey = fun identity -> Some(SemanticTypeCatalog.stableInterfaceKey state.TypeCatalog identity)
+              Invariant = id }
+
+        let interfaces = InterfaceBinding.drafts state.InterfaceCompletions |> Seq.toList
 
         headers
         |> List.map (fun header ->
-            let name = $"{state.ModuleAt header.Syntax.Range}/{header.Name}"
+            let key =
+                FunctionKeys.headerPath resolvers interfaces header
+                |> Result.defaultWith invalidOp
 
-            let ordinal =
-                match seen.TryGetValue name with
-                | true, value -> value
-                | _ -> 0
-
-            seen[name] <- ordinal + 1
-            header, $"{name}#{ordinal}")
+            header, key)
 
     // One body through the `Body` family: replayed when its kept product is current, otherwise
     // bound (and kept). Returns the product or the body's diagnostics.
@@ -894,8 +918,7 @@ module internal BinderNodes =
             | Some span -> BodyReuse.bodyHash frame.Lexemes span
             | None -> "generated"
 
-        let key =
-            QueryKey.create<BodyOutcome> (BodyReuse.key frame.Inputs.Package stableKey text frame.Layer)
+        let key = QueryKey.create<BodyOutcome> (BodyReuse.key stableKey text frame.Layer)
 
         let current =
             function
@@ -1028,7 +1051,7 @@ module internal BinderNodes =
             state.Layers.LogWrites <- true
 
             try
-                for keyed in stableKeys state headers do
+                for keyed in stableKeys inputs.Package state headers do
                     match demandBody moduleState bindInitializer frame replayable keyed with
                     | Ok product ->
                         commit state bodies product
