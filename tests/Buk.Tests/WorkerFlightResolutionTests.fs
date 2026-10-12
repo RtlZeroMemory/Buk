@@ -433,3 +433,91 @@ type WorkerFlightResolutionTests() =
         for maximum in [ total - 1; total; total + 1 ] do
             for index in 0..1 do
                 Assert.Equal(replay maximum expected[index], replay maximum actual[index])
+
+    [<Theory; InlineData(false); InlineData(true)>]
+    member _.``canceled owned dependency disposes every private prefix and retries``(canonical: bool) =
+        let budget = WorkerBudget.create 8 2
+        let runner = budget.SingleFlight(Comparer<int>.Default, fun _ -> -1)
+        use canceled = new CancellationTokenSource()
+        let attempts = Array.zeroCreate<int> 3
+        let disposals = Array.zeroCreate<int> 3
+
+        let rec body token shouldCancel key =
+            attempts[key] <- attempts[key] + 1
+
+            use owned =
+                { new IDisposable with
+                    member _.Dispose() = disposals[key] <- disposals[key] + 1 }
+
+            if key = 2 then
+                if shouldCancel then
+                    canceled.Cancel()
+
+                42
+            else
+                runner.Demand(token, key + 1, fun () -> body token shouldCancel (key + 1))
+
+        Assert.ThrowsAny<OperationCanceledException>(fun () ->
+            if canonical then
+                runner.Resolve(canceled.Token, 0, fun () -> body canceled.Token true 0)
+                |> ignore
+            else
+                runner.Capture(canceled.Token, 0, fun () -> body canceled.Token true 0)
+                |> ignore)
+        |> ignore
+
+        Assert.Equal<int array>([| 1; 1; 1 |], attempts)
+        Assert.Equal<int array>(attempts, disposals)
+        Assert.Equal(0, budget.Active)
+        Assert.Equal(42, runner.Resolve(cancellation, 0, fun () -> body cancellation false 0))
+        Assert.Equal<int array>([| 2; 2; 2 |], attempts)
+        Assert.Equal<int array>(attempts, disposals)
+        Assert.Equal(0, budget.Active)
+
+    [<Fact>]
+    member _.``undrained child refuses publication then releases scope and retries``() =
+        let budget = WorkerBudget.create 8 2
+        let runner = budget.SingleFlight(Comparer<int>.Default, fun _ -> -1)
+        use entered = new ManualResetEventSlim(false)
+        use release = new ManualResetEventSlim(false)
+        let mutable child = Unchecked.defaultof<Task<exn>>
+
+        try
+            Assert.Throws<InvalidOperationException>(fun () ->
+                runner.Capture(
+                    cancellation,
+                    0,
+                    fun () ->
+                        child <-
+                            Task.Run(fun () ->
+                                try
+                                    runner.Demand(
+                                        cancellation,
+                                        1,
+                                        fun () ->
+                                            entered.Set()
+                                            Assert.True(release.Wait timeout)
+                                            42
+                                    )
+                                    |> ignore
+
+                                    invalidOp "escaped child published"
+                                with error ->
+                                    error)
+
+                        Assert.True(entered.Wait timeout)
+                        0
+                )
+                |> ignore)
+            |> ignore
+
+            Assert.Throws<InvalidOperationException>(fun () -> runner.Resolve(cancellation, 0, fun () -> 0) |> ignore)
+            |> ignore
+        finally
+            release.Set()
+
+        Assert.True(child.Wait timeout)
+        Assert.IsType<InvalidOperationException>(child.Result) |> ignore
+        Assert.Equal("a demand escaped its root scope", child.Result.Message)
+        Assert.Equal(42, runner.Resolve(cancellation, 0, fun () -> runner.Demand(cancellation, 1, fun () -> 42)))
+        Assert.Equal(0, budget.Active)

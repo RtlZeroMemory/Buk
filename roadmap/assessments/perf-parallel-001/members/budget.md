@@ -1,6 +1,6 @@
 # BUDGET: T5.1 completion matrix
 
-Writer BUDGET-g2 (continuing BUDGET-g1); branch `slice/perf-parallel-001-budget`; base
+Writer BUDGET-g3 (continuing BUDGET-g1/g2); branch `slice/perf-parallel-001-budget`; base
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. GO received, 12 October 2026.
 Authority: [T5.1](../../../slices/PERF-PARALLEL-001.md#t51-one-process-wide-worker-budget),
 [plan §10.6](../../../compiler-performance-plan.md#106-sprint-5-perf-parallel-001),
@@ -198,3 +198,26 @@ FIXED, integration rebase, full suite or S3 clearance exists. Recent full compil
 requires grants before the next native/numeric proof. Five affected table rows stay open.
 The next generation finishes the owning depth repair and all R32 work/lifetime/cancel
 boundaries, then appropriate delta checks/check and FIXED candidate for REV-BUDGET.
+
+## BUDGET-g3 bounded investigation (13 October 2026)
+
+The R38 stack trace resolves to the synchronous `demand` -> `compute` -> `Run`
+chain in WorkerBudget.fs: each unstarted dependency holds its parent's CLR frame.
+The graph walks already iterate; changing them cannot remove that callback stack.
+An explicit disposable continuation protocol was proposed to the coordinator
+before any production API revision. No ruling or implementation is inferred here.
+
+Existing nondeep WorkerFlightResolutionTests: **8/8**, zero skips, TRX
+`.buk/test-results/9fe5fb34e77d441b82c94358cf30a519/k3nig_NULLPTRXDE_2026-10-13_01_18_53_net10.0.trx`.
+Added two owned-dependency cancellation rows (Capture/Resolve) and an undrained
+child refusal/recovery row. The same selection now executes **11/11**, zero skips,
+TRX `.buk/test-results/b5f8d43d14f74664abb574bd853bac5a/k3nig_NULLPTRXDE_2026-10-13_01_22_08_net10.0.trx`.
+Every canceled private prefix disposes once; rejected child publication drains
+before a successful fresh retry; final active permits are zero. The test-only
+incremental build reports zero warnings/errors; formatting passed. Both runs use
+heavy.ps1 -Slots 1 with processor count uncapped and Production selected by absence
+of BUK_VERIFY. Logs and actual TRX summaries are under `.buk/budget-evidence/`.
+
+The deep/reordered rows were deliberately excluded to investigate independent
+boundaries safely. Neither selection clears the preserved 256-depth stack failure,
+the expanded contract, check, FIXED, review, integration, publication or S3.
