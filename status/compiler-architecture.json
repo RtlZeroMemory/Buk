@@ -1057,6 +1057,8 @@
         "src/Buk.Codegen/RuntimePlan.fs",
         "src/Buk.Codegen/Codegen.fsi",
         "src/Buk.Codegen/Codegen.fs",
+        "src/Buk.Codegen/NativeObjects.fs",
+        "src/Buk.Codegen/EmissionPlan.fs",
         "src/Buk.Codegen/LinkPlan.fsi",
         "src/Buk.Codegen/LinkPlan.fs"
       ],
