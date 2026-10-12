@@ -95,16 +95,26 @@ of the integration record hold the before/fixed/broad proofs and exact test name
 above is the final combined-tree disposition; the original member checkpoint remains provenance.
 One replay approach remains; no wrong-code acceptance, weaker verifier or budget increase is carried.
 
+Final integration repair R119–R124 completes the retention owner, canonical Body
+prefixes, ordinary edit-capacity matrix and failed-workspace accounting. At source
+`22e0f2ce`, the exact broader owning selection passes **1,048/1,048**, including
+all 152 repair-focus rows and all 3 previously failing StableTypeKeys replay oracles.
+Every prior failure remains recorded. These are repairs of implemented scope;
+the priced finer-dependency/HIR/import carries above remain unchanged. Exact
+commands, native capacity/cleanup matrix and evidence are in
+[the final repair record](../integration-record.md#23-final-repair-owning-proof).
+
 ## Design note
 
-1. **Body query and key.** `Body:<pkg>/<declaration key>@<hash>`, Internal (QC1), evaluated by
+1. **Body query and key.** `Body:<declaration key>@<input hash>`, Internal (QC1), evaluated by
    `BinderNodes.ordinaryBodies` (iterative, canonical order; R79) on the driver's executor through a
-   `BodyQueries` input of the binder entry (Query.fs is below the binder). Hash = body text (exact
-   characters of the declaration span) + parser and compiler identity + the **layer fingerprint**
-   (Design 2) + the **sharing signature**: for each shared entry of the previous product (peeked by
-   declaration key), whether the current target already holds it. Equal signature ⇒ the bind sees
-   the same hits and misses ⇒ the executor's own trace replay is exact (R11, inference work and
-   capacity latch included), with no per-entry work splitting. Product fingerprint = key identity.
+   `BodyQueries` input of the binder entry (Query.fs is below the binder). FunctionKeys owns the
+   complete package/module/type/conformance/default prefix at completed headers (R121); the
+   existing discarded frame keeps those reads observational (R124). The hash binds body lexemes
+   and the complete declaration-layer/import/authority/route fingerprint. A hit separately
+   checks the current sharing signature and constant budget. Equal sharing preserves the bind's
+   hits/misses and the executor's exact ordered trace replay (R11), with no per-entry work splitting.
+   Product fingerprint = key identity.
    `BodyProduct` adds `Spellings` (shared entry → key, precomputed at capture), `Writes`,
    `Diagnostics`, `Start` (declaration offset). Miss ⇒ fresh bind, `bodies-bound` +1.
 2. **Dependencies (R73 b: `Dependency = { Key: StableKey; Kind; Answer: ContentHash }`).** Stage 1

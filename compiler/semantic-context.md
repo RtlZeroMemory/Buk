@@ -214,6 +214,12 @@ active import preparation. A frozen whole-closure import bottom layer is carried
 to PERF-PARALLEL-001 (R104/R114). The current exact key binds its import environment
 and the post-header frontier.
 
+Ordinary Body declaration prefixes come from FunctionKeys at completed headers,
+using the same module/type/conformance/default rule as bound functions (R121).
+Header key derivation runs in the existing discarded LayerScope frame: structural
+type-key memo offers cannot alter the declaration catalog before body write
+capture (R124). Generated functions remain part of their parent Body product.
+
 For a retained body, layered-store writes are typed `StoreMutation` values with
 locators: root registration ordinals or child-store keys. An entry owns its
 consequent writes; replay applies them only when that entry is newly allocated,

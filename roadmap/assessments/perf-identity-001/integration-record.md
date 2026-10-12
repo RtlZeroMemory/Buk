@@ -970,3 +970,77 @@ inputs, including documents, stayed frozen during each run. No full replacement,
 host indication, S3, final reviewer delta clearance or GT4 was started. Original
 invocation-invalid g6 precheck11046/11050 remains preserved/no clearance. The
 coordinator requested a clean pushed WIP rotation before further substantial work.
+
+## 23. Final repair owning proof
+
+INT-g8 completed the same single repair batch under R119–R124. No compiler or
+test input changed after source `22e0f2ce9715cae650edce6488d5478b255c0ed8`.
+The complete owning selection ran on clean pushed checkpoint
+`f6047e48884753e563a5b87d3164054f13c7e503`, tree
+`0a2d8e096aa71ef3837a9acce91c23c1c92fc0b2`. Section 22 remains the exact failed
+and WIP provenance; its broader-proof blocker is resolved by this execution.
+
+The frozen heavy command used private `.buk/int/g7-store` and `g7-keys`,
+shadow-assert, inner processor count 2 and disabled MSBuild node reuse. BUK_HOST
+was absent. Grants refreshed 20 libraries, 39 sources and zero violations before
+native tests. The exact selection was:
+
+```text
+test -Filter 'Category=PerfParity|Category=BodyReplay|Category=BodyReuse|Category=IncrementalParity|Category=MirFamily|FullyQualifiedName~QueryTests|FullyQualifiedName~SharedDowngradeTests|FullyQualifiedName~CompilerCliTests|FullyQualifiedName~CompilationDriverTests|FullyQualifiedName~SourceParseTests|FullyQualifiedName~HostTests|FullyQualifiedName~MirWorkTests|Slice=architecture|FullyQualifiedName~GeneratedNameTests|FullyQualifiedName~NativeSymbolTests'
+```
+
+Result: **1,048 executed, 1,048 passed, 0 failed, 0 skipped**; dotnet interval 357.2 s,
+command wall 370.0942755 s. TRX
+`.buk/test-results/83c94c76df604069aab197689e03a191/k3nig_NULLPTRXDE_2026-10-12_16_04_55_net10.0.trx`.
+Raw `.buk/int/g8-owning.log`, `g8-owning-run.json` and `g8-owning-summary.json`
+hold the exact names/classes. All 1,048 names match the prior red selection;
+all 152 g7 repair-focus names occur in this passing run, with no omissions.
+
+| Repair | Final executed disposition |
+| --- | --- |
+| QUERY Q1 / R119 | REPAIR complete. All 92 Query rows pass, including five 12,000-node current-first/prior-backing modes, shared/diamond/current backing and Demand-child refusal. One iterative RetainCurrent traversal retains complete clean Internal closures and refuses dirty/missing/cyclic/ineligible closures. No graph cap, budget change or second route. Original isolated stack-overflow script, frames and hash remain in final-query-r1.md. |
+| IDENTITY F1 / R121 / ID1c | REPAIR complete. Header and bound identities share one FunctionKeys declaration rule; module/name ordinals are deleted. Exact insertion/reorder prefixes, module/type/conformance/default/generated neighbors and native parity pass. Broad input invalidation and all output/work oracles remain. |
+| DIAG D1 / R120–R123 / DK1 | REPAIR complete. All 30 IncrementalParity rows pass, including both ordinary retained/fresh capacity routes. Real generic inline-array edit inference 22→226, limits 21/22/225/226, exact typed key/limit/maximum/observed/partial work, failed retry/revert/recovery, preserved failure outputs, native 42 and complete failed workspace cache/backing/record cleanup pass. Scope replay/transient/unwind and terminal-release regressions pass. |
+| SharedDowngrade / R122 | REPAIR complete. All 55 owning rows pass. The original 0/1 failure remains; function-local MIR LocalOrigins resolve the unchanged source's identities, preserving both earlier non-moves, later whole transfer, hostile mutation-found and verifier rejection. |
+| DIAG D2 | Completed list-order exception removed. Current FunctionKeys equal-origin tie-break is documented; SEM150 caveat remains. |
+| Observational header keys / R124 | REPAIR complete. All 13 BodyReplay and 22 BodyReuse rows pass, including unchanged-source, comment-edit and new-local broad sweeps and the complete generic-neighbor fresh BoundModule fingerprint. The prior 21/16/16 StableTypeKeys violations remain in the red TRX. Existing LayerScope.Speculate discards identity-read memo offers; catalog publication/body replay and the shared key algorithm remain unchanged. |
+
+The same run also passes 19 MIR query-family, 21 driver, 3 SourceParse, 3 Host,
+18 CompileHost, 14 generated-name and 5 native-symbol rows, alongside complete
+selected CLI, MIR work, architecture and output/work parity neighbors. No
+golden/output recapture, comparison-field exclusion, verifier relaxation or
+budget increase was used.
+
+Production strict numeric policy then passed: **mirWork 5,344,379**, distinct
+**1,019,595**, 39 sources/0 violations/compliant=true, 40 qualified package/target
+products; command wall 22.5132669 s. Raw `.buk/int/g8-numeric.json`,
+`g8-numeric.log`, `g8-numeric-run.json`. The initial copied script incorrectly
+set BUK_VERIFY=production and was rejected before measurement. Its complete
+`g8-numeric-invalid-production-env.log` and original script remain preserved;
+the numeric-only corrected invocation removed BUK_VERIFY (Production default).
+The already-green owning selection was not repeated.
+
+All tracked files, including documents, stayed frozen during both heavy runs.
+The seven capability claims now map 132 exact passing named rows; each older
+scale/Once row keeps its source provenance. `.buk/int/evidence-claims.json`
+checks every actual language state/evidence-ID addition against 68061041. Std
+states/IDs remain unchanged. Coordinator decisions are regenerated through R124
+and amended for supersession while preserving R117. Owner docs and the frontend
+matrix now name the final canonical observational header boundary. R97 is fully
+wired, with no new carry; all priced R104 carries remain unchanged.
+
+Prior Once diagnostic proof remains exactly 45 corpus + 48 matrix versus 68061041,
+and zero phase2 deltas over 4,791 corpus / 3,005 matrix / 23 packages versus 11252dda.
+No new diagnostic capture or historical compiler build was required. The
+original invocation-invalid full precheck 11046/11050 (4 failed, 0 skips) and all
+three authentic blocked r1 reports remain untouched.
+
+Final records/check/grants/identity are reported at the clean pushed FIXED
+checkpoint. The first records check passed truth/format/build reuse, then refused
+the architecture ledger's stale FunctionKeys position before tests. R121 moved
+that source after BindingModel; the ledger now matches the project dependency
+order. The failed log is preserved as
+`.buk/int/g8-check-final-architecture-order-failure.log`; no compiler/test source
+or owning proof changed. Corrected full precheck waits for explicit PRECHECK REPLACEMENT GO;
+the same three reviewers recheck the delta. These focused results are no S3,
+final review or GT4 clearance. COORD-2 owns S3; the owner alone merges PR77.
