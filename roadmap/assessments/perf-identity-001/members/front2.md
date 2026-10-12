@@ -1,6 +1,6 @@
 # PERF-IDENTITY-001 member FRONT2: completion matrix
 
-Member FRONT2 (generation 3, phase 2): T4.7 (c) dependency recording, (d) replay of body
+Member FRONT2 (generation 4, phase 2): T4.7 (c) dependency recording, (d) replay of body
 products across requests; T4.9 host retention and memory plateau.
 - Branch `slice/perf-identity-001-front2`, base `11252dda` (PHASE1 BASELINE; rebased once before generation 3, R99/R103). Tier C. Review surface: query families and replay exactness
   across requests, host retention.
@@ -15,78 +15,85 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`, `kille
 | --- | --- | --- | --- | --- |
 | C1 | T4.7(c) `Body` product records observed dependencies; generic (stable key x product kind, R73 b) | measured-short | R93 stage 1 accepted; content-addressed Internal Body keys bind complete declaration/import environment; T1 scripts match fresh | Fine-grained lookup answers/signature fan-out carried in C3; stage-1 exactness is not a second replay approach |
 | C2 | Structural interned-shape reads are key references re-interned on replay, not dependencies (R67 ii) | done | BodyReplay unchanged, range/local-shift sweeps; generic request-order comparator within 29/29 (`0ffa152472ad41a4a9d9738d0bc2021b`) | Spelled overlay entries map through canonical commit; frozen IDs are bound by the exact layer fingerprint |
-| D1 | T4.7(d) unchanged bodies replay through `replayCommit` (+ store write log), not rebound | implemented-unverified | R103 accepted exact write log; frozen `f0fc63e2` focus 2,415/2,415 includes BodyReplay8 and BodyReuse21; comparator includes wrong-rejection/acceptance programs | Typed StoreMutation and canonical commit retained. R115 plan-publication soundness repair and regressions remain mandatory before READY |
+| D1 | T4.7(d) unchanged bodies replay through `replayCommit` (+ store write log), not rebound | done | Final code `ea69b0f9`: frozen focus 2,418/2,418, BodyReplay 11 and BodyReuse 21; R115 failing-before 0/3, fixed 3/3; corpus replay-price oracle 1/1 | Typed StoreMutation, total translation and canonical commit retained; recursive plans publish atomically and failed construction cannot poison descendants |
 | D2 | `Body` is a driver query (Internal, QC1) on the retained executor | done | BodyReuse counters show actual hits across requests; Query tests62 within valid65/65; C1 key grammar | NativeBuild supplies the workspace executor; ordinary bodies schedule iteratively |
-| D3 | Per-body HIR lowering and verification (R46) | carried | R104; `badd9382` 50k retained private edit: `sf-hir-lower` 235 ms + `sf-hir-verify` 538 ms, N=1 indicative | REPAIR of the existing HIR query granularity; later owner PERF-PARALLEL-001, front-end query/HIR owner. No wrong-code acceptance deferred |
+| D3 | Per-body HIR lowering and verification (R46) | carried | R104; final `ea69b0f9` 50k retained private edit: `sf-hir-lower`590 ms + `sf-hir-verify`595 ms, N=1 indicative | REPAIR of existing HIR query granularity; PERF-PARALLEL-001 front-end query/HIR owner. No wrong-code acceptance deferred |
 | D4 | Unsupported replay shapes recompute through the same binder, counted | measured-short | Generic-instance fact edit: 3 demands, 2 binds, 1 replay; temporary trace proved Handle sharing refusal (removed) | One extra unchanged body recomputes versus the ideal two replays; no parity/output/work/capacity difference. Fine-grained sharing translation belongs to PERF-PARALLEL-001 |
 | D5 | Counter `bodies-bound` (R10, §10.5) | done | BodyReuse one-body private/generic edits and request-order cases bind exactly1; comparator helper captures counters before the next request | Counters distinguish demands, binds and replay hits |
-| D6 | Acceptance: one-body private edit of the 50k program through the host binds 1 body | open | | |
-| D7 | R11: work and capacity replay identical fresh, incremental, CLI, host; mirWork unchanged | implemented-unverified | `f0fc63e2` focus 2,415/2,415, IncrementalParityScale1/1; grants then numeric-policy compliant, 0 violations, mirWork exactly5,344,379 (`.buk/front2-g3/numeric-final.json`) | Final R115 repair rechecks, BodyReuseScale and candidate ViaHost evidence remain |
+| D6 | Acceptance: one-body private edit of the 50k program through the host path binds 1 body | done | Final BodyReuseScale 1/1, TRX `d94e73c59f924135a6fb428fcaaf26d9`: bind=1, replay=4,215 of 4,216 demands; stdout/native bytes/work/capacity equal fresh | In-process retained compile context exercises the host workspace owner; actual client-host timing is separately P1 |
+| D7 | R11: work and capacity replay identical fresh, incremental, CLI, host; mirWork unchanged | done | Final frozen focus 2,418/2,418, BodyReuseScale 1/1, candidate ViaHost N=5; refreshed grants then strict numeric-policy: mirWork 5,344,379, distinct 1,019,595,39 sources, 0 violations | `.buk/front2-g4/numeric-final.json`; full diagnostics unchanged from11252dda; no historical host A/B claim |
 | K1 | Carried (a): replayed shared-entry locals interleave exactly (cursor per touch) | done | BodyReplay local-shift sweep and canonical generic-request-order comparator; 29/29 | Entry touches carry allocation cursors; replay interleaves them before the body's own locals |
-| K2 | Carried (b): lazy recording; price the phase-1 bind overhead | measured-short | R103 predecessor measurement: replay ~0.045 ms/body, bind ~0.40 ms/body, keep ~0.09 ms/body (indicative corpus average); 50k sf-bind 4,674→1,306 ms, N=1 | Write logs, copying, range encoding and claim walk run only where a product is retained. Phase-1 touch recording remains; body/shape scheduling owner PERF-PARALLEL-001 |
+| K2 | Carried (b): lazy recording; price the phase-1 bind overhead | measured-short | Final indicative N=1 corpus pricing: replay0.03741988112 ms/body (6,393 calls), bind0.22622671116 (14,683), keep0.05550726109 (10,935); 50k `sf-bind`4,216→1,276 ms N=1 | Logs, copying, range encoding and claim walk run only for retained products. Current replay cost includes the R115 lock; phase-1 touch recording remains with PERF-PARALLEL-001 body/shape scheduling owner |
 | K3 | Carried (c): F6 dispositions: range keys, body-local inference facts, keyed lazy declaration writes | done | R103 exact replay accepted; BodyReplay package-state/range/local-shift oracles and T1 cross-body facts, 29/29 | BodyReuse.encode/decode is the R94-a relativization owner; no parallel position mapping |
-| K4 | Carried (d): `requireClaimed` without unconditional rebuilding, fail-closed kept | open | Claim walk runs only while LogWrites keeps a product; frozen focus includes all-domain claim rehydration and unsupported-value negatives | BND002/BND003 retained, but R115 found plan-cache placeholders can return an untranslated value during first use or after construction failure; owning repair pending |
+| K4 | Carried (d): `requireClaimed` without unconditional rebuilding, fail-closed kept | done | Claim walk runs only while LogWrites keeps a product; final focus includes nine-domain rehydration, unsupported values, malformed-descriptor retries and simultaneous first use | BND002/BND003 retained; R115 repairs incomplete plan publication. Unsupported or incomplete translation fails BND006 |
 | K5 | Carried (e): claim completeness with imports | done | R104 permits full IncrementalParity Std pins as the oracle; BodyReuse cross-body facts exercise Std.Kernel and Std.Runtime with retained products, full diagnostics/output/work/capacity parity | Final IncrementalParity pins additionally cover Std.Memory, Std.IO, async, interpolation and published generic consumers. BND003 remains enabled for every kept product; the no-import re-commit corpus oracle is unchanged |
-| I1 | R49/C4: frozen whole-closure import layer as the `LayerTable` bottom layer | carried | R104/R114; `badd9382` 50k retained edit `sf-import-prepare` 9 ms, cold 1,528 ms, N=1 indicative (whole preparation upper bound, not isolated wiring cost) | NEW mechanism, PERF-PARALLEL-001 driver/layer owner. INT `494c28fe` removed unused ImportLayer type/member (21 lines); active CompilationDriver.Imports/DriverImportProduct/ConsumerBinding preparation remains. Member branch does not reintroduce or wire it |
+| I1 | R49/C4: frozen whole-closure import layer as the `LayerTable` bottom layer | carried | R104/R114; final `ea69b0f9`50k retained edit `sf-import-prepare`9 ms, initial1,450 ms, N=1 indicative (whole preparation upper bound, not isolated wiring cost) | NEW mechanism, PERF-PARALLEL-001 driver/layer owner. INT494c28fe removed unused ImportLayer type/member; active Imports/DriverImportProduct/ConsumerBinding remains. Member neither wires nor reintroduces the API |
 | I2 | R44: bare-`fails` rounds split per SCC only with SEM413 set and site unchanged; else one node, cost recorded | done | `BodyReuseParityTests` bare-fails fact edit matches fresh (SEM127); current global node measured 0.1415 ms on that edit, N=1 indicative | R93 Q4: keep one global `HeaderBodyScc`; `binder-header-body-scc` measures it, ordinary-body reuse changes no SEM413 behavior |
 | I3 | R34/R83: requested applications replay in canonical request order | done | g3 `replayed generic requests retain their canonical order across bodies`, within 29/29 (`0ffa152472ad41a4a9d9738d0bc2021b`): two generic requesters, two argument types, early and late requester edits bind 1/replay 3, native bytes/work equal fresh | Existing commit/touch sequence retained; no request-order change |
 | I4 | R79: no data-dependent recursion of Internal queries; thousands-of-bodies chain test | done | BodyReuse `a call chain thousands of bodies deep replays without nesting queries`, within29/29: depth3,000, edit binds1/replays3,001 | One canonical loop, no recursive body query chain |
-| H1 | T4.9: host retains products per workspace (LRU, ceiling, self-restart; R30 context) | done | R110 HostRetention3 + Query62 =65/65 (`ccb52f90e28b4aa28325e70f527b037c`); subsequent29/29 includes bounded cached generations | Explicit cached-root signal; one ordinary generation + current reaches; failure releases. Host ceiling/restart unchanged |
-| H2 | Session own-product keys bind snapshot, complete authority scope and verification policy | done | R112/H2-SCOPE1; failing-before0/2 (`352a652a2d2a4f23994556d33440906d`); repaired frozen `f0fc63e2` focus2,415/2,415 (`94ac40bea89b46598c982b2383098c96`) includes authority/policy regressions and valid neighbors | Shared query helper uses existing DriverKey.hash, captured ImportScope and policy. Earlier physical117/117 (`a43dc5992f75440d94caa93843824383`) has NO clearance: harness invalidated it because tracked docs changed during execution |
+| H1 | T4.9: host retains products per workspace (LRU, ceiling, self-restart; R30 context) | done | R110 HostRetention3 + Query 62 =65/65 (`ccb52f90e28b4aa28325e70f527b037c`); subsequent29/29 includes bounded cached generations | Explicit cached-root signal; one ordinary generation + current reaches; failure releases. Host ceiling/restart unchanged |
+| H2 | Session own-product keys bind snapshot, complete authority scope and verification policy | done | R112/H2-SCOPE1; failing-before 0/2 (`352a652a2d2a4f23994556d33440906d`); repaired frozen g3 focus 2,415/2,415 and final `ea69b0f9` focus 2,418/2,418 include authority/policy regressions and valid neighbors | Existing DriverKey.hash, captured ImportScope and policy; earlier physical 117/117 (`a43dc5992f75440d94caa93843824383`) remains INVALID because tracked docs changed during execution |
 | H3 | R74: replay under identical current request limits, with regression | done | BodyReuse large-to-small limit test, 29/29; typed workspace key includes the complete QueryLimits record and measurement mode (R111) | Smaller limit gets a distinct executor and the clean capacity crossing |
-| H4 | Plateau: `HostTests.fs` (Slice=driver), 50 edit/revert cycles, ≤ 5% heap growth after cycle 10 | done | Frozen `f0fc63e2` focus2,415/2,415; TRX `94ac40bea89b46598c982b2383098c96`; raw `.buk/test-artifacts/host-plateau-d54bdd9f5aa84f3bb908061523d7c4e0/host-plateau.csv` | Four-body workload: all50 edits bind1/replay3, 19 retained entries; cycle10 heap191,239,712 bytes, later peak191,387,504 (+0.0772810%); 50k plateau remains GT4's separate obligation |
-| T1 | Comparator with reuse active: every T4.7 edit script, fact scripts as incremental steps | done | g3 BodyReuse19 + BodyReplay7 + HostRetention3 = 29/29 (`0ffa152472ad41a4a9d9738d0bc2021b`); four AUDIT T4.7 scripts + body edit + ten FRONT fact pairs + reverts | Only the spec one-body private edit requires bind=1. Instance-argument edit binds 2/replays 1: unchanged Handle fails its current sharing check; exact recomputation, comparator diagnostics/output/work/capacity parity kept |
-| E1 | Identical outputs; full-diagnostics comparison vs base; corpus; suites; architecture; PerfParity | implemented-unverified | `f0fc63e2` frozen focus2,415/2,415 (incl architecture, PerfParity, FactProducerGate28); explicit Corpus4,819/4,819; IncrementalParityScale1/1. Baseline11252dda diagnostics capture4,824/4,824, corpus4,791/matrix3,005/packages23 dump files | Candidate capture/comparison awaits R115; final check remains. Baseline raw `.buk/front2-g3/diag/before`, TRX6143986eafba4d81836da3a694ab9429 in owned detached experiment |
-| P1 | Indicative candidate-only host timing: 50k and bsum private edits (`-ViaHost`, heavy.ps1) | open | R109: historical host A/B not executed; candidate N=5 remains pending | R13 HOST GO received; no own ViaHost run started. Report start commit/raw path, stop/release reservation. INT owns combined indication, GT4 quiet-machine gates |
-| C3 | Stage-2 fine-grained dependencies and signature-edit fan-out | carried | R93/R104; current fixture header edit recomputes all4 bodies, private/generic edit binds1 | REPAIR of Body validity/read-answer granularity, PERF-PARALLEL-001 front-end query owner; exact stage1 remains |
-| Q3 | Explain-borrow on the retained workspace executor | carried | R104/R17, with MIRQ stage5; 50k front-end upper bound at badd9382: bind1,306 + HIR235/538 ms, N=1 indicative | REPAIR of semantic request lifecycle; PERF-PARALLEL-001 MIRQ/driver owner; no second explanation route |
-| R97 | Nested request accounting, limits and candidate-only retention isolation | implemented-unverified | Existing Query isolation tests pass in frozen focus; R113 requires the combined-tree fresh/nested MaxRetainedQueries probe and any confirmed owning repair | Suspected parent Demand-record budget coupling is pending, INT/coordinator-owned. Production candidate wiring remains a separate R104 carry decision; do not call the implemented scope done before the probe |
-| R115 | ValueRewrite metadata-plan publication and construction-failure retry | open | Static trace: planOf caches a deferred placeholder with pending=None before build; concurrent first use returns the original input, and a build exception leaves it cached | GO received. No probes, implementation or candidate capture started before R116 rotation. Same translation algorithm/approach1; fail closed and remove poisoned descendants. R117 also relays INT's unexecuted concern that uncovered(storeTypes) returns global unsupported.Keys, so prior negative probes may pollute inventory coverage |
-| X1 | KILL watch (spec T4.7) | implemented-unverified | Approach1 = typed write log + canonical replayCommit; comparator steps and replay oracles pass frozen focus. No approach2 started | R115 repairs approach1's plan publication; sharing/unsupported misses use ordinary binding. No wrong-code acceptance deferred |
+| H4 | Plateau: `HostTests.fs` (Slice=driver),50 edit/revert cycles,≤5% heap growth after cycle 10 | done | Final frozen focus 2,418/2,418, TRX `4563f849d7f7484a9b5af451559f56b2`; raw `.buk/test-artifacts/host-plateau-aabb8972253a4b46a241dc3ae7359062/host-plateau.csv` | Four-body workload: all 50 edits bind=1/replay=3,19 entries; cycle 10 heap191,873,248 bytes, later peak192,017,376 (+0.0751163%). The separate 50k plateau belongs to GT4 |
+| T1 | Comparator with reuse active: every T4.7 edit script, fact scripts as incremental steps | done | Final frozen focus 2,418/2,418 includes BodyReuse 21, BodyReplay 11 and Host 3; four AUDIT T4.7 scripts + body edit + ten FRONT fact pairs + reverts | Only the spec one-body private edit requires bind=1. Instance-argument edit binds2/replays=1: Handle legitimately refuses current sharing; diagnostics/output/work/capacity parity retained |
+| E1 | Identical outputs; full-diagnostics comparison vs base; corpus; suites; architecture; PerfParity | done | Final focus 2,418/2,418 (architecture, PerfParity, FactProducerGate 28); owned candidate diagnostics4,824/4,824 (Corpus4,819 + matrix4 + packages1); corpus4,791/matrix3,005/packages23: ZERO differences or missing/extra files vs11252dda; check passed architecture 33/33 | Preserved `.buk/front2-g4/diag/{before,after}.trx`, `comparison.md`, raw dumps/logs. Prior g3 explicit Corpus4,819/4,819 and IncrementalParityScale1/1 remain provenance; final BodyReuseScale 1/1 proves the repaired 50k path |
+| P1 | Indicative candidate-only host timing:50k and bsum private edits (`-ViaHost`, heavy.ps1) | done | `ea69b0f9`, N=5 ordinary builds:50k edit median23,186.1837 ms [22,996.2643–23,311.1976], allocation17,220,189,784 bytes; bsum private-edit611.3799 ms [587.3753–664.4399], allocation455,211,480 bytes | Raw `.buk/front2-g4/viahost/results.json`; warm-up discarded, shared machine, phaseSplitExact=false. No SessionEdits/BaselineCompiler, no historical A/B. Own hosts stopped and R13 released; INT/GT4 own combined indication/quiet gates |
+| C3 | Stage-2 fine-grained dependencies and signature-edit fan-out | carried | R93/R104; current fixture header edit recomputes all 4 bodies, private/generic edit binds1 | REPAIR of Body validity/read-answer granularity, PERF-PARALLEL-001 front-end query owner; exact stage 1 remains |
+| Q3 | Explain-borrow on the retained workspace executor | carried | R104/R17 with MIRQ stage 5; final 50k front-end upper bound: bind=1,276 + HIR590/595 ms, N=1 indicative | REPAIR of semantic request lifecycle; PERF-PARALLEL-001 MIRQ/driver owner; no second explanation route |
+| R97 | Nested request accounting, limits and candidate-only retention isolation | integration-only(INT R113 probe/repair; R97 wiring) | Existing isolation tests pass final focus; COORD-2 explicitly keeps combined-tree fresh/nested MaxRetainedQueries proof pending until member merge | NOT CLEARED. INT owns mandatory existing-owner repair if the parent Demand-budget coupling is confirmed, with failing-before/fresh/nested evidence. Production candidate wiring is a separate R104 priced carry choice; INT updates this merged row |
+| R115 | ValueRewrite metadata-plan publication and construction-failure retry | done | Final old-code probes 0/3 (`e61c034983484c6d867e4a6e56d95ee5`), fixed 3/3 (`209e7d4186a44a8e945cb15e6141f0d8`), final focus 2,418/2,418; inventory 75 unique registered CLR store schemas/91 locator-schema pairs after Action negative; replay pricing K2 | One reentrant metadata construction/lookup lock, traversal outside it; missing deferred target BND006, any construction exception clears all plans/dependencies/unsupported entries and preserves failure. Scoped coverage walks requested schema dependencies, including cycles/absent branches |
+| X1 | KILL watch (spec T4.7) | done | Approach1 typed write log + canonical replayCommit stays exact: final replay sweeps/comparator,50k bind=1, full diagnostics ZERO deltas. R115 repairs publication within that approach | No approach 2, no wrong-code deferral. Unsupported sharing misses use the ordinary binder; construction failure remains failure, never identity success |
 
-## Generation 3 scope and pending evidence
+## Completed member evidence and carried work
 
-R104's lean finish carries the following priced work to PERF-PARALLEL-001:
-- **Fine-grained dependencies/signature fan-out:** stage 1 is exact; a declaration/header
-  edit invalidates the layer and recomputes all ordinary bodies. REPAIR of the existing Body
-  validity owner, not a new binder or reuse route. Current fixture has four bodies versus
-  one for its private/generic body edit; final 50k phase evidence supplies the broader cost.
-- **Q3 explain-borrow workspace executor:** carried with MIRQ stage 5 (R104/R17), REPAIR of
-  the existing semantic request lifecycle. Current explanation pays a separate front-end
-  compilation; its upper-bound front-end cost on the 50k edit at `badd9382` is bind 1,306 ms
-  + HIR lower 235 ms + HIR verify 538 ms (N=1 indicative). MIRQ/driver owns the later repair.
+Final source checkpoint: `ea69b0f92ada0679f2e19c5799f007b6f803b789`, git tree
+`174e83be9b7826f25d10c897fd925d3fb7408706`, on the already-rebased member branch.
+Generation 4 changes only the accepted ValueRewrite owner, its tests and owning documentation.
+The final completion record is docs only. No golden was recaptured.
 
-No second replay approach was started: the write log and canonical commit still implement
-approach 1. Unsupported sharing recomputes through the same binder; parity never permits a
-wrong acceptance/rejection or changed work/capacity. The original design note below records
-the accepted plan; the dispositions above and these carried prices distinguish implementation
-from that plan. R97 candidate wiring is integration-owned; FRONT2 supplies `Nested` and its
-accounting/retention isolation tests, with the R113 budget probe still pending. I1 is a carried
-new frozen import-layer mechanism; INT removed the unused API under R114 while keeping active
-imports preparation.
+| Evidence | Actual result and preserved path |
+| --- | --- |
+| R115 old-code regression probes | 0/3, no skips; `.buk/test-results/e61c034983484c6d867e4a6e56d95ee5/k3nig_NULLPTRXDE_2026-10-12_10_40_41_net10.0.trx` |
+| R115 repaired probes | 3/3, no skips; `.buk/test-results/209e7d4186a44a8e945cb15e6141f0d8/k3nig_NULLPTRXDE_2026-10-12_10_43_41_net10.0.trx` |
+| Frozen final focus | 2,418/2,418, no skips; `.buk/test-results/4563f849d7f7484a9b5af451559f56b2/k3nig_NULLPTRXDE_2026-10-12_10_45_32_net10.0.trx`; BodyReuse 21, BodyReplay 11, Host 3, Query 62, SourceParse 3, CompilationDriver 21, IncrementalParity 28, FactProducerGate 28 |
+| Complete diagnostics | Baseline and candidate each4,824/4,824; `.buk/front2-g4/diag/{before,after}.trx`. Corpus4,791/matrix3,005/packages23:0 changed,0 missing/extra. Raw before `.buk/front2-g3/diag/before`, after `.buk/front2-g4/diag/after`, comparison `.buk/front2-g4/diag/comparison.md` |
+| Final replay pricing | 1/1 corpus oracle; `.buk/front2-g4/replay-price.trx`, CSV/summary/patch and `price-instrument.ps1`; N=1 indicative, actual bind/replay/keep spans only. Initial overly broad profiler anchor failed to build; preserved `replay-price-build-failure.log`, corrected in the owned experiment |
+| Final 50k body reuse | 1/1, no skips, run once at final source; `.buk/test-results/d94e73c59f924135a6fb428fcaaf26d9/k3nig_NULLPTRXDE_2026-10-12_11_09_06_net10.0.trx`; bind=1/replay=4,215 of 4,216 demands; raw `.buk/test-artifacts/body-reuse-50k-f052cd197c3543ac892e4179c61f2bc2/body-reuse-50k-phases.txt` |
+| Grants/numeric | Private refreshed grants pass; `.buk/front2-g4/numeric-final.json`: compliant, 39 sources, 0 violations, mirWork 5,344,379, distinct 1,019,595 |
+| Candidate client/host | N=5 per cell, round 0 discarded; `scale -ViaHost -OrdinaryBuilds -Sizes 50000 -Repeat 5 -SkipRust`; default workloads scale/bsum. `.buk/front2-g4/viahost/results.json`, `summary.txt`, log. Initial missing OrdinaryBuilds guard stopped before a host/sample and is preserved in `viahost-route-guard.log` |
+| Member check | `.buk/front2-g4/check-code.log`: PASS, architecture 33/33, current 10 locks/scalars, truth/format/build/diff. Final docs receive their own check before READY |
 
-Before the final harness-fixture correction, `check` passed (architecture gate 33/33,
-TRX `a6bee795d01240918eac61558613901c`). It caught inherited raw ID constructors in
-BinderNodes; typed rehydration now belongs to IdentityClaim with all-domain positive/negative
-coverage. Final-commit `check` remains pending.
+All tracked inputs, including docs, stayed frozen during every run. Both diagnostic TRXs,
+raw dumps, helpers and profiler data were preserved in the assigned worktree before the
+owned detached experiment was removed; no own compiler/test process remained there.
+The client-host run ended with zero own hosts and released R13. Host timing is candidate-only
+and indicative on the shared machine; phase groups may overlap (`phaseSplitExact=false`).
+Historical host A/B is not executed under R109. GT4 owns the separate quiet-machine 50k/50-cycle
+heap and timing gates; the four-body regression is not that gate. R111 harness 71/71 and g3
+numeric/focus/corpus/IncrementalParityScale evidence remain valid dated provenance, not invented
+new runs. The previously invalid physical 117/117 remains invalid.
 
-At `f0fc63e2`, frozen focus passed 2,415/2,415 (BodyReuse 21, BodyReplay 8, Host 3, Query 62,
-CompilationDriver 21, SourceParse 3, IncrementalParity 28 and FactProducerGate 28). Explicit
-Corpus passed 4,819/4,819 and IncrementalParityScale 1/1; grants/numeric-policy passed with
-mirWork 5,344,379. R111 harness-test -WithCompiler passed its 71 rejection cases and full
-self-test (`.buk/front2-g3/harness-with-compiler.log`). Baseline diagnostics capture at `11252dda`
-passed 4,824/4,824; its owned detached experiment is `F:/Buk-worktrees/perf-s4-front2-exp`.
+R104 carries these priced tasks to PERF-PARALLEL-001:
 
-R116/R117 rotate generation 3 at this completed baseline checkpoint after app compaction
-(native sample 336,845 in a 354,350-token window). No command or host remains running.
-Handoff: `.buk/rotation/handoff-g4.md`. READY remains pending: mandatory R115 first-use and
-failure-retry regressions/repair and rechecks; R113 budget disposition; repaired candidate
-diagnostics capture and zero-difference comparison (corpus/matrix/packages); experiment
-cleanup; candidate-only ViaHost N=5 under the reserved R13 slot; BodyReuseScale once at
-the final code commit; check, final matrix, commit, push and identity. Refresh grants/numeric
-after the compiler repair as required. All tracked files stay frozen during every run.
-Historical host A/B is not executed under R109; the combined-tree indication and 50k memory
-plateau remain INT/GT4 obligations.
+- D3: whole-package HIR remains590+595 ms on the final retained 50k edit (N=1 indicative),
+  a REPAIR of existing HIR query granularity, owned by the front-end query/HIR owner.
+- C3: stage 1 validity is exact; a header edit rebinds all 4 fixture bodies instead of the
+  private edit's1. Fine lookup-answer/signature fan-out granularity is a REPAIR of Body validity.
+- I1/C4: active import preparation costs9 ms on the edit,1,450 ms initially (N=1 indicative,
+  whole preparation upper bound). Frozen whole-closure bottom-layer wiring is a NEW mechanism
+  for the driver/layer owner; INT removed the dormant API under R114. This member did not wire it.
+- Q3/R17: explanation still pays a separate front-end; the final 50k upper bound is
+  bind=1,276+HIR590+595 ms (N=1 indicative). REPAIR of the semantic request lifecycle, MIRQ/driver owner.
+- D4: generic-instance edit binds2/replays=1 rather than the ideal1/2; one extra unchanged
+  Handle body recomputes after a legitimate sharing refusal. Exact parity is retained; the
+  front-end sharing/translation owner carries the measured remainder.
+
+R97/R113 is explicitly **integration-only and pending**, not a cleared member claim.
+INT probes fresh/nested retention-budget parity after merging this branch and repairs the
+existing request-scope owner if confirmed. R97 production wiring is separately lean-optional
+and may be priced carried by INT. COORD-2's latest ruling says this pending integration proof
+does not block the completed R115/member evidence; INT updates this matrix on the combined tree.
+One replay approach remains; no wrong-code acceptance, weaker verifier or budget increase is carried.
 
 ## Design note
 
