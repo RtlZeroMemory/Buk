@@ -544,3 +544,40 @@ absolute-range fingerprints and carries stable translation; FRONT2's
 `BodyReuse.encode/decode` remains the relativization owner. FRONT2 retention,
 aggregate work with its retained executor, R97/R113 candidate accounting, final
 diagnostics and the combined host indication remain integration obligations.
+
+## 13. R114: remove unused import-layer scaffolding
+
+The pre-removal search found `ImportLayer` only at its type, member and member
+return annotations in `CompilationDriver.fs`; no production or test caller
+used it. Removed that type and `CompilationDriver.ImportLayer()` (21 source
+lines), preserving `DriverImports`, `DriverImportProduct`, `Imports()`,
+`ConsumerBinding` and ordinary import preparation. Production, tests, compiler
+documents and architecture status now contain zero `ImportLayer` references.
+The DRIVER T2/C4 rows and historical pricing text distinguish the active Imports
+query from the postponed whole-closure bottom layer. C4 is carried with FRONT2
+I1 under R104/R114: REPAIR of the existing driver/layer boundary, destined for
+PERF-PARALLEL-001; FRONT2's one-run 50k preparation upper bound is 9 ms retained
+edit / 1,528 ms cold, not an isolated wiring measurement.
+
+Formatting passed with no unrelated file changes. The deletion rebuilt the
+compiler and test projects with zero warnings/errors; the subsequent grant
+refresh passed. Heavy-wrapped
+`FullyQualifiedName~CompilationDriverTests|FullyQualifiedName~ImportFactsTests|FullyQualifiedName~FunctionKeyParityTests|Slice=architecture`
+executed **273/273**, zero skipped, 51.5 s test interval: CompilationDriver 21,
+ImportFacts 42, FunctionKeyParity 20, and architecture 190. TRX
+`.buk/test-results/824122516b4440aa82600bcfdad4d06c/k3nig_NULLPTRXDE_2026-10-12_09_59_34_net10.0.trx`.
+After that selection, stale driver comments describing the deleted MIR
+reuse-facts route were corrected; the final checkpoint runs `check` over those
+comments and this record. That checkpoint passed truth/links, format, rebuild,
+architecture and **33/33** architecture-gate tests, locks, scalars and diff-check
+(TRX `.buk/test-results/eb7e5d5f83984d2283ac6c9ff94629f7/k3nig_NULLPTRXDE_2026-10-12_10_04_34_net10.0.trx`).
+The subsequent record-only result annotation is checked with truth and
+diff-check; grants are refreshed again for the compiler rebuilt by `check`.
+No runtime mechanism, capacity policy, output golden
+or active import owner changed.
+
+R113 remains pending until FRONT2 is cleared and merged: compare a fresh and
+nested candidate's demand budget and first crossing with a full parent budget,
+including shared cache hits and Internal-query neighbors. This is a settled
+request-scope repair if the probe confirms it; optional production wiring is a
+separate disposition.

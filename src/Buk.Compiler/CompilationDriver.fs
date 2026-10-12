@@ -16,8 +16,8 @@
 // recomputed). Request inputs (cancellation, work checks, verification sinks) are supplied per
 // request and never captured in a retained key. Route differences that exist at the base (R21, R51)
 // are explicit DriverRoute inputs, one per difference: the session alone checks package-wide syntax
-// capacity, authenticates FFI treaties and retains MIR reuse facts; a leaf library binds without
-// import selection; spans keep each route's names (R22). Each MIR transition runs under the
+// capacity and authenticates FFI treaties; a leaf library binds without import selection;
+// spans keep each route's names (R22). Each MIR transition runs under the
 // request's verification policy (decision VC1); the rejections a Shadow transition records are
 // rendered through the route's failure presentation and reported by VerificationShadow.
 namespace Buk.Compiler
@@ -85,12 +85,6 @@ type internal DriverImports =
     /// A leaf library binds in a fresh context without import selection (base route difference,
     /// R21: no DependencyImports.select runs for it).
     | LeafImports
-
-/// The frozen bottom layer a package binds on (rulings R23, R49): the bindings its imports supply
-/// and the semantic context at the imports' allocation frontier. Read-only.
-type internal ImportLayer =
-    { Imports: BindingImports
-      Frontier: SemanticContext }
 
 /// The Imports product: what the package binds against, under which captured authority.
 type internal DriverImportProduct =
@@ -220,7 +214,7 @@ module internal DriverKey =
 
 [<RequireQualifiedAccess>]
 module internal DriverRoute =
-    /// Root, dependent-library and source-free consumers: package-space failures, no reuse facts.
+    /// Root, dependent-library and source-free consumers: package-space failure presentation.
     let consumer =
         { SyntaxCapacity = false
           Treaties = None
@@ -878,21 +872,6 @@ type internal CompilationDriver
 
     member _.Imports() =
         imports () |> Result.bind (Result.mapError UserDiagnostics)
-
-    /// The frozen bottom layer the package binds on (R49).
-    member _.ImportLayer() =
-        imports ()
-        |> Result.bind (Result.mapError UserDiagnostics)
-        |> Result.map (fun product ->
-            match product.Imports with
-            | ConsumerImports consumer ->
-                ({ Imports = ImportedGenericHir.imports consumer.Prepared
-                   Frontier = ImportedGenericHir.context consumer.Prepared }
-                : ImportLayer)
-            | LeafImports ->
-                ({ Imports = BindingImports.empty
-                   Frontier = SemanticContext.create () }
-                : ImportLayer))
 
     member _.Parse() = parse ()
     member _.Bound() = bound ()
