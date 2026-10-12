@@ -46,7 +46,8 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 | ID.2 | Stable translation back into the current snapshot for lowering, contracts and verification | open | Shifted re-commit equals fresh MIR, diagnostics, work and admission |
 | ID.3 | NEW: function-local environment slices at `MirLowering`, `MirSummaryScheduler`, `MirFlowVerification` | open | Record all positive/absent reads and preserve fail-closed uncovered-read handling |
 | ID.4 | Declaration/body-relative positions through the existing `BodyReuse.encode/decode` owner (R94-a) | open | Imported/source/generated metadata shifts exactly; unsupported positions refuse reuse |
-| ID.coordinates | S5-R21 mirror the FRONT5-owned SourceCoordinates descriptor at HIR-to-MIR | open (S5-R27 seam authorized) | Coordinator authorizes only exact corrected source regions at FRONT5 `94b677852d9cbd273591b972a807776a1b762334`, enumerated in that member's coordinate-seam note; verbatim copy/matching MIR transport pending. Provisional `2e71b275` whole-map application-alias maintenance is forbidden. Complete new-field classification precedes R23's consolidated refresh. No second relativizer or fabricated imported/generated origin |
+| ID.coordinates | S5-R21 mirror the FRONT5-owned SourceCoordinates descriptor at HIR-to-MIR | implemented-unverified (R29 guard/classification open) | Copied only exact corrected source regions at FRONT5 `94b677852d9cbd273591b972a807776a1b762334`; matching UncheckedMir/MirLowering transport passes 12/12 focus, 529/529 neighbors and separate InterfaceRequest4/4. Generated/template/source-free/colliding-declaration descriptors and actual earlier-body edit HIR/local/range/MIR-sourcepoint translation equal fresh lowering. S5-R29 assigns the single retained-only producer guard to FRONT5; consume that settled seam before exact new-field classification and R23's consolidated refresh. Provisional whole-map alias rewrites remain forbidden; no second relativizer or fabricated origin |
+| ID.retention | S5-R16/R29 one-shot metadata and local-walk cost | dependency(FRONT5 guard); pricing open | Source trace shows SourceBodies/Spans/SourceCoordinates are retention inputs with no ordinary native/verifier reads. FRONT5 guards the existing BodyReuseInputs.Queries.Retained producer and empty-map construction; no new flag/signature/route. StableFunctionKeys aliases the same lazy programFunctionKeys consumed by every body's and slot's native StableKey, preserving mandatory validation. G4 must prove no one-shot products/source maps and exact outputs/work/admission, price incremental imported-key completion and extra local-only typed-walk reconstruction; no price or saving is claimed yet |
 | ID.5 | Refuse reuse on absent stable keys, unmapped IDs, unsupported sharing or incomplete slices | open | Fresh owning computation remains authoritative; no stale admission or partial product publication |
 | SUB.1 | NEW: content-keyed substitution products at `MirMaterialization.substituteWithCatalog` | open | Total symbolic identities and complete normalization/catalog inputs; exact result and work |
 | SUB.2 | Deterministic publication of substitution-generated applications, callables, tuples and structural types | open | Canonical replay reproduces catalogs and current-context IDs; hit/miss/access work exact |
@@ -279,3 +280,38 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
   Function callback replacement was withdrawn after reading those exclusions;
   coordinator confirms it stays unchanged. R25's active consumers belong to the
   assigned retained HIR/MIR product work, not an unrelated alias refactor.
+- S5-R27 transport: the six-region `0dd12965..94b67785` coordinate patch
+  applies verbatim; BodyReuse is identical to the named FRONT5 source. Added
+  only matching UncheckedMir.SourceCoordinates/MirLowering transport. Kept
+  StableFunctionKeys producer and declaration/application domain repair.
+  Updated existing actual key fixtures plus a fresh shifted HIR/MIR-sourcepoint
+  oracle. Focus 12/12, no skips, TRX `b2273f9a600b44c5be87a4d98b7b73d4`;
+  log `.buk/perf/mir5-g3-coordinate-focus.log`.
+- Frozen coordinate owning neighbors: 529/529, no skips, TRX
+  `ea16331b90464ed7a66ea7f05254c197`, default heavy wrapper. Actual NativeOutput24,
+  Query92, Dense2, ContractSchedule1, HIR walker6, MIR key/coordinate6 and the
+  preceding HIR/binder/store/MIR/work/architecture neighbors passed. Exact class
+  census `.buk/perf/mir5-g3-coordinate-neighbor-classes.json`. The filter named
+  a nonexistent InterfaceRequestContractParityTests class, so it established no
+  interface-request evidence; corrected with the actual InterfaceRequestTests
+  alone: 4/4, no skips, TRX `be52144df69843688fe479f1bc5edede`, log
+  `.buk/perf/mir5-g3-coordinate-interface-neighbors.log`. No broad repeat.
+- Coordinate checkpoint `check` passes: truth, format, reused Release build,
+  architecture33/33 (TRX `52dea668677c4f3bb4a558ce2bc5fd5a`), ten locks,
+  scalars and diff-check. Log `.buk/perf/mir5-g3-coordinate-check.log`.
+- S5-R29 accepts the traced retained-only source producer guard. It remains
+  FRONT5-owned and unimplemented in this member checkpoint; do not duplicate
+  it or weaken mandatory same-producer function-key validation. Standalone
+  positive coordinate tests must use existing retained observing-binding inputs
+  once that seam is copied; default one-shot source maps must be empty.
+- Ignored `.buk/perf/mir5-g3-classification/capture.patch` and `compare.ps1`
+  are prepared, not executed. Hook aggregates the original 515-row rank owner,
+  keeps every original assertion and complete authority/body hash, and compares
+  only diagnostic omission of the new SourceCoordinates field. Planned baseline
+  is exact `bbc289ef` with its own source/test assembly; it must also match the
+  accepted c0b2 metadata rows. No source restore, capture or golden edit started.
+  S5-R30 orders rotation here before unsettled-guard classification or the next
+  whole stable-map/slice/substitution mechanism. Native sample
+  2026-10-12T20:17:44.113Z is 256,498/354,350, no compaction. R25 is separately
+  proved; current whole member, corpus/sample/numeric/M5/host/parallel scope
+  remains open. No READY or publication clearance is claimed.

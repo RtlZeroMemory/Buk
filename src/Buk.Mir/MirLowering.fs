@@ -6095,6 +6095,7 @@ module internal MirLowering =
 
         let lowered =
             { Context = hir.Context
+              SourceCoordinates = hir.SourceCoordinates
               Phase = SemanticGeneric
               ModuleName = hir.ModuleName
               IdentityPackage = hir.IdentityPackage

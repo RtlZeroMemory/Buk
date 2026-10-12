@@ -1695,6 +1695,7 @@ module Binding =
                                           Aliases = Map.empty
                                           Constants = Map.empty
                                           GeneratedFunctions = Map.empty
+                                          SourceBodies = Map.empty
                                           ClosureEnvironments = Map.empty
                                           GenerativeSites = Map.empty }
                                       AuthenticatedTypes = authenticatedTypes
@@ -1921,6 +1922,18 @@ module Binding =
 
                                                 generatedFunctions
                                                 |> Seq.filter (fst >> published.Contains)
+                                                |> Map.ofSeq
+                                              SourceBodies =
+                                                let lexemes = BodyReuse.lexemes tree
+                                                let generated = generatedFunctions |> Seq.map fst |> Set.ofSeq
+
+                                                Seq.append headers syntheticHeaders
+                                                |> Seq.filter (fun header ->
+                                                    header.Syntax.InferredFailure.IsNone
+                                                    && not (generated.Contains header.FunctionId))
+                                                |> Seq.choose (fun header ->
+                                                    BodyReuse.span lexemes header.Syntax
+                                                    |> Option.map (fun span -> header.FunctionId, span))
                                                 |> Map.ofSeq
                                               ClosureEnvironments =
                                                 let published =

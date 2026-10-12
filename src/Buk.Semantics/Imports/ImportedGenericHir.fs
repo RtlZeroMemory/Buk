@@ -1256,6 +1256,22 @@ module ImportedGenericHir =
                         None)
                 |> Set.ofList
 
+            // Application aliases relocate only applications. Keep descriptors on the actual
+            // declaration/generated headers, then derive completed applications from templates.
+            let sourceCoordinates =
+                let declarations =
+                    hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body)
+                    |> List.map _.FunctionId
+                    |> Set.ofList
+
+                hir.SourceCoordinates
+                |> Map.filter (fun identity _ -> declarations.Contains identity)
+                |> BodyReuse.withApplications (
+                    applications
+                    |> Seq.filter (fun application -> templatesById.ContainsKey application.TemplateFunctionId)
+                    |> Seq.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+                )
+
             { hir with
                 Context = applicationContext
                 Types = hir.Types @ (generatedTypes |> Seq.toList) |> List.distinctBy _.TypeId
@@ -1283,6 +1299,7 @@ module ImportedGenericHir =
                             Body = body template.Body })
                 ImportedFunctionTemplateBodyIds = Set.union importedTemplateBodyIds importedTemplateApplicationIds
                 FunctionApplications = applications
+                SourceCoordinates = sourceCoordinates
                 ConstantArguments = constantArguments.Values |> Seq.toList
                 FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) }
             |> Hir.extendPrimitiveAuthority

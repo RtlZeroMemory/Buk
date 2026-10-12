@@ -126,6 +126,30 @@ module BodyReuse =
           Prefix: int array
           LayerStarts: int array }
 
+    /// One explicitly known source body and its package's existing coordinate table.
+    type Coordinates =
+        { Spans: Spans
+          Own: (int * int) option }
+
+    /// Applications inherit their explicit template's source owner. Declaration identities
+    /// never follow application aliases; unequal owners of one identity refuse coordinates.
+    let withApplications (applications: seq<FunctionId * FunctionId>) (coordinates: Map<FunctionId, Coordinates>) =
+        let mutable mapped = coordinates
+        let mutable refused = Set.empty
+
+        for identity, template in applications do
+            match Map.tryFind template coordinates with
+            | Some coordinate when not (refused.Contains identity) ->
+                match Map.tryFind identity mapped with
+                | None -> mapped <- Map.add identity coordinate mapped
+                | Some previous when previous = coordinate -> ()
+                | Some _ ->
+                    mapped <- Map.remove identity mapped
+                    refused <- Set.add identity refused
+            | _ -> ()
+
+        mapped
+
     /// The spans of the given bodies; a span overlapping an earlier one is dropped (its body
     /// keeps no relative positions).
     let spans (bodies: (int * int) seq) =

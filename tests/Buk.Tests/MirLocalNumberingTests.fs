@@ -884,6 +884,20 @@ type MirFunctionKeyTransportTests() =
             let admitted = Hir.verify builtins hir |> Helpers.get
             let mir = MirLowering.lower builtins admitted
             Assert.Equal<Map<FunctionId, FunctionKey>>(hir.StableFunctionKeys, mir.StableFunctionKeys)
+            Assert.Equal<Map<FunctionId, BodyReuse.Coordinates>>(hir.SourceCoordinates, mir.SourceCoordinates)
+
+            for body in bodies do
+                Assert.True(
+                    hir.SourceCoordinates.ContainsKey body.FunctionId,
+                    "known local/generated body lost its explicit source owner"
+                )
+
+            for application in hir.FunctionApplications do
+                Assert.Equal(
+                    hir.SourceCoordinates[application.TemplateFunctionId],
+                    hir.SourceCoordinates[application.FunctionId]
+                )
+
             mir.StableFunctionKeys
 
         let before = lower ""
@@ -934,6 +948,14 @@ type MirFunctionKeyTransportTests() =
             ApplicationLocalsShape.parts (box (session.MirGeneric() |> Helpers.get))
 
         Assert.Equal<Map<FunctionId, FunctionKey>>(hir.StableFunctionKeys, mir.StableFunctionKeys)
+        Assert.Equal<Map<FunctionId, BodyReuse.Coordinates>>(hir.SourceCoordinates, mir.SourceCoordinates)
+
+        for function' in bound.ImportedFunctions @ bound.ImportedFunctionTemplates do
+            Assert.False(
+                hir.SourceCoordinates.ContainsKey function'.FunctionId,
+                "source-free import acquired fabricated source coordinates"
+            )
+
         CapsuleChains.deleteSources root [ library ]
 
         let compiled =
@@ -1011,6 +1033,104 @@ type MirFunctionKeyTransportTests() =
         let admitted = Hir.verify builtins completed |> Helpers.get
         let mir = MirLowering.lower builtins admitted
         Assert.Equal<Map<FunctionId, FunctionKey>>(completed.StableFunctionKeys, mir.StableFunctionKeys)
+        Assert.Equal<Map<FunctionId, BodyReuse.Coordinates>>(completed.SourceCoordinates, mir.SourceCoordinates)
+        Assert.Equal(hir.SourceCoordinates[main], completed.SourceCoordinates[main])
+        let completedApplication = List.head completed.FunctionApplications
+
+        Assert.Equal(
+            completed.SourceCoordinates[completedApplication.TemplateFunctionId],
+            completed.SourceCoordinates[completedApplication.FunctionId]
+        )
+
+    [<Fact>]
+    member _.``shifted source coordinates translate HIR and MIR source points to the fresh lowering``() =
+        let lower earlier =
+            let program =
+                Helpers.bind (
+                    "module Main; func Earlier(): i32 { "
+                    + earlier
+                    + " return 0; } export func Main(): i32 { return 42; }"
+                )
+                |> Helpers.get
+
+            let hir = Hir.lower program
+
+            let main =
+                hir.Bodies |> List.find (fun body -> Some body.FunctionId = hir.MainFunctionId)
+
+            let builtins = Helpers.builtins program.Module.Context
+            let admitted = Hir.verify builtins hir |> Helpers.get
+            let mir = MirLowering.lower builtins admitted
+            Assert.Equal<Map<FunctionId, BodyReuse.Coordinates>>(hir.SourceCoordinates, mir.SourceCoordinates)
+            hir, main, mir, mir.Functions |> List.find (fun body -> body.FunctionId = main.FunctionId)
+
+        let before, oldBody, oldMir, oldFunction = lower ""
+
+        let after, newBody, newMir, newFunction =
+            lower "let value = 1; let more = 2; _ = value + more;"
+
+        let oldCoordinate, newCoordinate =
+            before.SourceCoordinates[oldBody.FunctionId], after.SourceCoordinates[newBody.FunctionId]
+
+        Assert.NotEqual(oldBody.Origin.Start, newBody.Origin.Start)
+
+        let local (body: HirBody) =
+            match body.Statements with
+            | [ HirReturn(local, _, _) ] -> local
+            | _ -> invalidOp "fixture Main return"
+
+        Assert.NotEqual(local oldBody, local newBody)
+
+        let range (range: TextRange) =
+            let position value =
+                BodyReuse.encode oldCoordinate.Spans oldCoordinate.Own value
+                |> Option.map (BodyReuse.decode newCoordinate.Spans newCoordinate.Own)
+                |> Option.defaultWith (fun () -> invalidOp "unrepresentable source coordinate")
+
+            TextRange.create (position range.Start) (position (TextRange.finish range) - position range.Start)
+
+        let functionId id =
+            if id = oldBody.FunctionId then
+                newBody.FunctionId
+            else
+                invalidOp "unmapped fixture function"
+
+        let bodyId id =
+            if id = oldBody.BodyId then
+                newBody.BodyId
+            else
+                invalidOp "unmapped fixture body"
+
+        let hirMapping =
+            { BoundRewrite.identity with
+                Function = functionId
+                Body = bodyId
+                Local =
+                    fun id ->
+                        if id = local oldBody then
+                            local newBody
+                        else
+                            invalidOp "unmapped fixture local"
+                Range = range }
+
+        Assert.Equal<HirBody>(newBody, HirIdentityRewrite.body hirMapping oldBody)
+        // MIR's existing per-function local/block numbering is already identical here.
+        let mirMapping =
+            { BoundRewrite.identity with
+                Function = functionId
+                Body = bodyId
+                Range = range }
+
+        Assert.Equal<MirFunction>(newFunction, MirIdentityRename.function' mirMapping id oldFunction)
+
+        let points (body: UncheckedMir) functionId =
+            body.SourcePoints |> List.filter (fun point -> point.FunctionId = functionId)
+
+        Assert.Equal<MirSourcePoint list>(
+            points newMir newFunction.FunctionId,
+            points oldMir oldFunction.FunctionId
+            |> List.map (MirIdentityRename.sourcePoint mirMapping id)
+        )
 
 // MIR product translation must visit semantic leaves as well as locals. These raw shapes
 // assert exact rewritten operands; a roundtrip alone could hide an identity missed both ways.

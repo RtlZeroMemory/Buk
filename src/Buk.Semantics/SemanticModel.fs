@@ -2783,6 +2783,9 @@ type DeclarationModuleTable =
       // The origin of every closure and defer thunk, and of every closure environment type
       // (decision ID1); their stable keys and names derive from it, never from an offset or an ID.
       GeneratedFunctions: Map<FunctionId, GeneratedOrigin>
+      // Explicit ordinary source-body spans from the binder's existing lexical owner.
+      // Unknown, imported and header-affecting bodies have no representable entry here.
+      SourceBodies: Map<FunctionId, int * int>
       ClosureEnvironments: Map<TypeId, GeneratedOrigin>
       // Each generative domain's allocating declaration and call site; a domain is keyed by its
       // declaration and its site's order among that declaration's sites.

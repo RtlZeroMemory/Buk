@@ -1204,6 +1204,8 @@ module HirPrimitiveAuthority =
 
 type HirProgram =
     { Context: SemanticContext
+      // Only known source owners are represented; missing metadata refuses retained replay.
+      SourceCoordinates: Map<FunctionId, BodyReuse.Coordinates>
       ModuleName: string
       // The package segment of source stable keys (BoundModule.IdentityPackage); native symbols
       // hash it as the package key.
