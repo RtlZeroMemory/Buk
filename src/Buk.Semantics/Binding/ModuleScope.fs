@@ -50,7 +50,9 @@ module internal ModuleScope =
               DependencyImports: Map<string, ImportedName option> array
               ClaimedNames: Set<string> array
               Imported: ImportedNames
-              Reported: Dictionary<int * string, Diagnostic> }
+              // Keyed by the use position (an empty range, so a kept body product's replay moves
+              // it with the body) and the name.
+              Reported: LayerMap<TextRange * string, Diagnostic> }
 
     /// One binder name table seen from each member module. `Fallback` serves a use outside every
     /// member (a compiler-synthesized declaration): the first declaration of each name.
@@ -323,7 +325,7 @@ module internal ModuleScope =
 
     /// Builds the scope and reports module-graph problems: duplicate module names, invalid
     /// intra-package imports and names bound twice in one module (SEM370).
-    let create (tree: SyntaxTree) (imported: ImportedNames) =
+    let create (layers: LayerScope) (tree: SyntaxTree) (imported: ImportedNames) =
         let modules = tree.Modules |> List.toArray
         let names = modules |> Array.map moduleName
         let problems = ResizeArray<Diagnostic>()
@@ -514,7 +516,7 @@ module internal ModuleScope =
           DependencyImports = dependencyImports
           ClaimedNames = claimedNames declared packageImports dependencyImports imported
           Imported = imported
-          Reported = Dictionary() },
+          Reported = LayerMap<TextRange * string, Diagnostic>(layers).Unjournaled() },
         problems |> Seq.toList
 
     // The module namespace has one top-level binding per spelling. When the sole
@@ -631,12 +633,11 @@ module internal ModuleScope =
 
     // Problems accumulate here rather than in the binder's error list: speculative resolution
     // may discard binder errors, but a visibility violation must never be dropped.
-    let private report scope key (problem: Diagnostic option) =
+    // The store is unjournaled for that reason, and logged, so a replayed body reports again.
+    let private report scope (position: int, name: string) (problem: Diagnostic option) =
         problem
         |> Option.iter (fun problem ->
-            lock scope.Reported (fun () ->
-                if not (scope.Reported.ContainsKey key) then
-                    scope.Reported.Add(key, problem)))
+            lock scope.Reported (fun () -> scope.Reported.Offer(({ Start = position; Length = 0 }, name), problem)))
 
     /// True when the module of a use at `range` binds `name` itself: its own declaration of any
     /// kind, or an import. The prelude and an unbound name do not count, so a builtin prelude
@@ -667,7 +668,7 @@ module internal ModuleScope =
     let reportedAt scope offset =
         lock scope.Reported (fun () ->
             scope.Reported
-            |> Seq.tryFind (fun pair -> fst pair.Key = offset)
+            |> Seq.tryFind (fun pair -> (fst pair.Key).Start = offset)
             |> Option.map _.Value)
 
     /// Every recorded visibility problem, once per use site, in source order.

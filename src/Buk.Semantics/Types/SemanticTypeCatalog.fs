@@ -255,7 +255,8 @@ module SemanticTypeCatalog =
           ApplicationsById = LayerMap(scope)
           ApplicationsByShape = LayerMap(scope)
           RepresentedApplications = LayerMap(scope)
-          GeneratedApplications = LayerList(scope)
+          // A queue each body drains: its writes are the body's own (see ILayerStore).
+          GeneratedApplications = LayerList(scope).Owned()
           ParametersById = LayerMap(scope)
           DeclaredTemplates = LayerSet(scope)
           TemplateParameters = LayerMap(scope)
@@ -989,8 +990,9 @@ module SemanticTypeCatalog =
                 active.Remove typeId |> ignore
                 memo[typeId] <- key
 
+                // A memo of a content key: first wins, and a replay offers it again.
                 if parameters.IsEmpty then
-                    catalog.StableTypeKeys[typeId] <- key
+                    catalog.StableTypeKeys.Offer(typeId, key)
 
                 key
 

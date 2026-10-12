@@ -486,10 +486,17 @@ module internal BinderNodes =
     /// the spelled key of every shared entry it reaches, the entries it created, and why it cannot
     /// be replayed, if it cannot. Dense identities stay those of the binding that bound it.
     type KeptBody =
-        { Product: BodyProduct
-          Spelled: Dictionary<OverlayEntry, string>
-          Created: HashSet<OverlayEntry>
-          Refused: string option }
+        {
+            Product: BodyProduct
+            Spelled: Dictionary<OverlayEntry, string>
+            Created: HashSet<OverlayEntry>
+            /// The declaration-layer objects the product holds by reference, by function identity.
+            Declared: Dictionary<obj, FunctionId>
+            /// The package constant-evaluation budget the bind spent: a replay needs that much left
+            /// (a fresh bind with less would fail) and spends it.
+            ConstantSpend: int
+            Refused: string option
+        }
 
     /// The `Body` query's product: a kept body, or a rejected one (never replayed; a rejected body
     /// binds again on every request so its diagnostics and partial writes are fresh).
@@ -507,6 +514,7 @@ module internal BinderNodes =
         | MapAdd(store, key, item) -> MapAdd(locator store, value key, value item)
         | MapSet(store, key, item) -> MapSet(locator store, value key, value item)
         | MapRemove(store, key) -> MapRemove(locator store, value key)
+        | MapOffer(store, key, item) -> MapOffer(locator store, value key, value item)
         | MapClear store -> MapClear(locator store)
         | SetAdd(store, item) -> SetAdd(locator store, value item)
         | SetRemove(store, item) -> SetRemove(locator store, value item)
@@ -514,19 +522,22 @@ module internal BinderNodes =
         | ListAddRange(store, items) -> ListAddRange(locator store, Array.map value items)
         | ListSet(store, index, item) -> ListSet(locator store, index, value item)
         | ListClear store -> ListClear(locator store)
+        | MapMutated(store, key, item, mutation) -> MapMutated(locator store, value key, value item, mutation)
 
     let private writeStore =
         function
         | MapAdd(store, _, _)
         | MapSet(store, _, _)
         | MapRemove(store, _)
+        | MapOffer(store, _, _)
         | MapClear store
         | SetAdd(store, _)
         | SetRemove(store, _)
         | ListAdd(store, _)
         | ListAddRange(store, _)
         | ListSet(store, _, _)
-        | ListClear store -> store
+        | ListClear store
+        | MapMutated(store, _, _, _) -> store
 
     // Copies the entries a product created, mapping their claims and keys and their logged
     // writes; an entry it only read is kept as it is (`existing` may name its counterpart).
@@ -565,10 +576,65 @@ module internal BinderNodes =
         let events = touches |> Array.map event'
         events, copies
 
+    /// The function headers of the frozen declaration layer and the imports, by identity, and each
+    /// header and its syntax by object. A kept value naming one of these objects (a template's header
+    /// or syntax inside an applied header) holds it by reference and records its identity, and a
+    /// replay resolves it to this binding's header of that identity (equal by the layer
+    /// fingerprint), never to a translated copy: the syntax spans the template's own body, which
+    /// is no input of the product.
+    type DeclaredLayer =
+        { Headers: Dictionary<FunctionId, FunctionHeader>
+          Objects: Dictionary<obj, FunctionId> }
+
+    let declaredLayer (state: DeclarationCompletion.State) =
+        let frontier = state.Layers.Frontier.Value
+        let headers = Dictionary<FunctionId, FunctionHeader>()
+        let objects = Dictionary<obj, FunctionId>(HashIdentity.Reference)
+
+        for header in
+            Seq.concat
+                [ state.Headers :> seq<_>
+                  state.ImportedHeaders
+                  state.ImportedTemplateHeaders ] do
+            if
+                FunctionId.value header.FunctionId < SemanticContext.next FunctionDomain frontier
+                && headers.TryAdd(header.FunctionId, header)
+            then
+                objects.TryAdd(box header, header.FunctionId) |> ignore
+                objects.TryAdd(box header.Syntax, header.FunctionId) |> ignore
+
+        { Headers = headers; Objects = objects }
+
+    // Keeping holds a declared object by reference and records its identity in `declared`.
+    let private keepingReferences (layer: DeclaredLayer) (declared: Dictionary<obj, FunctionId>) =
+        let keep (value: obj) : obj option =
+            match layer.Objects.TryGetValue value with
+            | true, functionId ->
+                declared[value] <- functionId
+                Some value
+            | _ -> None
+
+        readOnlyDict [ typeof<FunctionHeader>, keep; typeof<FunctionSyntax>, keep ]
+
+    // Replaying resolves a recorded object to this binding's header (or its syntax).
+    let private replayingReferences (layer: DeclaredLayer) (declared: Dictionary<obj, FunctionId>) =
+        let resolve (value: obj) =
+            match declared.TryGetValue value with
+            | true, functionId ->
+                match layer.Headers.TryGetValue functionId with
+                | true, header -> Some header
+                | _ -> invalidOp $"BND006 a replayed value names declaration function {functionId} this binding lacks"
+            | _ -> None
+
+        readOnlyDict
+            [ typeof<FunctionHeader>, (fun value -> resolve value |> Option.map box)
+              typeof<FunctionSyntax>, (fun value -> resolve value |> Option.map (fun header -> box header.Syntax)) ]
+
     /// Keeps a freshly bound product: positions encoded against this binding's spans, created
     /// entries copied with encoded writes, shared entries spelled.
     let keep
         (state: DeclarationCompletion.State)
+        (layer: DeclaredLayer)
         (spans: BodyReuse.Spans)
         (own: (int * int) option)
         (product: BodyProduct)
@@ -589,21 +655,25 @@ module internal BinderNodes =
             { Start = encoded value.Start
               Length = encoded (value.Start + value.Length) }
 
-        let mapping = { BoundRewrite.identity with Range = range }
+        let mapping =
+            { BoundRewrite.identity with
+                Range = range }
 
-        let translation: ValueTranslation =
-            { Mapping = mapping
-              Scope = state.Layers }
+        let declared = Dictionary<obj, FunctionId>(HashIdentity.Reference)
+
+        let translation =
+            ValueTranslation.create mapping state.Layers (keepingReferences layer declared)
 
         let value = ValueRewrite.value translation
 
         state.Layers.Detached(fun () ->
-            let touches, copies =
-                copyCreated id (translateWrite value) id product.Touches
+            let touches, copies = copyCreated id (translateWrite value) id product.Touches
+
+            let fn = BoundRewrite.function' mapping product.Function
 
             let encoded =
                 { product with
-                    Function = BoundRewrite.function' mapping product.Function
+                    Function = fn
                     Thunks = product.Thunks |> List.map (fun thunk -> unbox (value (box thunk)))
                     Touches = touches }
 
@@ -636,6 +706,8 @@ module internal BinderNodes =
             { Product = encoded
               Spelled = spelled
               Created = HashSet(copies.Values, HashIdentity.Reference)
+              Declared = declared
+              ConstantSpend = 0
               Refused = refused })
 
     /// Registers the shared entries a freshly bound product created in the commit target, so a
@@ -684,6 +756,7 @@ module internal BinderNodes =
     /// this binding's identities, as a fresh bind would have produced it.
     let replay
         (state: DeclarationCompletion.State)
+        (layer: DeclaredLayer)
         (target: CommitTarget)
         (spans: BodyReuse.Spans)
         (own: (int * int) option)
@@ -732,9 +805,8 @@ module internal BinderNodes =
                     { Start = start
                       Length = finish - start } }
 
-        let translation: ValueTranslation =
-            { Mapping = mapping
-              Scope = state.Layers }
+        let translation =
+            ValueTranslation.create mapping state.Layers (replayingReferences layer kept.Declared)
 
         let value = ValueRewrite.value translation
 
@@ -743,6 +815,7 @@ module internal BinderNodes =
                 for event in events do
                     match event with
                     | Wrote write -> state.Layers.Resolve(writeStore write, value).Replay(write, value)
+
                     | Created entry -> apply entry.Events
                     | Referenced _
                     | Claimed _ -> ()
@@ -765,7 +838,8 @@ module internal BinderNodes =
 
             let thunks =
                 kept.Product.Thunks
-                |> List.map (fun thunk -> unbox<BoundFunction * SemanticGenericParameter list * FunctionHeader> (value (box thunk)))
+                |> List.map (fun thunk ->
+                    unbox<BoundFunction * SemanticGenericParameter list * FunctionHeader> (value (box thunk)))
 
             { Header = header
               Function = BoundRewrite.function' mapping kept.Product.Function
@@ -781,7 +855,8 @@ module internal BinderNodes =
           Spans: BodyReuse.Spans
           Lexemes: Lexeme array
           Layer: string
-          Target: CommitTarget }
+          Target: CommitTarget
+          Declared: DeclaredLayer }
 
     // The stable key of each ordinary body: its module, name and ordinal among equal names.
     let private stableKeys (state: DeclarationCompletion.State) (headers: FunctionHeader list) =
@@ -826,26 +901,36 @@ module internal BinderNodes =
             function
             | KeptBody kept ->
                 let reason =
-                    if not replayable then Some "after-failure"
-                    elif kept.Refused.IsSome then kept.Refused
-                    elif not (sharingHolds frame.Target kept) then Some "sharing"
-                    else None
+                    if not replayable then
+                        Some "after-failure"
+                    elif kept.Refused.IsSome then
+                        kept.Refused
+                    elif (ConstantBinding.budget state.ConstantState).Remaining < kept.ConstantSpend then
+                        Some "constant budget"
+                    elif not (sharingHolds frame.Target kept) then
+                        Some "sharing"
+                    else
+                        None
 
-                reason |> Option.iter (fun reason -> frame.Inputs.Queries.Count("DEV-refused:" + reason))
                 reason.IsNone
             | RejectedBody _ -> false
 
         let mutable bound = false
-        frame.Inputs.Queries.Count "DEV-demanded"
 
         let compute () : Result<BodyOutcome, unit> * BodyProduct option =
             bound <- true
             frame.Inputs.Queries.Count "bodies-bound"
             frame.Target.Cursor <- state.Context
 
+            let budget = ConstantBinding.budget state.ConstantState
+            let remaining = budget.Remaining
+
             match body moduleState bindInitializer header with
             | Ok product ->
-                let kept = keep state frame.Spans own product
+                let kept =
+                    { keep state frame.Declared frame.Spans own product with
+                        ConstantSpend = remaining - budget.Remaining }
+
                 registerCreated frame.Target kept
                 frame.Target.Cursor <- state.Context
                 Ok(KeptBody kept), Some product
@@ -867,7 +952,13 @@ module internal BinderNodes =
             )
 
         match outcome with
-        | Ok(KeptBody kept) when not bound -> Ok(replay state frame.Target frame.Spans own header kept)
+        | Ok(KeptBody kept) when not bound ->
+            frame.Inputs.Queries.Count "bodies-replayed"
+
+            if not (Meta.trySpendConstantWork (ConstantBinding.budget state.ConstantState) kept.ConstantSpend) then
+                invalidOp "BND007 a replayed body's constant budget was checked current"
+
+            Ok(replay state frame.Declared frame.Target frame.Spans own header kept)
         | Ok(KeptBody _) -> Ok fresh.Value
         | Ok(RejectedBody problems) -> Error problems
         | Error QueryError.Cancelled -> raise (System.OperationCanceledException frame.Inputs.Cancellation)
@@ -929,7 +1020,8 @@ module internal BinderNodes =
                   Spans = spans
                   Lexemes = lexemes
                   Layer = BodyReuse.layerFingerprint lexemes state.Tree spans inputs.Environment
-                  Target = commitTarget state.Context }
+                  Target = commitTarget state.Context
+                  Declared = declaredLayer state }
 
             let mutable replayable = true
             state.Layers.LogWrites <- true

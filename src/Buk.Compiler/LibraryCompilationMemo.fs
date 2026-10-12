@@ -616,8 +616,7 @@ module internal LibraryCompilationMemo =
     /// workspace and every executor input (limits, measurement); ruling R74 keeps the limits in
     /// it, so a product is replayed only under the limits it was captured with.
     let workspaceQueries memo (workspace: string) (limits: QueryLimits) measure =
-        let key =
-            String.Join("|", [ workspace; sprintf "%A" limits; string measure ])
+        let key = String.Join("|", [ workspace; sprintf "%A" limits; string measure ])
 
         let retained =
             lock memo.Lock (fun () ->
@@ -625,11 +624,15 @@ module internal LibraryCompilationMemo =
                     None
                 else
                     let existing =
-                        memo.Workspaces.Entries
-                        |> Seq.tryFind (fun (candidate, _) -> candidate = key)
+                        memo.Workspaces.Entries |> Seq.tryFind (fun (candidate, _) -> candidate = key)
 
                     existing |> Option.iter (memo.Workspaces.Entries.Remove >> ignore)
-                    Some(existing |> Option.map snd |> Option.defaultWith (fun () -> QueryExecutor(limits, measure, true))))
+
+                    Some(
+                        existing
+                        |> Option.map snd
+                        |> Option.defaultWith (fun () -> QueryExecutor(limits, measure, true))
+                    ))
 
         match retained with
         | None -> QueryExecutor(limits, measure), ignore

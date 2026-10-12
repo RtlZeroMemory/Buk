@@ -154,7 +154,10 @@ module internal BodyReuse =
         while low < high do
             let middle = low + (high - low) / 2
 
-            if values[middle] <= value then low <- middle + 1 else high <- middle
+            if values[middle] <= value then
+                low <- middle + 1
+            else
+                high <- middle
 
         low
 

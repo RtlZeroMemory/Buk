@@ -13,16 +13,115 @@
 namespace Buk.Tests
 
 open System
+open System.Collections.Generic
 open System.IO
 open System.Threading
 open Buk.Base
 open Buk.Semantics
 open Xunit
 
+// The package-wide binder state outside the layered stores, as observable counts and scalars: a
+// body bind may change it only where replay accounts for it (allocation cursors, the constant
+// budget a replay charges, the containment memo that refuses replay). Layered stores log their
+// writes and are skipped.
+module private PackageStateAudit =
+    open System.Reflection
+
+    let private flags =
+        BindingFlags.Instance ||| BindingFlags.Public ||| BindingFlags.NonPublic
+
+    let rec private walk (path: string) depth (seen: HashSet<obj>) (output: ResizeArray<string * string>) (value: obj) =
+        if isNull value then
+            output.Add(path, "null")
+        elif value :? ILayerStore || value :? LayerScope then
+            ()
+        else
+            let valueType = value.GetType()
+
+            if valueType.IsPrimitive || valueType.IsEnum || value :? string then
+                output.Add(path, string value)
+            elif value :? System.Collections.ICollection then
+                output.Add(path, string (value :?> System.Collections.ICollection).Count)
+            elif valueType.IsValueType then
+                output.Add(path, string (value.GetHashCode()))
+            elif
+                depth < 4
+                && seen.Add value
+                && not (valueType.FullName.StartsWith "Microsoft.FSharp")
+                && not (valueType.FullName.StartsWith "System.")
+            then
+                for field in valueType.GetFields flags do
+                    if not (typeof<Delegate>.IsAssignableFrom field.FieldType) then
+                        walk $"{path}.{field.Name.TrimEnd '@'}" (depth + 1) seen output (field.GetValue value)
+
+    let snapshot (state: obj) =
+        let output = ResizeArray()
+        walk "State" 0 (HashSet(HashIdentity.Reference)) output state
+        output.ToArray()
+
+    let accounted =
+        [ "State.Context."; "State.ConstantState.Budget."; "State.TypeContainment." ]
+
+    let changes (before: (string * string) array) (after: (string * string) array) =
+        if before.Length <> after.Length then
+            [ "the walked shape" ]
+        else
+            Array.zip before after
+            |> Array.choose (fun ((path, left), (_, right)) ->
+                if left <> right && not (accounted |> List.exists path.StartsWith) then
+                    Some path
+                else
+                    None)
+            |> Array.toList
+
+// Every source range a value holds, found by reflection (records, unions, tuples, collections).
+module private RangeWalk =
+    open Microsoft.FSharp.Reflection
+
+    let ranges (root: obj) =
+        let found = ResizeArray<TextRange>()
+        let seen = HashSet<obj>(HashIdentity.Reference)
+
+        let rec walk (value: obj) =
+            if not (isNull value) then
+                match value with
+                | :? TextRange as range -> found.Add range
+                | :? string -> ()
+                | _ ->
+                    let valueType = value.GetType()
+
+                    if
+                        not (valueType.IsPrimitive || valueType.IsEnum)
+                        && (valueType.IsValueType || seen.Add value)
+                    then
+                        if FSharpType.IsRecord(valueType, true) then
+                            for item in FSharpValue.GetRecordFields(value, true) do
+                                walk item
+                        elif FSharpType.IsUnion(valueType, true) then
+                            let _, items = FSharpValue.GetUnionFields(value, valueType, true)
+
+                            for item in items do
+                                walk item
+                        elif FSharpType.IsTuple valueType then
+                            for item in FSharpValue.GetTupleFields value do
+                                walk item
+                        else
+                            match value with
+                            | :? System.Collections.IEnumerable as items ->
+                                for item in items do
+                                    walk item
+                            | _ ->
+                                let kind = valueType.Name
+
+                                if kind.StartsWith "KeyValuePair" then
+                                    walk (valueType.GetProperty("Key").GetValue value)
+                                    walk (valueType.GetProperty("Value").GetValue value)
+
+        walk root
+        found
+
 [<Trait("Slice", "semantics"); Trait("Category", "BodyReplay")>]
 type BodyReplayTests() =
-    static let reasons = System.Collections.Generic.Dictionary<string, int64>()
-
     let kernel (text: string) =
         text.Replace("module Main;", "module Std.Kernel;")
 
@@ -48,18 +147,13 @@ type BodyReplayTests() =
 
         queries.RetainCurrent()
 
-        for name, count in queries.Counters() do
-            if name.StartsWith "DEV-" then
-                lock reasons (fun () ->
-                    reasons[name] <- (match reasons.TryGetValue name with | true, v -> v | _ -> 0L) + count)
-
         let counter name =
             queries.Counters()
             |> List.tryFind (fst >> (=) name)
             |> Option.map snd
             |> Option.defaultValue 0L
 
-        result, counter "bodies-bound", counter "DEV-demanded"
+        result, counter "bodies-bound", counter "bodies-replayed"
 
     let fresh (text: string) =
         Binding.bindPackageModuleObserving
@@ -76,7 +170,9 @@ type BodyReplayTests() =
             "ok "
             + (Microsoft.FSharp.Reflection.FSharpType.GetRecordFields(typeof<BoundModule>)
                |> Array.map (fun field ->
-                   field.Name + "=" + (ContentHash.value (StructuralFingerprint.ofValue (field.GetValue bound))).Substring(0, 8))
+                   field.Name
+                   + "="
+                   + (ContentHash.value (StructuralFingerprint.ofValue (field.GetValue bound))).Substring(0, 8))
                |> String.concat " ")
         | Error problems ->
             "error "
@@ -88,7 +184,7 @@ type BodyReplayTests() =
         let root =
             Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "tests", "corpus")
 
-        [ for kind in [ "check"; "run" ] do
+        [ for kind in [ "check"; "run"; "fail" ] do
               for file in
                   Directory.EnumerateFiles(Path.Combine(root, kind), "*.buk", SearchOption.AllDirectories)
                   |> Seq.sort do
@@ -107,37 +203,39 @@ type BodyReplayTests() =
         |> List.choose (BodyReuse.span lexemes)
         |> List.sortBy fst
         |> List.tryHead
-        |> Option.map (fun (start, _) -> start + 1)
+        // Positions are those of the renamed text; the module line precedes every body.
+        |> Option.map (fun (start, _) -> start + 1 - ((kernel text).Length - text.Length))
 
     // Replays `before`'s kept products into a binding of `after` and compares it with a fresh
     // binding of `after`; returns a violation and whether any body replayed.
     let compare (before: string) (after: string) =
         let queries = QueryExecutor(QueryLimits.defaults, true, true)
         let first, _, _ = request queries before
-        let replayed, bound, demanded = request queries after
+        let replayed, _, replays = request queries after
         let expected = outcome (fresh after)
         let actual = outcome replayed
 
-        match first with
-        | Error _ -> None, false
-        | Ok _ ->
-            let difference =
-                if expected = actual then
-                    None
+        // Every program is compared, a failing one by its diagnostics; reuse is counted over the
+        // programs that bind.
+        let difference =
+            if expected = actual then
+                None
+            else
+                let left = expected.Split ' '
+                let right = actual.Split ' '
+
+                if left.Length = right.Length && left[0] = "ok" then
+                    Array.zip left right
+                    |> Array.filter (fun (a, b) -> a <> b)
+                    |> Array.map (fun (a, _) -> a.Split('=')[0])
+                    |> String.concat ","
+                    |> Some
                 else
-                    let left = expected.Split ' '
-                    let right = actual.Split ' '
+                    Some $"replay {actual} <> fresh {expected}"
 
-                    if left.Length = right.Length then
-                        Array.zip left right
-                        |> Array.filter (fun (a, b) -> a <> b)
-                        |> Array.map (fun (a, _) -> a.Split('=')[0])
-                        |> String.concat ","
-                        |> Some
-                    else
-                        Some $"replay {actual} <> fresh {expected}"
-
-            difference, demanded > bound
+        match first with
+        | Error _ -> difference, None
+        | Ok _ -> difference, Some(replays > 0L)
 
     let sweep (edit: string -> string option) =
         let violations = ResizeArray<string>()
@@ -151,7 +249,8 @@ type BodyReplayTests() =
                 try
                     match compare text after with
                     | Some violation, _ -> violations.Add $"{name}: {violation}"
-                    | None, replayed ->
+                    | None, None -> ()
+                    | None, Some replayed ->
                         compared <- compared + 1
 
                         if replayed then
@@ -168,7 +267,12 @@ type BodyReplayTests() =
 
         for position in [ 0; 9; 20; 25; 29; 45; 60 ] do
             let encoded = BodyReuse.encode spans None position |> Option.get
-            let expected = if position >= 45 then position + 5 elif position >= 20 then position + 5 else position
+
+            let expected =
+                if position >= 45 then position + 5
+                elif position >= 20 then position + 5
+                else position
+
             Assert.Equal(expected, BodyReuse.decode moved None encoded)
 
         Assert.Equal(None, BodyReuse.encode spans None 15)
@@ -178,9 +282,15 @@ type BodyReplayTests() =
     [<Fact>]
     member _.``an unchanged program replays every body exactly``() =
         let compared, reused, violations = sweep Some
-        Assert.True(violations.IsEmpty, $"{violations.Length} violations: " + String.concat " || " (List.truncate 25 violations))
+
+        Assert.True(
+            violations.IsEmpty,
+            $"{violations.Length} violations: "
+            + String.concat " || " (List.truncate 25 violations)
+        )
+
         Assert.True(compared > 400, $"only {compared} corpus programs compared")
-        Assert.True(reused * 10 > compared * 9, $"only {reused} of {compared} programs replayed a body; " + String.concat ", " (reasons |> Seq.map (fun pair -> $"{pair.Key}={pair.Value}")))
+        Assert.True(reused * 10 > compared * 9, $"only {reused} of {compared} programs replayed a body; ")
 
     [<Fact>]
     member _.``a comment in the first body moves every later body and replay stays exact``() =
@@ -189,9 +299,79 @@ type BodyReplayTests() =
             |> Option.map (fun offset -> text.Insert(offset, " /* moved */ "))
 
         let compared, reused, violations = sweep edit
-        Assert.True(violations.IsEmpty, $"{violations.Length} violations: " + String.concat " || " (List.truncate 25 violations))
+
+        Assert.True(
+            violations.IsEmpty,
+            $"{violations.Length} violations: "
+            + String.concat " || " (List.truncate 25 violations)
+        )
+
         Assert.True(compared > 400, $"only {compared} corpus programs compared")
-        Assert.True(reused * 2 > compared, $"only {reused} of {compared} programs replayed a body; " + String.concat ", " (reasons |> Seq.map (fun pair -> $"{pair.Key}={pair.Value}")))
+        Assert.True(reused * 2 > compared, $"only {reused} of {compared} programs replayed a body; ")
+
+    [<Fact>]
+    member _.``the bound-tree rewriter moves every source range a bound function holds``() =
+        let shift = 10000000
+
+        let mapping =
+            { BoundRewrite.identity with
+                Range =
+                    fun range ->
+                        { range with
+                            Start = range.Start + shift } }
+
+        let missed = ResizeArray<string>()
+        let mutable functions = 0
+
+        for name, text in corpus () do
+            match fresh text with
+            | Ok bound ->
+                for function' in bound.Functions do
+                    functions <- functions + 1
+                    let moved = BoundRewrite.function' mapping function'
+
+                    for range in RangeWalk.ranges (box moved) do
+                        if range.Start < shift then
+                            missed.Add $"{name} {function'.FunctionId}: {range}"
+            | Error _ -> ()
+
+        Assert.True(functions > 2000, $"only {functions} functions rewritten")
+        Assert.True(missed.Count = 0, String.concat " || " (Seq.truncate 20 missed))
+
+    [<Fact>]
+    member _.``a body bind changes no package state that replay does not account for``() =
+        let violations = ResizeArray<string>()
+        let mutable observed = 0
+
+        for name, text in corpus () do
+            let mutable previous = None
+            let found = ResizeArray<string>()
+
+            let observe state _ =
+                let current = PackageStateAudit.snapshot (box state)
+                observed <- observed + 1
+
+                match previous with
+                | Some before ->
+                    for path in PackageStateAudit.changes before current do
+                        found.Add $"{name}: {path}"
+                | None -> ()
+
+                previous <- Some current
+
+            Binding.bindPackageModuleObserving
+                observe
+                None
+                "Buk.Std.Kernel"
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                (Helpers.semanticContext ())
+                (Helpers.parse (kernel text))
+            // A failing body's diagnostics land between two observed bodies: only programs that
+            // bind are audited.
+            |> Result.iter (fun _ -> violations.AddRange found)
+
+        Assert.True(observed > 2000, $"only {observed} bodies observed")
+        Assert.True((violations.Count = 0), String.concat " || " (Seq.truncate 25 violations))
 
     [<Fact>]
     member _.``a new local in the first body renumbers later bodies and replay stays exact``() =
@@ -200,4 +380,9 @@ type BodyReplayTests() =
             |> Option.map (fun offset -> text.Insert(offset, " let replay_edit_local: i32 = 0; "))
 
         let _, _, violations = sweep edit
-        Assert.True(violations.IsEmpty, $"{violations.Length} violations: " + String.concat " || " (List.truncate 25 violations))
+
+        Assert.True(
+            violations.IsEmpty,
+            $"{violations.Length} violations: "
+            + String.concat " || " (List.truncate 25 violations)
+        )

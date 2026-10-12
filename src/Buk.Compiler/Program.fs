@@ -504,7 +504,9 @@ module Program =
                 BuildRequest.leaveWorkingDirectory ()
                 // The host's process context retains its workspaces' query products across
                 // requests (PERF-IDENTITY-001 T4.9, R30); a one-shot command retains nothing.
-                LibraryCompilationMemo.retainWorkspaces LibraryCompilationMemo.shared LibraryCompilationMemo.defaultWorkspaces
+                LibraryCompilationMemo.retainWorkspaces
+                    LibraryCompilationMemo.shared
+                    LibraryCompilationMemo.defaultWorkspaces
 
                 CompileHost.serve
                     request

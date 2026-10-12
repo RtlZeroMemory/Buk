@@ -23,11 +23,25 @@ open System.Reflection
 open Microsoft.FSharp.Reflection
 open Buk.Base
 
-/// One translation of store values: identities and ranges, and the scope a nested layered store
-/// is rebuilt in.
+/// One translation of store values: identities and ranges, the scope a nested layered store is
+/// rebuilt in, and the copies of mutable records made so far. A mutable record (an application
+/// draft held by both a row list and an index) is always copied, once per translation, so the
+/// stores that shared it share its copy and a later in-place mutation never reaches the source.
+/// `References` names, per record type, the values that are references to an entity of the
+/// frozen declaration layer (a template's function header): such a value is not rebuilt but
+/// resolved, so a stale copy of the layer never enters the stores.
 type internal ValueTranslation =
     { Mapping: IdentityMapping
-      Scope: LayerScope }
+      Scope: LayerScope
+      Copies: Dictionary<obj, obj>
+      References: IReadOnlyDictionary<Type, obj -> obj option> }
+
+module internal ValueTranslation =
+    let create mapping scope references =
+        { Mapping = mapping
+          Scope = scope
+          Copies = Dictionary<obj, obj>(HashIdentity.Reference)
+          References = references }
 
 [<RequireQualifiedAccess>]
 module internal ValueRewrite =
@@ -59,11 +73,13 @@ module internal ValueRewrite =
 
         let constructor =
             recordType.GetConstructors(flags)
-            |> Array.find (fun candidate ->
-                candidate.GetParameters() |> Array.map _.ParameterType = types)
+            |> Array.find (fun candidate -> candidate.GetParameters() |> Array.map _.ParameterType = types)
 
         let values = Expression.Parameter(typeof<obj array>, "values")
-        let body = Expression.Convert(Expression.New(constructor, arguments types values), typeof<obj>)
+
+        let body =
+            Expression.Convert(Expression.New(constructor, arguments types values), typeof<obj>)
+
         Expression.Lambda<Func<obj array, obj>>(body, values).Compile()
 
     let private unionConstructor (case: UnionCaseInfo) (fields: PropertyInfo array) : Func<obj array, obj> =
@@ -130,7 +146,11 @@ module internal ValueRewrite =
     and private fieldPlan (valueType: Type) : Plan option =
         if inert valueType then None else planOf valueType
 
-    and private rebuild (getters: Func<obj, obj> array) (fieldPlans: Plan option array) (make: Func<obj array, obj>) : Plan =
+    and private rebuild
+        (getters: Func<obj, obj> array)
+        (fieldPlans: Plan option array)
+        (make: Func<obj array, obj>)
+        : Plan =
         fun translation value ->
             let values = Array.zeroCreate getters.Length
             let mutable changed = false
@@ -174,8 +194,7 @@ module internal ValueRewrite =
                     for index = 0 to source.Length - 1 do
                         let item = source.GetValue index
 
-                        let rewritten =
-                            if isNull item then item else element translation item
+                        let rewritten = if isNull item then item else element translation item
 
                         if not (obj.ReferenceEquals(rewritten, item)) then
                             changed <- true
@@ -183,18 +202,26 @@ module internal ValueRewrite =
                         target.SetValue(rewritten, index)
 
                     if changed then box target else value)
-        | None when valueType.IsGenericType && valueType.GetGenericTypeDefinition() = typedefof<list<_>> ->
+        | None when
+            valueType.IsGenericType
+            && valueType.GetGenericTypeDefinition() = typedefof<list<_>>
+            ->
             let elementType = valueType.GetGenericArguments()[0]
 
             match fieldPlan elementType with
             | None -> None
             | Some element ->
-                let empty = valueType.GetProperty("Empty", BindingFlags.Public ||| BindingFlags.Static).GetValue null
+                let empty =
+                    valueType.GetProperty("Empty", BindingFlags.Public ||| BindingFlags.Static).GetValue null
+
                 let cons = valueType.GetMethod("Cons", BindingFlags.Public ||| BindingFlags.Static)
 
                 Some(fun translation value ->
                     let items = (value :?> Collections.IEnumerable) |> Seq.cast<obj> |> Seq.toArray
-                    let rewritten = items |> Array.map (fun item -> if isNull item then item else element translation item)
+
+                    let rewritten =
+                        items
+                        |> Array.map (fun item -> if isNull item then item else element translation item)
 
                     if Array.forall2 (fun left right -> obj.ReferenceEquals(left, right)) items rewritten then
                         value
@@ -206,6 +233,7 @@ module internal ValueRewrite =
                 || valueType.GetGenericTypeDefinition() = typedefof<Set<_>>)
             ->
             let isMap = valueType.GetGenericTypeDefinition() = typedefof<Map<_, _>>
+
             let elementType =
                 if isMap then
                     typedefof<KeyValuePair<_, _>>.MakeGenericType(valueType.GetGenericArguments())
@@ -224,9 +252,7 @@ module internal ValueRewrite =
                         elementType
 
                 let constructor =
-                    valueType.GetConstructor(
-                        [| typedefof<seq<_>>.MakeGenericType [| tupleType |] |]
-                    )
+                    valueType.GetConstructor([| typedefof<seq<_>>.MakeGenericType [| tupleType |] |])
 
                 let keyProperty = if isMap then elementType.GetProperty "Key" else null
                 let valueProperty = if isMap then elementType.GetProperty "Value" else null
@@ -286,8 +312,7 @@ module internal ValueRewrite =
                 else
                     typedefof<Dictionary<_, _>>.MakeGenericType arguments'
 
-            let constructor =
-                valueType.GetConstructor([| typeof<LayerScope>; contentType |])
+            let constructor = valueType.GetConstructor([| typeof<LayerScope>; contentType |])
 
             let elementType =
                 if definition = typedefof<LayerMap<_, _>> then
@@ -304,13 +329,25 @@ module internal ValueRewrite =
                     | _ -> item
 
                 let content = Activator.CreateInstance contentType
-                let add = contentType.GetMethod("Add", Seq.toArray (if definition = typedefof<LayerMap<_, _>> then arguments' else [| elementType |]))
+
+                let add =
+                    contentType.GetMethod(
+                        "Add",
+                        Seq.toArray (
+                            if definition = typedefof<LayerMap<_, _>> then
+                                arguments'
+                            else
+                                [| elementType |]
+                        )
+                    )
 
                 for item in (value :?> Collections.IEnumerable) |> Seq.cast<obj> do
                     if definition = typedefof<LayerMap<_, _>> then
                         let key = elementType.GetProperty("Key").GetValue item
                         let entry = elementType.GetProperty("Value").GetValue item
-                        add.Invoke(content, [| rewrite parts[0] key; rewrite parts[1] entry |]) |> ignore
+
+                        add.Invoke(content, [| rewrite parts[0] key; rewrite parts[1] entry |])
+                        |> ignore
                     else
                         add.Invoke(content, [| rewrite parts[0] item |]) |> ignore
 
@@ -346,10 +383,39 @@ module internal ValueRewrite =
             let fields = FSharpType.GetRecordFields(valueType, true)
             let parts = fields |> Array.map (fun field -> fieldPlan field.PropertyType)
 
-            if parts |> Array.forall Option.isNone then
+            if fields |> Array.exists _.CanWrite then
+                // A mutable record is copied even when no field changes (see ValueTranslation).
+                let getters = fields |> Array.map getter
+                let make = recordConstructor valueType fields
+
+                Some(fun translation value ->
+                    match translation.Copies.TryGetValue value with
+                    | true, copy -> copy
+                    | _ ->
+                        let values =
+                            Array.init getters.Length (fun index ->
+                                let field = getters[index].Invoke value
+
+                                match parts[index] with
+                                | Some plan when not (isNull field) -> plan translation field
+                                | _ -> field)
+
+                        let copy = make.Invoke values
+                        translation.Copies[value] <- copy
+                        copy)
+            elif parts |> Array.forall Option.isNone then
                 None
             else
-                Some(rebuild (fields |> Array.map getter) parts (recordConstructor valueType fields))
+                let structural =
+                    rebuild (fields |> Array.map getter) parts (recordConstructor valueType fields)
+
+                Some(fun translation value ->
+                    match translation.References.TryGetValue valueType with
+                    | true, resolve ->
+                        match resolve value with
+                        | Some resolved -> resolved
+                        | None -> structural translation value
+                    | _ -> structural translation value)
         | None when FSharpType.IsUnion(valueType, true) ->
             let cases = FSharpType.GetUnionCases(valueType, true)
             let tag = FSharpValue.PreComputeUnionTagReader(valueType, true)
@@ -372,7 +438,8 @@ module internal ValueRewrite =
                     match casePlans[tag value] with
                     | Some plan -> plan translation value
                     | None -> value)
-        | None -> Some(fun _ _ -> invalidOp $"BND006 a binder store value of type {valueType.FullName} cannot be translated")
+        | None ->
+            Some(fun _ _ -> invalidOp $"BND006 a binder store value of type {valueType.FullName} cannot be translated")
 
     and private dynamic (translation: ValueTranslation) (value: obj) =
         if isNull value then

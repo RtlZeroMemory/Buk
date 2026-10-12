@@ -61,6 +61,9 @@ module internal FunctionApplications =
         state.Interfaces.Add application
         state.InterfaceIds.Add((application.TemplateFunctionId, application.Arguments), application.FunctionId)
 
+    let hasInterface state template arguments =
+        state.InterfaceIds.ContainsKey((template, arguments))
+
     let requestInterface state template arguments context =
         match state.InterfaceIds.TryGetValue((template, arguments)) with
         | true, functionId -> functionId, context

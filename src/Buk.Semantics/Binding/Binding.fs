@@ -114,7 +114,7 @@ module Binding =
                         errors.Add(reservedQualifierDiagnostic tree first "module")
                     | _ -> ()
 
-                let scope, scopeProblems = ModuleScope.create tree imports.Names
+                let scope, scopeProblems = ModuleScope.create layers tree imports.Names
                 errors.AddRange scopeProblems
                 canonicalFixCandidates.AddRange(ModuleScope.redundantPreludeImports scope)
                 // The one module-of-a-declaration owner: the member extent containing its syntax.

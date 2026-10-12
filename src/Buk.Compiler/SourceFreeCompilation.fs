@@ -279,7 +279,11 @@ module internal SourceFreeCompilationHost =
     // imports resolved, and the target. Preparation is deterministic, so equal identities prepare
     // equal binding imports at an equal frontier. An unadmitted bundle has no identity: its
     // selection never equals another.
-    let private selectionIdentity triple (dependencies: (StableKey list * SourceFreeDependency) list) (names: ImportedNameSelection) =
+    let private selectionIdentity
+        triple
+        (dependencies: (StableKey list * SourceFreeDependency) list)
+        (names: ImportedNameSelection)
+        =
         let text = StringBuilder()
 
         let field (value: string) =

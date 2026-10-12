@@ -850,6 +850,34 @@ module internal DeclarationIndex =
     let applicationsById (state: ApplicationIndex) =
         state.ById :> IReadOnlyDictionary<TypeId, TypeApplicationDraft>
 
+    let private requested: StoreMutation =
+        { Name = "Requests"
+          Apply =
+            fun target value ->
+                let draft = target :?> TypeApplicationDraft
+                let origin = unbox<TextRange> value
+
+                if not (List.contains origin draft.Requests) then
+                    draft.Requests <- draft.Requests @ [ origin ] }
+
+    let private materialized: StoreMutation =
+        { Name = "FieldIds/CaseIds"
+          Apply =
+            fun target value ->
+                let draft = target :?> TypeApplicationDraft
+                let fields, cases = unbox<(FieldId * FieldId) list * (CaseId * CaseId) list> value
+                draft.FieldIds <- fields
+                draft.CaseIds <- cases }
+
+    /// Logs (for a body product kept across requests) that the draft of `typeId` recorded the
+    /// source request `origin` (RS2): added when absent.
+    let recordedRequest (state: ApplicationIndex) typeId (origin: TextRange) =
+        state.ById.Mutated(typeId, box origin, requested)
+
+    /// Logs that the draft of `typeId` published its materialized field and case mappings.
+    let publishedMappings (state: ApplicationIndex) typeId fieldIds caseIds =
+        state.ById.Mutated(typeId, box (fieldIds, caseIds), materialized)
+
     // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001): the drafts follow completeIdentities'
     // representative maps; a draft whose identity was merged away leaves the index.
     let rewriteApplicationIdentities (state: ApplicationIndex) maps =
@@ -1017,6 +1045,8 @@ module internal DeclarationIndex =
     // Normalization context is already adopted. Drain generated applications once;
     // each new source row precedes its identity entry, as in the original driver.
     let adoptApplications (state: ApplicationIndex) catalog normalization builtins =
+        let layers = SemanticTypeCatalog.layers catalog
+
         for application in SemanticTypeCatalog.takeGeneratedApplications catalog do
             if not (state.ById.ContainsKey application.TypeId) then
                 let draft =
@@ -1029,8 +1059,13 @@ module internal DeclarationIndex =
                       CaseIds = []
                       Requests = [] }
 
-                state.Rows.Add draft
-                state.ById.Add(draft.TypeId, draft)
+                // Adopting an application a body created is a consequence of that creation.
+                layers.Within(
+                    IdentityClaim.ofType application.TypeId,
+                    fun () ->
+                        state.Rows.Add draft
+                        state.ById.Add(draft.TypeId, draft)
+                )
 
     // The declaration header of a source-local type or of the local template of a local
     // application; None for imported, builtin and structural types.

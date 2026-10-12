@@ -48,6 +48,10 @@ module internal BoundRewrite =
             Interface = mapping.Interface value.Interface
             Arguments = List.map mapping.Type value.Arguments }
 
+    let evidence mapping (value: UnsafeReconstructionEvidence) =
+        { value with
+            Site = UnsafeSiteId.mapRange mapping.Range value.Site }
+
     let unary mapping =
         function
         | BoundNegate -> BoundNegate
@@ -63,8 +67,8 @@ module internal BoundRewrite =
         | BoundPointerTake -> BoundPointerTake
         | BoundOwnedArrayAsPointer -> BoundOwnedArrayAsPointer
         | BoundPointerReinterpret -> BoundPointerReinterpret
-        | BoundViewFromRaw value -> BoundViewFromRaw value
-        | BoundMutViewFromRaw value -> BoundMutViewFromRaw value
+        | BoundViewFromRaw value -> BoundViewFromRaw(evidence mapping value)
+        | BoundMutViewFromRaw value -> BoundMutViewFromRaw(evidence mapping value)
         | BoundAssumeNonNull -> BoundAssumeNonNull
         | BoundOutTake -> BoundOutTake
         | BoundAssumeInit -> BoundAssumeInit
@@ -147,8 +151,8 @@ module internal BoundRewrite =
         | BoundSpanSuffix -> BoundSpanSuffix
         | BoundMutableSpanSplitAt -> BoundMutableSpanSplitAt
         | BoundMutableSpanGetDisjointMut -> BoundMutableSpanGetDisjointMut
-        | BoundSpanFromRaw value -> BoundSpanFromRaw value
-        | BoundMutableSpanFromRaw value -> BoundMutableSpanFromRaw value
+        | BoundSpanFromRaw value -> BoundSpanFromRaw(evidence mapping value)
+        | BoundMutableSpanFromRaw value -> BoundMutableSpanFromRaw(evidence mapping value)
         | BoundSpanGetChecked -> BoundSpanGetChecked
         | BoundMutableSpanGetChecked -> BoundMutableSpanGetChecked
         | BoundMutableSpanGetMutChecked -> BoundMutableSpanGetMutChecked

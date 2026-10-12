@@ -101,7 +101,8 @@ module QueryWork =
 
     /// Raises a capacity outcome a nested Internal query returned, so the enclosing computation
     /// stops exactly as the work check that crossed it would have stopped it.
-    let raiseCapacity (capacity: QueryCapacity) : 'T = raise (QueryWorkCapacityExceeded capacity)
+    let raiseCapacity (capacity: QueryCapacity) : 'T =
+        raise (QueryWorkCapacityExceeded capacity)
 
 type QueryStatistics =
     { Evaluations: int64
@@ -949,8 +950,10 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
 
         // An entry is kept when it was reached, is Internal, is cached and every child is kept.
         let rec keep (key: QueryIdentity) (visiting: HashSet<QueryIdentity>) =
-            if kept.Contains key then true
-            elif refused.Contains key || not (visiting.Add key) then false
+            if kept.Contains key then
+                true
+            elif refused.Contains key || not (visiting.Add key) then
+                false
             else
                 let children =
                     match dependencies.TryGetValue key with
@@ -966,7 +969,11 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
 
                 visiting.Remove key |> ignore
 
-                if accepted then kept.Add key |> ignore else refused.Add key |> ignore
+                if accepted then
+                    kept.Add key |> ignore
+                else
+                    refused.Add key |> ignore
+
                 accepted
 
         for key in Seq.toList reachedInternal do
@@ -1170,6 +1177,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
 
                         if accounting = QueryAccounting.Internal then
                             reachedInternal.Add key |> ignore
+
                         cacheHits <- cacheHits + 1L
                         Ok(unbox<'T> entry.Value)
                     | Error Cancelled -> Error Cancelled
@@ -1333,6 +1341,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
 
                         if accounting = QueryAccounting.Internal then
                             reachedInternal.Add key |> ignore
+
                         Ok value
         finally
             if not successfulDemand && queryWorkCaptures.Count > 0 then

@@ -58,6 +58,9 @@ type LayerWrite =
     | MapAdd of StoreLocator * key: obj * value: obj
     | MapSet of StoreLocator * key: obj * value: obj
     | MapRemove of StoreLocator * key: obj
+    /// A first-wins offer: `value` is added under `key` when the key is absent. Logged whether or
+    /// not it added, so a replay decides again against the stores as they stand.
+    | MapOffer of StoreLocator * key: obj * value: obj
     | MapClear of StoreLocator
     | SetAdd of StoreLocator * value: obj
     | SetRemove of StoreLocator * value: obj
@@ -65,9 +68,15 @@ type LayerWrite =
     | ListAddRange of StoreLocator * values: obj array
     | ListSet of StoreLocator * index: int * value: obj
     | ListClear of StoreLocator
-    /// A mutable field of the value a map holds under `key` was set to `value`, or (`append`)
-    /// had `value` appended to its list.
-    | MapMutated of StoreLocator * key: obj * field: string * value: obj * append: bool
+    /// The value a map holds under `key` was mutated in place with `value` (a typed mutation
+    /// its store owner defines: a mutable field set, or an item added when absent).
+    | MapMutated of StoreLocator * key: obj * value: obj * mutation: StoreMutation
+
+/// An in-place mutation of a store value: its name (diagnostics) and how it applies a translated
+/// argument to the held value. Defined by the store's owner next to the mutable field.
+and StoreMutation =
+    { Name: string
+      Apply: obj -> obj -> unit }
 
 /// A layered store as replay sees it: its locator, whether it is a body-owned output list
 /// (appended per body in commit order, never deduplicated), and the replay of one logged write
@@ -170,21 +179,21 @@ type LayerScope() =
     /// Logs one write of a store while a logging body frame records. A write to a shared store
     /// outside a keyed entry makes the body's product unreplayable: whether a fresh bind makes it
     /// can depend on what earlier bodies wrote, which no sharing signature records.
-    member _.Wrote(store: ILayerStore, write: LayerWrite) =
+    /// A `bodyDetermined` write (an in-place mutation whose occurrence depends only on the body's
+    /// own syntax) never refuses.
+    member _.Wrote(store: ILayerStore, write: LayerWrite, ?bodyDetermined: bool) =
         if logWrites && not (isNull body) then
             match store.Locator with
             | PendingStore -> ()
             | _ ->
-                if creating.Count = 0 && attached = 0 && not store.BodyOwned && unreplayable.IsNone then
-                    let frames =
-                        System.Diagnostics.StackTrace(1, false).GetFrames()
-                        |> Array.map (fun frame -> frame.GetMethod())
-                        |> Array.filter (fun m -> not (isNull m) && not (isNull m.DeclaringType) && not (m.DeclaringType.FullName.Contains "LayerTable") && not (m.DeclaringType.FullName.Contains "Layer"))
-                        |> Array.truncate 3
-                        |> Array.map (fun m -> m.DeclaringType.Name + "." + m.Name)
-                        |> String.concat "<"
-
-                    unreplayable <- Some $"shared write outside an entry: {store.Describe} @ {frames}"
+                if
+                    creating.Count = 0
+                    && attached = 0
+                    && not store.BodyOwned
+                    && not (defaultArg bodyDetermined false)
+                    && unreplayable.IsNone
+                then
+                    unreplayable <- Some $"shared write outside an entry: {store.Describe}"
 
                 body.Add(Wrote write)
 
@@ -416,11 +425,11 @@ type LayerScope() =
 
 /// A dictionary whose writes are journaled by its scope and logged by a logging body frame.
 type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K, 'V>, _registered: unit) =
-    static let holdsStores =
-        typeof<ILayerStore>.IsAssignableFrom typeof<'V>
+    static let holdsStores = typeof<ILayerStore>.IsAssignableFrom typeof<'V>
 
     let mutable locator = PendingStore
     let mutable owned = false
+    let mutable journaled = true
 
     let place (key: 'K) (value: 'V) =
         if holdsStores then
@@ -441,6 +450,12 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
         owned <- true
         this
 
+    /// Exempts the map from speculative frames: its writes survive a discarded frame (they are
+    /// still logged for a kept body product).
+    member this.Unjournaled() =
+        journaled <- false
+        this
+
     member _.Count = table.Count
     member _.Keys = table.Keys
     member _.Values = table.Values
@@ -452,7 +467,7 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
         table.Add(key, value)
         place key value
 
-        if scope.Journaling then
+        if journaled && scope.Journaling then
             scope.Record(fun () -> table.Remove key |> ignore)
 
         if scope.Logging then
@@ -465,10 +480,23 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
             this.Add(key, value)
             true
 
+    /// Adds `value` under `key` when the key is absent (first wins). The caller ignores whether it
+    /// added and calls it only as the body being bound demands, so a replay re-offers it.
+    member this.Offer(key: 'K, value: 'V) =
+        if not (table.ContainsKey key) then
+            table.Add(key, value)
+            place key value
+
+            if journaled && scope.Journaling then
+                scope.Record(fun () -> table.Remove key |> ignore)
+
+        if scope.Logging then
+            scope.Wrote(this, MapOffer(locator, box key, box value), true)
+
     member this.Item
         with get key = table[key]
         and set key value =
-            if scope.Journaling then
+            if journaled && scope.Journaling then
                 match table.TryGetValue key with
                 | true, previous -> scope.Record(fun () -> table[key] <- previous)
                 | _ -> scope.Record(fun () -> table.Remove key |> ignore)
@@ -480,7 +508,7 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
                 scope.Wrote(this, MapSet(locator, box key, box value))
 
     member this.Clear() =
-        if scope.Journaling then
+        if journaled && scope.Journaling then
             let previous = Seq.toArray table
 
             scope.Record(fun () ->
@@ -499,7 +527,7 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
         | true, previous ->
             table.Remove key |> ignore
 
-            if scope.Journaling then
+            if journaled && scope.Journaling then
                 scope.Record(fun () -> table.Add(key, previous))
 
             if scope.Logging then
@@ -508,11 +536,15 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
             true
         | _ -> false
 
-    /// Logs that the mutable `field` of the value held under `key` was set to `value` (or had
-    /// `value` appended, `append`). The caller made the mutation and journals its undo.
-    member this.Mutated(key: 'K, field: string, value: obj, append: bool) =
+    /// Logs that the value held under `key` was mutated in place by `mutation` with `value`. The
+    /// caller made the mutation and journals its undo, and guarantees that whether it happens
+    /// depends only on the body being bound (an item of the body's own positions added when
+    /// absent, a set inside the entry the body creates). A replay applies it to the held value,
+    /// which may already hold it (a kept value is captured when its body ends), so a mutation
+    /// is idempotent.
+    member this.Mutated(key: 'K, value: obj, mutation: StoreMutation) =
         if scope.Logging then
-            scope.Wrote(this, MapMutated(locator, box key, field, value, append))
+            scope.Wrote(this, MapMutated(locator, box key, value, mutation), true)
 
     interface ILayerStore with
         member _.Locator
@@ -535,24 +567,10 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
             | MapAdd(_, key, value) -> this.Add(unbox<'K> (translate key), unbox<'V> (translate value))
             | MapSet(_, key, value) -> this[unbox<'K> (translate key)] <- unbox<'V> (translate value)
             | MapRemove(_, key) -> this.Remove(unbox<'K> (translate key)) |> ignore
+            | MapOffer(_, key, value) -> this.Offer(unbox<'K> (translate key), unbox<'V> (translate value))
             | MapClear _ -> this.Clear()
-            | MapMutated(_, key, field, value, append) ->
-                let target = box table[unbox<'K> (translate key)]
-                let property = target.GetType().GetProperty field
-                let value = translate value
-
-                let updated =
-                    if append then
-                        let existing = property.GetValue target :?> System.Collections.IEnumerable |> Seq.cast<obj>
-                        let items = Seq.append existing [ value ] |> Seq.toArray
-                        let listType = property.PropertyType
-                        let empty = listType.GetProperty("Empty").GetValue null
-                        let cons = listType.GetMethod "Cons"
-                        Array.foldBack (fun item tail -> cons.Invoke(null, [| item; tail |])) items empty
-                    else
-                        value
-
-                property.SetValue(target, updated)
+            | MapMutated(_, key, value, mutation) ->
+                mutation.Apply (box table[unbox<'K> (translate key)]) (translate value)
             | _ -> invalidOp $"BND005 a replayed write does not fit {(this :> ILayerStore).Describe}"
 
     interface IReadOnlyDictionary<'K, 'V> with

@@ -4875,7 +4875,9 @@ module internal BodyBinding =
                                     let facts = moduleState.ExpressionInferenceFacts
 
                                     let defaults =
-                                        seq { for index in facts.Count - 1 .. -1 .. firstInferenceFact -> facts[index] }
+                                        seq {
+                                            for index in facts.Count - 1 .. -1 .. firstInferenceFact -> facts[index]
+                                        }
                                         |> Seq.tryFind (fun fact ->
                                             fact.Region = range && fact.SelectedName = name.Text)
                                         |> Option.map (fun fact ->
