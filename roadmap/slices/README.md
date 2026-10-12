@@ -121,8 +121,11 @@ Acceptance lists behavioral, negative and boundary cases derived from the
 canonical specification, not from the implementation. Every language or Std
 slice adds file-based corpus cases under `tests/corpus/` (see its README).
 
-PERF-IDENTITY-001 lands through owner merge of PR77; its draft candidate and
-pending final review/S3/GT4 evidence are in the [sprint record](../assessments/perf-identity-001/README.md).
+PERF-IDENTITY-001 lands through owner merge of PR77. Final pre-check, three Tier C
+reviews and S3 (11,067/11,067) passed on code candidate `a0be1b5c`; GT4 was measured
+there, and its misses (host 50k and bsum edit, M5 pathology, the 50-cycle heap) are
+carried to PERF-PARALLEL-001 T5.4/T5.5/T5.7/T5.8. A post-review fix round removed the
+one-shot MIR family overhead. The evidence is in the [sprint record](../assessments/perf-identity-001/README.md).
 QUERY-DRIVER-001 and COMPILE-SCALE-003 item 8 are superseded/closed at the scoped
 serial query boundary, with priced remainders in PERF-PARALLEL-001 T5.8.
 [EXPLAIN-BORROW-QUERY-001](EXPLAIN-BORROW-QUERY-001.md) is queued in lane C after

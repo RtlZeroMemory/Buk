@@ -10,7 +10,7 @@
 | Unblocks | PERF-PARALLEL-001 |
 | Decisions | ID1, DS1, FP1, CS-NATIVE2 (symbol half) (decided; plan §7 and §10.5) |
 | Profile | stdlib-core |
-| Status | PR77 is an [owner review/merge candidate](https://github.com/RtlZeroMemory/Buk/pull/77). Code candidate `a0be1b5c` has completed corrected final pre-check, three Tier C surfaces, authentic S3 and measured GT4. Host timing, pathology and heap misses are priced below; Tier A review of the four records is pending. “Landed through PR77” elsewhere describes the state after owner merge ([sprint record](../assessments/perf-identity-001/README.md)) |
+| Status | PR77 is an [owner review/merge candidate](https://github.com/RtlZeroMemory/Buk/pull/77). Code candidate `a0be1b5c` has completed corrected final pre-check, three Tier C surfaces, authentic S3 and measured GT4. Host timing, pathology and heap misses are priced below; the Tier A review of the four records passed (`gate-records-r2.md`, clear). “Landed through PR77” elsewhere describes the state after owner merge ([sprint record](../assessments/perf-identity-001/README.md)) |
 | Supersedes | [QUERY-DRIVER-001](QUERY-DRIVER-001.md); [COMPILE-SCALE-003](COMPILE-SCALE-003.md) item 8 |
 
 Line numbers are those of `8c1767cb`; re-anchor by function name.
@@ -394,9 +394,9 @@ zero skips; three independent final-r2 Tier C surfaces cleared. Receipt/TRX and
 review identities are in the gate record. M4 receipt 1285.739152 s =21.4289858667 min
 is informative, separate from wrapper/grants time. Resource and idle-resident-
 process deviations are disclosed; no fully strict protocol or causal historical
-ratio is claimed. The frozen implemented language ledger's pending note dates to
-the code-candidate pre-qualification checkpoint; completed executions above do
-not promote it to validated. Owner merge, measured misses and priced carries
+ratio is claimed. The implemented language ledger records the completed
+executions above and the GT4 misses; they do not promote it to validated.
+Owner merge, measured misses and priced carries
 remain open. Raw values, allocation outliers and failed setup remain preserved.
 
 ## Review surfaces

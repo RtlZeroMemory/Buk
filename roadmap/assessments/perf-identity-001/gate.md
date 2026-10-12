@@ -4,7 +4,7 @@ Measured 12 October 2026 before owner merge, under R108 and decision GT4. The ca
 
 ## Evidence and environment
 
-The corrected authorized full pre-check passed 11,067/11,067; three independent final-r2 Tier C surfaces cleared. Receipt SHA-256 `d2cdc5cf2559c629208bb014ac86cea49172b8907d2206d199e838c626a50734`; final Tier C report SHA-256 `69b10587523320912569e4532013cd47497f7205dd2a21f28f1958074cc50765`. The separate Tier A review of these four records is pending.
+The corrected authorized full pre-check passed 11,067/11,067; three independent final-r2 Tier C surfaces cleared. Receipt SHA-256 `d2cdc5cf2559c629208bb014ac86cea49172b8907d2206d199e838c626a50734`; final Tier C report SHA-256 `69b10587523320912569e4532013cd47497f7205dd2a21f28f1958074cc50765`. The separate Tier A review of these four records passed (`gate-records-r2.md`, clear, SHA-256 `5d617c2c1d51473cb63a23eb9d0a4134fe779984afdc04c400da346ac7698525`).
 
 Raw directory: `F:/Buk/.buk/orchestration/2026-10-11/perf-s4/gate-s4/`. Scripts: `common.ps1`, `s4-gate.ps1`, `extract.py`, `summarize.py`, `s3-evidence.py`, `heap-prepare.ps1`, `heap-run.ps1`, `heap-probe/Probe.fs`, `make-gate.py`. Logs: `M0.log`–`M5.log`, `heap.log`; every completed phase has `s4/run-<phase>.json` with before/after snapshots.
 
@@ -165,8 +165,27 @@ R125 is a postqualification ruling under plan §5.9. This four-path records amen
 
 The code-candidate [coordinator-decisions snapshot](coordinator-decisions.md) covers R0–R124. R125 is recorded by GT4 and this four-path amendment; the snapshot does not include it. Timing/PATH repricing stays with T5.4/T5.5/T5.7/T5.8 (T5.2/T5.3 as appropriate). The second explain-borrow carry stays in [EXPLAIN-BORROW-QUERY-001](../../slices/EXPLAIN-BORROW-QUERY-001.md); R97 is complete and has no carry.
 
+## Post-review fix (PR 77 review)
+
+The independent PR 77 performance review (interleaved A/B, base `68061041` against code candidate `a0be1b5c`) showed that the one-shot CLI and pathology slowdowns were caused by the sprint, not only by the measurement window: the MIR query families (`Verified`, `MirLowered`, `Contracts`, cached phase-chain passes) were evaluated as executor queries, each with a SHA-256 input key, in request executors that retain nothing (one 50k edit: 10,446 family queries, zero hits). Fix commit `06577e78` keys and records family products only on a retained executor (`QueryExecutor.Retained`); a request executor computes them in place with identical work, and Production mirWork stays 5,344,379. The causal disclaimer of M5 above is superseded for these rows; the remaining one-shot overhead is priced in PERF-PARALLEL-001 T5.8.
+
+Indicative A/B after the fix (same machine, interleaved, private stores; `scale` N=3 for bsum and 50k, N=2 for pathology; medians, base `a0be1b5c` → fix `06577e78`). These numbers are not a re-measured gate; the GT4 numbers above stay as measured on `a0be1b5c`, and M5 stays **missed** (the fixed pathology medians still exceed GT3).
+
+| Row | `a0be1b5c` | Fix | Alloc GB |
+| --- | ---: | ---: | --- |
+| bsum private edit | 2.92 s | 2.72 s | 1.1 → 1.0 |
+| 50k edit | 32.71 s | 31.39 s | 21.9 → 20.4 |
+| 50k cold | 35.08 s | 33.80 s | 24.0 → 22.3 |
+| 50k warm (store hit) | 1.21 s | 1.21 s | 0.6 → 0.6 |
+| pathology repeat-4096 | 1.02 s | 0.95 s | — |
+| pathology chained-8000 | 7.50 s | 7.07 s | — |
+| pathology independent-8000 | 2.90 s | 2.79 s | — |
+| family query records, 50k edit | 10,446 | 0 | — |
+
+Raw output: `.buk/perf/pr77-fix-ab/` and `.buk/perf/pr77-fix-ab-path/` in the PR worktree. Chained-generic-8000 still fails with the known BND001 capacity class on both compilers.
+
 ## Disposition
 
 Comparator/output evidence and the carried mirWork target are met. Both host edit-time targets, the pathology no-regression check and the compacted heap criterion are missed. All misses are recorded under plan §5.9; no target or budget is raised and no wrong-code acceptance is deferred. Timing/PATH owners are the existing priced PERF-PARALLEL-001 tasks above. R125 assigns the measured retained-heap miss as the priced LibraryCompilationMemo physical-product retention REPAIR in T5.8 above (T4.9 follow-up). Query-entry stability alone is insufficient. Every actual result and failure remains available.
 
-Pre-check, three final Tier C surfaces and exact S3 are complete on this candidate. PR77 remains an owner-merge candidate; the four-doc gate records receive Tier A review separately. The implemented language ledger’s pending qualification note dates to this code candidate’s pre-qualification checkpoint; it is not a claim that the now-passed pre-check/reviews/S3 are still pending, nor a promotion to validated. Owner merge and the priced later mechanisms remain open.
+Pre-check, three final Tier C surfaces and exact S3 are complete on this candidate. PR77 remains an owner-merge candidate; the separate Tier A review of the four-doc gate records passed (`gate-records-r2.md`, clear). The implemented language ledger now records these completed executions and the GT4 misses; it is not promoted to validated. Owner merge and the priced later mechanisms remain open.

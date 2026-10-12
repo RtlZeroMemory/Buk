@@ -23,7 +23,7 @@ diagnostics used the pushed records checkpoint `3911f37b6b758a1119f2cba6339da3b6
 > [GT4](gate.md) is measured on that candidate before owner merge under R108:
 > comparator/output and carried mirWork gates are met; both host edit-time gates,
 > pathology no-regression and the 50k/50-cycle heap criterion are missed.
-> Tier A review of these four records is pending. [PR77](https://github.com/RtlZeroMemory/Buk/pull/77)
+> The Tier A review of these four records passed (`gate-records-r2.md`, clear). [PR77](https://github.com/RtlZeroMemory/Buk/pull/77)
 > is an owner review/merge candidate; “landed through PR77” elsewhere describes
 > the state after merge. All earlier failed executions remain preserved.
 
@@ -122,6 +122,20 @@ partition. Query/replay, HIR, identity translation and instance/transform costs
 remain priced in T5.8. No causal historical ratio, unmeasured saving or raised
 target is claimed.
 
+### Post-review fix (PR 77 review)
+
+The independent PR 77 A/B showed that the one-shot CLI and pathology slowdowns
+were caused by the sprint: the MIR query families were keyed and recorded in
+request executors that retain nothing (10,446 family queries in one 50k edit,
+zero hits). Fix commit `06577e78` keys them only on retained executors; a
+request executor computes them in place with identical work (Production mirWork
+5,344,379). Indicative A/B, base `a0be1b5c` → fix, same machine, N=3/N=2
+medians: bsum private edit 2.92 → 2.72 s, 50k edit 32.71 → 31.39 s, 50k cold
+35.08 → 33.80 s, repeat-4096 1.02 → 0.95 s, independent-8000 2.90 → 2.79 s.
+This is not a re-measured gate: the GT4 numbers stay as measured on `a0be1b5c`,
+M5 stays missed, and the remaining one-shot overhead is priced in
+PERF-PARALLEL-001 T5.8 ([gate record](gate.md#post-review-fix-pr-77-review)).
+
 ### M5 and the completed heap gate
 
 All four fixtures ran at N=5. The three successful fixtures are slower than GT3
@@ -179,11 +193,12 @@ lookup failures. Final probe identities are exact candidate assemblies/native/
 dependencies. Pre-validation metadata is explicitly INVALID and superseded by
 actual final hash checks; failed setup is not measured cycles or a pass.
 
-The frozen `lang.compiler-feedback-throughput` ledger stays **implemented**.
-Its pending-qualification blocker is the **12 October 2026 code-candidate
-pre-qualification checkpoint**, before reviews, corrected pre-check, S3 and GT4.
-Those executions are now complete here; owner merge, measured misses and priced
-carries remain open. No ledger promotion to validated or checkpoint edit occurs.
+The `lang.compiler-feedback-throughput` ledger stays **implemented**. Its
+blocker, first written at the **12 October 2026 code-candidate pre-qualification
+checkpoint**, now records the completed executions (pre-check, three Tier C
+reviews, S3 11,067/11,067, GT4 measured) and the GT4 misses carried to
+PERF-PARALLEL-001 T5.4/T5.5/T5.7/T5.8. Measured misses and priced carries remain
+open. No ledger promotion to validated occurs.
 
 ## Member results
 
