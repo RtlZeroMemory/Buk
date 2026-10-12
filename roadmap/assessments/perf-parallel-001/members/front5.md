@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member FRONT5: completion matrix
 
-FRONT5-g3 is the sole writer of `slice/perf-parallel-001-front5` in
+FRONT5-g4 is the sole writer of `slice/perf-parallel-001-front5` in
 `F:/Buk-worktrees/perf-parallel-001-front5`, based at
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. Tier C; surface: binder,
 body products and replay, host retention, parallel binding.
@@ -21,7 +21,7 @@ S5-R25 assigns the sole typed HIR walker to MIR5 while FRONT5 retains admission.
 S5-R29/S5-R31 gate source descriptors at the existing retained binding boundary
 and preserve full-field fresh metadata comparisons in a newly empty retained
 executor. The [R125 census](front5-retention-census.md) attributes the miss to
-physical object bytes. S5-R28 walker consumption remains pending for generation 4;
+physical object bytes. Generation 4 consumes S5-R28's exact shared walker;
 S5-R32 changes the shared flight contract before any parallel work/rebase.
 
 Dispositions after GO: `implemented-unverified`, `done`, `measured-short`,
@@ -38,6 +38,7 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | I3 | Fresh admission/authority and observed work precede reuse; consumer handles and cancellation are never retained | test | done (checkpoint) | Current overlay/wire precedes lookup, fresh capsule handles and observed sections proven; compiler/root/selection key and shifted-frontier refusal probes; broader retained authority negatives; work/numeric exact |
 | I4 | Import product publication and lifetime boundaries | test | done (checkpoint) | Final 12/12 includes failure/cancel/recovery, concurrent first use, capacity-4 eviction, shifted refusal/revert; broader native/generic/corpus oracles pass |
 | S2 | S5-R21/R24/R29/R31 source-coordinate descriptor transported to HIR for MIR5 | REPAIR | done (guarded minimal seam) | [Exact regions/proof](front5-coordinate-seam.md); R24 before 0/1, repaired 10/10, final guarded 23/23, zero skips; retained declaration/generated owners and actual template applications, unknown/conflict refusal, one-shot empty maps/no Body records with native/BKI/diagnostic/work/admission parity; all 13 BodyReplay facts preserve full-field fresh assertions. Check 33/33. MIR5 owns matching MIR transport/classification |
+| H0 | S5-R28 exact shared raw HIR walker and R10 semantic leaf consumption | REPAIR | done (raw translation foundation) | [Exact copy record](front5-hir-walker.md); focus 67/67 and frozen owning neighbors 133/133, no skips; exact source/class comparison, Release zero warnings/errors, format and checkpoint check 33/33 pass. No production walker invocation, retained HIR product or admission change yet |
 | H1 | Per-body HIR lowering and verification retained with Body dependencies and exact identity/range translation | REPAIR | open | Parent ViaHost 50k edit lower/verify 350.8691/628.5427 ms, N=1 indicative; preserve verifier-only checked construction and final-fact timing |
 | H2 | Program-level HIR preparation/checks run once; post-binding facts remain inputs of body admission | REPAIR | open | Resolve Phase A HIR timing question; no early/fabricated summaries |
 | H3 | HIR identity/range and dependency matrix | test | open | Shifted re-commit; earlier/later edits; callee contracts/effects; unsafe sites; imported/generic/closure/thunk neighbors; fresh oracle |
@@ -77,15 +78,15 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | E6 | Strict numeric policy unchanged: Production mirWork 5,344,379 | evidence | open | Private stores; grants after rebuild; actual result before claim |
 | E7 | M5 pathology fixtures do not regress at their affected binder/HIR phases | evidence | open | Parent/candidate measurements through the heavy wrapper |
 | E8 | Indicative interleaved host A/B and allocations; N ≥ 5 for timing conclusions | evidence | open | Parent-only CLI/ViaHost N=1 baseline completed; no interleaved A/B or gain conclusion; phaseSplitExact=false |
-| E9 | `pwsh ./tools/buk.ps1 check` passes on frozen member candidate | evidence | open | Own worktree only; no full suite/S3/member PR |
+| E9 | `pwsh ./tools/buk.ps1 check` passes on frozen member candidate | evidence | open (whole member) | R28 foundation checkpoint passes, including 33/33 architecture rows; final member candidate still pending. Own worktree only; no full suite/S3/member PR |
 | K1 | Any job-count-dependent result stops T5.2 | stop condition | open | Preserve failing run; report owning invariant before further parallel changes |
 | K2 | Two failed approaches to an exact carry stop that task and price its remainder | stop condition | open | Keep hypotheses/results; wrong-code acceptance requires repair, never deferral |
 | A1 | Integration cold/edit gates: 50k ≤ 8 s / ≤ 1 s; bsum edit ≤ 0.3 s / unchanged ≤ 30 ms | integration acceptance | open | Member front-end indication contributes; coordinator owns combined gate |
 | A2 | Integration S3 ≤ 16 min and full jobs × fresh/incremental/native parity | integration acceptance | open | INT/coordinator own S3 composition and native partitions; member evidence is not S3 clearance |
 | Z1 | READY: every row disposed with evidence, branch pushed, tree identity and changed paths reported | completion | open | Freeze after READY; same independent reviewer rechecks confirmed fixes |
 
-S5-R35 orders generation-3 rotation after the guarded seam/census checkpoint.
-R28's shared HIR walker is explicitly unconsumed. No full-member, golden,
+S5-R35 ended generation 3 at the guarded seam/census checkpoint. Generation 4
+consumes the shared walker before implementing HIR products. No full-member, golden,
 parallel/jobs, retained-heap repair, S3 or BUDGET integration clearance is claimed.
 
 Historical prices are provenance, not new results: complete import preparation

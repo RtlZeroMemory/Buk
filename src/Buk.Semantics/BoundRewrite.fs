@@ -16,7 +16,7 @@ namespace Buk.Semantics
 open Buk.Base
 
 /// One identity mapping per dense domain.
-type internal IdentityMapping =
+type IdentityMapping =
     { Type: TypeId -> TypeId
       Field: FieldId -> FieldId
       Case: CaseId -> CaseId
@@ -29,7 +29,7 @@ type internal IdentityMapping =
       Range: TextRange -> TextRange }
 
 [<RequireQualifiedAccess>]
-module internal BoundRewrite =
+module BoundRewrite =
     let identity =
         { Type = id
           Field = id
@@ -179,6 +179,19 @@ module internal BoundRewrite =
         | KnownExtent value -> KnownExtent value
         | DependentExtent value -> DependentExtent(mapping.Type value)
 
+    // Constants embed the same operators, associated selections and type identities as bodies.
+    // Semantic completion and MIR translation use this one exhaustive leaf owner.
+    let rec scalarTerm mapping (value: ScalarConstantTerm) =
+        { ValueType = mapping.Type value.ValueType
+          Expression =
+            match value.Expression with
+            | ScalarValue value -> ScalarValue value
+            | ScalarParameter value -> ScalarParameter(mapping.Type value)
+            | ScalarAssociatedConstant value -> ScalarAssociatedConstant(associatedSelection mapping value)
+            | ScalarUnary(operation, value) -> ScalarUnary(unary mapping operation, scalarTerm mapping value)
+            | ScalarBinary(left, operation, right) ->
+                ScalarBinary(scalarTerm mapping left, binary mapping operation, scalarTerm mapping right) }
+
     let takeFailure mapping =
         function
         | Returned -> Returned
@@ -209,7 +222,7 @@ module internal BoundRewrite =
         | BoundPropagate value -> BoundPropagate(conversion mapping value)
         | BoundCapture -> BoundCapture
 
-    let private atomicPlan mapping (plan: AtomicSemanticPlan) =
+    let atomicPlan mapping (plan: AtomicSemanticPlan) =
         { plan with
             ResultCases =
                 plan.ResultCases
