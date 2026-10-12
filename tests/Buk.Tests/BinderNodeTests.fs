@@ -17,6 +17,80 @@ open Buk.Semantics
 open Xunit
 
 [<Trait("Slice", "semantics"); Trait("Category", "BinderNodes")>]
+type FrozenImportStoreTests() =
+    [<Theory>]
+    [<InlineData("set")>]
+    [<InlineData("add")>]
+    [<InlineData("offer")>]
+    [<InlineData("remove")>]
+    [<InlineData("clear")>]
+    member _.``frozen import maps isolate declaration writes rollback and replay``(operation: string) =
+        let origin = LayerMap<int, string>(LayerScope())
+        origin.Add(1, "one")
+        origin.Add(2, "two")
+        let bottom = origin.Share()
+        let leftScope = LayerScope()
+        let left = LayerMap(leftScope, bottom)
+        let right = LayerMap(LayerScope(), bottom)
+        Assert.Same(left.Keys, right.Keys)
+
+        let mutate (map: LayerMap<int, string>) =
+            match operation with
+            | "set" -> map[1] <- "changed"
+            | "add" -> map.Add(3, "three")
+            | "offer" -> map.Offer(3, "three")
+            | "remove" -> map.Remove 1 |> ignore
+            | "clear" -> map.Clear()
+            | _ -> invalidOp "unknown map operation"
+
+        let entries (map: LayerMap<int, string>) =
+            map |> Seq.map (fun pair -> pair.Key, pair.Value) |> Seq.toArray
+
+        let initial = entries right
+        leftScope.Speculate(fun () -> mutate left)
+        Assert.Equal<(int * string) array>(initial, entries left)
+        Assert.Equal<(int * string) array>(initial, entries right)
+        let oracle = LayerMap<int, string>(LayerScope())
+        oracle.Add(1, "one")
+        oracle.Add(2, "two")
+        mutate oracle
+        mutate left
+        Assert.Equal<(int * string) array>(entries oracle, entries left)
+        Assert.NotSame(left.Keys, right.Keys)
+        Assert.Equal<(int * string) array>(initial, entries right)
+
+        origin[1] <- "producer changed"
+        Assert.Equal("one", right[1])
+        let replay = LayerMap(LayerScope(), bottom)
+        (replay :> ILayerStore).Replay(MapSet(RootStore 0, box 2, box "replayed"), id)
+        Assert.Equal("replayed", replay[2])
+        Assert.Equal("two", right[2])
+
+    [<Fact>]
+    member _.``frozen import lists isolate append replacement clear rollback and replay``() =
+        let origin = LayerList<int>(LayerScope(), [ 1; 2 ])
+        let bottom = origin.Share()
+        let scope = LayerScope()
+        let left = LayerList(scope, bottom)
+        let right = LayerList(LayerScope(), bottom)
+
+        scope.Speculate(fun () ->
+            left.Add 3
+            left.AddRange [ 4; 5 ]
+            left[0] <- 9
+            left.Clear())
+
+        Assert.Equal<int array>([| 1; 2 |], left.ToArray())
+        left.Add 3
+        left[0] <- 9
+        Assert.Equal<int array>([| 9; 2; 3 |], left.ToArray())
+        Assert.Equal<int array>([| 1; 2 |], right.ToArray())
+        origin.Clear()
+        (left :> ILayerStore).Replay(ListAdd(RootStore 0, box 4), id)
+        Assert.Equal<int array>([| 9; 2; 3; 4 |], left.ToArray())
+        Assert.Equal<int array>([| 1; 2 |], right.ToArray())
+
+[<Trait("Slice", "semantics"); Trait("Category", "BinderNodes")>]
 type BinderNodeTests() =
     let prefix =
         "module Main; export union Never {} export union Result[T,E] { Ok(T), Err(E) } enum ReadError { Missing } "

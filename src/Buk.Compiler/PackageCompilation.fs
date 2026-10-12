@@ -860,7 +860,13 @@ module internal PackageCompilation =
                         work.Queries.Measure(
                             "sf-import-prepare",
                             fun () ->
-                                prepareConsumerImports reuse work.Cancellation work.Queries snapshot.Target imports
+                                prepareConsumerImports
+                                    reuse
+                                    work.Cancellation
+                                    work.Queries
+                                    snapshot.Target
+                                    (raw, trusted, canonical)
+                                    imports
                         )
                         |> Result.mapError sourceFreeFailure)
                     |> Result.map (DriverImportProduct.consumer raw trusted canonical)),
@@ -1290,6 +1296,7 @@ module internal PackageCompilation =
                                 request.Cancellation
                                 queries
                                 snapshot.Target
+                                (FfiBindgen.authoritiesFor authorities snapshot)
                                 imports
                             |> Result.map (fun prepared -> authorities, prepared)
                             |> Result.mapError sourceFreeFailure)))

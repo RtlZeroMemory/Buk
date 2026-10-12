@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member FRONT5: completion matrix
 
-FRONT5-g1 is the sole writer of `slice/perf-parallel-001-front5` in
+FRONT5-g2 is the sole writer of `slice/perf-parallel-001-front5` in
 `F:/Buk-worktrees/perf-parallel-001-front5`, based at
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. Tier C; surface: binder,
 body products and replay, host retention, parallel binding.
@@ -13,6 +13,9 @@ coordinator's FRONT5 packet and S5-R1. GO received with binding S5-R1–S5-R9;
 the one BUDGET integration rebase remains pending. S5-R10 assigns common identity
 leaves to MIR5; S5-R13 separates native schema (PARTS), retention (FRONT5) and
 work receipts (MIR5). S5-R14 orders generation-1 rotation after baseline pricing.
+Generation 2 implements the [whole-closure import checkpoint](front5-imports.md).
+S5-R17 settles PARTS's immutable native schema; S5-R19 requires native context
+samples; S5-R21 assigns the next minimal source-coordinate transport to FRONT5.
 
 Dispositions after GO: `implemented-unverified`, `done`, `measured-short`,
 `killed`, `skipped-ruling`, `dependency`, `integration-only`, `out-of-scope`.
@@ -23,10 +26,11 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | --- | --- | --- | --- | --- |
 | S1 | S5-R8 coordinate seam published early for MIR5 | done | Public `BodyReuse.Spans`, `spans`/`holds` and unchanged `encode`/`decode`; own-body descriptor is the existing `(int * int) option`. Binder lexeme/key/fingerprint helpers stay internal. Focused positions row 1/1; TRX `a50723b439164c40a125a08eb9b7b422`; Release build 0 warnings/errors, format pass |
 | B0 | Generation-1 parent prices before any import/binder/HIR/retention mechanism change | done (baseline only) | [Baseline record](front5-baseline.md); CLI and ViaHost N=1 indicative on `6defc961`, private stores and heavy wrapper; no A/B gain or gate claim |
-| I1 | Frozen complete-closure import product keyed by ordered admitted closure, cohort, target, compiler and root authority | NEW | open | Parent ViaHost edit complete preparation 22.6398 ms (50k) / 38.5648 ms (bsum), N=1 indicative; not an isolated bottom-layer saving; owning source trace in handoff |
-| I2 | Actual import → declaration → body bottom-layer wiring, with no dormant API or replacement route | NEW | open | `LayerScope`/layered-store ownership and imported binding oracle |
-| I3 | Fresh admission/authority and observed work precede reuse; consumer handles and cancellation are never retained | test | open | Same snapshot with revoked/changed authority; valid neighbor; target/cohort/compiler/closure misses |
-| I4 | Import product publication and lifetime boundaries | test | open | Cancellation, failed preparation, concurrent first use, eviction; fresh/reused imported and generic programs |
+| I1 | Frozen complete-closure import product keyed by ordered admitted closure, cohort, target, compiler and root authority | NEW | done (checkpoint) | Existing bounded single-flight role; ordered selection includes authenticated keys; final focus 12/12 and broader 5,320/5,320; current residual bsum/50k import 29.8879/85.3369 ms, N=1; [scope/evidence](front5-imports.md) |
+| I2 | Actual import → declaration → body bottom-layer wiring, with no dormant API or replacement route | NEW | done (structural stores) | `BindingImports.TypeLayer` is consumed; 13 maps and 2 lists share immutable lower backing and detach on first write; mutation/rollback/replay and fresh parity probes pass; derived normalization/completion remains request-local |
+| I3 | Fresh admission/authority and observed work precede reuse; consumer handles and cancellation are never retained | test | done (checkpoint) | Current overlay/wire precedes lookup, fresh capsule handles and observed sections proven; compiler/root/selection key and shifted-frontier refusal probes; broader retained authority negatives; work/numeric exact |
+| I4 | Import product publication and lifetime boundaries | test | done (checkpoint) | Final 12/12 includes failure/cancel/recovery, concurrent first use, capacity-4 eviction, shifted refusal/revert; broader native/generic/corpus oracles pass |
+| S2 | S5-R21 source-coordinate descriptor transported to HIR for MIR5 | REPAIR | open | Next narrow seam after import checkpoint; actual generated owner only, unknown/imported origins refuse reuse |
 | H1 | Per-body HIR lowering and verification retained with Body dependencies and exact identity/range translation | REPAIR | open | Parent ViaHost 50k edit lower/verify 350.8691/628.5427 ms, N=1 indicative; preserve verifier-only checked construction and final-fact timing |
 | H2 | Program-level HIR preparation/checks run once; post-binding facts remain inputs of body admission | REPAIR | open | Resolve Phase A HIR timing question; no early/fabricated summaries |
 | H3 | HIR identity/range and dependency matrix | test | open | Shifted re-commit; earlier/later edits; callee contracts/effects; unsafe sites; imported/generic/closure/thunk neighbors; fresh oracle |

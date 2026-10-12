@@ -91,7 +91,8 @@ module Binding =
                 let errors = ResizeArray<Diagnostic>()
                 // The frames of this package binding over every layered binder store.
                 let layers = LayerScope()
-                // The bottom layer (R23, R49): the imports' frontier the declaration layer starts from.
+                // Imported identities define the bottom frontier. Prepared catalog stores below
+                // it share immutable backing; declaration writes detach through LayerTable.
                 layers.FreezeImports context
                 let canonicalFixCandidates = LayerList<CanonicalFixCandidate>(layers).Owned()
                 let patternCallChecks = LayerList<FunctionId * Diagnostic>(layers).Owned()
@@ -180,7 +181,10 @@ module Binding =
                 let applicationsById = DeclarationIndex.applicationsById sourceApplications
 
                 let typeCatalog =
-                    SemanticTypeCatalog.createIn layers importedTypes importedFixedArrays importedTypeConstructors
+                    match imports.TypeLayer with
+                    | Some bottom -> SemanticTypeCatalog.createFromImports layers bottom
+                    | None ->
+                        SemanticTypeCatalog.createIn layers importedTypes importedFixedArrays importedTypeConstructors
 
                 let normalization = TypeNormalization.createIn layers typeCatalog
 

@@ -1015,6 +1015,7 @@ type CapsuleDispatchTests() =
                     System.Threading.CancellationToken.None
                     queries
                     target
+                    (None, None, None)
                     (selected (dependencies |> List.map fst))
                 |> Helpers.get
 
@@ -1106,6 +1107,7 @@ type CapsuleDispatchTests() =
                 System.Threading.CancellationToken.None
                 rejectedQueries
                 other
+                (None, None, None)
                 (selected currentDependencies)
         with
         | Error(DependencyFailure(WrongTarget message)) -> Assert.Contains("BKI501", message)

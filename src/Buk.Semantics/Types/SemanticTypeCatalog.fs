@@ -8,6 +8,8 @@
 // SemanticContext alone allocates IDs; every request returns its updated context.
 // Generated definitions remain separate from imported lookup facts so publication
 // keeps the existing discovery order and does not emit an imported type twice.
+// Prepared whole-closure imports freeze the initial structural maps and ordered imported
+// lists once; fresh consumer wrappers copy their backing only on a declaration/body write.
 namespace Buk.Semantics
 
 open System.Collections.Generic
@@ -271,6 +273,66 @@ module SemanticTypeCatalog =
     /// A catalog outside any package binding's frames.
     let create definitions arrays constructors =
         createIn (LayerScope()) definitions arrays constructors
+
+    /// The closed imported type stores, without a consumer scope, cursor, diagnostics or
+    /// completion state. The closure captures only frozen dictionaries and lists; every
+    /// consumer registers fresh store wrappers in the same order as createIn.
+    type ImportLayer = private ImportLayer of (LayerScope -> Catalog)
+
+    let prepareImports definitions arrays constructors =
+        let catalog = create definitions arrays constructors
+        let definitions = catalog.DefinitionsById.Share()
+        let borrows = catalog.BorrowTypes.Share()
+        let arraysById = catalog.ArraysById.Share()
+        let foreign = catalog.ForeignByShape.Share()
+        let callablesById = catalog.CallablesById.Share()
+        let tuplesById = catalog.TuplesById.Share()
+        let callablesByShape = catalog.CallablesByShape.Share()
+        let tuplesByShape = catalog.TuplesByShape.Share()
+        let arraysByShape = catalog.ArraysByShape.Share()
+        let failureSetsById = catalog.FailureSetsById.Share()
+        let failureSetsByShape = catalog.FailureSetsByShape.Share()
+        let constructorsById = catalog.ConstructorsById.Share()
+        let constructorsByShape = catalog.ConstructorsByShape.Share()
+        let arrays = catalog.Arrays.Share()
+        let constructors = catalog.Constructors.Share()
+
+        ImportLayer(fun scope ->
+            { Layers = scope
+              AssociatedConstantSignatures = LayerMap(scope)
+              ConstantArgumentsById = LayerMap(scope)
+              ConstantArgumentsByTerm = LayerMap(scope)
+              DefinitionsById = LayerMap(scope, definitions)
+              BorrowTypes = LayerMap(scope, borrows)
+              ArraysById = LayerMap(scope, arraysById)
+              ForeignByShape = LayerMap(scope, foreign)
+              CallablesById = LayerMap(scope, callablesById)
+              TuplesById = LayerMap(scope, tuplesById)
+              CallablesByShape = LayerMap(scope, callablesByShape)
+              TuplesByShape = LayerMap(scope, tuplesByShape)
+              ArraysByShape = LayerMap(scope, arraysByShape)
+              FailureSetsById = LayerMap(scope, failureSetsById)
+              FailureSetsByShape = LayerMap(scope, failureSetsByShape)
+              StableTypeKeys = LayerMap(scope)
+              StableInterfaceKeys = LayerMap(scope)
+              ConstructorsById = LayerMap(scope, constructorsById)
+              ConstructorsByShape = LayerMap(scope, constructorsByShape)
+              ApplicationsById = LayerMap(scope)
+              ApplicationsByShape = LayerMap(scope)
+              RepresentedApplications = LayerMap(scope)
+              GeneratedApplications = LayerList(scope).Owned()
+              ParametersById = LayerMap(scope)
+              DeclaredTemplates = LayerSet(scope)
+              TemplateParameters = LayerMap(scope)
+              PendingCallables = LayerSet(scope)
+              Foreign = LayerList(scope)
+              Callables = LayerList(scope)
+              Tuples = LayerList(scope)
+              FailureSets = LayerList(scope)
+              Arrays = LayerList(scope, arrays)
+              Constructors = LayerList(scope, constructors) })
+
+    let createFromImports scope (ImportLayer create) = create scope
 
     // These live read-only sequences preserve demand discovery. A body may intern
     // more types after its declaration input is prepared; freezing here loses them.

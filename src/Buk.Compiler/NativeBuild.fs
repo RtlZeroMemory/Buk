@@ -440,6 +440,7 @@ module internal NativeBuild =
                                                 driverWork.Cancellation
                                                 driverWork.Queries
                                                 session.Snapshot.Target
+                                                (rawAuthority, trustedAuthority, canonicalAuthority)
                                                 imports
                                     )
                                     |> Result.mapError sourceFreeFailure

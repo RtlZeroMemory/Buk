@@ -8,7 +8,10 @@
 // Combines dependency facts before the driver binds; target claims are checked before semantic
 // compilation. Each dependency's per-bundle target overlay is a BundleImportFacts value that
 // LibraryCompilationMemo's role import-facts shares across the compiles of a process (keyed by admission
-// identity, compiler, triple and cohort); everything per root stays here. The driver's own spans time
+// identity, compiler, triple and cohort). Its separate whole-closure layer role shares immutable
+// semantic preparation and frozen type-store backing by admitted selection, compiler and current
+// root authority. Current overlay/wire loads precede that lookup; consumer capsule handles,
+// declaration budgets and mutable completion state stay with the request. The driver's own spans time
 // each phase (sf-parse, sf-bind, sf-hir-*, sf-mir-*, sf-projection, ABI planning and LLVM emission);
 // sf-import-prepare times the preparation. With measurement off they only call the phase.
 namespace Buk.Compiler
@@ -70,6 +73,19 @@ module internal SourceFreeCompilationHost =
         { Overlay: TargetOverlay
           Observed: SectionObservation }
 
+    /// Whole-closure semantic imports after current wire loads and authority checks. Capsule
+    /// handles stay in the request's SourceFreeCompilation; this product holds only immutable
+    /// declarations, HIR recipes and frozen type-store backing.
+    type ConsumerImportLayer =
+        {
+            Prepared: PreparedImportedDeclarations
+            Types: Map<StableKey, TypeId>
+            Builtins: BuiltinTypes
+            /// An embedding caller may supply shifted declaration catalogs. Dense identities
+            /// never enter the key: incompatible frontiers refuse this backing and recompute.
+            Origins: ImportedDeclarationCatalog list
+        }
+
     /// Process reuse that one consumer's import preparation may use, owned by LibraryCompilationMemo:
     /// the demand-keyed wire closure and the per-bundle import facts and selection indexes (role
     /// `import-facts`).
@@ -77,13 +93,15 @@ module internal SourceFreeCompilationHost =
     type ImportReuse =
         { Wires: WireMemo option
           Facts: SingleFlightLru.Table<BundleImportFacts> option
-          Indexes: SingleFlightLru.Table<BundleSelectionIndex> option }
+          Indexes: SingleFlightLru.Table<BundleSelectionIndex> option
+          Layers: SingleFlightLru.Table<ConsumerImportLayer> option }
 
     /// Import preparation that reuses nothing across compiles.
     let noImportReuse =
         { Wires = None
           Facts = None
-          Indexes = None }
+          Indexes = None
+          Layers = None }
 
     /// Content key of one bundle's import facts: the admission identity (image bytes, trust,
     /// package and admitted cohort), the compiler build, and the computation's two other inputs,
@@ -289,7 +307,7 @@ module internal SourceFreeCompilationHost =
         let field (value: string) =
             text.Append(value.Length).Append(':').Append(value) |> ignore
 
-        field "buk.import-selection.v1"
+        field "buk.import-selection.v2"
         field triple
 
         for required, dependency in dependencies do
@@ -301,6 +319,11 @@ module internal SourceFreeCompilationHost =
             field (string required.Length)
 
             for key in required do
+                field (StableKey.value key)
+
+            field "authenticated-types"
+
+            for key in dependency.AuthenticatedTypeKeys do
                 field (StableKey.value key)
 
         for KeyValue(module', entries) in names.Modules do
@@ -330,11 +353,28 @@ module internal SourceFreeCompilationHost =
 
         ContentHash.value (ContentHash.ofString (text.ToString()))
 
+    /// The semantic layer has no dense-ID, request, handle or job-order input beyond its
+    /// already canonical selection. Compiler and current root scopes remain explicit.
+    let importLayerKey compiler (raw, trusted, canonical) selection =
+        DriverKey.hash
+            [ "buk.consumer-import-layer.v1"
+              compiler
+              selection
+              DriverImportIdentity.ofAuthorities "consumer" raw trusted canonical ]
+        |> ContentHash.ofString
+
     /// The dependency facts a consumer package binds against: every loaded bundle's selected
     /// closure, verified, combined and prepared into binding imports once. Builds and the semantic
     /// services (`bukc facts`) share this preparation and ConsumerBinding, so both resolve a
     /// package's names through one route.
-    let prepareConsumerImports (reuse: ImportReuse) cancellation (queries: QueryExecutor) target (dependencies, names) =
+    let prepareConsumerImports
+        (reuse: ImportReuse)
+        cancellation
+        (queries: QueryExecutor)
+        target
+        (raw, trusted, canonical)
+        (dependencies, names)
+        =
         let projectedApplications =
             dependencies |> List.collect (snd >> _.Bundle >> Projection.typeApplications)
 
@@ -393,28 +433,75 @@ module internal SourceFreeCompilationHost =
                     |> List.collect (snd >> _.AuthenticatedTypeKeys >> Set.toList)
                     |> Set.ofList
 
-                let catalog =
+                let selection = selectionIdentity target.Triple dependencies names
+
+                let prepare () =
+                    cancellation.ThrowIfCancellationRequested()
+
+                    let catalog =
+                        queries.Measure(
+                            "import-type-catalog",
+                            fun () -> ImportedTypeCatalog.prepare catalogs contracts authenticatedTypeKeys
+                        )
+
+                    let builtins = SemanticContext.builtins (ImportedTypeCatalog.currentContext catalog)
+
                     queries.Measure(
-                        "import-type-catalog",
-                        fun () -> ImportedTypeCatalog.prepare catalogs contracts authenticatedTypeKeys
+                        "import-declarations",
+                        fun () -> ImportedDeclarations.prepare catalog contracts targetOverlay.AsyncAbis
                     )
+                    |> Result.map (fun prepared ->
+                        let prepared =
+                            queries.Measure(
+                                "import-generic-inventory",
+                                fun () -> ImportedGenericHir.prepare prepared
+                            )
 
-                let builtins = SemanticContext.builtins (ImportedTypeCatalog.currentContext catalog)
+                        cancellation.ThrowIfCancellationRequested()
 
-                queries.Measure(
-                    "import-declarations",
-                    fun () -> ImportedDeclarations.prepare catalog contracts targetOverlay.AsyncAbis
-                )
-                |> Result.map (fun prepared ->
+                        { Prepared = prepared
+                          Types = ImportedTypeCatalog.typeIndex catalog
+                          Builtins = builtins
+                          Origins = catalogs })
+                    |> Result.mapError ConsumerVerification
+
+                let layer =
+                    match reuse.Layers with
+                    | Some table when
+                        dependencies
+                        |> List.forall (
+                            snd
+                            >> _.Bundle
+                            >> Projection.admission
+                            >> Projection.admittedIdentity
+                            >> Option.isSome
+                        )
+                        ->
+                        let key =
+                            importLayerKey CompilerBuildIdentity.value.Value (raw, trusted, canonical) selection
+
+                        SingleFlightLru.obtain
+                            table
+                            cancellation
+                            (fun wait -> queries.Measure("import-layer-wait", wait))
+                            key
+                            (fun layer ->
+                                if layer.Origins = catalogs then
+                                    queries.Measure("import-layer-hit", fun () -> Ok layer)
+                                else
+                                    queries.Measure("import-layer-refusal", prepare))
+                            (fun () -> queries.Measure("import-layer-miss", prepare))
+                    | _ -> prepare ()
+
+                layer
+                |> Result.map (fun layer ->
                     { TargetOverlay = targetOverlay
                       Compilation = compilation
                       ProjectionTypeApplications = projectedApplications
-                      Prepared =
-                        queries.Measure("import-generic-inventory", fun () -> ImportedGenericHir.prepare prepared)
-                      Types = ImportedTypeCatalog.typeIndex catalog
-                      Builtins = builtins
-                      Selection = selectionIdentity target.Triple dependencies names })
-                |> Result.mapError ConsumerVerification))
+                      Prepared = layer.Prepared
+                      Types = layer.Types
+                      Builtins = layer.Builtins
+                      Selection = selection })))
 
     // Single-source entry points compile one admitted file as a one-module package.
     let private singleSource fileId source =
@@ -550,7 +637,14 @@ module internal SourceFreeCompilationHost =
         |> Result.bind (fun imports ->
             work.Queries.Measure(
                 "sf-import-prepare",
-                fun () -> prepareConsumerImports noImportReuse work.Cancellation work.Queries target imports
+                fun () ->
+                    prepareConsumerImports
+                        noImportReuse
+                        work.Cancellation
+                        work.Queries
+                        target
+                        (None, None, None)
+                        imports
             ))
         |> Result.bind (fun consumer ->
             prepared.Value <- Some(Ok(DriverImportProduct.consumer None None None consumer))
