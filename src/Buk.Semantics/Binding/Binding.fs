@@ -28,7 +28,7 @@ module Binding =
     let derivationFixCandidates tree = (CompilerDerivation.expand tree).Fixes
 
     let private bindModuleCore
-        (observeBody: DeclarationCompletion.State -> BinderNodes.BodyProduct -> unit)
+        (observeBody: (DeclarationCompletion.State -> BinderNodes.BodyProduct -> unit) option)
         (reuse: BodyReuseInputs option)
         (checkInferenceWork: unit -> unit)
         (imports: BindingImports)
@@ -1978,13 +1978,11 @@ module Binding =
                                 else
                                     Error recursionDiagnostics
 
-    let private ignoreBody (_: DeclarationCompletion.State) (_: BinderNodes.BodyProduct) = ()
-
     /// The package binding route with an observer of each committed body product: the
     /// re-commit oracle's seam (R67 iii). The observer never changes the binding.
     let internal bindPackageModuleObserving observeBody reuse rawFfiPackage canonicalStdAuthority context tree =
         bindModuleCore
-            observeBody
+            (Some observeBody)
             reuse
             ignore
             BindingImports.empty
@@ -1996,14 +1994,14 @@ module Binding =
             tree
 
     let bindModule context tree =
-        bindModuleCore ignoreBody None ignore BindingImports.empty "" None None None context tree
+        bindModuleCore None None ignore BindingImports.empty "" None None None context tree
 
     let bindFfiModule package authority context tree =
-        bindModuleCore ignoreBody None ignore BindingImports.empty package (Some authority) None None context tree
+        bindModuleCore None None ignore BindingImports.empty package (Some authority) None None context tree
 
     let bindPackageModule rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree =
         bindModuleCore
-            ignoreBody
+            None
             None
             ignore
             BindingImports.empty
@@ -2024,7 +2022,7 @@ module Binding =
         tree
         =
         bindModuleCore
-            ignoreBody
+            None
             None
             ignore
             imports
@@ -2049,7 +2047,7 @@ module Binding =
         tree
         =
         bindModuleCore
-            ignoreBody
+            None
             reuse
             checkWork
             BindingImports.empty
@@ -2072,7 +2070,7 @@ module Binding =
         tree
         =
         bindModuleCore
-            ignoreBody
+            None
             reuse
             checkWork
             imports

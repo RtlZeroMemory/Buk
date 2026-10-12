@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member FRONT5: completion matrix
 
-FRONT5-g4 is the sole writer of `slice/perf-parallel-001-front5` in
+FRONT5-g5 is the sole writer of `slice/perf-parallel-001-front5` in
 `F:/Buk-worktrees/perf-parallel-001-front5`, based at
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. Tier C; surface: binder,
 body products and replay, host retention, parallel binding.
@@ -30,6 +30,10 @@ clean source consumption still pending. S5-R40 replaces synchronous flights
 with explicit iterative tasks; compiler use still waits for reviewed BUDGET
 integration. S5-R42 ends generation 4 at the proved walker/N=5 price checkpoint,
 before the complete per-body HIR read/effect/admission mechanism.
+Generation 5 implements S5-R45's [retained-only recording checkpoint](front5-recording.md).
+S5-R48's declaration observations and S5-R54's reference fingerprint remain
+part of the still-unconsumed shared catalog contract. S5-R55 ends generation 5
+after its frozen recording/BKI/numeric/check proof; no next HIR mechanism starts.
 
 Dispositions after GO: `implemented-unverified`, `done`, `measured-short`,
 `killed`, `skipped-ruling`, `dependency`, `integration-only`, `out-of-scope`.
@@ -73,10 +77,11 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | P9 | Jobs 1, 2, 8: corpus parity | test | open | Whole corpus per required route; complete diagnostics and common-case comparison |
 | P10 | Deep body/demand chains and retention closure use iterative traversal | test | open | Existing 3,000-body and 12,000-node tests; new scheduler deep-demand neighbor |
 | P11 | 50k cold parse-through-HIR-verify ≤ 1.5 seconds at jobs 8 | acceptance | open | Task indication plus integration's quiet gate; no affinity mask |
-| L1 | Reprice/remove unnecessary touch/copy/claim work, preserving totality and R115 plan publication | REPAIR | open | Current 50k bind/replay 1,742.5816 ms / 1,251,413,592 bytes, N=5 candidate indication; no isolated recording cost. `body` still unconditionally BeginBody/EndBody; packet item 6 remains pending |
+| L1 | Reprice/remove unnecessary touch/copy/claim work, preserving totality and R115 plan publication | REPAIR | open (retained remainder) | S5-R45 one-shot recording facet is done below. Retained capture/replay remains exact and unchanged; current 50k bind/replay 1,742.5816 ms / 1,251,413,592 bytes is the generation-4 price, not a post-R45 measurement |
+| L1a | S5-R45: ordinary production skips replay frames; explicit observing oracles and retained products keep full capture | REPAIR | done (checkpoint) | [Recording proof](front5-recording.md): 61/61 focus, frozen 7,326/7,326 including whole corpus, restored 25/25; full bound-result/native/BKI/work/admission oracles. N=5 capture attribution saves 58,944 bytes / 129 bodies; ordinary bsum bind saves 193,016 bytes, no wall improvement shown |
 | L2 | One-shot builds record no retained Body/HIR/import product keys/logs/fingerprints | test | open | Distinguish required transient worker merge data from cross-request retention machinery |
 | G1 | Generic Handle sharing refusal: shifted re-commit oracle before translator extension | REPAIR | open | Existing 3-demand/2-bind/1-replay fixture, total map and exact fresh parity; otherwise priced |
-| O1 | Investigate one-shot parse/bind/HIR overhead after PR77 MIR-family fix | REPAIR | open | Parent CLI 50k edit parse/bind/HIR lower/verify 296.7591/4,359.7478/444.7388/983.9042 ms; per-file keys and touch frames remain unconditional; no optimization implemented |
+| O1 | Investigate one-shot parse/bind/HIR overhead after PR77 MIR-family fix | REPAIR | open (remaining owners) | S5-R45 removes one-shot touch-frame/entry/EndBody claim-closure capture through the same binder. Parse/HIR and residual retained recording remain open; actual A/B shows allocation savings but no end-to-end speedup |
 | O2 | Reprice remaining PATH binder/HIR work and allocation | REPAIR | open | Original affected pathology fixtures; no solver/budget/output changes |
 | E1 | Whole corpus; semantics, projection and binder suites | evidence | open | Focused harness selections, count executed TRX results |
 | E2 | QueryTests; BodyReplay/BodyReuse; HostRetention | evidence | open | Existing owning suites and new negative/boundary cases |
@@ -98,6 +103,11 @@ consumes the shared walker before implementing HIR products. No full-member, gol
 parallel/jobs, retained-heap repair, S3 or BUDGET integration clearance is claimed.
 Generation 4 rotates under S5-R42 after the green N=5 records/check checkpoint;
 every unresolved matrix item above remains open, not deferred or cleared.
+Generation 5 rotates under S5-R55 after the R45/BKI/numeric/check checkpoint.
+The complete HIR read/effect/admission mechanism, fine reads, R125 and T5.2
+remain open. Current compiler-image raw BKI proof uses the same private key and
+full-byte comparison; the A/B signed-container differences are fully attributed,
+preserved and do not authorize any field/hash exclusion or golden recapture.
 
 Historical prices are provenance, not new results: complete import preparation
 36.3800 ms (50k) / 37.0536 ms (bsum); 50k HIR lower/verify 331.9244/637.0297 ms,

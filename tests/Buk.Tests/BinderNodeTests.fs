@@ -239,6 +239,176 @@ type BinderNodeTests() =
         + "func K(code: i32): i32 fails ReadError { let first: (i64, bool) = Pair(code); return try Apply(first.1, |flag| try ReadA(code)); } "
         + "export func Main(): i32 { return H(-1) catch { error: ReadError => K(1) catch { again: ReadError => 42, }, }; }"
 
+    [<Theory>]
+    [<InlineData("overlay")>]
+    [<InlineData("inference")>]
+    [<InlineData("constant")>]
+    [<InlineData("failure")>]
+    member _.``ordinary binding equals the complete captured body oracle``(scenario: string) =
+        let source =
+            match scenario with
+            | "overlay" -> overlay
+            | "inference" ->
+                readA
+                + "func Apply(take callback: (func (i32): i32 fails ReadError), value: i32): i32 fails ReadError { return try callback(value); } "
+                + "func H(code: i32): i32 fails { return try Apply(|item| try ReadA(item + code), code); } "
+                + "export func Main(): i32 { return H(-1) catch { error: ReadError => 42, }; }"
+            | "constant" ->
+                "const Count: usize = 2; func Keep[T](take value: T): T { return value; } "
+                + "export func Main(): i32 { let values = [Keep(20); Count]; return values[0] + 2; }"
+            | "failure" ->
+                "func Bad(): i32 { let pair = (1, true); return Missing(pair.0); } "
+                + "export func Main(): i32 { return Bad(); }"
+            | _ -> invalidOp "unknown recording scenario"
+
+        let tree =
+            Helpers.parse ((prefix + source).Replace("module Main;", "module Std.Kernel;"))
+
+        let authority = Helpers.canonicalStdAuthority "Buk.Std.Kernel"
+        let products = ResizeArray<BinderNodes.BodyProduct>()
+
+        let observed =
+            Binding.bindPackageModuleObserving
+                (fun _ product -> products.Add product)
+                None
+                "Buk.Std.Kernel"
+                authority
+                (Helpers.semanticContext ())
+                tree
+
+        let ordinary =
+            Binding.bindPackageModule "Buk.Std.Kernel" None None authority (Helpers.semanticContext ()) tree
+
+        Assert.Equal(StructuralFingerprint.ofValue observed, StructuralFingerprint.ofValue ordinary)
+
+        if scenario = "failure" then
+            match ordinary with
+            | Error problems -> Assert.Contains(problems, fun problem -> problem.Message.Contains "Missing")
+            | Ok _ -> failwith "missing callee was admitted"
+        else
+            observed |> Helpers.get |> ignore
+            Assert.NotEmpty products
+
+            if scenario = "overlay" || scenario = "inference" then
+                Assert.Contains(products, fun product -> not (Array.isEmpty product.Touches))
+
+    [<Fact>]
+    member _.``nonretained reuse inputs retain observer capture without body queries``() =
+        let queries = QueryExecutor(measure = true, retained = false)
+        queries.BeginRequest()
+
+        let reuse: BodyReuseInputs =
+            { Queries = queries
+              Cancellation = System.Threading.CancellationToken.None
+              Package = "Buk.Std.Kernel"
+              Environment = "nonretained-body-recording" }
+
+        let products = ResizeArray<BinderNodes.BodyProduct>()
+
+        let tree =
+            Helpers.parse ((prefix + overlay).Replace("module Main;", "module Std.Kernel;"))
+
+        let authority = Helpers.canonicalStdAuthority "Buk.Std.Kernel"
+
+        let observed =
+            Binding.bindPackageModuleObserving
+                (fun _ product -> products.Add product)
+                (Some reuse)
+                "Buk.Std.Kernel"
+                authority
+                (Helpers.semanticContext ())
+                tree
+            |> Helpers.get
+
+        let ordinary =
+            Binding.bindPackageModule "Buk.Std.Kernel" None None authority (Helpers.semanticContext ()) tree
+            |> Helpers.get
+
+        Assert.Equal(StructuralFingerprint.ofValue observed, StructuralFingerprint.ofValue ordinary)
+        Assert.Empty(queries.Records())
+        Assert.Empty(queries.Counters())
+        Assert.Contains(products, fun product -> not (Array.isEmpty product.Touches))
+        queries.Release()
+
+    [<Fact>]
+    member _.``ordinary binding avoids the measured replay capture allocation``() =
+        let bodyCount = 128
+
+        let functions =
+            [ 0 .. bodyCount - 1 ]
+            |> List.map (fun index ->
+                $"func Value{index}(code: i32): i32 {{ let pair = (code, code < 0); return pair.0; }}")
+            |> String.concat " "
+
+        let tree =
+            Helpers.parse (
+                (prefix + functions + "export func Main(): i32 { return Value0(42); }")
+                    .Replace("module Main;", "module Std.Kernel;")
+            )
+
+        let authority = Helpers.canonicalStdAuthority "Buk.Std.Kernel"
+
+        let bind captured =
+            let context = Helpers.semanticContext ()
+            let before = GC.GetAllocatedBytesForCurrentThread()
+            let timer = System.Diagnostics.Stopwatch.StartNew()
+
+            let bound =
+                if captured then
+                    Binding.bindPackageModuleObserving (fun _ _ -> ()) None "Buk.Std.Kernel" authority context tree
+                else
+                    Binding.bindPackageModule "Buk.Std.Kernel" None None authority context tree
+
+            timer.Stop()
+            let bytes = GC.GetAllocatedBytesForCurrentThread() - before
+            bound |> Helpers.get, bytes, timer.Elapsed.TotalMilliseconds
+
+        bind true |> ignore
+        bind false |> ignore
+        let samples = ResizeArray<_>()
+
+        for round in 1..5 do
+            let mutable expected = None
+
+            for captured in (if round % 2 = 0 then [ false; true ] else [ true; false ]) do
+                let bound, bytes, milliseconds = bind captured
+                let fingerprint = StructuralFingerprint.ofValue bound
+
+                match expected with
+                | None -> expected <- Some fingerprint
+                | Some expected -> Assert.Equal(expected, fingerprint)
+
+                samples.Add
+                    {| round = round
+                       captured = captured
+                       bytes = bytes
+                       milliseconds = milliseconds |}
+
+        let median captured =
+            samples
+            |> Seq.filter (fun row -> row.captured = captured)
+            |> Seq.map _.bytes
+            |> Seq.sort
+            |> Seq.item 2
+
+        let saved = median true - median false
+
+        let path =
+            Path.Combine(Helpers.testArtifactRoot "body-recording-allocations", "samples.json")
+
+        File.WriteAllText(
+            path,
+            System.Text.Json.JsonSerializer.Serialize(
+                {| bodyCount = bodyCount + 1
+                   capturedMedianBytes = median true
+                   ordinaryMedianBytes = median false
+                   savedBytes = saved
+                   samples = samples.ToArray() |}
+            )
+        )
+
+        Assert.True(saved > 1024L, $"replay recording saved only {saved} bytes over {bodyCount + 1} bodies")
+
 
     // Regression (GENERIC-FAILS-HEADER-ORDER-001, PERF-IDENTITY-001 FRONT §6.2, R63): a generic
     // bare-`fails` template applied by an earlier inferred body kept the applied header of its

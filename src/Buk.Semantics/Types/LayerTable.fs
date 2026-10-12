@@ -14,7 +14,8 @@
 // identity is ever reused by a different entity, and a store left outside the journal can only
 // keep an unreachable entry. Sprint 5 implements the same frame contract with isolated
 // per-body layers merged through the same commit.
-// Each ordinary body binds in a commit-only body frame that records its touch sequence (R67):
+// Retained ordinary bodies and the explicit re-commit observer use a commit-only body frame
+// that records the touch sequence (R67). One-shot production binding opens no such frame:
 // in order, every keyed overlay entry the body creates and every one it reads past the frozen
 // declaration layer. An entry lists the identities it claims and the entries its creation
 // created or read, so a hit re-emits the whole entry. A body frame journals nothing; at its
