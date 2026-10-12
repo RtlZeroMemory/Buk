@@ -139,6 +139,25 @@ with a per-partition object cache, so an edit re-emits only its partitions.
 - **KILL.** As T5.1.
 - **DEPENDS / TIER / SURFACES.** T5.4 / C / LLVM.
 
+### T5.7 Development-build codegen cost (priced; ruling R73 of PERF-IDENTITY-001)
+
+- **WHAT.** Price `llvm-emit` at both codegen levels before choosing a default. The default
+  `baseline` profile runs no IR pass pipeline but LLVM codegen at `CodegenOptLevel=default`;
+  the `development` profile uses `none`. Measure `llvm-emit` (and object size, link time) at
+  both levels on bsum and the 50k private edit, A/B interleaved, N ≥ 5, labelled indicative.
+  Known input: at `2f25b663` the host 50k private edit spends 8.32 s of 18.97 s in `llvm-emit`
+  (PERF-IDENTITY-001 ruling R9).
+- **WHY.** Build speed has priority (owner direction 2026-10-11, R73); codegen level is the
+  largest single lever on `llvm-emit` beside partitioning (T5.4, T5.5).
+- **INVARIANTS.** Any change of the default profile changes generated code: it is a decision
+  row for the owner, never a benchmark-only switch; `baseline` and `development` keep their
+  meaning and their codegen identity inputs.
+- **TESTS.** None beyond the pricing record unless the owner changes a default (then the
+  profile's object parity goldens are re-captured under that decision).
+- **ACCEPTANCE.** A priced table in the sprint record and, if a default change is proposed, an
+  owner decision row.
+- **DEPENDS / TIER / SURFACES.** none / A (measurement) / LLVM.
+
 ### T5.6 Gates and documentation
 
 - **WHAT.** Run the protocol; update `compiler/incremental-compilation.md`,
