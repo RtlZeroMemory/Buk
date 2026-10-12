@@ -7,7 +7,8 @@ Authority: [T5.1](../../../slices/PERF-PARALLEL-001.md#t51-one-process-wide-work
 the assigned BUDGET packet and S5-R1. Review tier C; worker budget and LLVM concurrency.
 
 The [design note](budget-design.md) records the API accepted by S5-R6 and expanded by S5-R7.
-Phase A ran no build/test/measurement. Implementation and member evidence are complete.
+Phase A ran no build/test/measurement. The ee07b2f5 member evidence is historical;
+independent review blocks current readiness on confirmed P1 BUDGET-R1-01.
 Independent review, the combined pre-check, S3 and sprint gate remain with the coordinator/INT.
 
 | Item | Contract / scenario | Exact expected result / acceptance | Planned evidence | Disposition |
@@ -16,18 +17,18 @@ Independent review, the combined pre-check, S3 and sprint gate remain with the c
 | T5.1-02 | Capacity zero/negative, one, CPU count, above CPU count | Reject non-positive configuration; effective jobs = min(configured, logical CPUs); one and maximum both make progress | Pure resolution and bounded concurrency boundary rows | passed; A: resolution boundaries, configuration refusal and jobs 1/2/8 |
 | T5.1-03 | Scoped acquisition on success, first/intermediate/final failure, repeated disposal | Every acquired permit released exactly once; subsequent work can acquire all permits; primary exception preserved | Permit release/failure/idempotence tests | passed; A: scoped disposal/exception, canonical map failures and retry |
 | T5.1-04 | Cancellation before acquisition, while queued, and during owned work | Cancellation propagates as cancellation, acquires no leaked permit and publishes no successful partial result | Controlled cancellation and retry tests | passed; A: queued/batch/waiter/native cancellation and recovery |
-| T5.1-05 | Re-entrant demanded query at jobs 1 and with all workers occupied | Pending demand runs on waiting worker; running demand wait releases its permit; canonical query owner retains cycle detection | Nested inline demand and saturated single-flight progress tests | passed; A: inline/saturated single-flight and directed cycle rows |
-| T5.1-06 | Ordered scheduling: empty/one/many tasks, nested batches, failure/cancellation | Results remain indexed by canonical input order; same scheduler at jobs 1/2/8; no executor mutation from workers | Ordered map and nested/failure progress tests | passed; A: ordered/nested batches and two overlapping roots at jobs 1/2/8 |
+| T5.1-05 | Re-entrant demanded query at jobs 1 and with all workers occupied | Pending demand runs on waiting worker; running demand wait releases its permit; canonical query owner retains cycle detection | Nested inline demand and saturated single-flight progress tests | open; confirmed P1 BUDGET-R1-01 requires publication/overlapping-cycle owner repair |
+| T5.1-06 | Ordered scheduling: empty/one/many tasks, nested batches, failure/cancellation | Results remain indexed by canonical input order; same scheduler at jobs 1/2/8; no executor mutation from workers | Ordered map and nested/failure progress tests | open; confirmed P1 BUDGET-R1-01 requires publication/overlapping-cycle owner repair |
 | T5.1-07 | Absent setting; `BUK_JOBS`; `bukc build --jobs`; conflicting values; invalid values | CLI/host default logical CPUs; test-host default 1; explicit option wins; invalid selected setting refuses work | Compiler CLI and request jobs resolution tests | passed; A: six configuration rows, CLI 129 and host 18 |
 | T5.1-08 | Concurrent xUnit callers with explicit parity jobs | Test host injects the same process budget; per-request jobs cannot multiply its ceiling | Shared owner injection plus overlapping root scopes/batches at jobs 1/2/8 | passed; A: same injected owner plus overlapping root scopes at jobs 1/2/8 |
 | T5.1-09 | LLVM target initialization and native handle lifetime | One thread-safe lazy initialization; each emission owns context/module/machine/options/buffer/builders and releases them | Named-owner inspection plus concurrent object emission tests | passed; named lifetime inspection plus A/P native emission parity and recovery |
 | T5.1-10 | Sixteen programs emitted serially and concurrently in one process | Every program's concurrent object bytes equal its serial bytes for jobs 1/2/8; no corruption in repeated runs | Native object parity regression with real job counts | passed; A/P: three native rows, 288 object emissions per selection and exact bytes |
 | T5.1-11 | Retire `nativeEmissionGate` | No process-wide backend lock remains; every emission acquires the shared worker permit | Architecture regression and zero-stale-owner search | passed; A/S: backend architecture assertion and zero production stale references |
-| T5.1-12 | Jobs versus product identities, diagnostics, work and output | No jobs in a product key/output; fresh/incremental and policy behavior unchanged | PerfParity, IncrementalParity, native suites, corpus, numeric policy = 5,344,379 | passed for BUDGET; P/C/N exact output/work evidence; combined sprint matrix belongs to INT |
+| T5.1-12 | Jobs versus product identities, diagnostics, work and output | No jobs in a product key/output; fresh/incremental and policy behavior unchanged | PerfParity, IncrementalParity, native suites, corpus, numeric policy = 5,344,379 | open; confirmed P1 BUDGET-R1-01 requires publication/overlapping-cycle owner repair |
 | T5.1-13 | Production owner registration and focused test registration | F# headers/dependency order/FS1182; architecture owner/files and narrowing test-affinity rule present | Format and `check`; Slice=architecture; FactProducerGate | passed; A/S: registration, narrowing affinity, format/build and architecture gates |
-| T5.1-14 | READY evidence and kill criterion | All packet selections executed; byte mismatch stops concurrent LLVM and triggers coordinator ruling; no invented clearance | TRX class/count audit, matrix update, identity, branch push | member-ready; A/P/C/N/S complete, KILL not triggered; independent review remains |
+| T5.1-14 | READY evidence and kill criterion | All packet selections executed; byte mismatch stops concurrent LLVM and triggers coordinator ruling; no invented clearance | TRX class/count audit, matrix update, identity, branch push | open; confirmed P1 BUDGET-R1-01 requires publication/overlapping-cycle owner repair |
 | S5-R7-01 | Extract the WorkCharge run collector once, retaining executor capture/replay | Existing charges, distinct observations, work totals and first crossings unchanged; Take flushes/drains | QueryWorkRecorderTests and all existing Slice=query tests | passed; A/N: recorder 2, existing query 92 and unchanged work totals |
-| S5-R7-02 | Request-local single-flight under saturation, inline/child/cross-worker cycles, failure and cancellation | One compute per successful key; actual directed cycle canonically rotated; failed keys retry; canceled waiter preserves owner | WorkerBudgetTests, jobs 1/2/8 and controlled saturation | passed; A: saturation/cycles/failure/cancellation/retry and 12,000-entry boundary |
+| S5-R7-02 | Request-local single-flight under saturation, inline/child/cross-worker cycles, failure and cancellation | One compute per successful key; actual directed cycle canonically rotated; failed keys retry; canceled waiter preserves owner | WorkerBudgetTests, jobs 1/2/8 and controlled saturation | open; confirmed P1 BUDGET-R1-01 requires publication/overlapping-cycle owner repair |
 
 Shared contracts are settled by S5-R6/S5-R7: one shared ceiling with request width, explicit
 test-host injection and one shared recorder/single-flight implementation. BUDGET owns no T5.8
@@ -149,3 +150,51 @@ The shared contracts are implemented with member evidence. Independent Tier C re
 combined jobs/fresh/incremental parity over bsum/50k, the full pre-check, S3, performance
 gate and publication remain assigned to the coordinator/INT. No timing gain or final
 integration clearance is inferred from this member-ready checkpoint.
+
+## BUDGET-R1-01 repair checkpoint (13 October 2026)
+
+Independent REV-BUDGET blocks ee07b2f5: canonical roots [0;2], 0/2 demand1,
+query1 demands2 then0 and selects its first Error. Serial roots both return
+[1;2;1]; controlled jobs2/8 incorrectly publish [0;1;0] for root0. Original
+report/probe/log are copied unchanged under `.buk/budget-evidence/review-r1-original/`.
+Own failing-before TRXs fee73db5c2f447d6a350b44ed286d3c1 and
+99048a3941e0465e8e752ae91f6b7045 both executed3: one passed/two failed/zero skips.
+The latter prints expected[1,2,1], actual[0,1,0]. No infrastructure exemption.
+
+S5-R32 authorizes the exact corrected root protocol in the updated 59-line design
+and QUERY-CYCLE-RESOLUTION1 decision. WorkerFlightResult.Complete/NeedsCanonicalResolution,
+Capture/Resolve root scopes, dependency-only Demand, pending reverse closure and
+scope-matched interruption replace naked-root Demand. Pending owners cannot publish
+T even after swallowed interruption. Edges refer to actual flight generations.
+Resolve uses the same registry/budget and inherited RunCanonical Map policy;
+only the canonical caller supplies fresh private captures and publishes receipts.
+
+Implementation/build/grants passed with zero warnings/errors. The first focused
+Category=WorkerBudget proof is **37/37**, zero skips, TRX
+`.buk/test-results/9e866b5b3c7040e098dd3c237dc0856e/k3nig_NULLPTRXDE_2026-10-13_00_55_11_net10.0.trx`;
+summary `.buk/budget-evidence/budget-r1-01-core-summary.json`. Includes the original
+controlled jobs1/2/8 multi-demand regression and all migrated legacy budget rows.
+It is a bounded core checkpoint, not a FIXED or whole-contract clearance.
+
+Registered WorkerFlightResolutionTests adds reordered/deep64/256 serial oracles,
+both controlled owners, callback suppression, swallowed signal/disposal, root/mode
+and escaped-child refusals, acyclic concurrency and completed shared work/read/diagnostic
+receipts with Query first-crossing/terminal-work replay. Initial test compilation
+failed only reserved F# identifier `parallel`; renamed to `useCaptures`, then full
+rebuild passed zero warnings/errors (99.4 s), R2R published 11 assemblies (6.1 s).
+Earlier formatter parse/authoring errors were corrected before the green builds.
+
+**Expanded runtime remains failed:** the new run crashed with **Stack overflow**,
+repeating110 synchronous demand/compute/Run frames inside the deep/reordered test.
+Log `.buk/budget-evidence/budget-r1-01-resolution-tests-fixed.log`; aborted TRX
+`.buk/test-results/bc3fb7b5a26c4015ba046137be1a75aa/k3nig_NULLPTRXDE_2026-10-13_01_05_05_net10.0.trx`
+and its Sequence XML are preserved. Diagnostic summary lists27 passed legacy rows
+before abortion; that is NOT a successful run or expanded48 clearance. The generic
+inline callback stack is the owning next investigation; preserve the256-depth oracle,
+never label this infrastructure or weaken depth coverage to claim success.
+
+No post-R32 check, full delta API/native/query proof, fresh numeric, same-reviewer recheck,
+FIXED, integration rebase, full suite or S3 clearance exists. Recent full compiler rebuild
+requires grants before the next native/numeric proof. Five affected table rows stay open.
+The next generation finishes the owning depth repair and all R32 work/lifetime/cancel
+boundaries, then appropriate delta checks/check and FIXED candidate for REV-BUDGET.

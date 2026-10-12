@@ -6,6 +6,26 @@ or development process. It is the single place where a session looks up
 development documents) carry the resulting normative text; this file records the
 decision, its rationale and its implementation slice.
 
+## 2026-10-13: unfinished cyclic worker captures (QUERY-CYCLE-RESOLUTION1)
+
+Decided by the coordinator under the owner's delegation, PERF-PARALLEL-001 S5-R32.
+Independent BUDGET-R1-01 proved that returning a domain cycle value from the closing
+worker wait edge changes canonical root outcomes with jobs 1 versus 2/8. Worker
+single-flight roots now use `Capture` and `Resolve`; `Demand` is dependency-only
+inside their live scopes. Cyclic captures and their active consumers remain unfinished,
+returning `WorkerFlightResult.NeedsCanonicalResolution` without a cycle callback,
+domain value or successful flight publication. A scope-matched private interruption
+unwinds opaque synchronous callbacks to that typed root outcome.
+
+After captures drain, the existing canonical Query owner supplies fresh unpublished,
+disposable compute factories to resolve affected work in root/demand order. The same
+registry, counting budget and Map owner retain complete acyclic dependencies and their
+owning read/work receipts; generic Map never replays arbitrary delegates. Only canonical
+resolution invokes the domain cycle callback and keeps nested scheduling canonical.
+Interrupted prefixes cannot publish reads, charges, diagnostics or counters; resolved
+terminal work and first capacity crossings remain exact. Naked root Demand is removed,
+not retained as a compatibility route. Implementation and proof: PERF-PARALLEL-001 BUDGET.
+
 ## 2026-10-12: compiler worker configuration (JOBS1)
 
 Decided by the coordinator under the owner's delegation, PERF-PARALLEL-001 S5-R6.

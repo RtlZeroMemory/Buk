@@ -1,60 +1,59 @@
 # BUDGET: accepted WorkerBudget contract
 
-S5-R6 accepts Phase A 80623c9e; S5-R7 adds the recorder and single-flight foundation.
+S5-R6 fixes worker accounting, R7 extracts work recording; S5-R32 corrects cyclic publication.
 
 ## Exact API (Buk.Base, WorkerBudget.fs)
 
 ```fsharp
-[<Sealed>]
+[<RequireQualifiedAccess>]
+type WorkerFlightResult<'T> = Complete of 'T | NeedsCanonicalResolution
 type WorkerBudget =
     member Capacity: int
     member Active: int
     member Peak: int
-    member Acquire: cancellation: CancellationToken -> IDisposable
-    member Run: cancellation: CancellationToken * action: (unit -> 'T) -> 'T
-    member Map: jobs: int * cancellation: CancellationToken * inputs: 'T array * work: ('T -> 'U) -> 'U array
-    member Await: cancellation: CancellationToken * demanded: Task<'T> -> 'T
-    member SingleFlight: comparer: IComparer<'K> * cycle: ('K list -> 'T) -> WorkerSingleFlight<'K,'T>
+    member Acquire: CancellationToken -> IDisposable
+    member Run: CancellationToken * (unit -> 'T) -> 'T
+    member Map: int * CancellationToken * 'T array * ('T -> 'U) -> 'U array
+    member Await: CancellationToken * Task<'T> -> 'T
+    member SingleFlight: IComparer<'K> * ('K list -> 'T) -> WorkerSingleFlight<'K,'T>
 type WorkerSingleFlight<'K,'T> =
-    member Demand: cancellation: CancellationToken * key: 'K * compute: (unit -> 'T) -> 'T
+    member Capture: CancellationToken * 'K * (unit -> 'T) -> WorkerFlightResult<'T>
+    member Resolve: CancellationToken * 'K * (unit -> 'T) -> 'T
+    member Demand: CancellationToken * 'K * (unit -> 'T) -> 'T
 module WorkerBudget =
-    val create: logicalProcessors: int -> configured: int -> WorkerBudget
+    val create: int -> int -> WorkerBudget
     val shared: WorkerBudget
-    val resolveJobs: logicalProcessors: int -> defaultJobs: int -> optionValue: string option -> environmentValue: string option -> Result<int, string>
+    val resolveJobs: int -> int -> string option -> string option -> Result<int,string>
 ```
 
-create rejects non-positive inputs; capacity = min(configured, CPUs). shared is the CPU ceiling; jobs
-limits batch width. Explicit option wins over BUK_JOBS, then request default; selected invalid
-text refuses work. CLI/host default logical CPUs; in-process default 1 even with UserStore.
-Jobs enters no product/output identity. Isolated test budgets control schedules.
+create rejects non-positive inputs; capacity = min(configured, CPUs). shared is the CPU ceiling;
+request jobs limits batch width. Option wins over BUK_JOBS then default. CLI/host default CPUs;
+in-process default 1 even with UserStore. Jobs enters no product/output identity.
+Acquire is synchronous/same-thread; nested scopes reuse permits, child tasks never inherit them.
+Map returns canonical slots, drains work and selects thrown errors in input order; nested Map
+runs inline. Await/joins surrender and restore permits before enclosing catch/finally resumes.
 
-Acquire is synchronous and same-thread. Nested scopes reuse a physical permit; child tasks
-never inherit it. Dispose releases once. Run scopes acquisition and native cleanup.
-Map writes canonical-index slots, limits active workers and executes nested batches inline.
-Joins and Await surrender any held permit and restore it before catch/finally resumes.
-Started work drains on failure/cancellation; thrown failures select canonical input order.
-Typed source failures remain values until the domain's canonical merge.
+Capture/Resolve are live root scopes; Demand is dependency-only. Parallel captures may share
+complete acyclic flights. A cycle marks its actual flights and incoming active consumers pending,
+using the same graph's iterative reverse walk. A private owner-matched signal unwinds opaque
+callbacks into NeedsCanonicalResolution; no domain cycle callback/T or successful pending flight
+publishes, even after a swallowed signal. Edges name flight instances, excluding retired retries.
+Root/mode overlap and escaped/undrained child scopes refuse. Failures/cancellation release;
+canceled waiters preserve owners. Successful request-local coordination is not retained products.
 
-SingleFlight claims a fresh demand and runs it inline, or awaits its current owner.
-Its request-local registry is coordination, not retained products. Logical dependency paths
-flow to child tasks; permits do not. Sorted iterative wait-graph traversal detects cycles
-and rotates the actual directed cycle to its least key, repeating that key at the end.
-The domain callback constructs the outcome. Exceptions/cancellation remove failed flights;
-waiter cancellation preserves the running owner. No QueryExecutor mutation occurs here.
+The caller drains captures, then visits canonical roots through its existing Query owner.
+Resolve receives a fresh private factory; it replaces pending cells in the same registry and
+invokes the domain cycle callback in canonical demand order. Internal RunCanonical keeps nested
+Map canonical within that resolution, including inherited child contexts; unrelated work remains
+parallel. Generic Map performs no hidden replay. Complete acyclic dependencies retain full
+read/work receipts. Interrupted private prefixes discard reads/charges/diagnostics/counters;
+only resolved products replay work, preserving terminal work and first capacity crossings.
 
-## Recorder and data flow
-
-Buk.Semantics.QueryWorkRecorder.Record(limit, maximum, amount, calls, distinct) preserves
-the displaced Query.fs run collector exactly; Take(): WorkCharge list flushes/drains.
-One worker owns one recorder. Query's existing capture, child recipes and replay use it;
-the executor alone decides capacity at canonical merge. The old collector is deleted.
-
-BuildRequest carries Workers, JobsOverride and DefaultJobs; CompilationWork exposes Workers
-and resolved Jobs. Driver inputs/session carry them without keying them. Session creation
-returns configuration failures before constructing a driver. Driver query compute envelopes
-count root phase work within existing cancellation/accounting. Backend entries take the same
-budget and token; LlvmModule.withModule scopes every route. nativeEmissionGate is deleted.
-Context/module/machine/options/buffer/builders and cleanup state are emission-local; target
-initialization remains a thread-safe lazy. Controlled tests cover counters/cycles/retries;
-sixteen-program serial/concurrent bytes cover LLVM. KILL is any concurrent LLVM corruption.
-Pricing stays indicative until interleaved parent/candidate N ≥ 5; no timing gain claimed.
+QueryWorkRecorder.Record(limit,maximum,amount,calls,distinct) and Take():WorkCharge list preserve
+the displaced collector; one private capture owns a recorder. QueryExecutor alone decides
+capacity/admission/fingerprint/publication; its old collector is deleted.
+BuildRequest/CompilationWork/DriverInputs/session carry one Workers/Jobs owner, without keying
+it. Root phase compute envelopes remain inside Evaluate. Backend entries take the same budget
+and cancellation; LlvmModule owns acquisition and native cleanup. nativeEmissionGate is deleted.
+Context/module/machine/options/buffer/builders/cleanup are local; target init is thread-safe lazy.
+KILL: any concurrent LLVM corruption. No timing saving is claimed; partition/gate prices are INT's.

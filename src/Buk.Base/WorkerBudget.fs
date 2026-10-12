@@ -18,12 +18,38 @@ type private WorkerLease =
     { mutable Depth: int
       mutable Owned: bool }
 
+[<RequireQualifiedAccess>]
+type WorkerFlightResult<'T> =
+    | Complete of 'T
+    | NeedsCanonicalResolution
+
+[<ReferenceEquality>]
+type private WorkerFlight<'K, 'T> =
+    { Key: 'K
+      Completion: TaskCompletionSource<'T>
+      Children: Dictionary<WorkerFlight<'K, 'T>, int>
+      Parents: Dictionary<WorkerFlight<'K, 'T>, int>
+      mutable Running: bool
+      mutable Pending: bool }
+
+type private WorkerDemandScope =
+    { Canonical: bool
+      mutable Live: bool
+      mutable Active: int }
+
+// Opaque synchronous dependency callbacks cannot return an unfinished T. This private,
+// owner-matched signal unwinds them to Capture's typed outcome, never to a source diagnostic.
+type private WorkerCycleInterrupted(owner: obj) =
+    inherit Exception("unfinished cyclic compiler work")
+    member _.Owner = owner
+
 /// One counting owner; production callers use WorkerBudget.shared, tests may inject an isolated owner.
 [<Sealed>]
 type WorkerBudget internal (capacity: int) =
     let permits = new SemaphoreSlim(capacity, capacity)
     let lease = new ThreadLocal<WorkerLease option>(fun () -> None)
     let batchDepth = new ThreadLocal<int>(fun () -> 0)
+    let canonicalDepth = AsyncLocal<int>()
     let mutable active = 0
     let mutable peak = 0
 
@@ -101,6 +127,19 @@ type WorkerBudget internal (capacity: int) =
         use scope = this.Acquire cancellation
         action ()
 
+    member internal this.RunCanonical(cancellation: CancellationToken, action: unit -> 'T) : 'T =
+        this.Run(
+            cancellation,
+            fun () ->
+                let prior = canonicalDepth.Value
+                canonicalDepth.Value <- prior + 1
+
+                try
+                    action ()
+                finally
+                    canonicalDepth.Value <- prior
+        )
+
     /// Workers return into canonical-index slots; domain failures remain values for the owning merge.
     member this.Map(jobs: int, cancellation: CancellationToken, inputs: 'T array, work: 'T -> 'U) : 'U array =
         if jobs <= 0 then
@@ -129,7 +168,7 @@ type WorkerBudget internal (capacity: int) =
 
         let width = min inputs.Length (min capacity jobs)
 
-        if width = 1 || batchDepth.Value > 0 then
+        if width = 1 || batchDepth.Value > 0 || canonicalDepth.Value > 0 then
             // Nested batches execute inline; they cannot multiply the request's width.
             worker ()
         elif width > 1 then
@@ -168,145 +207,288 @@ type WorkerBudget internal (capacity: int) =
     member this.SingleFlight(comparer: IComparer<'K>, cycle: 'K list -> 'T) : WorkerSingleFlight<'K, 'T> =
         WorkerSingleFlight(this, comparer, cycle)
 
-/// Request-scoped coordination, not retained query products. Domain owners construct cycle outcomes.
+/// One request's unpublished flight coordination; the canonical caller owns domain publication.
 and [<Sealed>] WorkerSingleFlight<'K, 'T> internal (budget: WorkerBudget, comparer: IComparer<'K>, cycle: 'K list -> 'T)
     =
     let gate = obj ()
-    let flights = SortedDictionary<'K, TaskCompletionSource<'T>>(comparer)
-    let edges = SortedDictionary<'K, SortedDictionary<'K, int>>(comparer)
-    let path = AsyncLocal<'K list>()
+    let owner = obj ()
+    let flights = SortedDictionary<'K, WorkerFlight<'K, 'T>>(comparer)
+    let scope = AsyncLocal<WorkerDemandScope option>()
+    let path = AsyncLocal<WorkerFlight<'K, 'T> list>()
+    let mutable captures = 0
+    let mutable demands = 0
+    let mutable resolving = false
 
-    let addEdge parent key =
-        let children =
-            match edges.TryGetValue parent with
-            | true, children -> children
-            | false, _ ->
-                let children = SortedDictionary<'K, int>(comparer)
-                edges.Add(parent, children)
-                children
+    let interrupt () = raise (WorkerCycleInterrupted owner)
 
-        match children.TryGetValue key with
-        | true, count -> children[key] <- count + 1
-        | false, _ -> children.Add(key, 1)
+    let addEdge parent child =
+        let add (entries: Dictionary<WorkerFlight<'K, 'T>, int>) key =
+            match entries.TryGetValue key with
+            | true, count -> entries[key] <- count + 1
+            | false, _ -> entries.Add(key, 1)
 
-    let removeEdge parent key =
-        let children = edges[parent]
-        let count = children[key]
+        add parent.Children child
+        add child.Parents parent
 
-        if count = 1 then
-            children.Remove key |> ignore
-        else
-            children[key] <- count - 1
+    let removeEdge parent child =
+        let remove (entries: Dictionary<WorkerFlight<'K, 'T>, int>) key =
+            let count = entries[key]
 
-        if children.Count = 0 then
-            edges.Remove parent |> ignore
+            if count = 1 then
+                entries.Remove key |> ignore
+            else
+                entries[key] <- count - 1
 
-    // Breadth-first search uses sorted edges and no data-dependent recursion. The returned
-    // closed cycle is rotated to its least key, preserving its real dependency direction.
-    let findCycle parent key =
-        let visited = SortedSet<'K>(comparer)
-        let predecessors = SortedDictionary<'K, 'K>(comparer)
-        let pending = Queue<'K>()
-        visited.Add key |> ignore
-        pending.Enqueue key
+        remove parent.Children child
+        remove child.Parents parent
+
+    // Edges name actual flight generations, not only keys: a failed flight's retiring
+    // waiters cannot introduce an edge into a replacement flight with the same key.
+    let findCycle parent child =
+        let visited = HashSet<WorkerFlight<'K, 'T>>()
+        let predecessors = Dictionary<WorkerFlight<'K, 'T>, WorkerFlight<'K, 'T>>()
+        let pending = Queue<WorkerFlight<'K, 'T>>()
+        visited.Add child |> ignore
+        pending.Enqueue child
         let mutable found = false
 
         while pending.Count > 0 && not found do
             let current = pending.Dequeue()
 
-            if comparer.Compare(current, parent) = 0 then
+            if obj.ReferenceEquals(current, parent) then
                 found <- true
-            else
-                match edges.TryGetValue current with
-                | false, _ -> ()
-                | true, children ->
-                    for child in children.Keys do
-                        if visited.Add child then
-                            predecessors.Add(child, current)
-                            pending.Enqueue child
+            elif current.Running then
+                for next in
+                    current.Children.Keys
+                    |> Seq.sortWith (fun left right -> comparer.Compare(left.Key, right.Key)) do
+                    if next.Running && visited.Add next then
+                        predecessors.Add(next, current)
+                        pending.Enqueue next
 
         if not found then
             None
         else
-            let chain = ResizeArray<'K>()
+            let chain = ResizeArray<WorkerFlight<'K, 'T>>()
             let mutable current = parent
 
-            while comparer.Compare(current, key) <> 0 do
+            while not (obj.ReferenceEquals(current, child)) do
                 chain.Add current
                 current <- predecessors[current]
 
-            chain.Add key
-            let openCycle = chain |> Seq.rev |> Seq.toArray
-            let mutable first = 0
+            chain.Add child
+            Some(chain |> Seq.rev |> Seq.toArray)
 
-            for index in 1 .. openCycle.Length - 1 do
-                if comparer.Compare(openCycle[index], openCycle[first]) < 0 then
-                    first <- index
+    let cycleKeys (nodes: WorkerFlight<'K, 'T> array) =
+        let mutable first = 0
 
-            let rotated =
-                Array.init openCycle.Length (fun index -> openCycle[(first + index) % openCycle.Length])
+        for index in 1 .. nodes.Length - 1 do
+            if comparer.Compare(nodes[index].Key, nodes[first].Key) < 0 then
+                first <- index
 
-            Some(List.ofArray rotated @ [ rotated[0] ])
+        let rotated =
+            Array.init nodes.Length (fun index -> nodes[(first + index) % nodes.Length].Key)
 
-    member _.Demand(cancellation: CancellationToken, key: 'K, compute: unit -> 'T) : 'T =
+        List.ofArray rotated @ [ rotated[0] ]
+
+    // One graph has forward edges and their reverse index. Mark only the cycle and
+    // active consumers; independent completed children keep their full owning products.
+    let markPending (nodes: seq<WorkerFlight<'K, 'T>>) =
+        let pending = Queue<WorkerFlight<'K, 'T>>(nodes)
+        let visited = HashSet<WorkerFlight<'K, 'T>>()
+
+        while pending.Count > 0 do
+            let current = pending.Dequeue()
+
+            if visited.Add current then
+                current.Pending <- true
+                current.Completion.TrySetException(WorkerCycleInterrupted owner) |> ignore
+                current.Completion.Task.Exception |> ignore
+
+                for parent in current.Parents.Keys do
+                    if parent.Running then
+                        pending.Enqueue parent
+
+    let activeScope () =
+        lock gate (fun () ->
+            match scope.Value with
+            | Some current when current.Live ->
+                current.Active <- current.Active + 1
+                demands <- demands + 1
+                current
+            | _ -> invalidOp "a dependency demand requires a live Capture or Resolve scope")
+
+    let demand (cancellation: CancellationToken) (key: 'K) (compute: unit -> 'T) =
         cancellation.ThrowIfCancellationRequested()
+        let currentScope = activeScope ()
         let prior = if isNull (box path.Value) then [] else path.Value
         let parent = List.tryHead prior
-
-        let flight, owns, attached, cycleKeys =
-            lock gate (fun () ->
-                let flight, owns =
-                    match flights.TryGetValue key with
-                    | true, flight -> flight, false
-                    | false, _ ->
-                        let flight =
-                            TaskCompletionSource<'T>(TaskCreationOptions.RunContinuationsAsynchronously)
-
-                        flights.Add(key, flight)
-                        flight, true
-
-                let attached = parent.IsSome && not flight.Task.IsCompleted
-
-                let cycleKeys =
-                    if attached then
-                        let parent = parent.Value
-                        addEdge parent key
-                        findCycle parent key
-                    else
-                        None
-
-                flight, owns, attached, cycleKeys)
+        let mutable attached = None
+        let mutable owned = None
 
         try
-            match cycleKeys with
-            | Some keys -> cycle keys
-            | None when not owns -> budget.Await(cancellation, flight.Task)
-            | None ->
-                try
+            try
+                let flight, owns, detected =
+                    lock gate (fun () ->
+                        match parent with
+                        | Some parent when parent.Pending && not currentScope.Canonical -> interrupt ()
+                        | _ -> ()
+
+                        let flight, owns =
+                            match flights.TryGetValue key with
+                            | true, flight when not (flight.Pending && currentScope.Canonical) -> flight, false
+                            | _ ->
+                                let flight =
+                                    { Key = key
+                                      Completion =
+                                        TaskCompletionSource<'T>(TaskCreationOptions.RunContinuationsAsynchronously)
+                                      Children = Dictionary()
+                                      Parents = Dictionary()
+                                      Running = true
+                                      Pending = false }
+
+                                flights[key] <- flight
+                                owned <- Some flight
+                                flight, true
+
+                        let detected =
+                            match parent with
+                            | Some parent when not flight.Completion.Task.IsCompleted ->
+                                addEdge parent flight
+                                attached <- Some(parent, flight)
+                                findCycle parent flight
+                            | _ -> None
+
+                        if not currentScope.Canonical then
+                            match detected with
+                            | Some nodes -> markPending nodes
+                            | None when flight.Pending ->
+                                match parent with
+                                | Some parent -> markPending [ parent ]
+                                | None -> ()
+                            | None -> ()
+
+                        flight, owns, detected)
+
+                match detected with
+                | Some nodes when currentScope.Canonical -> cycle (cycleKeys nodes)
+                | _ when flight.Pending -> interrupt ()
+                | _ when not owns -> budget.Await(cancellation, flight.Completion.Task)
+                | _ ->
                     let result =
                         budget.Run(
                             cancellation,
                             fun () ->
-                                path.Value <- key :: prior
+                                path.Value <- flight :: prior
 
                                 try
-                                    let value = compute ()
-                                    cancellation.ThrowIfCancellationRequested()
-                                    value
+                                    compute ()
                                 finally
                                     path.Value <- prior
                         )
 
-                    flight.SetResult result
+                    lock gate (fun () ->
+                        cancellation.ThrowIfCancellationRequested()
+
+                        if not currentScope.Live then
+                            invalidOp "a demand escaped its root scope"
+
+                        if flight.Pending then
+                            interrupt ()
+
+                        if prior.IsEmpty && currentScope.Active <> 1 then
+                            invalidOp "a root returned before its child demands drained"
+
+                        flight.Running <- false
+                        flight.Completion.SetResult result)
+
                     result
-                with error ->
-                    lock gate (fun () -> flights.Remove key |> ignore)
-                    flight.SetException error
-                    flight.Task.Exception |> ignore
-                    reraise ()
+            with error ->
+                match owned with
+                | Some flight ->
+                    lock gate (fun () ->
+                        flight.Running <- false
+
+                        if not flight.Pending then
+                            match flights.TryGetValue key with
+                            | true, present when obj.ReferenceEquals(present, flight) -> flights.Remove key |> ignore
+                            | _ -> ()
+
+                        flight.Completion.TrySetException error |> ignore
+                        flight.Completion.Task.Exception |> ignore)
+                | None -> ()
+
+                reraise ()
         finally
-            if attached then
-                lock gate (fun () -> removeEdge parent.Value key)
+            lock gate (fun () ->
+                match attached with
+                | Some(parent, child) -> removeEdge parent child
+                | None -> ()
+
+                currentScope.Active <- currentScope.Active - 1
+                demands <- demands - 1)
+
+    let startScope canonical =
+        lock gate (fun () ->
+            if scope.Value.IsSome then
+                invalidOp "Capture and Resolve are root operations, not nested demands"
+
+            if resolving || (canonical && (captures <> 0 || demands <> 0)) then
+                invalidOp "canonical resolution requires drained captures and exclusive ownership"
+
+            if canonical then
+                resolving <- true
+            else
+                captures <- captures + 1
+
+            let current =
+                { Canonical = canonical
+                  Live = true
+                  Active = 0 }
+
+            scope.Value <- Some current
+            current)
+
+    let finishScope current =
+        lock gate (fun () ->
+            current.Live <- false
+            scope.Value <- None
+
+            if current.Canonical then
+                resolving <- false
+            else
+                captures <- captures - 1
+
+            if current.Active <> 0 then
+                invalidOp "a root scope closed with undrained child demands")
+
+    member _.Demand(cancellation: CancellationToken, key: 'K, compute: unit -> 'T) : 'T =
+        demand cancellation key compute
+
+    /// Compute factories own fresh unpublished state. A cycle discards this attempt,
+    /// including its prefix; the caller resolves it after every capture has drained.
+    member _.Capture(cancellation: CancellationToken, key: 'K, compute: unit -> 'T) : WorkerFlightResult<'T> =
+        cancellation.ThrowIfCancellationRequested()
+        let current = startScope false
+
+        try
+            try
+                WorkerFlightResult.Complete(demand cancellation key compute)
+            with :? WorkerCycleInterrupted as signal when obj.ReferenceEquals(signal.Owner, owner) ->
+                cancellation.ThrowIfCancellationRequested()
+                WorkerFlightResult.NeedsCanonicalResolution
+        finally
+            finishScope current
+
+    /// The existing canonical query owner supplies a new private factory and owns
+    /// receipts/publication. This scope only resolves unfinished coordination.
+    member _.Resolve(cancellation: CancellationToken, key: 'K, compute: unit -> 'T) : 'T =
+        cancellation.ThrowIfCancellationRequested()
+        let current = startScope true
+
+        try
+            budget.RunCanonical(cancellation, fun () -> demand cancellation key compute)
+        finally
+            finishScope current
 
 [<RequireQualifiedAccess>]
 module WorkerBudget =

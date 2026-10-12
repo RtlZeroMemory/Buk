@@ -17,6 +17,16 @@ open Xunit
 type WorkerBudgetTests() =
     let timeout = TimeSpan.FromSeconds 20.0
 
+    let complete =
+        function
+        | WorkerFlightResult.Complete value -> value
+        | WorkerFlightResult.NeedsCanonicalResolution -> invalidOp "expected complete acyclic work"
+
+    let canonical (runner: WorkerSingleFlight<_, _>) cancellation key compute =
+        match runner.Capture(cancellation, key, compute) with
+        | WorkerFlightResult.Complete value -> value
+        | WorkerFlightResult.NeedsCanonicalResolution -> runner.Resolve(cancellation, key, compute)
+
     [<Theory>]
     [<InlineData(16, 16, null, null, 16)>]
     [<InlineData(16, 1, null, null, 1)>]
@@ -228,7 +238,7 @@ type WorkerBudgetTests() =
                 CancellationToken.None,
                 [| 0..31 |],
                 fun _ ->
-                    runner.Demand(
+                    runner.Capture(
                         CancellationToken.None,
                         0,
                         fun () ->
@@ -237,7 +247,7 @@ type WorkerBudgetTests() =
                     )
             )
 
-        Assert.Equal<int array>(Array.create 32 42, results)
+        Assert.Equal<int array>(Array.create 32 42, Array.map complete results)
         Assert.Equal(1, calls)
         Assert.InRange(budget.Peak, 1, jobs)
         Assert.Equal(0, budget.Active)
@@ -248,23 +258,91 @@ type WorkerBudgetTests() =
         let runner = budget.SingleFlight(Comparer<int>.Default, Error)
         use entered = new Barrier(2)
 
-        let results: Result<int, int list> array =
+        let rec body key : Result<int, int list> =
+            runner.Demand(CancellationToken.None, 1 - key, fun () -> body (1 - key))
+
+        let roots = [| 1; 0 |]
+
+        let attempts =
             budget.Map(
                 2,
                 CancellationToken.None,
-                [| 1; 0 |],
+                roots,
                 fun key ->
-                    runner.Demand(
+                    runner.Capture(
                         CancellationToken.None,
                         key,
                         fun () ->
                             Assert.True(entered.SignalAndWait timeout)
-                            runner.Demand(CancellationToken.None, 1 - key, fun () -> invalidOp "duplicate compute")
+                            body key
                     )
             )
 
+        Assert.All(attempts, fun attempt -> Assert.Equal(WorkerFlightResult.NeedsCanonicalResolution, attempt))
+
+        let results =
+            Array.map (fun key -> runner.Resolve(CancellationToken.None, key, fun () -> body key)) roots
+
         Assert.Equal<Result<int, int list> array>([| Error [ 0; 1; 0 ]; Error [ 0; 1; 0 ] |], results)
         Assert.Equal(0, budget.Active)
+
+    [<Theory; InlineData(1); InlineData(2); InlineData(8)>]
+    member _.``overlapping cycles preserve canonical multi-demand root outcomes``(jobs: int) =
+        let budget = WorkerBudget.create 8 jobs
+        let runner = budget.SingleFlight(Comparer<int>.Default, Error)
+        use entered = new Barrier(2)
+        use oneOwned = new ManualResetEventSlim(false)
+
+        let rec body controlled key : Result<int, int list> =
+            let demand key =
+                runner.Demand(CancellationToken.None, key, fun () -> body controlled key)
+
+            match key with
+            | 0
+            | 2 ->
+                if controlled && jobs > 1 then
+                    Assert.True(entered.SignalAndWait timeout)
+
+                if controlled && jobs > 1 && key = 0 then
+                    Assert.True(oneOwned.Wait timeout)
+                    Assert.True(SpinWait.SpinUntil((fun () -> budget.Active = 1), timeout))
+
+                demand 1
+            | 1 ->
+                oneOwned.Set()
+                let first = demand 2
+                let second = demand 0
+
+                match first with
+                | Error _ -> first
+                | Ok _ -> second
+            | _ -> Ok key
+
+        let roots = [| 0; 2 |]
+
+        let attempts =
+            budget.Map(
+                jobs,
+                CancellationToken.None,
+                roots,
+                fun key -> runner.Capture(CancellationToken.None, key, fun () -> body true key)
+            )
+
+        let actual =
+            Array.mapi
+                (fun index attempt ->
+                    match attempt with
+                    | WorkerFlightResult.Complete value -> value
+                    | WorkerFlightResult.NeedsCanonicalResolution ->
+                        runner.Resolve(CancellationToken.None, roots[index], fun () -> body false roots[index]))
+                attempts
+
+        Assert.Equal(0, budget.Active)
+
+        for result in actual do
+            match result with
+            | Error keys -> Assert.Equal<int>([ 1; 2; 1 ], keys)
+            | Ok value -> failwithf "overlapping cycle unexpectedly returned %d" value
 
     [<Fact>]
     member _.``same-worker and child-task cycles retain their real dependency direction``() =
@@ -272,41 +350,33 @@ type WorkerBudgetTests() =
         let runner = budget.SingleFlight(Comparer<int>.Default, Error)
 
         let inlineCycle: Result<int, int list> =
-            runner.Demand(
-                CancellationToken.None,
-                3,
-                fun () ->
-                    runner.Demand(
-                        CancellationToken.None,
-                        1,
-                        fun () ->
-                            runner.Demand(
-                                CancellationToken.None,
-                                2,
-                                fun () -> runner.Demand(CancellationToken.None, 3, fun () -> invalidOp "duplicate")
-                            )
-                    )
-            )
+            canonical runner CancellationToken.None 3 (fun () ->
+                runner.Demand(
+                    CancellationToken.None,
+                    1,
+                    fun () ->
+                        runner.Demand(
+                            CancellationToken.None,
+                            2,
+                            fun () -> runner.Demand(CancellationToken.None, 3, fun () -> invalidOp "duplicate")
+                        )
+                ))
 
         Assert.Equal(Error [ 1; 2; 3; 1 ], inlineCycle)
         let childRunner = budget.SingleFlight(Comparer<int>.Default, Error)
 
         let childCycle: Result<int, int list> =
-            childRunner.Demand(
-                CancellationToken.None,
-                0,
-                fun () ->
-                    let values =
-                        budget.Map(
-                            2,
-                            CancellationToken.None,
-                            [| 1; 2 |],
-                            fun _ -> childRunner.Demand(CancellationToken.None, 0, fun () -> invalidOp "duplicate")
-                        )
+            canonical childRunner CancellationToken.None 0 (fun () ->
+                let values =
+                    budget.Map(
+                        2,
+                        CancellationToken.None,
+                        [| 1; 2 |],
+                        fun _ -> childRunner.Demand(CancellationToken.None, 0, fun () -> invalidOp "duplicate")
+                    )
 
-                    Assert.Equal<Result<int, int list> array>([| Error [ 0; 0 ]; Error [ 0; 0 ] |], values)
-                    values[0]
-            )
+                Assert.Equal<Result<int, int list> array>([| Error [ 0; 0 ]; Error [ 0; 0 ] |], values)
+                values[0])
 
         Assert.Equal(Error [ 0; 0 ], childCycle)
         Assert.Equal(0, budget.Active)
@@ -317,15 +387,15 @@ type WorkerBudgetTests() =
         let runner = budget.SingleFlight(Comparer<int>.Default, fun _ -> -1)
 
         Assert.Throws<InvalidOperationException>(fun () ->
-            runner.Demand(CancellationToken.None, 0, fun () -> invalidOp "first attempt")
+            runner.Capture(CancellationToken.None, 0, fun () -> invalidOp "first attempt")
             |> ignore)
         |> ignore
 
-        Assert.Equal(42, runner.Demand(CancellationToken.None, 0, fun () -> 42))
+        Assert.Equal(42, canonical runner CancellationToken.None 0 (fun () -> 42))
         use cancellation = new CancellationTokenSource()
 
         Assert.ThrowsAny<OperationCanceledException>(fun () ->
-            runner.Demand(
+            runner.Capture(
                 cancellation.Token,
                 1,
                 fun () ->
@@ -335,7 +405,7 @@ type WorkerBudgetTests() =
             |> ignore)
         |> ignore
 
-        Assert.Equal(43, runner.Demand(CancellationToken.None, 1, fun () -> 43))
+        Assert.Equal(43, canonical runner CancellationToken.None 1 (fun () -> 43))
         Assert.Equal(0, budget.Active)
 
     [<Fact>]
@@ -357,7 +427,7 @@ type WorkerBudgetTests() =
                         entered.Signal() |> ignore
 
                         try
-                            runner.Demand(
+                            runner.Capture(
                                 CancellationToken.None,
                                 0,
                                 fun () ->
@@ -365,6 +435,7 @@ type WorkerBudgetTests() =
                                     Assert.True(release.Wait timeout)
                                     invalidOp "shared failure"
                             )
+                            |> complete
                         with error ->
                             failures[index] <- error
                             -1
@@ -381,7 +452,7 @@ type WorkerBudgetTests() =
         Assert.Equal(1, calls)
         Assert.Same(failures[0], failures[1])
         Assert.Equal("shared failure", failures[0].Message)
-        Assert.Equal(42, runner.Demand(CancellationToken.None, 0, fun () -> 42))
+        Assert.Equal(42, canonical runner CancellationToken.None 0 (fun () -> 42))
         Assert.Equal(0, budget.Active)
 
     [<Fact>]
@@ -403,7 +474,7 @@ type WorkerBudgetTests() =
                     [| 0; 1 |],
                     fun index ->
                         if index = 0 then
-                            runner.Demand(
+                            runner.Capture(
                                 CancellationToken.None,
                                 0,
                                 fun () ->
@@ -412,12 +483,14 @@ type WorkerBudgetTests() =
                                     Assert.True(release.Wait timeout)
                                     42
                             )
+                            |> complete
                         else
                             Assert.True(ownerEntered.Wait timeout)
                             waiterEntered.Set()
 
                             try
-                                runner.Demand(cancellation.Token, 0, fun () -> invalidOp "duplicate")
+                                runner.Capture(cancellation.Token, 0, fun () -> invalidOp "duplicate")
+                                |> complete
                             with :? OperationCanceledException ->
                                 waiterFinished.Set()
                                 -1
@@ -434,7 +507,7 @@ type WorkerBudgetTests() =
         Assert.True(run.Wait timeout)
         Assert.Equal<int array>([| 42; -1 |], run.Result)
         Assert.Equal(1, calls)
-        Assert.Equal(42, runner.Demand(CancellationToken.None, 0, fun () -> invalidOp "cached"))
+        Assert.Equal(42, canonical runner CancellationToken.None 0 (fun () -> invalidOp "cached"))
         Assert.Equal(0, budget.Active)
 
     [<Fact>]
@@ -443,9 +516,9 @@ type WorkerBudgetTests() =
         let runner = budget.SingleFlight(Comparer<int>.Default, fun _ -> -1)
 
         for index in 0..11999 do
-            Assert.Equal(index, runner.Demand(CancellationToken.None, index, fun () -> index))
+            Assert.Equal(index, canonical runner CancellationToken.None index (fun () -> index))
 
         for index in 11999..-1..0 do
-            Assert.Equal(index, runner.Demand(CancellationToken.None, index, fun () -> invalidOp "cached"))
+            Assert.Equal(index, canonical runner CancellationToken.None index (fun () -> invalidOp "cached"))
 
         Assert.Equal(0, budget.Active)
