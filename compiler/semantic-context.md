@@ -209,9 +209,10 @@ write log or claim walk. Header-affecting inference remains the global
 `HeaderBodyScc` node (R44/R93); retained bindings measure its per-request cost as
 `binder-header-body-scc`. HIR lowering and verification remain whole-package
 operations, carried with fine-grained dependency recording to PERF-PARALLEL-001.
-The driver exposes `ImportLayer`; connecting it as `LayerTable`'s bottom layer
-is also carried. The current exact key binds its import environment and the
-post-header frontier.
+`CompilationDriver.Imports`, `DriverImportProduct` and `ConsumerBinding` own the
+active import preparation. A frozen whole-closure import bottom layer is carried
+to PERF-PARALLEL-001 (R104/R114). The current exact key binds its import environment
+and the post-header frontier.
 
 For a retained body, layered-store writes are typed `StoreMutation` values with
 locators: root registration ordinals or child-store keys. An entry owns its
