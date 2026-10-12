@@ -135,10 +135,16 @@ reaches consume retention only; they introduce no new evaluation or depth
 attempts. The ordinary outer scope keeps its records across `BeginRequest`,
 as before. Internal products remain outside all query limits. Nested scopes
 restore the enclosing budget even when the callback raises.
+Cancellation still precedes a refused demand's capacity outcome; a canceled hit
+from another scope cannot publish a new current-scope retention record.
 Candidate-only products are swept at outer
 completion, including when a physical-cache hit preserves prior backing. The
-parent releases after its candidates. Integration wires the candidate calls;
-the API and isolation tests belong to the query owner.
+parent releases after its candidates. `CompilerSession.WithCandidate` scopes the
+two authenticated canonical-fix probes, semantic repair and the whole edited
+measurement sequence. Equal complete QueryLimits use Nested; unequal limits
+evaluate through a fresh executor released after the callback. The parent HIR
+is obtained before entering the semantic-repair candidate, and measurement
+releases its independent fresh control rather than the shared parent.
 
 An ordinary body is an Internal query keyed
 `Body:<package>/<declaration stable key>@<input hash>` on this executor (R93).

@@ -40,7 +40,7 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`, `kille
 | P1 | Indicative candidate-only host timing:50k and bsum private edits (`-ViaHost`, heavy.ps1) | done | `ea69b0f9`, N=5 ordinary builds:50k edit median23,186.1837 ms [22,996.2643–23,311.1976], allocation17,220,189,784 bytes; bsum private-edit611.3799 ms [587.3753–664.4399], allocation455,211,480 bytes | Raw `.buk/front2-g4/viahost/results.json`; warm-up discarded, shared machine, phaseSplitExact=false. No SessionEdits/BaselineCompiler, no historical A/B. Own hosts stopped and R13 released; INT/GT4 own combined indication/quiet gates |
 | C3 | Stage-2 fine-grained dependencies and signature-edit fan-out | carried | R93/R104; current fixture header edit recomputes all 4 bodies, private/generic edit binds1 | REPAIR of Body validity/read-answer granularity, PERF-PARALLEL-001 front-end query owner; exact stage 1 remains |
 | Q3 | Explain-borrow on the retained workspace executor | carried | R104/R17 with MIRQ stage 5; final 50k front-end upper bound: bind=1,276 + HIR590/595 ms, N=1 indicative | REPAIR of semantic request lifecycle; PERF-PARALLEL-001 MIRQ/driver owner; no second explanation route |
-| R97 | Nested request accounting, limits and candidate-only retention isolation | integration-only(INT R113 final recheck; R97 wiring) | INT old-code 11/15 (4 failures); first repair 16/16 plus owning 2,953/2,953. A later canceled-hit publication probe failed 0/1; completed Query scope/record repair passes 80/80 Query tests including all 17 R113 rows. Section15 names exact TRXs and the cancellation producer correction | R113 is an existing-owner REPAIR. Final owning recheck pending; 2,414 FRONT2 names plus four explicit MIRQ replacements passed the first recheck. Production candidate wiring is separately lean-optional |
+| R97 | Nested request accounting, limits and candidate-only retention isolation | done (INT R113/R97) | Old scope11/15 (4fail), canceled-publication0/1; fixed80/80 Query including17 R113 rows and finalowning2,954/2,954. R97 four production regions use WithCandidate, focused499/499 passes actual family hits, work/bytes/diagnostics, equal/fallback limits, changed callee rejection and parent isolation | Existing Query owner REPAIR plus focused green candidate wiring, integration-record sections15/16. Full member focus is2,414 direct names plus4 explicit MIRQ replacements, zero unexplained omissions. No candidate speedup/gate claim |
 | R115 | ValueRewrite metadata-plan publication and construction-failure retry | done | Final old-code probes 0/3 (`e61c034983484c6d867e4a6e56d95ee5`), fixed 3/3 (`209e7d4186a44a8e945cb15e6141f0d8`), final focus 2,418/2,418; inventory 75 unique registered CLR store schemas/91 locator-schema pairs after Action negative; replay pricing K2 | One reentrant metadata construction/lookup lock, traversal outside it; missing deferred target BND006, any construction exception clears all plans/dependencies/unsupported entries and preserves failure. Scoped coverage walks requested schema dependencies, including cycles/absent branches |
 | X1 | KILL watch (spec T4.7) | done | Approach1 typed write log + canonical replayCommit stays exact: final replay sweeps/comparator,50k bind=1, full diagnostics ZERO deltas. R115 repairs publication within that approach | No approach 2, no wrong-code deferral. Unsupported sharing misses use the ordinary binder; construction failure remains failure, never identity success |
 
@@ -88,11 +88,11 @@ R104 carries these priced tasks to PERF-PARALLEL-001:
   Handle body recomputes after a legitimate sharing refusal. Exact parity is retained; the
   front-end sharing/translation owner carries the measured remainder.
 
-R97/R113 is explicitly **integration-only and pending**, not a cleared member claim.
-INT probes fresh/nested retention-budget parity after merging this branch and repairs the
-existing request-scope owner if confirmed. R97 production wiring is separately lean-optional
-and may be priced carried by INT. COORD-2's latest ruling says this pending integration proof
-does not block the completed R115/member evidence; INT updates this matrix on the combined tree.
+The member READY checkpoint left R97/R113 explicitly **integration-only and pending**;
+it did not clear that scope. After merging, INT confirmed and repaired the Query budget and
+canceled-record producer, then completed the focused R97 production wiring. Sections15/16
+of the integration record hold the before/fixed/broad proofs and exact test names. The matrix
+above is the final combined-tree disposition; the original member checkpoint remains provenance.
 One replay approach remains; no wrong-code acceptance, weaker verifier or budget increase is carried.
 
 ## Design note

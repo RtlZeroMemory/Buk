@@ -699,4 +699,46 @@ repair, not a second replay approach.
 All **80/80 Query tests** pass after this delta (17 R113 rows), zero skipped,
 TRX `.buk/test-results/e214908b49e0422c986562e5b531c551/k3nig_NULLPTRXDE_2026-10-12_12_28_10_net10.0.trx`.
 The fresh/nested canceled-hit crossing is exactly `third`, retained-queries,
-maximum 1, observed 2. The final expanded owning recheck remains pending.
+maximum 1, observed 2. The final expanded owning recheck on frozen `50bffd26`
+passed **2,954/2,954**, zero skipped, 437.7 s command wall, TRX
+`.buk/test-results/d6a407a14a6b457fb337b3e40fc40514/k3nig_NULLPTRXDE_2026-10-12_12_33_32_net10.0.trx`.
+This is section 14's expanded selection plus the new cancellation probe.
+Grants were refreshed after the last compiler rebuild. R113's finite matrix is
+closed by the final 17 rows, all 80 Query tests and these owning interactions.
+Ordinary nonnested retained records, evaluation/depth semantics, R95 transience,
+R110 retention, R112 authority/policy, large-to-small limits, both 50k pins and
+unchanged output goldens pass. Production R97 wiring is a separate task.
+
+## 16. R97 candidate wiring
+
+CompilerSession.WithCandidate evaluates the existing Candidate constructor in
+the parent's Nested request when the complete QueryLimits records agree; a
+different policy uses a fresh executor, released after the callback. The query
+owner still owns every budget/cache/trace rule. All four owning regions call the
+helper: authenticated iterator and body relation fixes in CanonicalFixes,
+SemanticOperations.applySemanticRepairInSession and the complete edited
+measurement sequence. Original HIR evaluation is outside the nested repair;
+measurement releases only its independent fresh control, and the shared parent
+releases after candidates. No second compilation route or import interface was
+added.
+
+The old release-before-candidate test pattern is deleted. The existing candidate
+parity test now proves one edited function lowers, fewer verification products
+compute than fresh, and the complete work map and object bytes equal fresh. It
+compares the parent's original work/counters, object bytes and diagnostics
+before and after successful, rejected and repeated candidates. MIR-work limits
+0/actual-1/actual compare fresh with both a seeded equal-limit parent and the
+unequal-limit fallback. Changed-callee rejection uses the actual shared scope
+and leaves the original parent accepted. These assertions retain the current
+MirLowered/Verified owners; retired borrow/flow counters are not restored.
+
+Format passed. The compiler/test rebuild passed with zero warnings/errors;
+grants refreshed and prepared 20 libraries. The frozen owning selection
+`FullyQualifiedName~QueryTests|FullyQualifiedName~CompilerCliTests|FullyQualifiedName~SemanticRepair|FullyQualifiedName~Canonical|Category=MirFamily|FullyQualifiedName~MirWorkTests|Slice=architecture|FullyQualifiedName~CompilationDriverTests|FullyQualifiedName~SourceParseTests`
+passed **499/499**, zero skipped, 85.5 s command wall, TRX
+`.buk/test-results/760e8a4507a64ee9b6b2957e2661927a/k3nig_NULLPTRXDE_2026-10-12_13_01_14_net10.0.trx`;
+summary `.buk/int/g5-r97-trx-summary.json`. Inputs stayed frozen during each run.
+R97 wiring is done by this focused green owning change, separately from the
+mandatory R113 repair; no candidate speedup or gate timing is claimed here.
+The large Once/records/diagnostics/indication stage and final pre-check/review/S3
+remain coordinator/successor work. No ViaHost run or full pre-check was started.
