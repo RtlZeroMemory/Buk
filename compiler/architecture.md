@@ -137,3 +137,20 @@ receipts; C native calls/exports still converge on the same MIR, plans, and LLVM
 Every durable boundary has an adversarial verifier. Unsupported shapes fail
 closed. Retained products are complete-identity keyed, atomically published,
 and backed by reclaimable generations.
+
+## Sprint 4 implementation boundary
+
+CompilationDriver is the one phase driver for sessions, roots, source-free
+consumers and libraries. File-relative parse, stable declaration/function keys,
+canonical diagnostic order, function-local MIR identities, content-addressed
+Body products and the MirLowered/Contracts/Verified families are implemented.
+The query executor owns both fresh accounting and retained replay, including
+nested repair candidates; no certificate or alternate lowering route remains.
+
+The [Sprint 4 record](../roadmap/assessments/perf-identity-001/README.md) names
+executed scope and priced carries. HIR remains package-wide; Body dependencies
+bind the complete declaration environment; MIR dense/range shifts miss safely;
+shared-catalog verification is transient; frozen import-bottom-layer wiring and
+per-instance reuse remain later work. MirPhaseChain registers endomorphic passes;
+specialize/primitive remain typed phase transitions. Execution stays serial.
+These limits do not relax authentication, authority, work/capacity or admission.

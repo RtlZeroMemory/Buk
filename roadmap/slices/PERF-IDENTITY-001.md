@@ -10,7 +10,7 @@
 | Unblocks | PERF-PARALLEL-001 |
 | Decisions | ID1, DS1, FP1, CS-NATIVE2 (symbol half) (decided; plan §7 and §10.5) |
 | Profile | stdlib-core |
-| Status | queued (sprint of the accepted [compiler performance plan](../compiler-performance-plan.md); read its §10 rulings first) |
+| Status | landed through PR77 ([owner merge](https://github.com/RtlZeroMemory/Buk/pull/77); this line describes the state after merge). The candidate is currently draft; final pre-check, Tier C reviews, S3 and GT4 remain pending in the [sprint record](../assessments/perf-identity-001/README.md) |
 | Supersedes | [QUERY-DRIVER-001](QUERY-DRIVER-001.md); [COMPILE-SCALE-003](COMPILE-SCALE-003.md) item 8 |
 
 Line numbers are those of `8c1767cb`; re-anchor by function name.
@@ -390,3 +390,21 @@ SemanticGeneric remnants that body products replace.
 
 M1–M2 are landable without M3. If T4.7 falls back to module granularity, the
 50k gate becomes ≤8 s and Sprint 5 proceeds.
+
+## Final scoped dispositions (R104, R108)
+
+The [completion matrices](../assessments/perf-identity-001/README.md#member-results)
+and integration record preserve every executed result. R104 skips separate early
+FRONT2/MIRQ reviews; FINAL-QUERY covers both, alongside the other two independent
+Tier C surfaces. R108 requires an integration PR for the owner's merge; no
+agent land/publish/train or main push. The coordinator runs S3 on the final code
+candidate, then GT4 on that exact commit, then docs-only gate records and Tier A
+review before owner merge. The four-body 50-cycle regression is not the 50k gate.
+
+Exact stage-1 body replay and conservative MIR query families are retained.
+Per-body HIR, fine dependencies, import bottom-layer wiring, total stable MIR
+translation, substitution/instance products and receipt dedup have priced
+REPAIR/NEW dispositions in [PERF-PARALLEL-001](PERF-PARALLEL-001.md#t58-priced-sprint-4-carries).
+The second explain-borrow carry has its own [slice](EXPLAIN-BORROW-QUERY-001.md).
+No confirmed wrong-code acceptance is carried. Phase 2 changes no output golden;
+all 93 common-case diagnostics differences from 68061041 are the phase-1 DS1 set.

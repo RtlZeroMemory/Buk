@@ -648,12 +648,12 @@ implementation, the finite probe matrix is:
 
 | Contract | Scenario | Expected result | Disposition |
 | --- | --- | --- | --- |
-| Independent retention | Parent fills limits 0/1/2/4; candidate uses shared hits or all-new identities | Fresh/nested acceptance and exact first crossing (key, limit, maximum, observed) agree | probe pending |
-| Parent isolation | Candidate-only Demand products followed by another parent demand | Candidate records do not consume the parent's budget; parent work/counters/capacity are restored | probe pending |
-| Cached dependencies | Demand root/child at limit 2, then third key; repeated/diamond dependencies | Every unique reached Demand identity counts, including child work replay, in original trace order | probe pending |
-| QC1 | Internal root/children at zero demand limits | Internal products remain outside retention/evaluation/depth limits | probe pending |
-| Nested lifecycle | Repeated and nested scopes, throwing callback, capacity failure | Independent budgets and exception-safe restoration; candidate-only Internal products sweep at outer completion | probe pending |
-| Ordinary semantics | Existing evaluation/depth/retained-record tests across BeginRequest | No new evaluation/depth attempts from replay; existing nonnested limits remain unchanged | existing combined selection passes; repair recheck pending |
+| Independent retention | Parent fills limits 0/1/2/4; candidate uses shared hits or all-new identities | Fresh/nested acceptance and exact first crossing (key, limit, maximum, observed) agree | done; final17 scope rows/80Query tests below |
+| Parent isolation | Candidate-only Demand products followed by another parent demand | Candidate records do not consume the parent's budget; parent work/counters/capacity are restored | done; final17 scope rows/80Query tests below |
+| Cached dependencies | Demand root/child at limit 2, then third key; repeated/diamond dependencies | Every unique reached Demand identity counts, including child work replay, in original trace order | done; child-prefix/sticky/cancellation probes below |
+| QC1 | Internal root/children at zero demand limits | Internal products remain outside retention/evaluation/depth limits | done; zero-limit Internal probe below |
+| Nested lifecycle | Repeated and nested scopes, throwing callback, capacity failure | Independent budgets and exception-safe restoration; candidate-only Internal products sweep at outer completion | done; final17 scope rows/80Query tests below |
+| Ordinary semantics | Existing evaluation/depth/retained-record tests across BeginRequest | No new evaluation/depth attempts from replay; existing nonnested limits remain unchanged | done; final2,954/2,954 owning recheck below |
 
 R113 is an existing-owner REPAIR if confirmed. Production candidate wiring is
 a separate lean-optional R97 task; its disposition cannot close a failed scope
@@ -742,3 +742,159 @@ R97 wiring is done by this focused green owning change, separately from the
 mandatory R113 repair; no candidate speedup or gate timing is claimed here.
 The large Once/records/diagnostics/indication stage and final pre-check/review/S3
 remain coordinator/successor work. No ViaHost run or full pre-check was started.
+
+## 17. Final integration-only dispositions
+
+INT-g6 continues from clean pushed `3911f37b` (source `1d272814`). Sections
+12–16 retain the original merge, failing-before and repair evidence. The final
+combined dispositions below do not create new runs: `MERGE` is section 14's
+7,851/7,851 TRX `ab924936498341199ffc3deba50821aa`; `OWNING` is section 15's
+2,954/2,954 TRX `d6a407a14a6b457fb337b3e40fc40514`; `CANDIDATE` is section
+16's 499/499 TRX `760e8a4507a64ee9b6b2957e2661927a`. All have zero skips.
+The source-changing R97 delta is covered by CANDIDATE; unchanged Query/body/MIR
+owners retain their earlier executed evidence rather than being rerun without cause.
+
+| Assigned row | Final disposition | Executed owning evidence and limit |
+| --- | --- | --- |
+| AUDIT B6a; MIRQ W.4 | done | MERGE/OWNING: `MirQueryFamilyTests.an aggregate-mode edit script charges every step's mir-work exactly as a clean build`. IncrementalParity.runWithMeasure enables retained workspace checkout for ordinary and aggregate routes; every step compares nonzero complete work and outputs with clean. |
+| DRIVER C1 | done | MERGE/OWNING: `IncrementalParityTests.the comparator detects a stale retained result` asserts the failed build retains its executor and nonzero inference work. `run fails naming the step when a retained observation is stale` proves the negative oracle. |
+| DRIVER C4; FRONT2 I1 | carried, NEW mechanism | No caller supplied a frozen whole-closure bottom layer. R114 deleted the unused type/member, preserving active Imports. T4.10 re-pricing is section 18; PERF-PARALLEL-001 T5.8 owns actual wiring. The predecessor's REPAIR wording referred to the boundary, not an implemented bottom layer. |
+| FRONT F-b2 | done for body frames; bottom-layer carry separate | OWNING: `BodyReplayTests.a body bind changes no package state that replay does not account for`, `the bound-tree rewriter moves every source range a bound function holds`, the complete BodyReuse fact scripts and LayerTable rollback tests. Imports bottom-layer wiring is C4/I1, not claimed done. |
+| SCC F.6 | done | MERGE/OWNING: `MirQueryFamilyTests.an equal-contract body edit infers one component and a contract edit reaches its callers` (1 versus3); `a cached pass replays its work and a declared callee read invalidates only by its kind` (both kinds), and `a recursive component reads pass inputs in either member order and its callers read outputs` (four orders/kinds). |
+| SYMBOLS K.6/RV1.F2/RV1.F3 (R39/R85) | done | MERGE: `NativeSymbolTests.inserting a declaration in one module renames nothing else` now includes closure, defer and generative application; `user functions named like former closure and defer keys build beside them` executes the collision neighbor. ID1/C4 is merged; no duplicated fixture needed. |
+| SYMBOLS INV.5; FP1 obligations | done | The R90/R91 single golden set and decided-delta recomputing proofs (section10) pass unchanged in MERGE/OWNING. Historical member overlays remain evidence in Git; no phase-2 recapture. |
+| MIRID W-scc | done | Kinded Contracts products, equal-contract cutoff and complete request work pass the SCC tests above and final numeric qualifications (section18). |
+| MIRID W-lazy | done through R95 owner | `MirQueryFamilyTests.a function that touches the shared substitution catalog is transient and charges once`, `roots that enter the shared crossing owner are transient`, and `an edited program reused charges exactly what its clean compile charges` (use-cleanup/generic-defer) pass MERGE/OWNING. The final transience/scope mechanism supersedes the phase-1 proposed separate-lazy segment arrangement; no new independent lazy segment is claimed. |
+| MIRID W-tr | measured-short | Registry order, Paranoid hook and kinded cached-pass tests pass. Built-in codegen-ready is uncached, specialize/primitive remain typed whole-program transitions, Instances retains its FIFO package worklist. Finer instance/transform product granularity carries with stage2 to PERF-PARALLEL-001 T5.8/T5.3, priced from MIRQ P.1. |
+| MIRID W-sum | done | MERGE/OWNING `MirWorkTests.each phase's segments compose the request's MIR work for bsum` and `for a corpus sample`, aggregate comparator and final numeric 40 package/target qualifications prove exact own/replayed attribution. The old Std.Kernel library nonclaim is closed within this scope. |
+| MIRQ W.6 | done | OWNING/CANDIDATE: `BodyReuseParityTests.a product kept under large limits is not replayed under smaller ones`; R113 17 finite scope rows and R97 MIR-work equal/fallback boundaries. No smaller policy hits a larger policy's executor. |
+| MIRQ A.1; FRONT2 D6 | body/lowering done; verification measured-short | Section18's actual ordinary-host N=5: bind1/replay4,215, lower1, verify389 with388transient in every 50k edit. Remaining transients/misses are exact measured costs, not an edited-function-only verification claim. GT4 timing/50k heap remains unexecuted. |
+| MIRQ I.1; FRONT2 E1 | done for full diagnostic/output scope | MERGE/OWNING comparator and unchanged PerfParity/native goldens; section19 final full diagnostics versus68061041 and11252dda. |
+| FRONT2 R97; MIRQ Q.2 | done | CANDIDATE actual parent-shared family hits, complete work/object/diagnostic equality, equal/unequal limits and changed-callee rejection; sections15/16 own R113 versus production wiring separately. |
+| SYNTAX all parse sites; SEM420 classification seam | done | MERGE/OWNING/CANDIDATE SourceParse and CompilationDriver root-once/insertion/rebase tests; `GeneratedNameTests.a closure without a generated origin is a compiler invariant failure` passes in the combined selection. Phase1 resolution is preserved, not reimplemented. |
+
+FRONT2's direct-name coverage is 2,414/2,418; all four inherited names were
+deliberate MIRQ replacements and all four current names executed (section14).
+No removed certificate/flow-proof test or owner was restored. Every remaining
+member carry is priced with a REPAIR-versus-NEW verdict in PERF-PARALLEL-001
+T5.8 or EXPLAIN-BORROW-QUERY-001; no confirmed wrong-code acceptance is carried.
+
+## 18. Combined Production metric, host indication and T4.10
+
+The pushed checkpoint for all runs is
+`3911f37b6b758a1119f2cba6339da3b63260a0ec`, tree
+`2234aa8186710d969f0af2ff879268006e83b7ca`; the last code change is
+`1d272814e6937378d53aaf2165600dde8fa0d764`. Tracked inputs, including documents,
+were frozen throughout grants/numeric, the host indication and diagnostics.
+All heavy runs used the one-at-a-time heavy wrapper, inner processor count2,
+MSBuild node reuse disabled and private stores/keys. No real user store was cleared.
+
+Refreshed private grants passed, then `numeric-policy -Strict` passed with
+39 sources, zero violations, 40 qualified package/target products and exact
+mirWork **5,344,379**, distinct **1,019,595**. Base is 5,925,947; reduction
+581,568 (9.81%); gate <=5.5M is met by this deterministic combined measurement.
+Raw `.buk/int/g6-numeric.json`, logs `g6-numeric{,-grants}.log`. This does not
+replace S3's numeric step or quiet-machine protocol M1.
+
+COORD-2 transferred INT-g5's unused R13 reservation. INT-g6 sent HOST START
+with the exact pushed commit and raw path before starting. Command:
+`scale -ViaHost -OrdinaryBuilds -Sizes 50000 -Repeat 5 -SkipRust`.
+Candidate-only ordinary host, baseline profile; round0 discarded, N=5 per
+cell, distinct edit identities, successful runtime/artifact/work checks and
+serving-host route records. No SessionEdits, BaselineCompiler or historical
+image build; no historical host A/B claim. Raw
+`.buk/int/g6-viahost/results.json`, `summary.txt`, log `g6-viahost.log`;
+extraction `.buk/int/g6-host-summary.json` retains counters and per-span ranges.
+
+| Private edit | Median ms | Range ms | Median allocation bytes | Counters in all five samples |
+| --- | ---: | ---: | ---: | --- |
+| 50k | 20,721.2358 | 19,882.5671–20,838.2530 | 12,751,169,232 | demanded4,216/bound1/replayed4,215; lowered1; verified389,388transient |
+| bsum | 675.5431 | 665.1919–741.4637 | 488,920,000 | bound45; lowered82; verified125,72transient |
+
+Indicative/shared machine only. Name-aggregated phase groups may overlap
+(`phaseSplitExact=false`), so no exact wall partition or quiet-machine gate
+result is claimed. 50k median LLVM group9,980.5881ms owns the largest remaining
+edit share; native partition/codegen policy work remains T5.4/T5.5/T5.7.
+All owned hosts stopped; R13 RELEASE was sent after process verification.
+
+T4.10 re-pricing uses these same ordinary edit reports, N=5. Import preparation
+inclusive: 50k median36.3800ms [22.3629–75.8527], bsum37.0536
+[29.6076–37.3766]. Current exclusive medians are:
+
+| Owner span | 50k ms | bsum ms |
+| --- | ---: | ---: |
+| import-wire-closure | 22.7088 | 21.0592 |
+| import-declarations | 6.9123 | 5.4651 |
+| import-wire-merge | 3.2337 | 4.1895 |
+| import-type-catalog | 1.9454 | 1.5756 |
+| import-parse (deleted duplicate root parse) | 0 calls | 0 calls |
+
+R64's historical warm API preparation was about51ms50k/12msbsum; its corpus
+price and DRIVER's duplicate-parse removal remain in the member matrix.
+The windows/routes are not interleaved and support no speed ratio. Whole
+preparation is an upper bound, not isolated bottom-layer savings. T4.10 stays
+measured-short; active Imports preparation remains and new whole-closure
+LayerTable wiring is carried. No unimplemented API was retained.
+
+## 19. Final full diagnostics
+
+The owned detached experiment at `3911f37b` used the existing uncommitted
+SYMBOLS dump patch and corrected DiagPackagesTests helper, built/granted through
+its own harness, then dumped Corpus + pinned BorrowMatrixSample + packages.
+It passed **4,824/4,824**, zero skips, 348.2s test command wall. Original TRX
+`.buk/test-results/c62dc7595f1348c4b273242b04a8154f/k3nig_NULLPTRXDE_2026-10-12_13_40_09_net10.0.trx`
+was copied to `.buk/int/g6-diag-head.trx` before cleanup; actual class/count
+summary `.buk/int/g6-diag-trx-summary.json`, complete log `g6-diag-head.log`.
+Raw final dumps, instrumentation patch and test-assembly hash are preserved.
+
+[The final classification](diagnostic-classification.md) records all35 phase1
+head-only cases. Versus68061041: **45/4,756 corpus and48/3,005 matrix changes**,
+exactly the phase1 DS1 set; all3dogfood/20Std package outcomes remain `ok`.
+Versus11252dda: all4,791corpus/3,005matrix/23packages have **zero differences**,
+zero missing/extra. The comparator checks outcome, IDs, positions, messages,
+related spans and notes; packages were compared separately because the existing
+comparator handles only corpus/matrix. No new phase2 difference or unclassified
+delta exists. No golden was recaptured.
+
+Baseline reuse was qualified by exact tracked corpus discovery at68061041,
+same matrix seedefbff990 and full23package coverage, plus hash equality with
+the independent DIAG parent corpus/matrix dump. The original baseline combined
+run's package-copy helper failure remains failed; its dedicated corrected1/1
+helper rerun supplies only package coverage. Provenance/hashes are in
+`.buk/int/g6-diag-provenance.json`; comparisons `g6-diag-{base,phase1}-compare.md`,
+summary `g6-diag-summary.json`. No historical compiler was rebuilt.
+After preserving data and confirming zero owned processes, INT verified the
+absolute owned experiment target and removed it with git worktree remove.
+
+## 20. Records and final-support boundary
+
+The member matrices, compiler owner docs/architecture, capability ledger,
+roadmap/CONTEXT and scoped QUERY-DRIVER/COMPILE-SCALE item8 closeout are
+reconciled. The draft PR77's landed-through text is prospective owner-merge
+state. All actual carries are priced in PERF-PARALLEL-001 T5.8, with a separate
+EXPLAIN-BORROW-QUERY-001 second-carry/domain-mismatch stub linked in lane C.
+New evidence IDs, including unchanged-state parse evidence, map to exact
+passing tests/TRXs in `.buk/int/evidence-claims.json`; coordinator reconciliation
+against actual full pre-check and S3 names is still required. Std states/evidence
+IDs are unchanged: no Std public API changed and all20 package outcomes match.
+
+COORD-2 confirmed no ruling newer than R117. Coordinator decisions are
+regenerated from the journal, then amended for superseded R105/R106 mechanics,
+R108 publication and R116/R117 worker/coordinator context rules. R117 keeps
+COORD-2; retired INT-g5 is never messaged. The remaining final full pre-check
+requires PRECHECK GO; three independent reviewers and S3 are coordinator-owned.
+No full pre-check, validate, publication, main push or owner merge is claimed
+by these Once results.
+
+## 21. Once checkpoint checks
+
+The records check passed truth/links, format, unchanged build reuse,
+architecture **33/33**, zero skips, ten current locks, scalars and diff-check.
+TRX `.buk/test-results/df2f0ec1c1ef468cb9b927f38dbf8876/k3nig_NULLPTRXDE_2026-10-12_14_02_03_net10.0.trx`,
+log `.buk/int/g6-check-owner-fixed.log`. The first check refused an unregistered
+ledger owner spelling before executing tests; the ledger now keeps its canonical
+registered Service owner, while compiler docs name the actual CompilationDriver.
+No compiler, test, tool, Std or golden input changed after source1d272814.
+The final records receive check/grants/identity at the pushed READY checkpoint;
+their exact identity and subsequent pre-check/review/S3 results are coordinator
+evidence, never inferred from these focused checks.

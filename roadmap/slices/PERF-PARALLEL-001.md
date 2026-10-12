@@ -166,6 +166,39 @@ with a per-partition object cache, so an edit re-emits only its partitions.
   state; record the final numbers in the plan's verification log.
 - **DEPENDS / TIER / SURFACES.** all / C / docs.
 
+### T5.8 Priced Sprint 4 carries
+
+These are actual remainders under PERF-IDENTITY-001 R93/R94/R95/R101/R104/R114,
+not permission to defer wrong-code. The [member matrices](../assessments/perf-identity-001/README.md#member-results)
+retain failed hypotheses, exact scope and historical prices. INT's final N=5
+ordinary-host indication at `3911f37b` is indicative on a shared machine;
+phase-name groups can overlap. Reprice each owning task before implementation.
+The numbers below describe observed cost or an upper bound, not promised savings.
+
+| Carry and owner | REPAIR versus NEW | Observed price and complete owning change |
+| --- | --- | --- |
+| Per-body HIR (FRONT2 D3; front-end/HIR query owner) | REPAIR of existing query granularity | Final 50k HIR lower median 331.9244 ms [241.8235–386.3248], verify 637.0297 [594.0954–742.8908], N=5. Body query must carry admitted lowering/verification with exact dependency/range translation; keep program checks once. Whole-package HIR remains today. |
+| Fine lookup answers and signature fan-out (FRONT2 C1/C3; Body validity owner) | REPAIR of conservative complete-layer validity | Header edit rebinds all 4 fixture bodies; private edit binds 1. Combined bsum private edit binds all 45, lowers 82, verifies 125 (72 transient), N=5; dense/range/environment misses are not isolated dependency cost. Record positive/negative lookup answers, candidate buckets, constants and selected bodies by stable identity/kind; preserve the fresh oracle and fail-closed replay. |
+| Lazy touch/claim recording (FRONT2 K2; body/shape scheduling owner) | REPAIR of recording cost within the existing replay approach | Final member corpus N=1: replay 0.03741988112 ms/body (6,393), bind 0.22622671116 (14,683), keep 0.05550726109 (10,935). Combined 50k bind/replay span median 1,364 ms at 1 bind/4,215 replays. Reprice and remove unnecessary record/copy/claim work while retaining totality, R115 atomic plan publication and unsupported-shape refusal. |
+| Generic Handle sharing refusal (FRONT2 D4; sharing/translation owner) | REPAIR of conservative unsupported sharing translation | Instance-argument fact edit has 3 demands, 2 binds, 1 replay instead of ideal 1/2; one extra unchanged body recompiles with full exact parity. Extend the existing total rewriter only after a shifted re-commit oracle; ordinary binder misses stay exact. |
+| Frozen whole-closure import bottom layer (DRIVER C4/FRONT2 I1; driver/layer owner) | NEW mechanism | Current active Imports is retained; unused ImportLayer API was deleted. Final sf-import-prepare median 36.3800 ms [22.3629–75.8527] at 50k and 37.0536 [29.6076–37.3766] at bsum, N=5. Entire preparation is an upper bound; historical R64 warm preparation was about 51 ms/12 ms in a different API window. Key by complete ordered admitted closure/cohort/target/compiler/root authority and wire the actual LayerTable bottom layer; no dormant API. Predecessor's REPAIR boundary wording is superseded by this distinction. |
+| Total stable MIR translation and sliced environments (MIRQ stage 2/B.1; MIR identity owner) | NEW total identity rewriter | Historical bsum 36/125 verification rows shift imported IDs, whole environment 0/125; 19/82 HIR bodies shift absolute ranges. 50k verification inputs 5,398/5,399 stable. Extend MirIdentityRename with complete maps; unmapped identity refuses reuse. Reuse BodyReuse.encode/decode for declaration-relative positions (R94-a); shifted re-commit oracle must equal fresh MIR/work/admission. |
+| Content-keyed substitution interning (MIRQ R95e; substitution/catalog owner) | NEW query family | Historical priced edit: root 352/5,362 candidates, 2,826 substitution requests/6,708 callback charges; all packages 517/5,921, 5,532/14,958. Final ordinary-host 50k edits verify 389, including 388 transient, in every sample. Remove shared invocation-catalog effects only after total content-keyed products replay exactly; keep R95 transience until then. No isolated wall-time saving is claimed. |
+| Per-instance/finer transform products (MIRQ F.4/MIRID W-tr; MIR phase owner with T5.3) | NEW product granularity over existing typed transitions | Instances keeps one canonical FIFO package worklist; ready-chain registry is implemented, built-in codegen-ready uncached, specialize/primitive typed transitions. Historical one-shot 50k costs: instantiate about 1.1 s, primitive 1.12 s, specialize 0.55 s, ready 0.38 s. Stable application/translation prerequisite; no second scheduler or phase ladder. |
+| Shape pre-pass before P6 (MIRQ E.1; MirVerification) | REPAIR of verifier scheduling | No measured ordinary-source timing win; remaining observable cost is forged-input precedence. Move the existing shape check ahead of refinement with every shape/refinement pair, preserving source-error precedence and admission strength. This is not an unverified acceptance carry. |
+| Keyed work-receipt dedup (MIRQ R101; DRIVER/receipt owner) | NEW receipt representation | IO repeats 4 MirLowered + 6 Verified and Testing 2+2 across Windows/Linux. Premature key sharing made IO Linux recipe 2,898 versus 2,889 (Exact=false). Current target-qualified products keep Production 5,344,379; deduplicate keyed product entries during replay before removing target separation. Host is single-target. |
+| Explain workspace/witness lifecycle (FRONT2 Q3, MIRQ X.1/X.2) | REPAIR, owned by EXPLAIN-BORROW-QUERY-001 | Second carry; separate boundary traversal after build, no isolated timing/golden. Build selects reachable applications; explain scans all materialized applications. [The dedicated slice](EXPLAIN-BORROW-QUERY-001.md) captures today's complete output first and proves the set contract before witness reuse; one renderer, no duplicate implementation here. |
+| Earlier PATH measured-short remainders (T4.11c/d; HIR/binder/flow/reclaim owners with T5.2/T5.3) | REPAIR of remaining work in existing owners, not a new borrow solver | Historical phase1: HIR verify allocation943→813MB, 4.4MB short of its40% target; chained8,0008.95→8.43s, binding14%/flow verification21%/addReclaims14% and LLVM1.25s. Chained-generic exponent0.88 meets its target. These are preserved historical prices, not a final post-query remeasurement; reprice the remaining owner before optimization and retain work/diagnostic/runtime equivalence. |
+
+R97 production candidate wiring is complete and is not a carry. Every carry
+keeps exact outputs, authentication/authority, work/capacity and parent lifetime.
+For each new product mechanism, prove behavioral/negative/boundary cases,
+shifted identity and imported/generic neighbors, cancellation and failed
+publication. Wrong-code findings go to an owning repair before publication.
+Optimization slots use MirPhaseChain registration and kinded reads; no new
+scheduler. Prices and acceptance evidence go in the Sprint 5 matrix, and the
+retained current route is removed only when its replacement is exact.
+
 ## Acceptance (sprint gate)
 
 1. 50k cold with prepared Std ≤8 s (aspiration 5 s); 50k private edit (host) ≤1 s.

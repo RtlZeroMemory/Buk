@@ -91,8 +91,9 @@ from `Imports` on, the imports' identity; never a path, request object or
 dense ID. One envelope: a source rejection is a fingerprinted inner result;
 cancellation, capacity and compiler failures are outer and never cached. The
 base's route differences are explicit `DriverRoute` inputs (session-only
-syntax capacity, FFI treaty authentication, localized failures and MIR reuse
-facts; leaf libraries bind without import selection).
+syntax capacity, FFI treaty authentication and localized failures; leaf
+libraries bind without import selection). MIR reuse now belongs to the shared
+query families rather than route-specific reuse facts.
 The retained workspace executor now also serves the content-addressed `Body`
 family described below. HIR lowering and verification remain package phases;
 persistent query storage remains deferred.
@@ -263,3 +264,26 @@ worker topology. Here executor/capacity/storage means static type and backing
 contracts, declared policy, call-expression identity, and a const-specialized
 capacity when present. Ordinary runtime executor, capacity, allocator, and
 storage values remain HIR/MIR operands and never enter a compilation cache key.
+
+## MIR products on the retained executor
+
+MirLowered(function), Contracts(scc), Verified(function) and registered
+endomorphic phase passes use the same QueryExecutor as Body. Keys contain the
+package/target compile unit, stable FunctionKey or SCC digest and complete input
+fingerprint. Dense IDs and absolute ranges remain in conservative hashes: a
+shift recomputes through the ordinary owner. Total stable MIR translation is
+carried to PERF-PARALLEL-001, not an assumed renaming invariance.
+
+ContractRow and BodyRow reads have distinct kinds. A pass reads its own SCC's
+input, including earlier visited members, and completed external SCC outputs;
+an unfinished external read fails MIR089. Shared-catalog accesses make the
+result and intervening parents transient until the declared catalog-lifetime
+scope. Work folds and replays exactly once there (R95). Old lowering reuse facts,
+borrow/flow certificates and occurrence counters are deleted. The MIR owner is
+[mir.md](mir.md#mir-query-products-and-phase-chain-registry).
+
+The combined host indication proves one body bind and one MIR lowering for the
+50k private edit. It still recomputes 388 transient verifications; HIR remains
+package-wide and bsum dense/range/environment shifts miss conservatively.
+[The sprint record](../roadmap/assessments/perf-identity-001/README.md) separates
+these exact reuse proofs from pending quiet-machine timing and 50k heap gates.

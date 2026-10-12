@@ -31,7 +31,11 @@
 > SemanticGeneric with Paranoid and Shadow modes for tests and S3, defer, reclaim and await facts at
 > SemanticGeneric, dense analysis state, APPFACTS1 and CONFREF1; gate measured after landing
 > under decision GT3, every row met except mirWork, carried to PERF-IDENTITY-001);
-> PERF-IDENTITY-001 is next. The [roadmap](roadmap/roadmap.md) owns the full order.
+> Sprint 4, PERF-IDENTITY-001, lands through owner merge of [PR77](https://github.com/RtlZeroMemory/Buk/pull/77)
+> ([sprint record](roadmap/assessments/perf-identity-001/README.md): exact stage-1 body replay,
+> MIR query families and priced carries). PR77 is currently a draft candidate; final reviews,
+> S3 and quiet-machine GT4 evidence are pending. These landed-through texts describe the state
+> after owner merge. PERF-PARALLEL-001 is next. The [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.

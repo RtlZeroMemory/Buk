@@ -5,8 +5,28 @@ value that reaches an output which must be stable under an unrelated edit (plan 
 §4.5): a symbol, a product/query/store key or fingerprint, `.bki` bytes, diagnostic text,
 diagnostic selection or output order. Line numbers are those of `68061041`. Owners follow
 the sprint partition (journal "Shape", R3) and the coordinator's routing (R60, R62, R66, R68,
-R71). Status `open` means the owning task has not landed; rows the audit judged
-non-leaks are in "Ruled out".
+R71). The site/status columns below are the historical audit at that base;
+`open` there is not a current implementation claim. The final disposition table
+below and each member's completion matrix own the combined result. Rows
+the audit judged non-leaks are in "Ruled out".
+
+## Final combined disposition
+
+The [integration record section17](integration-record.md#17-final-integration-only-dispositions)
+maps the audit obligations to actual combined tests/TRXs; original sites and
+failed hypotheses below remain provenance.
+
+| Audit surface | Final result and evidence |
+| --- | --- |
+| A symbols; C projection identities; B1/B2 syntax; G moved pins | Stable FunctionKeys/ID1, native symbol insertion/collision oracles, file-relative parse/rebase and the once-only FP1 folded golden set pass the combined selections. No member overlay is a second current golden owner. |
+| B3, F4/F5 explain fingerprints/labels | Second carry in [EXPLAIN-BORROW-QUERY-001](../../slices/EXPLAIN-BORROW-QUERY-001.md). Build-reachable versus all-materialized explain applications must be reconciled before Verified witness reuse; current explain output is not claimed rewritten. |
+| B4 own-session products | H2-SCOPE1 binds snapshot, full ImportScope and verification policy; authority-revocation/invalid-policy neighbors pass. Body dependency granularity remains conservative and priced in PERF-PARALLEL-001 T5.8. |
+| B5 complete dense program fingerprints | FP1 decided delta is complete. MIR/instance dense IDs and absolute ranges still cause exact misses, never assumed total translation; the NEW stable rewriter is priced in T5.8. |
+| B6/B7 old borrow/flow certificate keys | The named owners are deleted. Verified(function) uses the shared executor, stable function identity and a complete conservative input hash; substitution/crossing products are transient and exact-work tests pass. Dense-shift/substitution improvements remain priced carries, not retained certificate APIs. |
+| B8/B9/B10 transitive artifact/receipt identities | Stable-key native/projection changes are folded once; unchanged phase-2 native/parity and retained-vs-clean comparator tests pass. Keyed cross-target work-receipt dedup is separately NEW work under R101; current target qualification remains exact. |
+| B11 capacity spelling | DK1 and QC1 driver-key/limit tests pass; R113 adds exact independent nested Demand retention and cached-child first crossings. |
+| D/E diagnostics and ordering | Final complete comparison has exactly the45corpus/48matrix phase1 DS1 changes and zero new phase2/package changes. Invariant-only text retains the existing R60/R62 exception; syntactically undecidable reflective rendering remains NR1-TYPE-AWARE-001, not silently cleared here. |
+| I context lifetime | Driver returns the request executor on failed builds; retained workspace checkout, failure release, cached-generation bound, small-limit separation and candidate parent lifetime pass the owning tests. |
 
 ## Where the unstable values come from
 
