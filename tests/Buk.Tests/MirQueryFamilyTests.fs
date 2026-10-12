@@ -512,6 +512,98 @@ entry = \"src/main.buk\"
             Pipeline.verifiedFingerprint (Helpers.get changed)
         )
 
+    [<Theory; Trait("Category", "MirFamily")>]
+    [<InlineData(false, false)>]
+    [<InlineData(false, true)>]
+    [<InlineData(true, false)>]
+    [<InlineData(true, true)>]
+    member _.``a recursive component reads pass inputs in either member order and its callers read outputs``
+        (reverse: bool, bodyRead: bool)
+        =
+        let left =
+            "func Left(value: i32): i32 { if value == 0 { return 1; } return Right(value - 1); }"
+
+        let right =
+            "func Right(value: i32): i32 { if value == 0 { return 2; } return Left(value - 1); }"
+
+        let source =
+            "module Main; "
+            + (if reverse then right + left else left + right)
+            + "func Caller(value: i32): i32 { return Left(value); } export func Main(): i32 { return Caller(2); }"
+
+        let admitted, _, _ =
+            MirFamilyRun.ready (QueryExecutor()) Production MirPhaseChain.ready source
+
+        let input = Pipeline.value (Helpers.get admitted)
+
+        let rows =
+            input.Functions
+            |> List.map (fun function' -> function'.FunctionId, function')
+            |> Map.ofList
+
+        let members =
+            input.Functions
+            |> List.filter (fun function' ->
+                let key = FunctionKeys.text function'.StableKey
+
+                key.EndsWith("/function/Left", StringComparison.Ordinal)
+                || key.EndsWith("/function/Right", StringComparison.Ordinal))
+            |> List.map _.FunctionId
+            |> Set.ofList
+
+        Assert.Equal(2, members.Count)
+
+        let definitions =
+            input.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let kind = if bodyRead then ChainBody else ChainContract
+        let targets = MirFacts.functionFunctionTargets ignore definitions Map.empty
+        let seen = Collections.Generic.HashSet<FunctionId>()
+        let mutable ownReads = 0
+        let mutable completedOwnReads = 0
+        let mutable externalReads = 0
+
+        let pass =
+            MirQueryFamilyTests.TestPass(
+                "scc-input",
+                CodegenReady,
+                false,
+                true,
+                (fun function' -> targets function' |> List.map (fun target -> target, kind)),
+                fun _ read function' ->
+                    for target in targets function' do
+                        let row = read target kind |> Option.get
+                        let original = Map.find target rows
+
+                        if members.Contains function'.FunctionId && members.Contains target then
+                            ownReads <- ownReads + 1
+
+                            if seen.Contains target then
+                                completedOwnReads <- completedOwnReads + 1
+
+                            Assert.Equal(original.NoAlloc, row.NoAlloc)
+                        else
+                            externalReads <- externalReads + 1
+                            Assert.True(seen.Contains target)
+                            Assert.Equal(not original.NoAlloc, row.NoAlloc)
+
+                    seen.Add function'.FunctionId |> ignore
+
+                    { function' with
+                        NoAlloc = not function'.NoAlloc }
+            )
+
+        let output =
+            MirPhaseChain.apply (MirWork.unmetered ignore ignore) pass input |> Helpers.get
+
+        Assert.Equal(input.Functions.Length, output.Functions.Length)
+        Assert.Equal(2, ownReads)
+        Assert.Equal(1, completedOwnReads)
+        Assert.Equal(2, externalReads)
+
+
     [<Fact; Trait("Category", "MirFamily")>]
     member _.``a pass that reads a function outside its completed callees or its own SCC fails closed``() =
         let source =

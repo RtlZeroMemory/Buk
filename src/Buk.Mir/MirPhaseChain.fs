@@ -145,15 +145,18 @@ module internal MirPhaseChain =
             let members = Set.ofList scc
 
             // The CGSCC rule (R102 c): a completed callee SCC through its output, the own SCC
-            // through the pass's input; anything else is an invariant failure.
+            // through the pass's input, even for a member already rewritten; anything else is
+            // an invariant failure.
             let read target kind =
-                match outputs.TryGetValue target with
-                | true, output -> view kind (Some output)
-                | false, _ when members.Contains target || not (inputs.ContainsKey target) ->
+                if members.Contains target then
                     view kind (Map.tryFind target inputs)
-                | false, _ ->
-                    invalidOp
-                        $"MIR089 pass {name} read function {FunctionId.value target}, which is neither in a completed callee SCC nor in the reader's own SCC"
+                else
+                    match outputs.TryGetValue target with
+                    | true, output -> view kind (Some output)
+                    | false, _ when not (inputs.ContainsKey target) -> None
+                    | false, _ ->
+                        invalidOp
+                            $"MIR089 pass {name} read function {FunctionId.value target}, which is neither in a completed callee SCC nor in the reader's own SCC"
 
             for id in scc do
                 let function' = Map.find id inputs

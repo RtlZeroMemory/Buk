@@ -81,7 +81,7 @@ type QueryTests() =
         Assert.True((queries.TryPeekCompleted key).IsNone)
 
     [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
-    member _.``fresh candidate binding reuses only completed exact input function proofs``() =
+    member _.``fresh candidate binding has identical output and work to a clean session``() =
         let source =
             "module Main; func Leaf(value: i32): i32 { return value + 1; } func Caller(value: i32): i32 { return Leaf(value); } func Stay(value: i32): i32 { return value + 20; } export func Main(): i32 { return Caller(1) + Stay(20); }"
 
@@ -199,10 +199,10 @@ type QueryTests() =
         released.Mir() |> Helpers.get |> ignore
 
     [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
-    member _.``a seeded candidate rejects an unchanged caller whose callee now retains another argument``() =
+    member _.``a candidate rejects an unchanged caller whose callee now retains another argument``() =
         // Choose's result borrows only `left`, so Caller may write `b` while `r` lives.
         // Editing only Choose to return `right` makes Caller's unchanged body a SEM202:
-        // its seeded borrow proof read Choose's relations and must miss.
+        // candidate verification must read Choose's current relations.
         let source =
             "module Main; func Choose(left: Span[u8], right: Span[u8]): Span[u8] { return left; } func Caller(): i32 { let a: [u8; 2] = [1; 2]; var b: [u8; 3] = [3; 3]; let r = Choose(a.AsSpan(), b.AsSpan()); b[0] = 7; if r.Count() == 2 { return 42; } return 0; } export func Main(): i32 { return Caller(); }"
 
@@ -231,7 +231,7 @@ type QueryTests() =
 
         session.CodegenUnit() |> Helpers.get |> ignore
 
-        // The seed is live: an unchanged candidate reuses Caller's proof.
+        // An unchanged repair candidate is admitted before the callee contract edit.
         let unchanged = session.Candidate(snapshotOf source, QueryExecutor(measure = true))
         unchanged.Mir() |> Helpers.get |> ignore
 
