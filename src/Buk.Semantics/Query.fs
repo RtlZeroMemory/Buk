@@ -376,7 +376,6 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
     let mutable replayingQueryWork = false
     // Limit and identity of every distinct charge accumulated in the current request.
     let distinctWork = HashSet<struct (string * string)>()
-    let occurrences = Dictionary<string, int>(StringComparer.Ordinal)
 
     let isUnitRun (charge: WorkCharge) =
         charge.Distinct.IsNone && charge.Amount = charge.Calls
@@ -948,20 +947,6 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         requestWork.Clear()
         distinctWork.Clear()
         appliedQueryWork.Clear()
-        occurrences.Clear()
-
-    /// How many times this request already asked for `name` (0 the first time), then counts this
-    /// one. A product demanded several times in one request with equal inputs (one library
-    /// compiled for two targets) is keyed per occurrence, so each demand charges its work as a
-    /// fresh compute does; the executor charges one query trace once per request (ruling R11).
-    member _.Occurrence(name: string) =
-        let previous =
-            match occurrences.TryGetValue name with
-            | true, value -> value
-            | false, _ -> 0
-
-        occurrences[name] <- previous + 1
-        previous
 
     /// The current request's accumulated work of one limit (0 when nothing was charged).
     member _.RequestWorkTotal(limit: string) =

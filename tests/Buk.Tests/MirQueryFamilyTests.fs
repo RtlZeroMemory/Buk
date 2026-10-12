@@ -45,6 +45,7 @@ module internal MirFamilyRun =
             MirWork.ofExecutor
                 queries
                 CancellationToken.None
+                "test"
                 (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
                 (fun () -> queries.CheckWork(CancellationToken.None, "verify-work", maximum))
 

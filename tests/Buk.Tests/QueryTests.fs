@@ -10,6 +10,40 @@ open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
 
+// Lowering through the MirLowered(function) family on a given executor (PERF-IDENTITY-001 T4.8):
+// one request, inside a query that declares the transient scope, as the driver's phases are.
+module internal QueryLowering =
+    /// The SemanticGeneric body and how many bodies this request lowered (the others were reused).
+    let lowerOn (queries: QueryExecutor) builtins hir =
+        let mutable lowered = 0L
+        queries.BeginRequest()
+        let work = MirWork.ofExecutor queries CancellationToken.None "test" ignore ignore
+
+        let counted =
+            { work with
+                Families =
+                    { new IMirFamilies with
+                        member _.Product<'T>(key: string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                            work.Families.Product(key, compute, fingerprint)
+
+                        member _.MarkTransient() = work.Families.MarkTransient()
+
+                        member _.Count name =
+                            if name = "functions-lowered" then
+                                lowered <- lowered + 1L } }
+
+        let body =
+            queries.EvaluateOrRaise(
+                QueryKey.create ("LowerMir:test@" + string (Guid.NewGuid())),
+                CancellationToken.None,
+                (fun () -> Pipeline.lowerWithWork counted builtins hir),
+                (fun _ -> ContentHash.ofString (string (Guid.NewGuid()))),
+                QueryAccounting.Internal,
+                QueryTransience.Scope
+            )
+
+        body, lowered
+
 [<Trait("Slice", "query")>]
 type QueryTests() =
     [<Fact; Trait("Category", "Query")>]
@@ -85,14 +119,11 @@ type QueryTests() =
         let seededReady = seeded.Mir() |> Helpers.get
         Assert.Equal(Pipeline.verifiedFingerprint coldReady, Pipeline.verifiedFingerprint seededReady)
         Assert.Equal<Map<string, int64>>(cold.Queries.Statistics().RequestWork, seeded.Queries.Statistics().RequestWork)
-        let counts = seeded.Queries.Counters() |> Map.ofList
 
-        // Verification reuse moved to the Verified(function) family on a retained executor
-        // (PERF-IDENTITY-001 T4.8); candidates share it at integration (ruling R97).
-
+        // Lowering and verification reuse moved to the MirLowered and Verified(function) families
+        // on a retained executor (PERF-IDENTITY-001 T4.8); candidates share it at integration
+        // (ruling R97).
         Assert.Equal(4, (Pipeline.value seededReady).Functions.Length)
-        Assert.Equal(4L, counts["instantiated-lowering-attempts"])
-        Assert.Equal(3L, counts["instantiated-lowering-hits"])
 
         Pipeline.tryAdmitCodegenReadyUnchecked id seededReady |> Helpers.get
 
@@ -166,7 +197,6 @@ type QueryTests() =
         seeded.Queries.Release()
         let released = seeded.Candidate(snapshot, QueryExecutor(measure = true))
         released.Mir() |> Helpers.get |> ignore
-        Assert.Equal(0L, (released.Queries.Counters() |> Map.ofList)["instantiated-lowering-hits"])
 
     [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
     member _.``a seeded candidate rejects an unchanged caller whose callee now retains another argument``() =
@@ -240,16 +270,16 @@ type QueryTests() =
             |> Pipeline.codegenReady
             |> Helpers.get
 
-        let original = Pipeline.lowerWithReuse Production None builtins hir |> finish
-        let seed = Pipeline.verifiedReuseFacts original
-        let repeatedGeneric = Pipeline.lowerWithReuse Production seed builtins hir
-        let repeatedCounts = Pipeline.reuseCounts repeatedGeneric |> Map.ofList
+        let retained = QueryExecutor()
+        let originalGeneric, originalLowered = QueryLowering.lowerOn retained builtins hir
+        let original = finish originalGeneric
+        let repeatedGeneric, repeatedLowered = QueryLowering.lowerOn retained builtins hir
 
         let total =
             int64 ((Hir.value hir).Bodies.Length + (Hir.value hir).FunctionTemplates.Length)
 
-        Assert.Equal(total, repeatedCounts["lowering-attempts"])
-        Assert.Equal(total, repeatedCounts["lowering-hits"])
+        Assert.Equal(total, originalLowered)
+        Assert.Equal(0L, repeatedLowered)
         Assert.Equal(Pipeline.fingerprint (Pipeline.lower builtins hir), Pipeline.fingerprint repeatedGeneric)
         let raw = MirLowering.lower builtins hir
 
@@ -280,12 +310,11 @@ type QueryTests() =
             |> Hir.verify builtins
             |> Helpers.get
 
-        let movedFresh = Pipeline.lowerWithReuse Production None builtins moved
-        let movedReused = Pipeline.lowerWithReuse Production seed builtins moved
-        let movedCounts = Pipeline.reuseCounts movedReused |> Map.ofList
+        let movedFresh = Pipeline.lower builtins moved
+        let movedReused, movedLowered = QueryLowering.lowerOn retained builtins moved
         // Locals are numbered per function (PERF-IDENTITY-001 T4.5): a moved package frontier
         // changes no lowered body.
-        Assert.Equal(total, movedCounts["lowering-hits"])
+        Assert.Equal(0L, movedLowered)
         Assert.Equal(Pipeline.fingerprint movedFresh, Pipeline.fingerprint movedReused)
 
         Assert.Equal(
@@ -319,11 +348,10 @@ type QueryTests() =
             ((Hir.value fewerTemps).Bodies |> List.find (fun body -> body.Name = "Later"))
         )
 
-        let fewerFresh = Pipeline.lowerWithReuse Production None builtins fewerTemps
-        let fewerReused = Pipeline.lowerWithReuse Production seed builtins fewerTemps
-        let fewerCounts = Pipeline.reuseCounts fewerReused |> Map.ofList
+        let fewerFresh = Pipeline.lower builtins fewerTemps
+        let fewerReused, fewerLowered = QueryLowering.lowerOn retained builtins fewerTemps
         // Only the edited body lowers again; the bodies after it keep their numbering (T4.5).
-        Assert.Equal(total - 1L, fewerCounts["lowering-hits"])
+        Assert.Equal(1L, fewerLowered)
         Assert.Equal(Pipeline.fingerprint fewerFresh, Pipeline.fingerprint fewerReused)
 
         Assert.Equal(
@@ -344,9 +372,12 @@ type QueryTests() =
             |> Hir.verify builtins
             |> Helpers.get
 
-        let originFresh = Pipeline.lowerWithReuse Production None builtins movedOrigin
-        let originReused = Pipeline.lowerWithReuse Production seed builtins movedOrigin
-        Assert.Equal(total - 1L, (Pipeline.reuseCounts originReused |> Map.ofList)["lowering-hits"])
+        let originFresh = Pipeline.lower builtins movedOrigin
+
+        let originReused, originLowered =
+            QueryLowering.lowerOn retained builtins movedOrigin
+
+        Assert.Equal(1L, originLowered)
         Assert.Equal(Pipeline.fingerprint originFresh, Pipeline.fingerprint originReused)
         let originFreshReady = finish originFresh
         let originReusedReady = finish originReused
@@ -362,88 +393,35 @@ type QueryTests() =
         )
 
     [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
-    member _.``retained flow proofs compare current type and function header meanings``() =
+    member _.``a retained lowering misses exactly the bodies a type or header meaning change reaches``() =
         let source =
             "module Main; struct Cell { Value: i32; } func First(value: i32): i32 { return value; } func Stay(value: i32): i32 { return value + 1; } export func Main(): i32 { return Stay(41); }"
 
-        let compile previous source =
+        let hirOf source =
             let bound = Helpers.bind source |> Helpers.get
             let builtins = Helpers.builtins bound.Module.Context
-            let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+            builtins, Hir.lower bound |> Hir.verify builtins |> Helpers.get
 
-            // SemanticGeneric admission is the one phase that reuses proofs (decision VC1).
-            let instantiated =
-                Pipeline.lowerWithReuse Production previous builtins hir
-                |> Pipeline.instantiateWithWork Production (MirWork.unmetered ignore ignore)
-                |> Helpers.get
-
-            let ready =
-                instantiated
-                |> Pipeline.specialize
-                |> Helpers.get
-                |> Pipeline.primitive
-                |> Helpers.get
-                |> Pipeline.codegenReady
-                |> Helpers.get
-
-            Pipeline.reuseCounts instantiated |> Map.ofList, ready
-
-        let _, original = compile None source
-        let seed = Pipeline.verifiedReuseFacts original
-        compile seed source |> ignore
-
-        for edited, loweringHits in
+        for edited, reusedBodies in
             [ source.Replace("Value: i32", "Value: bool"), 0L
               source.Replace("First(value: i32): i32", "First(value: i64): i64"), 2L
               source.Replace("First(value: i32)", "First(take value: i32)"), 0L
               source.Replace("First(value: i32)", "First(change value: i32)"), 0L ] do
-            let _, fresh = compile None edited
-            let _, reused = compile seed edited
-            Assert.Equal(Pipeline.verifiedFingerprint fresh, Pipeline.verifiedFingerprint reused)
-            Pipeline.tryAdmitCodegenReadyUnchecked id reused |> Helpers.get
+            let retained = QueryExecutor()
+            let builtins, hir = hirOf source
+            QueryLowering.lowerOn retained builtins hir |> ignore
+            let builtins, hir = hirOf edited
+            let reused, lowered = QueryLowering.lowerOn retained builtins hir
 
-            let bound = Helpers.bind edited |> Helpers.get
-            let builtins = Helpers.builtins bound.Module.Context
-            let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
-            let generic = Pipeline.lowerWithReuse Production seed builtins hir
-            let actualHits = (Pipeline.reuseCounts generic |> Map.ofList)["lowering-hits"]
+            let total =
+                int64 ((Hir.value hir).Bodies.Length + (Hir.value hir).FunctionTemplates.Length)
 
             Assert.True(
-                (actualHits = loweringHits),
-                $"expected {loweringHits} lowering hits, got {actualHits}: {edited}"
+                (total - lowered = reusedBodies),
+                $"expected {reusedBodies} reused bodies, got {total - lowered}: {edited}"
             )
 
-    [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
-    member _.``retained flow proofs exclude roots that enter crossing owners``() =
-        let source =
-            "module Main; func First(value: i32): i32 { return value; } func Stay(value: i32): i32 { return value + 1; } interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } func Again(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return Stay(41); }"
-
-        let bound = Helpers.bind source |> Helpers.get
-        let builtins = Helpers.builtins bound.Module.Context
-        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
-
-        // SemanticGeneric admission is the one phase that reuses proofs (decision VC1).
-        let compile previous =
-            let instantiated =
-                Pipeline.lowerWithReuse Production previous builtins hir
-                |> Pipeline.instantiateWithWork Production (MirWork.unmetered ignore ignore)
-                |> Helpers.get
-
-            let ready =
-                instantiated
-                |> Pipeline.specialize
-                |> Helpers.get
-                |> Pipeline.primitive
-                |> Helpers.get
-                |> Pipeline.codegenReady
-                |> Helpers.get
-
-            Pipeline.reuseCounts instantiated |> Map.ofList, ready
-
-        let _, original = compile None
-        let _, repeated = compile (Pipeline.verifiedReuseFacts original)
-        Assert.Equal(Pipeline.verifiedFingerprint original, Pipeline.verifiedFingerprint repeated)
-        Pipeline.tryAdmitCodegenReadyUnchecked id repeated |> Helpers.get
+            Assert.Equal(Pipeline.fingerprint (Pipeline.lower builtins hir), Pipeline.fingerprint reused)
 
     [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
     member _.``fingerprint cancellation cannot export newly admitted phase proofs``() =
@@ -454,7 +432,7 @@ type QueryTests() =
 
         let hir = session.Hir() |> Helpers.get
         let builtins = Helpers.builtins (Hir.value hir).Context
-        let generic = Pipeline.lowerWithReuse Production None builtins hir
+        let generic = Pipeline.lower builtins hir
         let queries = QueryExecutor()
         use cancellation = new CancellationTokenSource()
 
@@ -468,7 +446,6 @@ type QueryTests() =
                 (fun () -> Pipeline.instantiate generic |> Result.map Ok),
                 (function
                 | Ok admitted ->
-                    Assert.True((Pipeline.reuseFacts admitted).IsSome)
                     cancellation.Cancel()
                     Pipeline.fingerprint admitted
                 | Error _ -> failwith "unexpected source rejection")
@@ -477,8 +454,7 @@ type QueryTests() =
         Assert.Equal(Error QueryError.Cancelled, result)
         Assert.True((queries.TryPeekCompleted key).IsNone)
 
-        // The one driver exports reuse facts only from completed phase queries: a MIR demand the
-        // request cancels leaves none behind.
+        // A MIR demand the request cancels completes no phase query.
         use requestCancellation = new CancellationTokenSource()
 
         let cancelled, _ =
@@ -490,7 +466,6 @@ type QueryTests() =
         cancelled.Hir() |> Helpers.get |> ignore
         requestCancellation.Cancel()
         Assert.Equal(Error CompilationCancelled, cancelled.Mir() |> Result.map ignore)
-        Assert.True((cancelled.Driver.ReuseFacts()).IsNone)
 
     [<Fact; Trait("Category", "Query")>]
     member _.``retained MIR source rejection keeps diagnostics and request work``() =

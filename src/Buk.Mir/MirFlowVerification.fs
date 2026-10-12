@@ -58,8 +58,12 @@ type internal MirReadLog() =
 /// under Shadow (ruling R94), the verify-work check a reused product's recomputation charges when
 /// it is compared with the product.
 type internal MirVerifiedFamily =
-    { Families: IMirFamilies
-      Recheck: (unit -> unit) option }
+    {
+        Families: IMirFamilies
+        /// The compile unit's target triple (MirWork.Unit, ruling R101).
+        Unit: string
+        Recheck: (unit -> unit) option
+    }
 
 // The coordinator freezes these catalogs after ordered program checks. Shared crossing
 // and substitution state keep their invocation lifetime; function flow state stays local.
@@ -3703,8 +3707,8 @@ module internal MirFlowVerification =
     /// One SemanticGeneric function's verification as its `Verified(function)` product
     /// (PERF-IDENTITY-001 T4.8): reused when the executor retains a product under the same key,
     /// else computed; `functions-verified` counts computes, transient ones included. The key is
-    /// `Verified:<package>/<function key digest>@<input hash>` (ruling R93), `package` the identity
-    /// package of the program being verified.
+    /// `Verified:<package>@<target>/<function key digest>@<input hash>` (rulings R93, R101),
+    /// `package` the identity package of the program being verified.
     let verifiedFunction
         (family: MirVerifiedFamily)
         (package: string)
@@ -3741,6 +3745,8 @@ module internal MirFlowVerification =
         families.Product(
             "Verified:"
             + package
+            + "@"
+            + family.Unit
             + "/"
             + FunctionKeys.digest function'.StableKey
             + "@"

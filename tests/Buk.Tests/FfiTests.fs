@@ -245,7 +245,7 @@ type FfiTests() =
             queries.BeginRequest()
 
             let work =
-                MirWork.ofExecutor queries System.Threading.CancellationToken.None ignore ignore
+                MirWork.ofExecutor queries System.Threading.CancellationToken.None "test" ignore ignore
 
             let counted =
                 { work with

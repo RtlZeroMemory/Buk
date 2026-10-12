@@ -28,21 +28,9 @@ namespace Buk.Mir
 open Buk.Base
 open Buk.Semantics
 
-// The SemanticGeneric admission product a retained session hands to its next candidate: the
-// lowered bodies. Bounded, immutable and detached from queries, source sessions and mutable
-// catalogs; lowering rechecks current inputs after fresh binding, and this value grants no phase
-// authority. Verification is reused through the Verified(function) query family instead
-// (PERF-IDENTITY-001 T4.8).
-type MirReuseFacts = private MirReuseFacts of MirLowering.LoweredBodies option
-
 type private MirPhaseFacts =
     { Structures: MirFunction -> MirFunctionStructure
       SourceMetadata: UncheckedMir -> MirContracts.SourceMetadata
-      // Whether SemanticGeneric admission retains its facts for the next candidate.
-      Retain: bool
-      // The retained facts: set by SemanticGeneric admission, carried by the later phases.
-      Completed: MirReuseFacts option
-      PendingLowering: MirLowering.LoweredBodies option
       ReuseCounts: (string * int64) list
       // The rejections a Shadow transition recorded while producing this body (check, rejection).
       ShadowRejections: (string * MirRejection) list
@@ -92,21 +80,13 @@ module internal MirAdmission =
         | Production ->
             Some
                 { Families = work.Families
+                  Unit = work.Unit
                   Recheck = None }
         | Shadow _ ->
             Some
                 { Families = work.Families
+                  Unit = work.Unit
                   Recheck = Some work.CheckVerify }
-
-    // Facts of an admitted SemanticGeneric body: the lowered bodies it retains for the next candidate.
-    let private completedGeneric facts =
-        { facts with
-            Completed =
-                if facts.Retain then
-                    Some(MirReuseFacts facts.PendingLowering)
-                else
-                    None
-            PendingLowering = None }
 
     // P6's refinement check at SemanticGeneric: a contract that does not refine what its
     // source states is the program's error, which dominates the verifier's invariant for
@@ -264,23 +244,13 @@ module internal MirAdmission =
                     verifyFresh facts.Structures facts.SourceMetadata verifyWork segment phase builtins authority body)
                 verified)
 
-    // Facts of a SemanticGeneric body whose re-derivation Shadow recorded: nothing is retained.
-    let private uncertified rejections facts =
-        if List.isEmpty rejections then
-            facts
-        else
-            { facts with Completed = None }
-
     /// Lowers verified HIR and produces its body-derived contracts (P3, P3b, P3c and P5:
     /// the summary scheduler is their one producer, decision BA6); the authority keeps each
     /// contract's state for P6.
-    let private lowerWithFacts (work: MirWork) previous retain builtins verifiedHir : MirBody<SemanticGenericState> =
-        let previousLowering =
-            previous |> Option.bind (fun (MirReuseFacts lowered) -> lowered)
-
+    /// Lowering reads and writes MirLowered(function) products through `work`'s families (T4.8).
+    let lowerWithWork (work: MirWork) builtins verifiedHir : MirBody<SemanticGenericState> =
         let lowerAndInfer recorder =
-            let lowered, pending, counts =
-                MirLowering.lowerWithReuseWithWork recorder previousLowering retain builtins verifiedHir
+            let lowered = MirLowering.lowerWithWork recorder builtins verifiedHir
 
             // Contract inference is one program segment until it runs per SCC (T4.11(a)).
             let produced =
@@ -293,10 +263,7 @@ module internal MirAdmission =
                 produced.Body,
                 { Structures = MirFacts.functionStructures ()
                   SourceMetadata = MirContracts.sourceMetadata ()
-                  Retain = retain
-                  Completed = None
-                  PendingLowering = pending
-                  ReuseCounts = counts @ produced.Counts
+                  ReuseCounts = produced.Counts
                   ShadowRejections = []
                   WorkTrace = MirWork.empty }
             )
@@ -304,25 +271,21 @@ module internal MirAdmission =
         let body, trace = MirWork.phase work lowerAndInfer
         withWorkTrace trace body
 
-    let lowerWithWork work builtins verifiedHir =
-        lowerWithFacts work None false builtins verifiedHir
-
     let lower builtins verifiedHir =
         lowerWithWork (MirWork.unmetered ignore ignore) builtins verifiedHir
 
-    /// Lowering that retains its products for the next candidate and reuses the previous
-    /// candidate's, except under Paranoid, which lowers and verifies fresh (decision VC1).
-    let lowerWithReuseWithWork policy work previous builtins verifiedHir =
-        let previous =
-            match policy with
-            | Paranoid -> None
-            | Production
-            | Shadow _ -> previous
-
-        lowerWithFacts work previous true builtins verifiedHir
-
-    let lowerWithReuse policy previous builtins verifiedHir =
-        lowerWithReuseWithWork policy (MirWork.unmetered ignore ignore) previous builtins verifiedHir
+    /// Lowering under a verification policy: Paranoid lowers every body fresh, reusing no
+    /// product (decision VC1); Production and Shadow read the families.
+    let lowerUnderPolicy policy (work: MirWork) builtins verifiedHir =
+        match policy with
+        | Paranoid ->
+            lowerWithWork
+                { work with
+                    Families = (MirWork.unmetered work.Check work.CheckVerify).Families }
+                builtins
+                verifiedHir
+        | Production
+        | Shadow _ -> lowerWithWork work builtins verifiedHir
 
     /// The body-derived contracts projection publishes (P8): each body-bearing function's
     /// and template's relation and access contracts with their states, and each conformance's associated
@@ -404,7 +367,6 @@ module internal MirAdmission =
                     (fun () -> verifyRederivation work.CheckVerify builtins authority body)
                     body)
             |> Result.bind (fun (_, derivationRejections) ->
-                let facts = completedGeneric facts |> uncertified derivationRejections
 
                 MirWork.segment recorder (ProgramWork "instantiate") (fun () ->
                     MirTransforms.instantiateWithWork work.Check builtins body)
@@ -627,10 +589,8 @@ module internal MirAdmission =
     let workTrace (MirBody(_, _, _, facts, _)) = facts.WorkTrace
     let verifiedWorkTrace (VerifiedCodegenReady body) = workTrace body
     let verifiedReuseCounts (VerifiedCodegenReady body) = reuseCounts body
-    let reuseFacts (MirBody(_, _, _, facts, _)) = facts.Completed
     let shadowRejections (MirBody(_, _, _, facts, _)) = facts.ShadowRejections
     let verifiedShadowRejections (VerifiedCodegenReady body) = shadowRejections body
-    let verifiedReuseFacts (VerifiedCodegenReady body) = reuseFacts body
 
     let fingerprint (MirBody(_, _, _, _, digest)) = digest.Value
 

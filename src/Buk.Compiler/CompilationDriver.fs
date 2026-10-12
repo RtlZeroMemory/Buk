@@ -155,8 +155,6 @@ type internal DriverRoute =
         /// Whether failures leave in member-file coordinates (session, leaf library) or in the
         /// package space the consumer routes localize at their own boundary.
         Localized: bool
-        /// Session only: MIR lowering retains its reuse facts (until MIRQ) and reuses these.
-        MirReuse: MirReuseFacts option option
         Spans: DriverSpans
     }
 
@@ -227,7 +225,6 @@ module internal DriverRoute =
         { SyntaxCapacity = false
           Treaties = None
           Localized = false
-          MirReuse = None
           Spans = DriverSpans.consumer }
 
     /// Leaf libraries: member-file failures (the library attributes them to its own sources).
@@ -235,7 +232,6 @@ module internal DriverRoute =
         { SyntaxCapacity = false
           Treaties = None
           Localized = true
-          MirReuse = None
           Spans = DriverSpans.leaf }
 
 [<RequireQualifiedAccess>]
@@ -251,12 +247,13 @@ module internal DriverBindFailure =
 [<RequireQualifiedAccess>]
 module internal DriverWork =
     /// The work checks of a physical compile (R52's one construction site on this base).
-    let ofCompilation (work: CompilationHost.CompilationWork) =
+    let ofCompilation (work: CompilationHost.CompilationWork) (target: string) =
         { Inference = CompilationHost.checkInferenceWork work
           Mir =
             MirWork.ofExecutor
                 work.Queries
                 work.Cancellation
+                target
                 (CompilationHost.checkMirWork work)
                 (CompilationHost.checkVerifyWork work) }
 
@@ -291,7 +288,7 @@ module internal DriverInputs =
            Imports = imports
            ImportScope = lazy []
            Verification = verification work snapshot.Sources
-           Work = DriverWork.ofCompilation work
+           Work = DriverWork.ofCompilation work snapshot.Target.Triple
            LoaderProfile = loaderProfile
            Target = snapshot.Target
            ToolchainIdentity = toolchainIdentity }
@@ -419,8 +416,7 @@ type internal CompilationDriver
               inputs.ToolchainIdentity
               string route.SyntaxCapacity
               string route.Treaties.IsSome
-              string route.Localized
-              string route.MirReuse.IsSome ]
+              string route.Localized ]
             @ inputs.Context
         )
 
@@ -641,15 +637,7 @@ type internal CompilationDriver
                 inputs.Verification.Force()
                 |> Result.map (fun verification ->
                     measure (mirSpan "mir-lower") (fun () ->
-                        match route.MirReuse with
-                        | Some previous ->
-                            Pipeline.lowerWithReuseWithWork
-                                verification.Policy
-                                inputs.Work.Mir
-                                previous
-                                (builtinsOf product)
-                                hir
-                        | None -> Pipeline.lowerWithWork inputs.Work.Mir (builtinsOf product) hir))))
+                        Pipeline.lowerUnderPolicy verification.Policy inputs.Work.Mir (builtinsOf product) hir))))
 
     // Runs one transition under the request's policy (VerificationShadow.transition).
     let transition shape name body step rejections =
@@ -925,29 +913,3 @@ type internal CompilationDriver
         imports ()
         |> Result.bind (Result.mapError UserDiagnostics)
         |> Result.map builtinsOf
-
-    // Snapshot only completed current query backing, including its cancellation and capacity
-    // fence. Observing it never forces a phase or retains this driver in the candidate session.
-    member _.ReuseFacts() =
-        match route.MirReuse with
-        | None -> None
-        | Some _ when not inputs.ImportScope.IsValueCreated -> None
-        | Some _ ->
-            queries.TryPeekCompleted<Result<DriverImportProduct, Diagnostic list>>(QueryKey.create (importsName ()))
-            |> Option.bind Result.toOption
-            |> Option.bind (fun product ->
-                let peek name (facts: 'T -> MirReuseFacts option) =
-                    queries.TryPeekCompleted<Result<'T, Diagnostic list>>(
-                        QueryKey.create (
-                            DriverKey.name name inputs.Package (identityOf product name [ shapeName ExecutableShape ])
-                        )
-                    )
-                    |> Option.bind Result.toOption
-                    |> Option.bind facts
-
-                [ (fun () -> peek "CodegenReadyMir" Pipeline.verifiedReuseFacts)
-                  (fun () -> peek "PrimitiveMir" (fun (body: MirBody<PrimitiveState>) -> Pipeline.reuseFacts body))
-                  (fun () -> peek "SpecializeMir" (fun (body: MirBody<SpecializedState>) -> Pipeline.reuseFacts body))
-                  (fun () ->
-                      peek "InstantiateMir" (fun (body: MirBody<InstantiatedState>) -> Pipeline.reuseFacts body)) ]
-                |> List.tryPick (fun read -> read ()))

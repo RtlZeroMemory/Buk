@@ -290,8 +290,6 @@ type CompilationDriverTests() =
                 && record.Disposition = Recomputed
         )
 
-        Assert.True((cancelled.Driver.ReuseFacts()).IsNone)
-
         // A later request on the same executor and snapshot reuses the completed phases and
         // computes the cancelled one.
         queries.BeginRequest()

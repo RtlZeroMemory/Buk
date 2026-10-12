@@ -4,9 +4,10 @@
 // Preserves ordered operand evaluation, local allocation and source correspondence.
 // Why and how:
 // Mutable drafts remain invocation-local. Each lowered function numbers its locals in
-// its own space (LocalNumbering, PERF-IDENTITY-001 T4.5), so a retained candidate reuses
-// a body whose immutable body/catalog inputs are equal, wherever other bodies moved;
-// source authentication, summaries and admission still run fresh.
+// its own space (LocalNumbering, PERF-IDENTITY-001 T4.5), so a body's lowering is the
+// MirLowered(function) query product of its HIR body and the lowering environment (T4.8),
+// reused wherever other bodies moved; source authentication, summaries and admission still
+// run fresh.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -105,16 +106,6 @@ module internal MirLowering =
           ViewTypeIds: Set<TypeId>
           ViewTypes: Set<TypeId>
           RuntimeHostRoles: Map<FunctionId, RuntimeHostSemanticRoles> }
-
-    // A retained lowering: its input, its output and the work lowering it charged (replayed on reuse).
-    type private LoweredBody =
-        { Input: HirBody
-          Output: MirFunction * MirSourcePoint list
-          Work: WorkCharge list }
-
-    // Admission publishes this bounded immutable product only after the whole
-    // SemanticGeneric phase succeeds. No context, closure or mutable draft escapes.
-    type LoweredBodies = private LoweredBodies of LoweringEnvironment * Map<FunctionId, LoweredBody>
 
     // The local at the root of a place expression (fields and fixed-array elements).
     let rec private placeRoot (expression: HirExpression) =
@@ -5061,7 +5052,7 @@ module internal MirLowering =
                 |> Seq.toList },
         (sourcePoints |> Seq.toList)
 
-    let lowerWithReuseWithWork (recorder: MirWorkRecorder) previous retain builtins (verifiedHir: VerifiedHir) =
+    let lowerWithWork (recorder: MirWorkRecorder) builtins (verifiedHir: VerifiedHir) =
         let hir = Hir.value verifiedHir
         let checkWork = (MirWork.work recorder).Check
 
@@ -5623,39 +5614,34 @@ module internal MirLowering =
 
         let runtimeHostRoles = HirPrimitiveAuthority.runtimeHosts hir.PrimitiveAuthority
 
+        // Everything a body's lowering reads besides the body (MirLowered's input, T4.8).
         let environment =
-            if retain then
-                Some
-                    { UnresolvedTypes = unresolvedTypes
-                      CopyBound = copyBound
-                      Builtins = builtins
-                      NeverType = neverType
-                      StableTypeKeys = hir.StableTypeKeys
-                      FixedArrays = fixedArrays
-                      Types = typeDefinitions
-                      Applications = applications
-                      ApplicationsByKey = applicationsByKey
-                      Fields = fieldDefinitions
-                      Cases = cases
-                      ExactCleanupOwners = exactCleanupOwners
-                      CleanupFunctions = cleanupFunctions
-                      TypeParameters = typeParameters
-                      InterfaceParameters = interfaceParameters
-                      FunctionPassing = functionPassing
-                      PanicFunctions = panicFunctions
-                      PanicInterfaceMethods = panicInterfaceMethods
-                      InterfaceMethods = interfaceMethods
-                      ViewTypeIds = viewTypeIds
-                      ViewTypes = viewTypes
-                      RuntimeHostRoles = runtimeHostRoles }
-            else
-                None
+            { UnresolvedTypes = unresolvedTypes
+              CopyBound = copyBound
+              Builtins = builtins
+              NeverType = neverType
+              StableTypeKeys = hir.StableTypeKeys
+              FixedArrays = fixedArrays
+              Types = typeDefinitions
+              Applications = applications
+              ApplicationsByKey = applicationsByKey
+              Fields = fieldDefinitions
+              Cases = cases
+              ExactCleanupOwners = exactCleanupOwners
+              CleanupFunctions = cleanupFunctions
+              TypeParameters = typeParameters
+              InterfaceParameters = interfaceParameters
+              FunctionPassing = functionPassing
+              PanicFunctions = panicFunctions
+              PanicInterfaceMethods = panicInterfaceMethods
+              InterfaceMethods = interfaceMethods
+              ViewTypeIds = viewTypeIds
+              ViewTypes = viewTypes
+              RuntimeHostRoles = runtimeHostRoles }
 
-        let previousBodies =
-            match previous, environment with
-            | Some(LoweredBodies(previousEnvironment, bodies)), Some current when previousEnvironment = current ->
-                bodies
-            | _ -> Map.empty
+        let environmentDigest =
+            StructuralFingerprint.ofValue environment |> ContentHash.value
+
 
         let failureCatalog = SemanticTypeCatalog.create [] [] []
 
@@ -5696,39 +5682,28 @@ module internal MirLowering =
                 runtimeHostRoles
                 body
 
-        let mutable candidates = Map.empty
-        let mutable attempts = 0L
-        let mutable hits = 0L
+        let families = (MirWork.work recorder).Families
+        let unit = hir.IdentityPackage + "@" + (MirWork.work recorder).Unit
 
-        // A lowered body depends only on its HIR body and the lowering environment: its locals
-        // are numbered in its own space (T4.5), so an equal body under an equal environment
-        // reuses its previous lowering wherever the package's other bodies moved. Each body's
-        // lowering is its own work segment; a reused body replays the work its lowering charged,
-        // so reuse charges exactly what recomputing charges (R11).
+        // MirLowered(function) (PERF-IDENTITY-001 T4.8): a lowered body depends only on its HIR
+        // body and the lowering environment, and its locals are numbered in its own space (T4.5),
+        // so an equal body under an equal environment is the retained product wherever the
+        // package's other bodies moved. The key binds both (dense IDs included: a shift misses,
+        // never hits stale, ruling R94); each body's lowering is its own work segment, and a
+        // reused product replays the work its lowering charged (R11).
         let lowerBody (body: HirBody) =
-            let owner = FunctionWork body.StableKey
+            let input =
+                StructuralFingerprint.ofValue (environmentDigest, body) |> ContentHash.value
 
-            if not retain then
-                MirWork.segment recorder owner (fun () -> lowerBodyFresh body)
-            else
-                attempts <- attempts + 1L
-
-                let current =
-                    match Map.tryFind body.FunctionId previousBodies with
-                    | Some previous when previous.Input = body ->
-                        hits <- hits + 1L
-                        MirWork.replay recorder owner previous.Work
-                        { previous with Input = body }
-                    | _ ->
-                        let output, work =
-                            MirWork.segmentWithCharges recorder owner (fun () -> lowerBodyFresh body)
-
-                        { Input = body
-                          Output = output
-                          Work = work }
-
-                candidates <- Map.add body.FunctionId current candidates
-                current.Output
+            MirWork.segment recorder (FunctionWork body.StableKey) (fun () ->
+                families.Product(
+                    "MirLowered:" + unit + "/" + FunctionKeys.digest body.StableKey + "@" + input,
+                    (fun () ->
+                        families.Count "functions-lowered"
+                        lowerBodyFresh body),
+                    // The product is a function of its key's input.
+                    (fun _ -> ContentHash.ofString input)
+                ))
 
         let loweredTemplates =
             hir.FunctionTemplates
@@ -6506,21 +6481,8 @@ module internal MirLowering =
             MirAsync.withSemanticPlans
                 (lazy (MirMaterialization.semanticClosureTypes lowered semantic.Value))
                 (lazy (MirVerification.semanticPlannedUses checkWork builtins semanticDefinitions.Value lowered))
-                lowered),
-        (environment
-         |> Option.map (fun environment -> LoweredBodies(environment, candidates))),
-        (if retain then
-             [ "lowering-attempts", attempts
-               "lowering-hits", hits
-               "lowering-captured", int64 candidates.Count ]
-         else
-             [])
-
-    let lowerWithReuse previous retain builtins verifiedHir =
-        MirWork.phase (MirWork.unmetered ignore ignore) (fun recorder ->
-            lowerWithReuseWithWork recorder previous retain builtins verifiedHir)
-        |> fst
+                lowered)
 
     let lower builtins verifiedHir =
-        let body, _, _ = lowerWithReuse None false builtins verifiedHir
-        body
+        MirWork.phase (MirWork.unmetered ignore ignore) (fun recorder -> lowerWithWork recorder builtins verifiedHir)
+        |> fst

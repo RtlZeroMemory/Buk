@@ -26,8 +26,9 @@ type IMirWorkCapture =
     abstract Replay: WorkCharge list -> unit
 
 /// The MIR query families of one request (PERF-IDENTITY-001 T4.8): a family product is an
-/// executor query keyed by a stable function key, its input hash and its occurrence in the request
-/// (`QueryExecutor.Occurrence`), whose work the executor captures and replays on reuse (R11). Outside a request, every product is computed in place.
+/// executor query keyed by the compile unit, a stable function key and its input hash, whose work
+/// the executor captures and replays on reuse (R11). Outside a request, every product is computed
+/// in place.
 type IMirFamilies =
     /// The product of `key`: reused when the executor retains it, else computed.
     abstract Product<'T> : key: string * compute: (unit -> 'T) * fingerprint: ('T -> ContentHash) -> 'T
@@ -41,10 +42,17 @@ type IMirFamilies =
 /// verify-work Production skips (`CheckVerify`, decision VC1), trace capture and replay, and the
 /// request's query families.
 type MirWork =
-    { Check: unit -> unit
-      CheckVerify: unit -> unit
-      Traces: IMirWorkCapture
-      Families: IMirFamilies }
+    {
+        Check: unit -> unit
+        CheckVerify: unit -> unit
+        Traces: IMirWorkCapture
+        Families: IMirFamilies
+        /// The compile unit's target triple. Family keys read `<Family>:<package>@<target>/...`
+        /// (ruling R101): work receipts and their attribution are per (package, target), so a
+        /// target-independent body compiled for two targets in one request is two products, each
+        /// charged by its own compile.
+        Unit: string
+    }
 
 /// Who a segment's work belongs to: one function's product (by its stable key, R52), or a named
 /// program-wide product.
@@ -72,8 +80,9 @@ type MirWorkRecorder =
 module MirWork =
     /// The work of a request served by `queries`: the given charges, captured and replayed by the
     /// executor (a replay that crosses capacity raises exactly as the recomputation's charge).
-    let ofExecutor (queries: QueryExecutor) (cancellation: CancellationToken) check checkVerify =
-        { Check = check
+    let ofExecutor (queries: QueryExecutor) (cancellation: CancellationToken) unit check checkVerify =
+        { Unit = unit
+          Check = check
           CheckVerify = checkVerify
           Traces =
             { new IMirWorkCapture with
@@ -85,7 +94,7 @@ module MirWork =
             { new IMirFamilies with
                 member _.Product<'T>(key: string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
                     queries.EvaluateOrRaise(
-                        QueryKey.create<'T> (key + "#" + string (queries.Occurrence key)),
+                        QueryKey.create<'T> key,
                         cancellation,
                         compute,
                         fingerprint,
@@ -98,7 +107,8 @@ module MirWork =
 
     /// Work outside a request (tests and tools): the given charges; traces are empty.
     let unmetered check checkVerify =
-        { Check = check
+        { Unit = ""
+          Check = check
           CheckVerify = checkVerify
           Traces =
             { new IMirWorkCapture with

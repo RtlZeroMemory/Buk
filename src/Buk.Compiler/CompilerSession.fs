@@ -9,7 +9,7 @@
 // Document mutation is locked; each session holds one immutable workspace snapshot while
 // QueryExecutor owns caching, dependency tracking, cancellation and query limits. The driver runs
 // on the session route (R21): package-wide syntax capacity, FFI treaty authentication, localized
-// failures and MIR reuse facts for candidates are session-only inputs of the same phases.
+// failures are session-only inputs of the same phases.
 namespace Buk.Compiler
 
 open System.Threading
@@ -95,8 +95,7 @@ type internal CompilerSession
             QueryExecutor
                 -> WorkspaceSnapshot
                 -> Result<FfiBindgen.CapturedAuthorities, CompilerFailure>
-                -> Result<FfiBindgen.CapturedAuthorities * SourceFreeConsumerImports, CompilerFailure>,
-        ?previousMir: MirReuseFacts
+                -> Result<FfiBindgen.CapturedAuthorities * SourceFreeConsumerImports, CompilerFailure>
     ) =
     let cancellation = request.Cancellation
 
@@ -123,7 +122,8 @@ type internal CompilerSession
         queries.CheckWork(cancellation, "verify-work", queries.Limits.MaxMirWork)
 
     // The MIR work capability of this session's requests (ruling R52).
-    let mirWork = MirWork.ofExecutor queries cancellation checkMirWork checkVerifyWork
+    let mirWork =
+        MirWork.ofExecutor queries cancellation snapshot.Target.Triple checkMirWork checkVerifyWork
 
     // MIR supplies the conflicts and their source ranges; MirSourceDiagnostics names them.
     // Source names only improve display and never change borrow admission.
@@ -154,7 +154,7 @@ type internal CompilerSession
 
     // The one driver on the session route (R21): the session alone checks the package-wide syntax
     // capacity, authenticates FFI treaties, explains a binding rejection by missing captured
-    // authority, localizes its failures and retains MIR reuse facts for its candidates.
+    // authority and localizes its failures.
     // The scope the session's imports are prepared under: the root's authority scopes and every
     // grant and receipt image the capture read (so the dependencies' authority too).
     let importScope =
@@ -209,7 +209,6 @@ type internal CompilerSession
             { SyntaxCapacity = true
               Treaties = Some snapshot
               Localized = true
-              MirReuse = Some previousMir
               Spans = DriverSpans.session }
         )
 
@@ -231,7 +230,7 @@ type internal CompilerSession
     /// A session of another snapshot of this package (a candidate repair) that binds through the
     /// same route as this one, with its own query executor.
     member _.Candidate(candidate: WorkspaceSnapshot, candidateQueries: QueryExecutor) =
-        CompilerSession(candidate, candidateQueries, request, dependencyImports, ?previousMir = driver.ReuseFacts())
+        CompilerSession(candidate, candidateQueries, request, dependencyImports)
 
     member _.BorrowDiagnostics(body) =
         query

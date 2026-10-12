@@ -14,6 +14,7 @@
 // of a whole compilation session and replays them in a fresh request.
 namespace Buk.Tests
 
+open System
 open System.IO
 open System.Threading
 open Buk.Base
@@ -55,21 +56,25 @@ module internal MirWorkCheck =
     let segmentCharges (trace: MirWorkTrace) =
         trace.Segments |> List.collect _.Charges
 
-    /// One lowering of `hir` under a fresh request whose mir-work is capped at `maximum`, after
-    /// `prefix` units of earlier mir-work: the body (or the capacity crossing) and the request's
-    /// mir-work.
-    let loweringWith (wrap: MirWork -> MirWork) maximum prefix previous builtins hir =
-        let queries =
-            QueryExecutor(
-                { QueryLimits.defaults with
-                    MaxMirWork = maximum }
-            )
+    /// An executor whose requests cap mir-work at `maximum`.
+    let executor maximum =
+        QueryExecutor(
+            { QueryLimits.defaults with
+                MaxMirWork = maximum }
+        )
+
+    /// One lowering of `hir` in a new request whose mir-work is capped at `maximum`, after
+    /// `prefix` units of earlier mir-work, on `retained` (whose MirLowered products it reuses)
+    /// or on a fresh executor: the body (or the capacity crossing) and the request's mir-work.
+    let loweringWith (wrap: MirWork -> MirWork) maximum prefix (retained: QueryExecutor option) builtins hir =
+        let queries = retained |> Option.defaultWith (fun () -> executor maximum)
+        queries.BeginRequest()
 
         let mutable body = None
 
         let result =
             queries.Evaluate(
-                QueryKey.create<int> "lowering",
+                QueryKey.create<int> ("lowering@" + string (Guid.NewGuid())),
                 CancellationToken.None,
                 (fun () ->
                     for _ in 1L .. prefix do
@@ -79,13 +84,16 @@ module internal MirWorkCheck =
                         MirWork.ofExecutor
                             queries
                             CancellationToken.None
+                            "test"
                             (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
                             ignore
                         |> wrap
 
-                    body <- Some(Pipeline.lowerWithReuseWithWork Production work previous builtins hir)
+                    body <- Some(Pipeline.lowerWithWork work builtins hir)
                     (Ok 0: Result<int, string>)),
-                ContentHash.ofString << string
+                ContentHash.ofString << string,
+                QueryAccounting.Demand,
+                QueryTransience.Scope
             )
 
         let work =
@@ -98,47 +106,38 @@ module internal MirWorkCheck =
         | Error(Capacity capacity) -> Error capacity
         | Error other -> failwithf "unexpected lowering outcome %A" other
 
-    let lowering maximum prefix previous builtins hir =
-        loweringWith id maximum prefix previous builtins hir
+    let lowering maximum prefix retained builtins hir =
+        loweringWith id maximum prefix retained builtins hir
 
-    /// `work` counting the captured segments it replays.
-    let countingReplays (replays: int ref) (work: MirWork) =
+    /// `work` counting the family products it demands (computed or reused).
+    let countingDemands (demands: int ref) (work: MirWork) =
         { work with
-            Traces =
-                { new IMirWorkCapture with
-                    member _.Capture<'T>(compute: unit -> 'T) = work.Traces.Capture compute
+            Families =
+                { new IMirFamilies with
+                    member _.Product<'T>(key: string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                        demands.Value <- demands.Value + 1
+                        work.Families.Product(key, compute, fingerprint)
 
-                    member _.Replay charges =
-                        replays.Value <- replays.Value + 1
-                        work.Traces.Replay charges } }
+                    member _.MarkTransient() = work.Families.MarkTransient()
+                    member _.Count name = work.Families.Count name } }
 
     /// The request limit of the lowering tests.
     let maximum = 1000000
 
-    /// A source's verified HIR and the retained facts of one complete Production candidate whose
-    /// lowering ran under a request capped at `maximum` (a replay keeps the cap it was recorded
-    /// under, so a seed and its reuse share the request limits, as one host's requests do).
+    /// A source's verified HIR and an executor that retains its MirLowered products from one
+    /// lowering under a request capped at `maximum` (a replay keeps the cap it was recorded under,
+    /// so a seed and its reuse share the request limits, as one host's requests do, R74).
     let seeded source =
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let retained = executor maximum
 
-        let generic, _ =
-            lowering maximum 0L None builtins hir
-            |> Result.defaultWith (failwithf "seed lowering crossed %A")
+        lowering maximum 0L (Some retained) builtins hir
+        |> Result.defaultWith (failwithf "seed lowering crossed %A")
+        |> ignore
 
-        let ready =
-            generic
-            |> Pipeline.instantiate
-            |> Helpers.get
-            |> Pipeline.specialize
-            |> Helpers.get
-            |> Pipeline.primitive
-            |> Helpers.get
-            |> Pipeline.codegenReady
-            |> Helpers.get
-
-        builtins, hir, Pipeline.verifiedReuseFacts ready
+        builtins, hir, Some retained
 
     /// The work traces of a whole compilation session's MIR phases, in phase order.
     let sessionTraces (session: CompilerSession) =
@@ -233,14 +232,8 @@ type MirWorkTests() =
         let reused, reusedWork =
             MirWorkCheck.lowering MirWorkCheck.maximum 0L seed builtins hir |> Helpers.get
 
-        let counts = Pipeline.reuseCounts reused |> Map.ofList
-
-        let total =
-            int64 ((Hir.value hir).Bodies.Length + (Hir.value hir).FunctionTemplates.Length)
-
         // Every body is reused, and the reuse replays the work its lowering charged (at
         // 68061041 the reused candidate charged only contract inference).
-        Assert.Equal(total, counts["lowering-hits"])
         Assert.True(freshWork > 0L)
         Assert.Equal(freshWork, reusedWork)
         Assert.Equal(Pipeline.workTrace fresh, Pipeline.workTrace reused)
@@ -273,10 +266,10 @@ type MirWorkTests() =
         for crossing in [ 1L; lowered / 2L; lowered; min (lowered + 1L) total; total ] do
             let prefix = room + total - crossing + 1L
             let freshCrossing = MirWorkCheck.lowering maximum prefix None builtins hir
-            let replays = ref 0
+            let demands = ref 0
 
             let reusedCrossing =
-                MirWorkCheck.loweringWith (MirWorkCheck.countingReplays replays) maximum prefix seed builtins hir
+                MirWorkCheck.loweringWith (MirWorkCheck.countingDemands demands) maximum prefix seed builtins hir
 
             match freshCrossing, reusedCrossing with
             | Error fresh, Error reused ->
@@ -284,8 +277,8 @@ type MirWorkTests() =
                 Assert.Equal("mir-work", fresh.Limit)
                 Assert.Equal(int64 maximum + 1L, reused.Observed)
 
-                // A crossing inside the bodies' lowering is raised by the replay that crosses: no
-                // later body is reused (or lowered) after it.
+                // A crossing inside the bodies' lowering is raised by the product whose replay
+                // crosses: no later body is demanded after it.
                 if crossing <= lowered then
                     let crossingBody =
                         functionSegments
@@ -293,7 +286,7 @@ type MirWorkTests() =
                         |> List.tail
                         |> List.findIndex (fun charged -> charged >= crossing)
 
-                    Assert.Equal(crossingBody + 1, replays.Value)
+                    Assert.Equal(crossingBody + 1, demands.Value)
             | other -> failwithf "unit %d: expected both to cross, got %A" crossing other
 
         Assert.True((MirWorkCheck.lowering maximum room seed builtins hir).IsOk)
@@ -347,7 +340,7 @@ type MirWorkTests() =
             QueryKey.create<int> "nested",
             CancellationToken.None,
             (fun () ->
-                let work = MirWork.ofExecutor queries CancellationToken.None check ignore
+                let work = MirWork.ofExecutor queries CancellationToken.None "test" check ignore
 
                 let (), phase =
                     MirWork.phase work (fun recorder ->

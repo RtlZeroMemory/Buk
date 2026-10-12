@@ -12,24 +12,14 @@ open Buk.Semantics
 
 type MirBody<'phase>
 type VerifiedCodegenReady
-type MirReuseFacts
 
 module internal MirAdmission =
+    /// Lowering whose bodies are MirLowered(function) products of `work`'s families (T4.8).
     val lowerWithWork: MirWork -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
     val lower: BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
 
-    /// Lowering that retains its products for the next candidate and reuses the previous
-    /// candidate's, except under Paranoid, which lowers and verifies fresh (decision VC1).
-    val lowerWithReuse:
-        VerificationPolicy -> MirReuseFacts option -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
-
-    val lowerWithReuseWithWork:
-        VerificationPolicy ->
-        MirWork ->
-        MirReuseFacts option ->
-        BuiltinTypes ->
-        VerifiedHir ->
-            MirBody<SemanticGenericState>
+    /// Lowering under a verification policy: Paranoid lowers every body fresh (decision VC1).
+    val lowerUnderPolicy: VerificationPolicy -> MirWork -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
 
     val contracts: MirBody<SemanticGenericState> -> ContractTable
 
@@ -95,8 +85,6 @@ module internal MirAdmission =
 
     val verifiedWorkTrace: VerifiedCodegenReady -> MirWorkTrace
     val verifiedReuseCounts: VerifiedCodegenReady -> (string * int64) list
-    val reuseFacts: MirBody<'phase> -> MirReuseFacts option
-    val verifiedReuseFacts: VerifiedCodegenReady -> MirReuseFacts option
 
     /// The rejections a Shadow transition recorded while producing this body: the check that
     /// rejected (a phase name, or `SemanticGeneric-derivation`) and its rejection.
