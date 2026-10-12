@@ -26,8 +26,8 @@ type IMirWorkCapture =
     abstract Replay: WorkCharge list -> unit
 
 /// The MIR query families of one request (PERF-IDENTITY-001 T4.8): a family product is an
-/// executor query keyed by a stable function key and its input hash, whose work the executor
-/// captures and replays on reuse (R11). Outside a request, every product is computed in place.
+/// executor query keyed by a stable function key, its input hash and its occurrence in the request
+/// (`QueryExecutor.Occurrence`), whose work the executor captures and replays on reuse (R11). Outside a request, every product is computed in place.
 type IMirFamilies =
     /// The product of `key`: reused when the executor retains it, else computed.
     abstract Product<'T> : key: string * compute: (unit -> 'T) * fingerprint: ('T -> ContentHash) -> 'T
@@ -85,7 +85,7 @@ module MirWork =
             { new IMirFamilies with
                 member _.Product<'T>(key: string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
                     queries.EvaluateOrRaise(
-                        QueryKey.create<'T> key,
+                        QueryKey.create<'T> (key + "#" + string (queries.Occurrence key)),
                         cancellation,
                         compute,
                         fingerprint,

@@ -3660,9 +3660,7 @@ module internal MirFlowVerification =
             while pending.Count > 0 do
                 let value = pending.Pop()
 
-                match value.Kind with
-                | MirClosedThunk(target, _, _, _, _) -> found.Add target |> ignore
-                | _ -> ()
+                MirValue.closedThunkTarget value |> Option.iter (found.Add >> ignore)
 
                 for child in MirValue.children value do
                     pending.Push child
