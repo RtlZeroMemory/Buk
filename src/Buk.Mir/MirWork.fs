@@ -32,6 +32,9 @@ type IMirWorkCapture =
 /// work outside a request compute every product in place and never spell its key (rulings R93 and
 /// K2: no retention cost where nothing is retained).
 type IMirFamilies =
+    /// The executor's existing retention decision. Identity preparation and read logs are
+    /// required only when a product can survive this request.
+    abstract Retained: bool
     /// The product of `key`: reused when the executor retains it, else computed. `key` (and the
     /// input hash it spells) and `fingerprint` are evaluated only when products are retained.
     abstract Product<'T> : key: (unit -> string) * compute: (unit -> 'T) * fingerprint: ('T -> ContentHash) -> 'T
@@ -87,6 +90,7 @@ module MirWork =
     // Families that compute every product in place (`count` receives the request statistics).
     let private inPlace count =
         { new IMirFamilies with
+            member _.Retained = false
             member _.Product<'T>(_: unit -> string, compute: unit -> 'T, _: 'T -> ContentHash) = compute ()
             member _.MarkTransient() = ()
             member _.Count name = count name }
@@ -108,6 +112,8 @@ module MirWork =
           Families =
             if queries.Retained then
                 { new IMirFamilies with
+                    member _.Retained = queries.Retained
+
                     member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
                         queries.EvaluateOrRaise(
                             QueryKey.create<'T> (key ()),

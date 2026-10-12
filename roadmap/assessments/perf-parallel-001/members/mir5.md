@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member MIR5: completion matrix
 
-MIR5-g3 is the sole writer in `F:/Buk-worktrees/perf-parallel-001-mir5`,
+MIR5-g4 is the sole writer in `F:/Buk-worktrees/perf-parallel-001-mir5`,
 branch `slice/perf-parallel-001-mir5`, starting at
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. Tier C surface: MIR query
 families, translation, verification and parallel MIR. The coordinator owns
@@ -48,11 +48,12 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 | ID.4 | Declaration/body-relative positions through the existing `BodyReuse.encode/decode` owner (R94-a) | open | Imported/source/generated metadata shifts exactly; unsupported positions refuse reuse |
 | ID.coordinates | S5-R21 mirror the FRONT5-owned SourceCoordinates descriptor at HIR-to-MIR | implemented-unverified (R29 guard/classification open) | Copied only exact corrected source regions at FRONT5 `94b677852d9cbd273591b972a807776a1b762334`; matching UncheckedMir/MirLowering transport passes 12/12 focus, 529/529 neighbors and separate InterfaceRequest4/4. Generated/template/source-free/colliding-declaration descriptors and actual earlier-body edit HIR/local/range/MIR-sourcepoint translation equal fresh lowering. S5-R29 assigns the single retained-only producer guard to FRONT5; consume that settled seam before exact new-field classification and R23's consolidated refresh. Provisional whole-map alias rewrites remain forbidden; no second relativizer or fabricated origin |
 | ID.retention | S5-R16/R29 one-shot metadata and local-walk cost | dependency(FRONT5 guard); pricing open | Source trace shows SourceBodies/Spans/SourceCoordinates are retention inputs with no ordinary native/verifier reads. FRONT5 guards the existing BodyReuseInputs.Queries.Retained producer and empty-map construction; no new flag/signature/route. StableFunctionKeys aliases the same lazy programFunctionKeys consumed by every body's and slot's native StableKey, preserving mandatory validation. G4 must prove no one-shot products/source maps and exact outputs/work/admission, price incremental imported-key completion and extra local-only typed-walk reconstruction; no price or saving is claimed yet |
+| ID.capability | S5-R33 expose the existing MIR family retention decision before identity preparation | implemented-unverified (product integration open) | `IMirFamilies.Retained` mirrors the existing `QueryExecutor.Retained` branch; in-place/unmetered false; all seven implementations migrated. Positive coordinate fixtures use independently empty retained observing binders and release them. Own focused 322/322, zero skips, TRX `20de8bf145e14eadb49ee237f4000cd7` includes explicit one-shot/retained/unmetered state assertions, six key/coordinate facts and existing query/family/work/FFI/raw-HIR neighbors. This does not implement stable products, certify the pending FRONT guard or claim zero metadata work |
 | ID.5 | Refuse reuse on absent stable keys, unmapped IDs, unsupported sharing or incomplete slices | open | Fresh owning computation remains authoritative; no stale admission or partial product publication |
 | SUB.1 | NEW: content-keyed substitution products at `MirMaterialization.substituteWithCatalog` | open | Total symbolic identities and complete normalization/catalog inputs; exact result and work |
 | SUB.2 | Deterministic publication of substitution-generated applications, callables, tuples and structural types | open | Canonical replay reproduces catalogs and current-context IDs; hit/miss/access work exact |
 | SUB.3 | Preserve R95 Refuse/Propagate/Scope until content-keyed replay proves total | open | No premature removal of transience; failure/cancellation never retained |
-| PAR.0 | Rebase once onto the coordinator-specified integration commit containing BUDGET | open | Dependency before any T5.3 implementation; update own branch with force-with-lease only |
+| PAR.0 | Rebase once onto the coordinator-specified integration commit containing BUDGET | dependency(BUDGET corrected cycle protocol/review) | S5-R32 supersedes R7 naked-root Demand after the reproduced job-dependent cycle diagnostic. Capture returns unfinished work, all captures drain, affected closure resolves canonically through the same registry and Query owner with fresh private factories/complete receipts. No reviewed integration commit or rebase authorization supplied |
 | PAR.1 | T5.3: contract SCC topological waves at `MirSummaryScheduler.produceWithBudgetAndWork` | open | One immutable wave input; canonical output/catalog/conformance merge; Jacobi/pass-budget outcomes identical |
 | PAR.2 | Production verification per function at `MirVerification.verifyScopedWithStructures` | open | Worker-local read logs, substitution state and borrow/crossing scratch; shared program work once |
 | PAR.3 | Specialize, primitive and codegen-ready per function under existing typed transitions and `MirPhaseChain` | open | Registry and phase admissions remain the sole scheduling/transition owners |
@@ -315,3 +316,26 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
   2026-10-12T20:17:44.113Z is 256,498/354,350, no compaction. R25 is separately
   proved; current whole member, corpus/sample/numeric/M5/host/parallel scope
   remains open. No READY or publication clearance is claimed.
+- MIR5-g4 took sole ownership at clean `ba22947f`. Read live S5-R1–R33;
+  no rebase, source-coordinate classification or golden change. S5-R32 corrects
+  the unfinished-flight/canonical-resolution contract; BUDGET review/integration
+  remains a prerequisite for T5.3. The [stable-product owner trace](mir5-stable-products.md)
+  records the existing `QueryExecutor.Evaluate.current` validity seam, complete
+  positive/absent read surfaces and remaining map/sharing/source proof.
+- S5-R33 retention capability and positive coordinate fixture migration:
+  `format` passes; build has zero warnings/errors; focused selection
+  `FullyQualifiedName~MirFunctionKeyTransportTests|FullyQualifiedName~HirIdentityRewriteTests|FullyQualifiedName~MirWorkTests|FullyQualifiedName~MirQueryFamilyTests|FullyQualifiedName~QueryTests|FullyQualifiedName~FfiTests`
+  passes 322/322, zero skips, TRX
+  `20de8bf145e14eadb49ee237f4000cd7/2026-10-13_00_44_17_net10.0.trx`.
+  Test wall 42.4 seconds; log `.buk/perf/mir5-g4-retention-capability-focus.log`;
+  executed class census `.buk/perf/mir5-g4-retention-capability-classes.json`.
+  This qualifies the exposed existing decision and fixture mode, not retained
+  normalization/refusal or the still-pending FRONT source guard.
+- R33 checkpoint `check` passes: truth, format, reused Release build,
+  architecture33/33 (TRX `7eeb4f7af5bc4ba2b5cb34d54383154b`), ten locks,
+  scalars and diff-check. Log `.buk/perf/mir5-g4-retention-capability-check.log`.
+  The first `trx-summary` call used the context document's positional spelling
+  and was rejected by parameter binding; corrected to `-Trx` and saved
+  `.buk/perf/mir5-g4-retention-capability-trx.json`. This was a reporting-command
+  error, not a failed compiler/test execution. S5-R34 forwarding is approved
+  for the existing Query/MIR family methods and remains the next source change.

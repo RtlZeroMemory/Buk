@@ -61,6 +61,8 @@ module internal MirFamilyRun =
             { work with
                 Families =
                     { new IMirFamilies with
+                        member _.Retained = work.Families.Retained
+
                         member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
                             work.Families.Product(key, compute, fingerprint)
 
@@ -119,6 +121,8 @@ module internal MirFamilyRun =
             { work with
                 Families =
                     { new IMirFamilies with
+                        member _.Retained = work.Families.Retained
+
                         member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
                             work.Families.Product(key, compute, fingerprint)
 
@@ -646,6 +650,13 @@ entry = \"src/main.buk\"
               rejected ] do
             let oneShot = QueryExecutor(measure = true)
             let retained = QueryExecutor(measure = true, retained = true)
+
+            let familiesOf queries =
+                (MirWork.ofExecutor queries CancellationToken.None "test" ignore ignore).Families
+
+            Assert.False((familiesOf oneShot).Retained)
+            Assert.True((familiesOf retained).Retained)
+            Assert.False((MirWork.unmetered ignore ignore).Families.Retained)
             let once, onceWork, onceCounts = MirFamilyRun.ready oneShot Production chain source
             let kept, keptWork, keptCounts = MirFamilyRun.ready retained Production chain source
 

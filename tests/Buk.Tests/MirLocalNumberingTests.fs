@@ -736,6 +736,27 @@ type MirLocalNumberingTests() =
 
 [<Trait("Slice", "mir"); Trait("Category", "MirIdentity")>]
 type MirFunctionKeyTransportTests() =
+    // Coordinate fixtures use the ordinary observing binder with an independently empty
+    // retained executor. Releasing its products leaves only the returned immutable module.
+    static let bindCoordinates source =
+        let queries = QueryExecutor(retained = true)
+        queries.BeginRequest()
+        let context = Helpers.semanticContext ()
+
+        let reuse: BodyReuseInputs =
+            { Queries = queries
+              Cancellation = Threading.CancellationToken.None
+              Package = "coordinate-tests"
+              Environment = "coordinate-tests" }
+
+        try
+            Helpers.parse source
+            |> Binding.bindPackageModuleObserving (fun _ _ -> ()) (Some reuse) "coordinate-tests" None context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+        finally
+            queries.Release()
+
     static let key path =
         StableKey.create path |> Helpers.get |> FunctionKeys.declared
 
@@ -850,8 +871,7 @@ type MirFunctionKeyTransportTests() =
             "interface Gate { func Check(self): i32; } type Work = func(): i32; func Apply(value: i32): i32 { var offset = value + 1; let add: Work = [copy offset] || offset + 1; defer { offset = 0; } return add(); } func Keep[T](take value: T): T { let kept = value; return kept; } export func Main(): i32 { return Apply(Keep(40)); }"
 
         let lower inserted =
-            let program =
-                Helpers.bind ("module Main; " + inserted + declarations) |> Helpers.get
+            let program = bindCoordinates ("module Main; " + inserted + declarations)
 
             let expected = FunctionKeys.programFunctionKeys program.Module
             let hir = Helpers.lowerHir program
@@ -973,9 +993,8 @@ type MirFunctionKeyTransportTests() =
     [<Fact>]
     member _.``relocating an application leaves the colliding declaration key on its declaration``() =
         let program =
-            Helpers.bind
+            bindCoordinates
                 "module Main; func Keep[T](take value: T): T { return value; } export func Main(): i32 { return Keep(42); }"
-            |> Helpers.get
 
         let hir = Hir.lower program
         let main = hir.MainFunctionId |> Option.get
@@ -1046,12 +1065,11 @@ type MirFunctionKeyTransportTests() =
     member _.``shifted source coordinates translate HIR and MIR source points to the fresh lowering``() =
         let lower earlier =
             let program =
-                Helpers.bind (
+                bindCoordinates (
                     "module Main; func Earlier(): i32 { "
                     + earlier
                     + " return 0; } export func Main(): i32 { return 42; }"
                 )
-                |> Helpers.get
 
             let hir = Hir.lower program
 

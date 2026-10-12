@@ -129,6 +129,8 @@ module internal MirWorkCheck =
         { work with
             Families =
                 { new IMirFamilies with
+                    member _.Retained = work.Families.Retained
+
                     member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
                         demands.Value <- demands.Value + 1
                         work.Families.Product(key, compute, fingerprint)

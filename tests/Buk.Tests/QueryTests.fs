@@ -23,6 +23,8 @@ module internal QueryLowering =
             { work with
                 Families =
                     { new IMirFamilies with
+                        member _.Retained = work.Families.Retained
+
                         member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
                             work.Families.Product(key, compute, fingerprint)
 

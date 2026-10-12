@@ -251,6 +251,8 @@ type FfiTests() =
                 { work with
                     Families =
                         { new IMirFamilies with
+                            member _.Retained = work.Families.Retained
+
                             member _.Product<'T>
                                 (key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash)
                                 =
