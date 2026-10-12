@@ -27,18 +27,25 @@ module internal BodyBinding =
           CompletedCleanupHeaders: DeclarationContracts.CleanupIndex
           AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
           OwnedConstantNames: HashSet<TypeId * string>
-          CanonicalFixCandidates: ResizeArray<CanonicalFixCandidate>
-          ClosureAuthorityFacts: ResizeArray<ClosureAuthorityFact>
-          ExpressionInferenceFacts: ResizeArray<ExpressionInferenceFact>
-          UnsafeOperations: ResizeArray<UnsafeOperation>
-          PatternCallChecks: ResizeArray<FunctionId * Diagnostic>
-          SyntheticTypeTemplates: ResizeArray<SemanticTypeTemplate>
+          CanonicalFixCandidates: LayerList<CanonicalFixCandidate>
+          ClosureAuthorityFacts: LayerList<ClosureAuthorityFact>
+          ExpressionInferenceFacts: LayerList<ExpressionInferenceFact>
+          UnsafeOperations: LayerList<UnsafeOperation>
+          PatternCallChecks: LayerList<FunctionId * Diagnostic>
+          SyntheticTypeTemplates: LayerList<SemanticTypeTemplate>
           // RS2's suspension position (amendment K42): the owned bindings available at
           // each suspension point, checked by `TypeDefinitions.recursiveTypeProblems`.
-          SuspensionHolds: ResizeArray<TypeId * string * TextRange>
+          SuspensionHolds: LayerList<TypeId * string * TextRange>
           // A suspension point's cancellation-exit reports (decision EI-CANCEL-MUSTDROP),
           // emitted after K42's suspension check so that a SEM150 there is the one report.
-          CancellationEdges: ResizeArray<Diagnostic> }
+          CancellationEdges: LayerList<Diagnostic>
+          // The origin of each closure and defer thunk and each closure environment type the
+          // bodies created (decision ID1); a speculative inference round discards its own.
+          GeneratedFunctions: LayerList<FunctionId * GeneratedOrigin>
+          GeneratedEnvironments: LayerList<TypeId * GeneratedOrigin>
+          // Each generative domain with the declaration whose body allocates it and the call
+          // that allocates it (decision ID1: domains are keyed from their origin).
+          GenerativeSites: LayerList<TypeId * FunctionId * TextRange> }
 
     /// Where an ordinary transfer's value goes.
     type private TransferDestination =
@@ -203,6 +210,15 @@ module internal BodyBinding =
                 resolved
         | _ -> resolved
 
+    // A closure or defer the origin walk did not see is a compiler invariant failure (R86):
+    // a deterministic invariant result of the binding, never thrown, never a user diagnostic.
+    let private generatedSteps (bodyState: BodyBindingState) tree range fallback steps =
+        match steps with
+        | Ok steps -> steps
+        | Error problem ->
+            bodyState.Errors.Add(invariantDiagnostic tree range problem)
+            [ fallback ]
+
     let private prepareDefinition
         (moduleState: ModuleState)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
@@ -232,12 +248,18 @@ module internal BodyBinding =
         let ownedConstantNames = moduleState.OwnedConstantNames
         let canonicalFixCandidates = moduleState.CanonicalFixCandidates
         let closureAuthorityFacts = moduleState.ClosureAuthorityFacts
+        let generatedFunctions = moduleState.GeneratedFunctions
+        let generatedEnvironments = moduleState.GeneratedEnvironments
+        let generativeSites = moduleState.GenerativeSites
         let unsafeOperations = moduleState.UnsafeOperations
         let patternCallChecks = moduleState.PatternCallChecks
         let cancellationEdges = moduleState.CancellationEdges
         let syntheticTypeTemplates = moduleState.SyntheticTypeTemplates
 
         let firstProblem = errors.Count
+        // The body's own expression-inference facts start here: a default note is found among
+        // them only, so the lookup never reads another body's facts (PERF-IDENTITY-001 T4.7, F6).
+        let firstInferenceFact = moduleState.ExpressionInferenceFacts.Count
 
         let inferredSubstitution =
             (match initializer with
@@ -358,6 +380,9 @@ module internal BodyBinding =
                     (initializer
                      |> Option.map (fun (_, _, scope) -> scope)
                      |> Option.defaultValue Map.empty)
+                    (match initializer with
+                     | Some(value, _, _) -> GeneratedNames.ofExpression tree.FileId value
+                     | None -> GeneratedNames.ofBody tree.FileId header.Syntax.Body)
 
             // Bare `fails` inference (IT4) binds the body like an inferring closure:
             // every marked escaping failure is captured, never converted, and the
@@ -717,7 +742,7 @@ module internal BodyBinding =
                 (fun () ->
                     let typeId, next = SemanticContext.addType declarationState.Context
                     declarationState.Context <- next
-                    declarationState.GenerativeDomainOrigins[typeId] <- header.Syntax.Range
+                    declarationState.Layers.Created(OwnedKey "domain", [ IdentityClaim.ofType typeId ])
                     typeId)
 
             let bodyAllocateFunctionBody: unit -> FunctionId * BodyId =
@@ -726,6 +751,12 @@ module internal BodyBinding =
                     declarationState.Context <- next
                     let bodyId, next = SemanticContext.addBody declarationState.Context
                     declarationState.Context <- next
+
+                    declarationState.Layers.Created(
+                        OwnedKey "function",
+                        [ IdentityClaim.ofFunction functionId; IdentityClaim.ofBody bodyId ]
+                    )
+
                     functionId, bodyId)
 
             let bodyAllocateClosureEnvironment =
@@ -734,7 +765,7 @@ module internal BodyBinding =
             let bodyUnsafeCategory = fun a -> synchronize (fun () -> bodyUnsafeCategory a)
 
             let bodyAllocateClosureEnvironment =
-                fun a b c -> synchronize (fun () -> bodyAllocateClosureEnvironment a b c)
+                fun a b c d -> synchronize (fun () -> bodyAllocateClosureEnvironment a b c d)
 
             let bodyAllocateFunctionBody =
                 fun () -> synchronize (fun () -> bodyAllocateFunctionBody ())
@@ -3599,10 +3630,19 @@ module internal BodyBinding =
                                     | ClosureBlockBody _, _ -> statements
                                     | _ -> invalidOp "expression callback lost its single bound value"
 
+                                let generated =
+                                    { Declaration = header.FunctionId
+                                      Steps =
+                                        GeneratedNames.closure bodyState.GeneratedOrigins closureRange
+                                        |> generatedSteps bodyState bodyTree closureRange (ClosureStep 0) }
+
+                                generatedFunctions.Add(functionId, generated)
+
                                 let thunk, thunkHeader =
                                     ClosureBinding.thunk
                                         header
                                         closureRange
+                                        generated.Steps
                                         functionId
                                         bodyId
                                         parameters
@@ -3636,8 +3676,14 @@ module internal BodyBinding =
                                                 "generative domain cannot escape in a captured callable environment"
                                         )
 
-                                    let environmentType, fields =
-                                        bodyAllocateClosureEnvironment closureRange header.GenericParameters captures
+                                    let environmentType, fields, environmentDefinition =
+                                        bodyAllocateClosureEnvironment
+                                            closureRange
+                                            generated.Steps
+                                            header.GenericParameters
+                                            captures
+
+                                    generatedEnvironments.Add(environmentDefinition, generated)
 
                                     bodyState.ClosureTakeCaptures[functionId] <- takeWitnesses |> Seq.toList
 
@@ -4826,9 +4872,12 @@ module internal BodyBinding =
                                     // Discovery records actual defaults, never guesses
                                     // from an i32 solution. Keep the ordinary conflict
                                     // and locate the literal that preceded it.
+                                    let facts = moduleState.ExpressionInferenceFacts
+
                                     let defaults =
-                                        moduleState.ExpressionInferenceFacts
-                                        |> Seq.rev
+                                        seq {
+                                            for index in facts.Count - 1 .. -1 .. firstInferenceFact -> facts[index]
+                                        }
                                         |> Seq.tryFind (fun fact ->
                                             fact.Region = range && fact.SelectedName = name.Text)
                                         |> Option.map (fun fact ->
@@ -5278,6 +5327,13 @@ module internal BodyBinding =
                             | None -> explicitArguments
                             | Some index ->
                                 let domain = bodyAllocateGenerativeDomain ()
+
+                                generativeSites.Add(
+                                    domain,
+                                    header.FunctionId,
+                                    explicitRange |> Option.defaultValue range
+                                )
+
                                 explicitArguments |> List.updateAt index (Some domain))
 
                     match explicitArguments with
@@ -13002,8 +13058,24 @@ module internal BodyBinding =
                                     range
                                 ) ]
 
+                        let generated =
+                            { Declaration = header.FunctionId
+                              Steps =
+                                GeneratedNames.deferAt bodyState.GeneratedOrigins range
+                                |> generatedSteps bodyState bodyTree range (DeferStep 0) }
+
+                        generatedFunctions.Add(functionId, generated)
+
                         let thunk, thunkHeader =
-                            ClosureBinding.deferThunk header range builtins.Unit functionId bodyId parameters statements
+                            ClosureBinding.deferThunk
+                                header
+                                range
+                                generated.Steps
+                                builtins.Unit
+                                functionId
+                                bodyId
+                                parameters
+                                statements
 
                         BodyState.publishThunk bodyState header.GenericParameters thunk thunkHeader
 
@@ -13129,39 +13201,17 @@ module internal BodyBinding =
 
     /// One inference round of a private bare-`fails` body: the escaping failures
     /// its marked edges capture under the current provisional callee contracts.
-    /// The round publishes no facts: the final ordinary binding of the same body
-    /// records its fixes, pattern checks, inference facts and unsafe operations.
+    /// The round publishes no facts: its caller runs it in a speculative frame
+    /// (`LayerScope.Speculate`) that discards every layered store it wrote, and the
+    /// final ordinary binding of the same body records the body's facts.
     let inferFailureMembers (state: ModuleState) bindInitializer (header: FunctionHeader) =
-        let truncate (values: ResizeArray<'T>) count =
-            values.RemoveRange(count, values.Count - count)
+        match (prepareDefinition state bindInitializer true header None) () with
+        | Ok(FunctionBodyBinding function', _, next) ->
+            let builtins = SemanticContext.builtins next
 
-        let fixes = state.CanonicalFixCandidates.Count
-        let authority = state.ClosureAuthorityFacts.Count
-        let inference = state.ExpressionInferenceFacts.Count
-        let unsafeOperations = state.UnsafeOperations.Count
-        let patternChecks = state.PatternCallChecks.Count
-        let templates = state.SyntheticTypeTemplates.Count
-        let suspensionHolds = state.SuspensionHolds.Count
-        let cancellationEdges = state.CancellationEdges.Count
-
-        let result =
-            match (prepareDefinition state bindInitializer true header None) () with
-            | Ok(FunctionBodyBinding function', _, next) ->
-                let builtins = SemanticContext.builtins next
-
-                Ok(ClosureBinding.capturedFailureTypes builtins.AllocError function'.Body.Statements, next)
-            | Ok(ConstantInitializerBinding _, _, _) -> invalidOp "function inference returned a constant initializer"
-            | Error problems -> Error problems
-
-        truncate state.CanonicalFixCandidates fixes
-        truncate state.ClosureAuthorityFacts authority
-        truncate state.ExpressionInferenceFacts inference
-        truncate state.UnsafeOperations unsafeOperations
-        truncate state.PatternCallChecks patternChecks
-        truncate state.SyntheticTypeTemplates templates
-        truncate state.SuspensionHolds suspensionHolds
-        truncate state.CancellationEdges cancellationEdges
-        result
+            Ok(ClosureBinding.capturedFailureTypes builtins.AllocError function'.Body.Statements, next)
+        | Ok(ConstantInitializerBinding _, _, _) -> invalidOp "function inference returned a constant initializer"
+        | Error problems -> Error problems
 
     let prepareInitializer state bindInitializer (request: InitializerRequest) =
         prepareDefinition

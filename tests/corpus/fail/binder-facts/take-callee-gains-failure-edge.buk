@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 19:17
+// PERF-IDENTITY-001 T4.7 fact script (Take dispositions), after: only the callee's body
+// changed (it now fails), so the unchanged generic caller's Take owner has a failure edge
+// without a verified disposition.
+module Main;
+
+union Bad { Value }
+
+func Check(ok: bool): i32 fails
+{
+    if not ok { fail Bad.Value; }
+    return 0;
+}
+
+func Keep[T](take x: T, ok: bool): T fails
+{
+    let z = try Check(ok);
+    return x;
+}
+
+func Run(): i32 fails { return try Keep(42, true); }
+
+export func Main(): i32 { return 42; }

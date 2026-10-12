@@ -1,0 +1,22 @@
+// corpus: fail
+// expect-error: SEM095 @ 22:34
+// PERF-IDENTITY-001 T4.7 fact script (conformances), before: Parcel has no conformance to
+// Measured, so the bound of the generic call is unsatisfied. The pair adds the conformance.
+module Main;
+
+interface Measured
+{
+    func Measure(value: Self): i32;
+}
+
+struct Parcel
+{
+    Size: i32;
+}
+
+func Total[T](first: T, second: T): i32 requires T: Measured
+{
+    return T.Measure(first) + T.Measure(second);
+}
+
+export func Main(): i32 { return Total(Parcel { Size: 20 }, Parcel { Size: 22 }); }

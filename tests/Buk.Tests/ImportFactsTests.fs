@@ -59,7 +59,8 @@ module internal ImportFactsParity =
                     (BuildRequest.ofProcess ())
                     QueryLimits.defaults
                     (QueryExecutor(QueryLimits.defaults, measure = false))
-                    session.Snapshot)
+                    session.Snapshot
+                    (FfiBindgen.captureAuthorities (BuildRequest.ofProcess ()) QueryLimits.defaults session.Snapshot))
             |> function
                 | Ok(_, prepared) ->
                     let declarations =
@@ -79,12 +80,20 @@ module internal ImportFactsParity =
 
     /// Builds into `output` through memo: published files on success, rendered diagnostics otherwise.
     let build memo case root manifest output =
-        match NativeBuild.buildWithSessionMeasured memo { Inspect = false } (session manifest) true output false with
+        match
+            NativeBuild.buildWithSessionMeasured
+                memo
+                { Inspect = false }
+                (session manifest)
+                true
+                output
+                WorkMeasure.Unmeasured
+        with
         | Ok _ -> NativeOutputParity.fileHashes case output
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(UserDiagnostics diagnostics, _) ->
             let sources = Service.rootDiagnosticSource manifest
             [| $"{case}/diagnostics", sha256 (Corpus.describe root sources diagnostics) |]
-        | Error failure -> [| $"{case}/failure", sha256 $"%A{failure}" |]
+        | Error(failure, _) -> [| $"{case}/failure", sha256 $"%A{failure}" |]
 
     /// Compares one case's hashes with the T2.1 golden, or writes them under BUK_PARITY_CAPTURE.
     let check case (actual: (string * string) array) =
@@ -96,7 +105,7 @@ module internal ImportFactsParity =
         | null
         | "" ->
             let expected =
-                NativeOutputParity.goldenChain (repository ()) [ "t2-1"; "confref1-over-t2-1" ]
+                NativeOutputParity.golden (repository ()) "t2-1"
                 |> Seq.filter (fun entry -> entry.Key.StartsWith(case + "/", StringComparison.Ordinal))
                 |> Seq.map (fun entry -> entry.Key, entry.Value)
                 |> Seq.sortWith (fun (left, _) (right, _) -> String.CompareOrdinal(left, right))
@@ -707,7 +716,7 @@ type ImportFactsTests() =
                     (ImportFactsParity.session manifest)
                     true
                     (Path.Combine(root, output))
-                    true
+                    WorkMeasure.Measured
                 |> Helpers.get
                 |> snd
 

@@ -885,6 +885,34 @@ module internal MirFacts =
             |> Set.ofList
           StorageActivations = lazy (storageActivations cfg (function'.Parameters |> List.map _.LocalId |> Set.ofList)) }
 
+    /// Every value root of a function's blocks, in block, instruction and terminator order.
+    let functionValues (function': MirFunction) =
+        [ for block in function'.Blocks do
+              for instruction in block.Instructions do
+                  yield! MirInstruction.values instruction
+                  yield! MirInstruction.argumentWindow instruction |> Option.bind snd |> Option.toList
+
+              yield! MirTerminator.blockValues block.Terminator ]
+
+    /// The closures a function creates (its closed thunks' targets, sorted): the rows a reading
+    /// of its body may walk whole (BorrowRecovery reads their bodies), so the family keys of
+    /// PERF-IDENTITY-001 T4.8 bind their whole rows.
+    let createdClosures (function': MirFunction) =
+        let found = HashSet<FunctionId>()
+        let pending = Stack<MirValue>()
+
+        for root in functionValues function' do
+            pending.Push root
+
+            while pending.Count > 0 do
+                let value = pending.Pop()
+                MirValue.closedThunkTarget value |> Option.iter (found.Add >> ignore)
+
+                for child in MirValue.children value do
+                    pending.Push child
+
+        found |> Seq.sort |> Seq.toList
+
     /// Lineage-local header facts use exact function keys; pure CFG facts use exact
     /// ordered block-list keys. Neither crosses into current callee/authority verdicts.
     /// Weak keys release obsolete versions even when lazy products refer to their inputs.

@@ -8,7 +8,7 @@
 | Unblocks | real incremental builds, parallel codegen, LSP |
 | Decisions | P2 |
 | Profile | stdlib-core |
-| Status | superseded by [PERF-IDENTITY-001](PERF-IDENTITY-001.md) T4.7–T4.8 and [PERF-PARALLEL-001](PERF-PARALLEL-001.md) (compiler performance plan, proposed 9 October 2026) |
+| Status | superseded/closed for the single driver and serial query-family owner by [PERF-IDENTITY-001](PERF-IDENTITY-001.md), landed through PR77 after owner merge; [executed scope](../assessments/perf-identity-001/integration-record.md#17-final-integration-only-dispositions). Fine HIR/MIR products, parallelism/jobs and partition emission remain [PERF-PARALLEL-001](PERF-PARALLEL-001.md); this historical spec is not an independent queued slice |
 
 ## Goal
 

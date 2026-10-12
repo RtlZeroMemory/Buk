@@ -306,6 +306,48 @@ module internal MirValue =
         | MirInvokeFailure _
         | MirScratchAllocator _ -> []
 
+    /// The closure a value creates at its root (a closed thunk's target), exhaustive over
+    /// MirValueKind (BA3) so a new value form must state whether it creates one.
+    let closedThunkTarget (value: MirValue) =
+        match value.Kind with
+        | MirClosedThunk(target, _, _, _, _) -> Some target
+        | MirTransfer _
+        | MirPass _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirAwait _
+        | MirCall _
+        | MirInterfaceCall _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirFixedArrayValue _
+        | MirSumCase _
+        | MirCallableCall _
+        | MirProduct _
+        | MirBinary _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirScratchAllocator _ -> None
+
     /// Whether evaluating a value loads `local` anywhere (through the canonical traversal).
     let rec readsLocal local (value: MirValue) =
         value.Kind = MirLoadLocal local
@@ -942,6 +984,9 @@ type MirAwaitPoint =
 
 type MirFunction =
     { FunctionId: FunctionId
+      // The function's stable key (FunctionKeys): its declaration key, or for an instance its
+      // template's key and argument type keys. Native private symbols hash it.
+      StableKey: FunctionKey
       BodyId: BodyId
       OwnerTypeId: TypeId option
       IsCleanup: bool
@@ -1631,6 +1676,8 @@ type MirFunctionTemplate =
 type MirFunctionApplication =
     {
         FunctionId: FunctionId
+        // The instance's stable key: its template's key and its argument type keys in order.
+        StableKey: FunctionKey
         BodyId: BodyId
         TemplateFunctionId: FunctionId
         ConcurrencyPrimitive: ConcurrencyPrimitive option
@@ -1664,6 +1711,38 @@ module MirApplicationLocals =
         { FunctionId = application.FunctionId
           TemplateFunctionId = application.TemplateFunctionId
           LocalIds = application.LocalIds }
+
+    /// The copy, in application `functionId`, of template local `local` under the application's
+    /// template-to-copy map. An unmapped template local is an invariant failure, never its raw
+    /// id: a raw id is only a coincidence of numbering, so it would silently name an unrelated
+    /// local of the instance (PERF-IDENTITY-001 T4.5).
+    let copyOf (functionId: FunctionId) (copies: Map<LocalId, LocalId>) (local: LocalId) =
+        match Map.tryFind local copies with
+        | Some copy -> copy
+        | None ->
+            invalidOp $"application #{FunctionId.value functionId} has no copy of template local #{LocalId.value local}"
+
+    /// The copy-to-template map of one application's template-to-copy rows: each copy's
+    /// template local is the least template local that maps to it.
+    let templates (localIds: (LocalId * LocalId) list) : Map<LocalId, LocalId> =
+        localIds
+        |> Map.ofList
+        |> Map.fold
+            (fun templates source copy ->
+                if Map.containsKey copy templates then
+                    templates
+                else
+                    Map.add copy source templates)
+            Map.empty
+
+    /// The template local of copy `local` in application `functionId` (the inverse of copyOf).
+    /// A local without a template local is an invariant failure, as in copyOf.
+    let templateOf (functionId: FunctionId) (templates: Map<LocalId, LocalId>) (local: LocalId) =
+        match Map.tryFind local templates with
+        | Some source -> source
+        | None ->
+            invalidOp
+                $"application #{FunctionId.value functionId} has no template local for copy #{LocalId.value local}"
 
 type MirInterfaceMethod =
     { FunctionId: FunctionId
@@ -1987,9 +2066,14 @@ type SourceMapProof =
         MirLocalOrigin list
 
 type UncheckedMir =
-    { Context: SemanticContext
+    { // The binder's semantic context. Its `NextLocal` is the binder's package-wide frontier
+      // only: MIR locals are numbered per function (T4.5), and a new MIR local comes from its
+      // function's own space (MirFunctionLocals.next).
+      Context: SemanticContext
       Phase: MirPhase
       ModuleName: string
+      // The package key of native private symbols (HirProgram.IdentityPackage).
+      IdentityPackage: string
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       OptionRoles: Map<TypeId, OptionSemanticRoles>
@@ -1999,6 +2083,8 @@ type UncheckedMir =
       RequireExecutableEntry: bool
       Types: MirTypeDefinition list
       StableTypeKeys: Map<TypeId, string>
+      // The program's interface keys (HirProgram.StableInterfaceKeys), for instance keys.
+      StableInterfaceKeys: Map<InterfaceId, string>
       TypeTemplates: MirTypeTemplate list
       TypeApplications: MirTypeApplication list
       TypeConstructors: MirTypeConstructor list

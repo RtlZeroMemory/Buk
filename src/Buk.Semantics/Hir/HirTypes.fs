@@ -3355,13 +3355,15 @@ module internal HirTypes =
             typeIdentityDeclarations.Length
 
         // Type names are unique per declaring module (MD1 records, or the import's resolved key):
-        // two modules may declare the same name, one module may not.
+        // two modules may declare the same name, one module may not. A closure environment is
+        // unique by its generated origin instead (decision ID1).
         let declaredTypeNames =
             (program.Types |> List.map (fun definition -> definition.TypeId, definition.Name))
             @ (program.TypeTemplates
                |> List.map (fun template -> template.Definition.TypeId, template.Definition.Name))
             |> List.filter (fun (_, name) -> not (name.StartsWith("<", System.StringComparison.Ordinal)))
             |> List.map (fun (typeId, name) -> Map.tryFind typeId program.TypeModules, name)
+            |> List.filter (fst >> Option.forall (HirTypeModules.isClosureEnvironment >> not))
 
         let typeDefinitions =
             (programTypes @ (program.TypeTemplates |> List.map _.Definition))

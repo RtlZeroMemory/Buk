@@ -1,9 +1,16 @@
 // What this file is:
 // The native state records shared by LLVM emission owners.
 // What it does:
-// Separates module/type tables, per-function placement and locals, and generated-helper caches.
+// Separates module/type tables, per-function placement and locals, and generated-helper caches,
+// and names generated helpers and literals: HelperNaming carries the package key, the codegen
+// policy identity, the literal COMDAT selection and the stable keys of functions and types;
+// siteHelperName and keyedHelperName spell helper names (NativeSymbols), literalConstant adds
+// content-named linkonce_odr literals, and addUniqueFunction/addUniqueGlobal refuse a duplicate.
 // Why and how:
 // Builders and local maps travel with their owning function; module caches share symbols without making function placement ambient.
+// No helper name derives from a dense ID or a module-wide counter (decision CS-NATIVE2): a keyed
+// helper is named by its whole cache identity in stable keys, a per-site helper by its owner's
+// symbol, role and per-owner ordinal; LLVM's silent renaming of a duplicate is an invariant failure.
 namespace Buk.Backend.Llvm
 
 open System
@@ -88,8 +95,19 @@ module internal LlvmState =
     // Emits one MirPass argument with the callee's planned physical passing.
     type PassArgument = FunctionState -> MirParameterPassing -> MirValue -> LLVMValueRef
 
+    // Names of generated helpers and literals (NativeSymbols): the package key, the codegen
+    // policy identity and literal COMDAT selection, stable keys of functions and types, and
+    // each owner's per-role helper count in emission order.
+    type HelperNaming =
+        { Package: string
+          PolicyIdentity: string
+          LiteralComdat: LiteralComdatSelection
+          FunctionIdentity: FunctionId -> string
+          TypeKey: TypeId -> Buk.Semantics.StableKey
+          Ordinals: Dictionary<string * string, int> }
+
     type HelperCaches =
-        { mutable NativeThreadThunkIndex: int
+        { Naming: HelperNaming
           CallableAdapters: Dictionary<FunctionId * TypeId, LLVMValueRef>
           StructuredEventDischarges: Dictionary<TypeId, LLVMValueRef>
           StringLiterals: Dictionary<string, LLVMValueRef>
@@ -98,3 +116,82 @@ module internal LlvmState =
           RecursiveReclaimRoutines: Dictionary<int, LLVMValueRef * LLVMTypeRef> }
 
     type CleanupState = { mutable EmissionWork: int }
+
+    /// Adds a module function under a name no other symbol of the module holds: LLVM would
+    /// silently rename a duplicate, so one is an invariant failure.
+    let addUniqueFunction (llvmModule: LLVMModuleRef) (name: string) (functionType: LLVMTypeRef) =
+        if
+            llvmModule.GetNamedFunction(name).Handle <> IntPtr.Zero
+            || llvmModule.GetNamedGlobal(name).Handle <> IntPtr.Zero
+        then
+            invalidOp $"native symbol '{name}' is already defined in this module"
+
+        llvmModule.AddFunction(name, functionType)
+
+    /// Adds a module global under a name no other symbol of the module holds.
+    let addUniqueGlobal (llvmModule: LLVMModuleRef) (name: string) (globalType: LLVMTypeRef) =
+        if
+            llvmModule.GetNamedFunction(name).Handle <> IntPtr.Zero
+            || llvmModule.GetNamedGlobal(name).Handle <> IntPtr.Zero
+        then
+            invalidOp $"native symbol '{name}' is already defined in this module"
+
+        llvmModule.AddGlobal(globalType, name)
+
+    /// The name of a helper generated for one site inside the function the builder is emitting:
+    /// the owner's symbol, the role and the owner's count of that role so far.
+    let siteHelperName (naming: HelperNaming) (builder: LLVMBuilderRef) (role: string) =
+        let owner = builder.InsertBlock.Parent.Name
+
+        let ordinal =
+            match naming.Ordinals.TryGetValue((owner, role)) with
+            | true, value -> value
+            | _ -> 0
+
+        naming.Ordinals[(owner, role)] <- ordinal + 1
+        NativeSymbols.helper naming.Package owner role (string ordinal)
+
+    /// The name of a module-cached helper from its cache identity in stable keys.
+    let keyedHelperName (naming: HelperNaming) (role: string) (identity: string list) =
+        NativeSymbols.helper
+            naming.Package
+            ""
+            role
+            (identity |> List.map (fun part -> $"{part.Length}:{part}") |> String.concat "")
+
+    /// A content-named constant (`__buk_lit_<64 hex>`): `linkonce_odr` in a COMDAT of its own
+    /// name, selected per target; one name per module, created on first use.
+    let literalConstant
+        (llvmModule: LLVMModuleRef)
+        (naming: HelperNaming)
+        (kind: string)
+        (arrayType: LLVMTypeRef)
+        (alignment: uint32)
+        (bytes: byte array)
+        (initializer: unit -> LLVMValueRef)
+        =
+        let name =
+            NativeSymbols.literal naming.PolicyIdentity kind (arrayType.PrintToString()) alignment bytes
+
+        let existing = llvmModule.GetNamedGlobal name
+
+        if existing.Handle <> IntPtr.Zero then
+            existing
+        else
+            let mutable value = llvmModule.AddGlobal(arrayType, name)
+            value.Linkage <- LLVMLinkage.LLVMLinkOnceODRLinkage
+            value.IsGlobalConstant <- true
+            value.Alignment <- alignment
+            value.Initializer <- initializer ()
+            use comdatName = new MarshaledString(name)
+            let comdat = LLVM.GetOrInsertComdat(llvmModule, comdatName.Value)
+
+            LLVM.SetComdatSelectionKind(
+                comdat,
+                match naming.LiteralComdat with
+                | ExactMatchSelection -> LLVMComdatSelectionKind.LLVMExactMatchComdatSelectionKind
+                | AnySelection -> LLVMComdatSelectionKind.LLVMAnyComdatSelectionKind
+            )
+
+            LLVM.SetComdat(value, comdat)
+            value

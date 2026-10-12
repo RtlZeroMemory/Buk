@@ -95,9 +95,9 @@ module internal ClosureBinding =
 
     // The driver allocates each ID and substitutes capture fields in source order.
     // Construction consumes those completed facts without registering or demanding types.
-    let environmentDefinition origin typeId fields : SemanticTypeDefinition =
+    let environmentDefinition origin steps typeId fields : SemanticTypeDefinition =
         { TypeId = typeId
-          Name = $"Closure{TypeId.value typeId}"
+          Name = GeneratedNames.environmentName steps
           Exported = false
           Sealed = false
           InlineOpaque = false
@@ -995,6 +995,7 @@ module internal ClosureBinding =
     let thunk
         (header: FunctionHeader)
         closureRange
+        steps
         functionId
         bodyId
         (parameters: BoundParameter list)
@@ -1009,10 +1010,12 @@ module internal ClosureBinding =
         // reports a closure literal that exceeds them (SEM309) like a declared function.
         let ceiling select = contract |> Option.exists select
 
+        let name = GeneratedNames.name steps
+
         let thunk =
             { FunctionId = functionId
               BodyId = bodyId
-              Name = $"closure_at_{closureRange.Start}"
+              Name = name
               Exported = false
               CExported = false
               UnsafeCallerObligation = false
@@ -1061,7 +1064,7 @@ module internal ClosureBinding =
             { header with
                 FunctionId = functionId
                 BodyId = bodyId
-                Name = $"closure_at_{closureRange.Start}"
+                Name = name
                 Exported = false
                 OwnerTypeId = None
                 ConformanceId = None
@@ -1391,11 +1394,13 @@ module internal ClosureBinding =
     // The driver allocated cleanup/function/body/local IDs and rewrote the actions.
     // Defer keeps its existing non-exported, non-cleanup thunk/header contracts;
     // this builder neither registers the thunk nor infers effects from its body.
-    let deferThunk (header: FunctionHeader) (range: TextRange) unitType functionId bodyId parameters statements =
+    let deferThunk (header: FunctionHeader) (range: TextRange) steps unitType functionId bodyId parameters statements =
+        let name = GeneratedNames.name steps
+
         let thunk =
             { FunctionId = functionId
               BodyId = bodyId
-              Name = $"defer_at_{range.Start}"
+              Name = name
               Exported = false
               CExported = false
               UnsafeCallerObligation = false
@@ -1434,7 +1439,7 @@ module internal ClosureBinding =
             { header with
                 FunctionId = functionId
                 BodyId = bodyId
-                Name = $"defer_at_{range.Start}"
+                Name = name
                 Exported = false
                 OwnerTypeId = None
                 ConformanceId = None

@@ -16,7 +16,10 @@
 // charged work and the diagnostic text: another member's decided change to either (new access
 // events, a VC1-allowed first-error move) can legitimately change a hash, and then the
 // integration writer re-captures the golden under a recorded delta (the cases that changed and
-// the decision that changes them), never to make an unexplained difference pass.
+// the decision that changes them), never to make an unexplained difference pass. PERF-IDENTITY-001
+// re-captured it once (FP1, R90): DS1's canonical error and conflict order moved 7 corpus rows
+// and 88 relation rows, T4.5's renumbering the conflicts' locals; the relation rows are recomputed
+// with their errors in a fixed order against t4-4.json (captured at the parent 68061041).
 // BUK_PERF_PARITY_CAPTURE=1 rewrites the golden from a fresh selection; run it only at the parent
 // commit, or at integration under that recorded delta. The golden was verified unchanged at the
 // sprint base efbff990.
@@ -187,6 +190,31 @@ module internal DenseParity =
 
         hash text
 
+    /// A seeded input's solution in the form decision DS1 leaves invariant: as relationHash, with
+    /// the errors in ordinal order of their printed form, since DS1 only fixes their canonical
+    /// order (PERF-IDENTITY-001 T4.4). tests/fixtures/perf-parity/t4-4.json holds these hashes
+    /// computed by this function at the parent 68061041.
+    let relationDecidedHash seed =
+        let text =
+            try
+                let solution = Relations.solve (relationInput seed)
+
+                let errors =
+                    solution.Errors
+                    |> List.map (sprintf "%A")
+                    |> List.sortWith (fun left right -> String.CompareOrdinal(left, right))
+
+                sprintf
+                    "%A\n%A\n%s\n%A"
+                    solution.LoanStates.Value
+                    solution.ConflictWitnesses
+                    (String.concat "\n" errors)
+                    solution.Telemetry
+            with :? InvalidOperationException as error ->
+                error.Message
+
+        hash text
+
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "PerfParity")>]
 type DenseParityTests() =
@@ -205,8 +233,12 @@ type DenseParityTests() =
                 + "\n"
             )
 
+        // `#` keys are the file's notes (the FP1 #decided-delta, R90); the file keeps its key order.
         let golden =
             JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(DenseParity.goldenPath ()))
+            |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#'))
+            |> Seq.map (fun entry -> KeyValuePair(entry.Key, entry.Value))
+            |> Dictionary
 
         let relations, corpus =
             golden.Keys
@@ -225,3 +257,20 @@ type DenseParityTests() =
                 DenseParity.relationHash (int (key.Substring DenseParity.relationPrefix.Length))
 
             Assert.True((golden[key] = hash), $"{key}: {hash} differs from golden {golden[key]}")
+
+    // PERF-IDENTITY-001 T4.4 (DS1): the relation rows of t3-7 moved by the canonical error order
+    // only. In that order-free form every seeded solution equals the parent's (t4-4.json).
+    [<Fact>]
+    member _.``seeded relation solutions differ from the parent only by the DS1 error order``() =
+        let parent = PrimitiveParity.golden "t4-4"
+        Assert.Equal(100, parent.Count)
+
+        let differing =
+            [ for KeyValue(key, expected) in parent do
+                  let hash =
+                      DenseParity.relationDecidedHash (int (key.Substring DenseParity.relationPrefix.Length))
+
+                  if hash <> expected then
+                      $"{key}: {hash} differs from the parent's {expected}" ]
+
+        Assert.True(differing.IsEmpty, String.concat "\n" differing)

@@ -4,7 +4,7 @@ This document owns invalidation identities, reuse, lifetimes, hashing,
 telemetry, and clean/warm equivalence.
 
 Session measurement separates `consumer-imports` from `source-binding` within
-the existing `BindModule` query. The former measures the actual import provider
+the driver's `Bind` query. The former measures the actual import provider
 once inside its lazy preparation; later reads do not count as preparation. The
 provider has separate work accounting, so query exclusive time alone cannot
 identify source binding cost. These spans are diagnostic accounting and do not
@@ -15,6 +15,12 @@ closure/merge, type catalog construction, declaration rehydration and generic
 inventory. Candidate sessions pass their own diagnostic executor to the same
 provider, so an edit records its own preparation while keeping the provider's
 original work policy.
+Physical compiles measure each driver phase under its route's span names:
+`sf-parse`, `sf-bind`, `sf-hir-lower`, `sf-hir-verify`, `sf-mir-*` and
+`source-free-abi-plan` for roots, dependent libraries and source-free
+consumers; `leaf-parse`, `leaf-bind`, `leaf-hir-lower`, `leaf-hir-verify`,
+`leaf-mir-*` and `leaf-abi-plan` for libraries without dependencies (ruling
+R22). A root parses once: its import selection reads the driver's parsed tree.
 
 PublicContractIdentity covers canonical public semantics in .bki and controls
 dependent binding/projection fan-out.
@@ -167,9 +173,9 @@ nothing), `Companion` (`relations/*`, `native/*`), `Codegen` (`targets/*`) and
 `Tooling` (`tooling/*`). Version 1 binds every channel, so a dependency is bound
 by its whole produced image; a dependency edit that leaves that image unchanged
 (a private, non-generic body edit) recompiles only that dependency, every
-dependent and the root object hit, and the build relinks. An edit that shifts
-source offsets inside a capsule (closure names carry offsets until ID1) changes
-the image and misses. A dependency's sources reach only failure diagnostics,
+dependent and the root object hit, and the build relinks. An edit that only
+shifts source offsets cuts off too: closure and defer names and capsule unsafe
+positions are offset-free (decision ID1). A dependency's sources reach only failure diagnostics,
 which are never retained, and equal content under one projection signer gives
 equal bytes (PKCS#1 v1.5 signatures are deterministic), so a replayed trace
 names the same admission identities a recompilation would. Paths and grant
@@ -448,7 +454,9 @@ the same native owner. Only managed strings escape that scope; lazy values
 retain no native context, module, target machine or temporary path. The request's
 verification policy (`BUK_VERIFY`, decision VC1) is a field of every library and executable key,
 so a Paranoid build never reuses a Production product; its own products are memoized and stored
-under Paranoid-keyed entries, and Paranoid bypasses only MIR reuse facts and certificates. Corrupt receipts, role/key substitutions, failed
+under Paranoid-keyed entries. Per-function MIR query products recompute under
+Paranoid and compare reused products under Shadow; the old reuse-fact and
+certificate owners are deleted. Corrupt receipts, role/key substitutions, failed
 compilations, cancellation and capacity outcomes are never accepted as hits.
 
 Before executable receipts, a store-warm bsum build still compiled the root,
@@ -659,3 +667,29 @@ revalidate those inputs and current work/output limits. A destination-only edit
 does not rerun evaluation; changed origins update tooling independently of
 equal semantic output. Projected handles rehydrate under the current snapshot
 and authority; stored process-local IDs are never reused as live entities.
+
+## Sprint 4 retained query boundary
+
+PERF-IDENTITY-001 retains successful Internal Body/MIR/driver products on one
+typed workspace executor. Complete query limits and measurement mode separate
+workspaces; session products additionally bind snapshot, ImportScope and
+verification policy. A current authority capture/check still precedes reuse.
+The physical compilation store and query backing share the existing completion
+owner: an explicit whole-root physical hit preserves one prior ordinary
+semantic generation plus current reaches, while ordinary compilation replaces
+that generation and outer failure releases it. Consecutive cached snapshots do
+not accumulate generations.
+
+Repair candidates use CompilerSession.WithCandidate and release their parent
+after all callbacks. Equal complete limits use an independent Nested accounting
+scope; unequal limits use a fresh executor. Each scope counts unique Demand
+identities, including cached child traces, without treating work replay as new
+evaluation/depth attempts. Candidate-only Internal products sweep at outer
+completion. [Query engine](query-engine.md) owns the detailed lifetime contract.
+
+The frozen whole-closure import bottom layer was not wired. Its unused ImportLayer
+API was deleted under R114; active Imports and authenticated preparation remain.
+Body HIR granularity, fine lookup-answer dependencies, stable MIR translation,
+substitution products, instance reuse and cross-target receipt dedup are priced
+in [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md). Explain-borrow has
+a separate [second-carry slice](../roadmap/slices/EXPLAIN-BORROW-QUERY-001.md).

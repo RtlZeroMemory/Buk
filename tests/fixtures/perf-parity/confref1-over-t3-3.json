@@ -1,6 +1,0 @@
-{
-  "#decided-delta": "CONFREF1 (rulings R61, R65): the source of these three run cases was migrated (the Source interface gains `relation ClaimRelation = .Independent;`, its Claim slot applies it and the Owner conformance forwards it), so their Primitive MIR changes with their source; outputs are unchanged (each still exits 42). Composed at integration (PERF-VERIFY-001 INT, CONFREF merge): these values are the migrated sources' Primitive MIR on the combined tree, so they also carry FP1's decided shape change (T3.4 AwaitPlan, APPFACTS1 ApplicationLocals; t3-3 re-captured once in fef43407); the member values (captured at 9896ec5d, before FP1) were replaced; each decided delta is recorded once (FP1 in t3-3 itself, CONFREF1 here).",
-  "run/borrow-fix-g6a/hir004-scratch-use-catch-interface-claim-valid.buk": "044b287b0bcf2e34f6ec9077ce54c553ecfb0492ad1a019c78032efaf6003bf0",
-  "run/memory-safety/g10-interface-scratch-claim-inside-valid.buk": "8ab4da39d37a57f788e7782b0f9eeb81109929f79522de948cec0572a582f70a",
-  "run/memory-safety/g10b-interface-claim-outer-valid.buk": "1e6a4f6f92e1109c2653a18a71adb0badd0df8725caee6cca5119dd8337dc4aa"
-}

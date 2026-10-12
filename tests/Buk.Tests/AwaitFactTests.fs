@@ -261,6 +261,7 @@ module internal AwaitFacts =
                         MirBorrow.collectBoundaryLoans
                             program
                             (BorrowModel.functionLookup (fun _ _ -> ()) program.Functions)
+                            (BorrowModel.functionLookup (fun _ _ -> ()) program.Functions)
                             canonical
                             mutableLocals
                             function'
@@ -790,7 +791,9 @@ type AwaitFactTests() =
             let mutable verifies = 0
 
             Pipeline.lower builtins hir
-            |> Pipeline.instantiateWithWork policy (fun () -> verifies <- verifies + 1) (fun () -> checks <- checks + 1)
+            |> Pipeline.instantiateWithWork
+                policy
+                (MirWork.unmetered (fun () -> checks <- checks + 1) (fun () -> verifies <- verifies + 1))
             |> Helpers.get
             |> ignore
 

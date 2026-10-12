@@ -65,9 +65,13 @@ module internal MirVerification =
         (scope: Set<FunctionId> option)
         (structureFor: MirFunction -> MirFunctionStructure)
         (sourceMetadataFor: UncheckedMir -> MirContracts.SourceMetadata)
-        (borrowReuse: BorrowReuse option)
-        (flowReuse: MirFlowVerification.FlowReuse option)
+        // The request's query families: a SemanticGeneric function's verification is its
+        // Verified(function) product (PERF-IDENTITY-001 T4.8); None verifies every function fresh.
+        (families: MirVerifiedFamily option)
         (checkWork: unit -> unit)
+        // Runs one function's verification as that function's work segment (PERF-IDENTITY-001
+        // T4.5, ruling R53); it never changes which functions are verified or their order.
+        (functionSegment: MirFunction -> (unit -> Result<unit, MirRejection>) -> Result<unit, MirRejection>)
         (expectedPhase: MirPhase)
         (builtins: BuiltinTypes)
         (concurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>)
@@ -967,6 +971,8 @@ module internal MirVerification =
 
             let invalidCleanupRoles = MirContracts.invalidCleanupRoles typeFacts
 
+            // Each function's parameters and declared locals, in that function's own local
+            // numbering (PERF-IDENTITY-001 T4.5).
             let localIds =
                 effectiveFunctions
                 |> List.collect (fun function' ->
@@ -976,7 +982,8 @@ module internal MirVerification =
                            block.Instructions
                            |> List.choose (function
                                | MirDeclareLocal(local, _, _) -> Some local
-                               | _ -> None))))
+                               | _ -> None)))
+                    |> List.map (fun local -> function'.FunctionId, local))
 
             let interfaceIds = body.Interfaces |> List.map _.InterfaceId |> Set.ofList
             let conformanceIds = body.Conformances |> List.map _.ConformanceId |> Set.ofList
@@ -1136,7 +1143,7 @@ module internal MirVerification =
                             |> Set.ofList
                             |> Set.union implementations)
                         |> Option.defaultValue Set.empty
-                      BorrowReuse = borrowReuse
+                      BorrowReads = MirReadLog()
                       BoundaryLoans =
                         lazy
                             (let program =
@@ -1163,11 +1170,28 @@ module internal MirVerification =
                                     genericParameterTypes
                                     copyBoundTypes
                                     aggregateProjectionStores
+                                    (MirDiagnosticOrder.pointOrder body)
 
                              { program with Copy = copyQueries }) }
 
+                // With families, the shared program-wide products a function's verification may
+                // force are forced here, at one fixed point before any function, so a reused
+                // function never leaves their work to another one (MIRID review F3).
                 let verifyFunction =
-                    MirFlowVerification.verifyFunctionWithReuse flowReuse checkWork functionFacts
+                    match families with
+                    | Some families when expectedPhase = SemanticGeneric ->
+                        typeFacts.StorageOwnerTypes.Force() |> ignore
+                        typeFacts.ClosureEnvironments.Force() |> ignore
+                        typeFacts.PlannedUses.Force() |> ignore
+                        let environment = MirFlowVerification.environmentDigest functionFacts
+
+                        MirFlowVerification.verifiedFunction
+                            families
+                            body.IdentityPackage
+                            environment
+                            checkWork
+                            functionFacts
+                    | _ -> MirFlowVerification.verifyFunction checkWork functionFacts
 
                 cleanupFlowProblem
                 |> Option.map (InvariantViolation >> Error)
@@ -1176,20 +1200,27 @@ module internal MirVerification =
                         effectiveFunctions
                         |> List.filter (fun function' ->
                             scope |> Option.forall (fun scope -> scope.Contains function'.FunctionId))
-                        |> List.map verifyFunction
+                        |> List.map (fun function' ->
+                            function', functionSegment function' (fun () -> verifyFunction function'))
                         |> List.choose (function
-                            | Error problem -> Some problem
-                            | Ok() -> None)
+                            | function', Error problem -> Some(function', problem)
+                            | _, Ok() -> None)
 
                     // A rejected source function can leave a caller's facts incomplete, so
                     // the user's located diagnostic is reported before another function's
-                    // invariant failure. The program is rejected either way.
-                    problems
-                    |> List.tryFind (function
-                        | SourceViolation _ -> true
-                        | InvariantViolation _ -> false)
-                    |> Option.orElse (List.tryHead problems)
-                    |> Option.map Error
+                    // invariant failure. The program is rejected either way. Within a class
+                    // the first failing function in canonical source order is reported
+                    // (decision DS1), never the first in list or ID order.
+                    let source, invariant =
+                        problems
+                        |> List.partition (function
+                            | _, SourceViolation _ -> true
+                            | _, InvariantViolation _ -> false)
+
+                    (if source.IsEmpty then invariant else source)
+                    |> MirDiagnosticOrder.sortFunctions body fst
+                    |> List.tryHead
+                    |> Option.map (snd >> Error)
                     |> Option.defaultValue (Ok()))
                 |> Result.bind (fun () ->
                     if constantFailures.Count = 0 then
@@ -1226,8 +1257,8 @@ module internal MirVerification =
             (MirFacts.functionStructures ())
             (MirContracts.sourceMetadata ())
             None
-            None
             checkWork
+            (fun _ verify -> verify ())
             phase
             builtins
             primitives

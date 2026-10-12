@@ -14,11 +14,10 @@
 // compared without the per-process signature envelope (the manifest's `authority` and `signature`
 // rows, which the interface vector's Implementation channel excludes, ruling R17). Objects are compared by
 // their bytes. The golden holds the parent commit's hashes; an object whose private
-// assembler-local function labels (`.Lbuk_fn_N`) the removal renumbers keeps the parent hash
-// under `<name>#parent` and the current hash under `<name>`, with the reason under
-// `#accepted-delta` (decision FB4-OBJ). The expectation is the golden chain `t1-7` followed by
-// RA1's delta over its Std objects (`int-t1-10b-over-t1-7`, see NativeOutputParityTests), and
-// `.bki` payloads use NativeOutputParity.payloadHash. BUK_PARITY_CAPTURE=<directory> writes the
+// assembler-local function labels (`.Lbuk_fn_N`) the removal renumbered (decision FB4-OBJ) took
+// the current hash. Every later decided change (RA1, CONFREF1, and PERF-IDENTITY-001's ID1 and
+// CS-NATIVE2) was re-captured in place, one golden set (R90, R91; the file's `#decided-delta` and
+// `#history` notes). `.bki` payloads use NativeOutputParity.payloadHash. BUK_PARITY_CAPTURE=<directory> writes the
 // hashes (and a copy of every hashed file) there instead of comparing; that is how a golden is
 // produced.
 namespace Buk.Tests
@@ -53,9 +52,6 @@ module internal InterfaceRequestParity =
                 name, path, fileHash path)
         |> Array.sortWith (fun (left, _, _) (right, _, _) -> String.CompareOrdinal(left, right))
 
-    /// T1.7's parent golden, then RA1's delta over its Std objects (composed at integration).
-    let tasks = [ "t1-7"; "int-t1-10b-over-t1-7"; "confref1-over-t1-7" ]
-
     /// Compares `actual` with the golden's entries under `prefix` (keys without `#`), or writes
     /// them, with a copy of each hashed file, under BUK_PARITY_CAPTURE.
     let check (repository: string) (prefix: string) (actual: (string * string * string) array) =
@@ -63,7 +59,7 @@ module internal InterfaceRequestParity =
         | null
         | "" ->
             let expected =
-                NativeOutputParity.goldenChain repository tasks
+                NativeOutputParity.golden repository "t1-7"
                 |> Seq.filter (fun entry ->
                     entry.Key.StartsWith(prefix, StringComparison.Ordinal)
                     && not (entry.Key.Contains '#'))

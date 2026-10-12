@@ -148,397 +148,7 @@ type BorrowRelationTests() =
             (MirFacts.genericParameterTypes body)
             (MirFacts.copyBoundTypes body)
             Map.empty
-
-    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Query")>]
-    member _.``borrow certificates observe body reads and keep root and environment guards``() =
-        let bound =
-            Helpers.bind
-                "module Main; func Leaf(value: i32): i32 { return value + 1; } func Caller(value: i32): i32 { return Leaf(value); } export func Main(): i32 { return 42; }"
-            |> Helpers.get
-
-        let builtins = Helpers.builtins bound.Module.Context
-        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
-
-        let produced =
-            MirLowering.lower builtins hir
-            |> MirSummaryScheduler.produceWithWork ignore builtins
-
-        let named name =
-            let id =
-                (Hir.value hir).Bodies |> List.find (fun row -> row.Name = name) |> _.FunctionId
-
-            produced.Body.Functions |> List.find (fun row -> row.FunctionId = id)
-
-        let caller, leaf = named "Caller", named "Leaf"
-        let mutable derived = 0
-        let structures = MirFacts.functionStructures ()
-
-        let structureFor row =
-            derived <- derived + 1
-            structures row
-
-        let program = boundaryProgram builtins produced.Body produced.States structureFor
-        let collected = MirBorrow.borrowReuse None
-
-        let expected =
-            MirBorrow.verifyBoundaryLoansWithReuse (Some collected) program None Set.empty caller
-
-        Assert.Equal(None, fst expected)
-        Assert.True(derived > 0)
-
-        // Both roots share this exact call node; a program-wide call memo would
-        // hide the second root's negative read when the target is later filled.
-        let missingTarget = FunctionId.create 999
-        let main = named "Main"
-
-        let sharedCall =
-            { Kind = MirStructuredCallbackScope(missingTarget, [])
-              Type = builtins.I32 }
-
-        let sharedFirst =
-            { main with
-                Blocks =
-                    [ { main.Blocks.Head with
-                          Instructions = [ MirEvaluate sharedCall ] } ] }
-
-        let sharedSecond =
-            { sharedFirst with
-                FunctionId = FunctionId.create 998 }
-
-        let sharedProgram =
-            { program with
-                Functions =
-                    program.Functions
-                    |> Map.add sharedFirst.FunctionId sharedFirst
-                    |> Map.add sharedSecond.FunctionId sharedSecond }
-
-        let sharedReuse = MirBorrow.borrowReuse None
-
-        for root in [ sharedFirst; sharedSecond ] do
-            let problem, _ =
-                MirBorrow.verifyBoundaryLoansWithReuse (Some sharedReuse) sharedProgram None Set.empty root
-
-            Assert.Equal(None, problem)
-
-        let sharedCertificates = MirBorrow.borrowCertificates sharedReuse
-        Assert.True(sharedCertificates.IsSome)
-
-        for root in [ sharedFirst; sharedSecond ] do
-            derived <- 0
-            let currentReuse = MirBorrow.borrowReuse sharedCertificates
-
-            MirBorrow.verifyBoundaryLoansWithReuse (Some currentReuse) sharedProgram None Set.empty root
-            |> ignore
-
-            Assert.Equal(0, derived)
-            Assert.Equal(1L, (MirBorrow.borrowReuseCounts currentReuse |> Map.ofList)["borrow-hits"])
-
-        let filled =
-            { sharedProgram with
-                Functions = Map.add missingTarget { main with FunctionId = missingTarget } sharedProgram.Functions }
-
-        for root in [ sharedFirst; sharedSecond ] do
-            derived <- 0
-            let currentReuse = MirBorrow.borrowReuse sharedCertificates
-
-            let actual =
-                MirBorrow.verifyBoundaryLoansWithReuse (Some currentReuse) filled None Set.empty root
-
-            Assert.True(derived > 0)
-            Assert.Equal(MirBorrow.verifyBoundaryLoans filled None Set.empty root, actual)
-
-        let certificates = MirBorrow.borrowCertificates collected
-        Assert.True(certificates.IsSome)
-
-        let run current canonical mutableLocals currentCaller =
-            derived <- 0
-            let reuse = MirBorrow.borrowReuse certificates
-
-            let actual =
-                MirBorrow.verifyBoundaryLoansWithReuse (Some reuse) current canonical mutableLocals currentCaller
-
-            let visits = derived
-
-            let full =
-                MirBorrow.verifyBoundaryLoans current canonical mutableLocals currentCaller
-
-            Assert.Equal(full, actual)
-            visits
-
-        Assert.Equal(0, run program None Set.empty caller)
-
-        Assert.Equal(
-            0,
-            run
-                program
-                None
-                Set.empty
-                { caller with
-                    Blocks = List.ofArray (List.toArray caller.Blocks) }
-        )
-
-        Assert.True(
-            run
-                program
-                None
-                Set.empty
-                { caller with
-                    ResultType = builtins.I64 } > 0
-        )
-
-        Assert.True(run program (Some caller.FunctionId) Set.empty caller > 0)
-        Assert.True(run program None (Set.singleton caller.Parameters.Head.LocalId) caller > 0)
-
-        let replacedLeaf =
-            { leaf with
-                UnsafeCallerObligation = not leaf.UnsafeCallerObligation }
-
-        Assert.True(
-            run
-                { program with
-                    Functions = Map.add leaf.FunctionId replacedLeaf program.Functions }
-                None
-                Set.empty
-                caller > 0
-        )
-
-        Assert.True(
-            run
-                { program with
-                    Functions = Map.remove leaf.FunctionId program.Functions }
-                None
-                Set.empty
-                caller > 0
-        )
-
-        for changed in
-            [ { program with
-                  SourceLocals = Set.empty }
-              { program with
-                  DeclaredLocals = Map.add caller.FunctionId (Set.singleton (LocalId.create 999)) program.DeclaredLocals }
-              { program with
-                  PatternLocals = Map.add caller.FunctionId (Set.singleton (LocalId.create 999)) program.PatternLocals }
-              { program with
-                  Templates = Set.add caller.FunctionId program.Templates }
-              { program with
-                  ContractStates = Map.remove caller.FunctionId program.ContractStates }
-              { program with
-                  AggregateProjectionStores =
-                      Map.add
-                          caller.FunctionId
-                          (Set.singleton (caller.Blocks.Head.Id, 0))
-                          program.AggregateProjectionStores }
-              { program with
-                  CopyBound = CopyBounds.proven (Set.singleton builtins.I32)
-                  Copy =
-                      MirFacts.copyQueries
-                          builtins
-                          program.TypeDefinitions
-                          program.FixedArrays
-                          (CopyBounds.proven (Set.singleton builtins.I32)) } ] do
-            Assert.True(run changed None Set.empty caller > 0)
-
-        // Absence is a dependency even when the real solver returns no conflict.
-        let absent =
-            { program with
-                Functions = Map.remove leaf.FunctionId program.Functions }
-
-        let absentReuse = MirBorrow.borrowReuse None
-
-        let absentResult =
-            MirBorrow.verifyBoundaryLoansWithReuse (Some absentReuse) absent None Set.empty caller
-
-        Assert.Equal(None, fst absentResult)
-        let absentCertificates = MirBorrow.borrowCertificates absentReuse
-        Assert.True(absentCertificates.IsSome)
-        derived <- 0
-        let restored = MirBorrow.borrowReuse absentCertificates
-
-        MirBorrow.verifyBoundaryLoansWithReuse (Some restored) program None Set.empty caller
-        |> ignore
-
-        Assert.True(derived > 0)
-
-    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Query")>]
-    member _.``portable borrow proofs preserve the joint value graph including unchanged rows and argument windows``() =
-        let bound =
-            Helpers.bind
-                "module Main; func Leaf(value: i32): i32 { return value; } export func Main(): i32 { return Leaf(42); }"
-            |> Helpers.get
-
-        let builtins = Helpers.builtins bound.Module.Context
-        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
-
-        let produced =
-            MirLowering.lower builtins hir
-            |> MirSummaryScheduler.produceWithWork ignore builtins
-
-        let named name =
-            let id =
-                (Hir.value hir).Bodies |> List.find (fun row -> row.Name = name) |> _.FunctionId
-
-            produced.Body.Functions |> List.find (fun row -> row.FunctionId = id)
-
-        let main, leaf = named "Main", named "Leaf"
-
-        let scalar () : MirValue =
-            { Kind = MirLoadLocal leaf.Parameters.Head.LocalId
-              Type = builtins.I32 }
-
-        let rows callerValue leafValue windowValue =
-            let argument =
-                { Kind = MirPass(0, Look, false, None, callerValue)
-                  Type = builtins.I32 }
-
-            let call =
-                { Kind = MirCall(leaf.FunctionId, [ argument ])
-                  Type = builtins.I32 }
-
-            let caller =
-                { main with
-                    Parameters = leaf.Parameters
-                    Blocks =
-                        [ { main.Blocks.Head with
-                              Instructions = [ MirReserveArgument(0, windowValue); MirReleaseArgument 0 ]
-                              Terminator = Some(MirReturn call) } ] }
-
-            let callee =
-                { leaf with
-                    Blocks =
-                        [ { leaf.Blocks.Head with
-                              Terminator = Some(MirReturn leafValue) } ] }
-
-            caller, callee
-
-        let mutable derived = 0
-        let structures = MirFacts.functionStructures ()
-
-        let structureFor row =
-            derived <- derived + 1
-            structures row
-
-        let program = boundaryProgram builtins produced.Body produced.States structureFor
-        let shared = scalar ()
-        let caller, callee = rows shared shared shared
-
-        let withRows (caller: MirFunction) (callee: MirFunction) =
-            { program with
-                Functions =
-                    program.Functions
-                    |> Map.add caller.FunctionId caller
-                    |> Map.add callee.FunctionId callee }
-
-        let baseline = withRows caller callee
-        let reuse = MirBorrow.borrowReuse None
-
-        let expected =
-            MirBorrow.verifyBoundaryLoansWithReuse (Some reuse) baseline None Set.empty caller
-
-        Assert.Equal(None, fst expected)
-        let certificates = MirBorrow.borrowCertificates reuse
-        Assert.True(certificates.IsSome)
-
-        let run caller callee =
-            let current = withRows caller callee
-            let reuse = MirBorrow.borrowReuse certificates
-            derived <- 0
-
-            let actual =
-                MirBorrow.verifyBoundaryLoansWithReuse (Some reuse) current None Set.empty caller
-
-            let visits = derived
-            Assert.Equal(MirBorrow.verifyBoundaryLoans current None Set.empty caller, actual)
-            visits, MirBorrow.borrowCertificates reuse
-
-        let fresh = scalar ()
-        let freshCaller, freshCallee = rows fresh fresh fresh
-        let visits, rebound = run freshCaller freshCallee
-        Assert.Equal(0, visits)
-        Assert.True(rebound.IsSome)
-        // The root is identical; the rebuilt callee lost its sharing with that root.
-        let _, clonedCallee = rows shared (scalar ()) shared
-        Assert.True(fst (run caller clonedCallee) > 0)
-        // Per-row topology matches, but the joint graph and the window-only root differ.
-        let splitCaller, splitCallee = rows (scalar ()) (scalar ()) (scalar ())
-        Assert.True(fst (run splitCaller splitCallee) > 0)
-        let windowCaller, windowCallee = rows fresh fresh (scalar ())
-        Assert.True(fst (run windowCaller windowCallee) > 0)
-
-        // The reverse change must also miss; a one-way reference map would accept it.
-        let splitProgram = withRows splitCaller splitCallee
-        let splitReuse = MirBorrow.borrowReuse None
-
-        MirBorrow.verifyBoundaryLoansWithReuse (Some splitReuse) splitProgram None Set.empty splitCaller
-        |> ignore
-
-        let reverse = MirBorrow.borrowReuse (MirBorrow.borrowCertificates splitReuse)
-        derived <- 0
-
-        MirBorrow.verifyBoundaryLoansWithReuse (Some reverse) baseline None Set.empty caller
-        |> ignore
-
-        Assert.True(derived > 0)
-        // A new generation's proof contains current rows: its exact-reference hit survives.
-        let current = withRows freshCaller freshCallee
-        let next = MirBorrow.borrowReuse rebound
-        derived <- 0
-
-        MirBorrow.verifyBoundaryLoansWithReuse (Some next) current None Set.empty freshCaller
-        |> ignore
-
-        Assert.Equal(0, derived)
-        Assert.Equal(1L, (MirBorrow.borrowReuseCounts next |> Map.ofList)["borrow-hits"])
-
-        // Equal allocator frontiers do not identify a type. The actual catalog row
-        // changes while every ID, body and query shape remains unchanged.
-        let tuple: MirTypeDefinition =
-            { TypeId = TypeId.create 999
-              Name = "Pair"
-              Kind = MirTuple [ builtins.I32; builtins.Bool ]
-              Representation = None
-              Sealed = false
-              InlineOpaque = false
-              ModuleOwned = false
-              MoveOnlyRoot = false
-              MustDropRoot = false
-              NoSendRoot = false
-              NoSuspendRoot = false
-              EmptyCaseUpdateEligible = false
-              Fields = []
-              Cases = []
-              FiniteScalar = None }
-
-        let originalBody =
-            { produced.Body with
-                Types = tuple :: produced.Body.Types }
-
-        let changedBody =
-            { originalBody with
-                Types =
-                    { tuple with
-                        Kind = MirTuple [ builtins.Bool; builtins.I32 ] }
-                    :: produced.Body.Types }
-
-        Assert.Equal(originalBody.Context, changedBody.Context)
-
-        let originalTypes =
-            boundaryProgram builtins originalBody produced.States structureFor
-
-        let changedTypes = boundaryProgram builtins changedBody produced.States structureFor
-        let typedReuse = MirBorrow.borrowReuse None
-
-        MirBorrow.verifyBoundaryLoansWithReuse (Some typedReuse) originalTypes None Set.empty main
-        |> ignore
-
-        let currentReuse = MirBorrow.borrowReuse (MirBorrow.borrowCertificates typedReuse)
-
-        derived <- 0
-
-        let actual =
-            MirBorrow.verifyBoundaryLoansWithReuse (Some currentReuse) changedTypes None Set.empty main
-
-        Assert.True(derived > 0)
-        Assert.Equal(MirBorrow.verifyBoundaryLoans changedTypes None Set.empty main, actual)
+            (MirDiagnosticOrder.pointOrder body)
 
     [<Theory;
       Trait("Category", "BorrowCore");
@@ -547,11 +157,11 @@ type BorrowRelationTests() =
       InlineData("module Main; func Peek(items: [u8; 2]): Span[u8] { return items.AsSpan(); } export func Main(): i32 { return 42; }");
       InlineData("module Main; @move_only struct Pair[T] { Left: T; Right: T; } func Add(left: i32, right: i32): i32 { return left + right; } func Consume(take pair: Pair[i32]): i32 { return match pair { Pair { Left: left, Right: right } => Add(left, right), }; } export func Main(): i32 { return Consume(take Pair[i32] { Left: 20, Right: 22 }); }");
       InlineData("module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } func Again(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }")>]
-    member _.``admitted pipeline agrees with full raw codegen admission and never certifies crossing roots``
+    member _.``admitted pipeline agrees with full raw codegen admission and crossing roots query the crossing owner``
         (source: string)
         =
-        // Only SemanticGeneric admission reuses borrow certificates (decision VC1); the later
-        // phases are verified fresh under Paranoid, which the policy-less forms are.
+        // Only SemanticGeneric admission reuses Verified(function) products (decision VC1); the
+        // later phases are verified fresh under Paranoid, which the policy-less forms are.
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
@@ -589,15 +199,21 @@ type BorrowRelationTests() =
             Assert.Equal(None, fst full)
             Assert.True(program.Crossing.Queries > before)
             let warmed = program.Crossing.Queries
-            let reuse = MirBorrow.borrowReuse None
+            let reads = ResizeArray<FunctionId>()
 
             let repeated =
-                MirBorrow.verifyBoundaryLoansWithReuse (Some reuse) program None Set.empty pause
+                MirBorrow.verifyBoundaryLoansObserved
+                    (fun target _ -> reads.Add target)
+                    (fun target _ -> reads.Add target)
+                    program
+                    None
+                    Set.empty
+                    pause
 
+            // A crossing root queries the shared crossing owner on every run: its Verified(function)
+            // product is transient (MirFlowVerification.verifiedFunction, ruling R95).
             Assert.Equal(full, repeated)
             Assert.True(program.Crossing.Queries > warmed)
-            Assert.Equal(1L, (MirBorrow.borrowReuseCounts reuse |> Map.ofList)["borrow-crossing"])
-            Assert.True((MirBorrow.borrowCertificates reuse).IsNone)
 
         Pipeline.tryAdmitCodegenReadyUnchecked id ready |> Helpers.get
         let repeated = Pipeline.codegenReady primitive |> Helpers.get
@@ -920,6 +536,7 @@ type BorrowRelationTests() =
         let facts: BorrowModel.BorrowBoundaryFacts =
             { Calls =
                 { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
+                  BodyAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
@@ -1062,7 +679,8 @@ type BorrowRelationTests() =
             { facts with
                 Calls =
                     { facts.Calls with
-                        FunctionAt = BorrowModel.functionLookup (fun id _ -> reads.Add id) functions }
+                        FunctionAt = BorrowModel.functionLookup (fun id _ -> reads.Add id) functions
+                        BodyAt = BorrowModel.functionLookup (fun id _ -> reads.Add id) functions }
                 CallReadings = BorrowModel.callReadings () }
 
         let lookReads, changeReads = ResizeArray<FunctionId>(), ResizeArray<FunctionId>()
@@ -1240,6 +858,7 @@ type BorrowRelationTests() =
         let snapshot functions : BorrowModel.BorrowBoundaryFacts =
             { Calls =
                 { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) functions
+                  BodyAt = BorrowModel.functionLookup (fun _ _ -> ()) functions
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
@@ -1831,6 +1450,7 @@ type BorrowRelationTests() =
         let boundary: BorrowModel.BorrowBoundaryFacts =
             { Calls =
                 { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
+                  BodyAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.empty
@@ -1867,7 +1487,7 @@ type BorrowRelationTests() =
               MutableLocals = Set.empty
               ScopeBodyCaptures = None
               PointIds = graph.PointIds
-              Problem = ({ Problem = None; Rule = None }: BorrowRecoveryProblem) }
+              Problem = RecoveryProblem.create MirDiagnosticOrder.unmapped }
 
         let stored = [ point 1, number 1, [] ]
         // After the move: the plain walk ends at the retiring transfer, the walk through
@@ -1930,6 +1550,7 @@ type BorrowRelationTests() =
         let boundary: BorrowModel.BorrowBoundaryFacts =
             { Calls =
                 { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
+                  BodyAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
                   Imports = Map.empty
                   InterfaceMethods = Map.empty
                   Definitions = Map.ofList [ mutView, definition ]
@@ -2015,6 +1636,7 @@ type BorrowRelationTests() =
 
         let calls: BorrowModel.BorrowCallFacts =
             { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
+              BodyAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
               Imports = Map.empty
               InterfaceMethods = Map.empty
               Definitions = Map.empty
@@ -5067,6 +4689,7 @@ export func Main(): i32 {{
                 (MirFacts.genericParameterTypes body)
                 (MirFacts.copyBoundTypes body)
                 Map.empty
+                (MirDiagnosticOrder.pointOrder body)
 
         let shared = program ()
 
@@ -5526,6 +5149,7 @@ export func Main(): i32 {{
 
         let calls: BorrowModel.BorrowCallFacts =
             { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
+              BodyAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
               Imports = Map.empty
               InterfaceMethods = Map.empty
               Definitions = allocationDefinitions

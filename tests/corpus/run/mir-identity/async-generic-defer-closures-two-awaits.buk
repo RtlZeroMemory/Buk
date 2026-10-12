@@ -1,0 +1,33 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 28
+// PERF-IDENTITY-001 T4.5: locals are numbered per function, so two Suspending functions with
+// defers, a closure live across two awaits and the closure and defer thunks share local
+// numbers; a frame, capture or cleanup table keyed by the local alone would mix them. (Two
+// closures with one created between the awaits stop at CGN004 at 68061041 and here: a separate
+// defect, reported.)
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+type Work = func(): i32;
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Step[C](runtime: Runtime[C], weight: i32): i32
+{
+    var total = weight + 3;
+    defer { total = 0; }
+    let first: Work = [copy weight] || weight + 1;
+    await runtime.Yield();
+    await runtime.Yield();
+    let second: Work = [copy weight] || weight * 2;
+    return first() + second() + total;
+}
+func Outer[C](runtime: Runtime[C], weight: i32): i32
+{
+    var marker = weight + weight;
+    defer { marker = 0; }
+    let half = await Step(runtime, marker - weight);
+    return half;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Outer(runtime, 6), in: storage) catch { _ => 0, };
+}

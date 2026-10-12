@@ -9,6 +9,7 @@
   <ItemGroup>
     <Compile Include="RuntimePlanModel.fs" />
     <Compile Include="CodegenModel.fs" />
+    <Compile Include="NativeSymbols.fs" />
     <Compile Include="LinkPlanModel.fs" />
     <Compile Include="LayoutPlan.fs" />
     <Compile Include="NativeThreadPlan.fs" />

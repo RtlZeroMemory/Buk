@@ -21,11 +21,11 @@ module internal TypeSyntaxBinding =
 
     type State =
         private
-            { Resolved: Dictionary<TextRange, SemanticTypeAlias>
+            { Resolved: LayerMap<TextRange, SemanticTypeAlias>
               Active: ResizeArray<TextRange * string> }
 
-    let create () =
-        { Resolved = Dictionary<TextRange, SemanticTypeAlias>()
+    let create scope =
+        { Resolved = LayerMap(scope, Dictionary<TextRange, SemanticTypeAlias>())
           Active = ResizeArray<TextRange * string>() }
 
     // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001): resolved aliases follow

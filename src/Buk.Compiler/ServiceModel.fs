@@ -327,12 +327,18 @@ type SourceFreeCompilation =
 
 // The dependency facts a consumer package binds against, prepared once from its loaded bundles.
 type SourceFreeConsumerImports =
-    { TargetOverlay: TargetOverlay
-      Compilation: SourceFreeCompilation
-      ProjectionTypeApplications: TypeApplicationContract list
-      Prepared: PreparedImportedDeclarations
-      Types: Map<StableKey, TypeId>
-      Builtins: BuiltinTypes }
+    {
+        TargetOverlay: TargetOverlay
+        Compilation: SourceFreeCompilation
+        ProjectionTypeApplications: TypeApplicationContract list
+        Prepared: PreparedImportedDeclarations
+        Types: Map<StableKey, TypeId>
+        Builtins: BuiltinTypes
+        /// The identity of the selection these imports were prepared from (each dependency's
+        /// admission and required keys, the resolved names and member demand, the target): the
+        /// prepared layer, dense identities included, is a function of it (FRONT2, T4.7 d).
+        Selection: string
+    }
 
 type SourceFreeConsumerFailure =
     | DependencyFailure of BkiError
@@ -347,6 +353,9 @@ type SourceFreeConsumerFailure =
 
 type SourceFreeConsumerCompilation =
     { Bound: BoundModule
+      // A library emission's projection with symbols (its preliminary interface, carrying the
+      // native companion); None for an executable.
+      Projection: ProjectionInput option
       FunctionSymbols: Map<FunctionId, string>
       ProjectionBound: BoundModule
       ProjectionDeclarations: DeclarationContract list

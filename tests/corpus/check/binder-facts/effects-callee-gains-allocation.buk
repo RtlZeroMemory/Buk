@@ -1,0 +1,17 @@
+// corpus: check
+// deps: Std.Kernel, Std.Memory
+// PERF-IDENTITY-001 T4.7 fact script (effects), before: the private callee does not
+// allocate, so its noalloc caller is admitted. The pair edits only the callee's body.
+module Main;
+
+func Count(in storage: Allocator): usize
+{
+    return 4;
+}
+
+func Make(in storage: Allocator): usize [noalloc]
+{
+    return Count();
+}
+
+export func Main(in storage: Allocator): i32 { return i32.Truncate(Make()) + 38; }

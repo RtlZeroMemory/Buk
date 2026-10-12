@@ -147,8 +147,12 @@ type MaterializationParityTests() =
                 + "\n"
             )
 
+        // `#` keys are the file's notes (the FP1 #decided-delta, R90).
         let golden =
             JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(goldenPath ()))
+            |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#'))
+            |> Seq.map (fun entry -> KeyValuePair(entry.Key, entry.Value))
+            |> Dictionary
 
         Assert.Equal(cases.Length * 2, golden.Count)
 

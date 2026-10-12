@@ -857,12 +857,6 @@ type CompilerCliTests() =
                 operations[8].GetProperty("requestWork").GetRawText()
             )
 
-            let hits =
-                operations[8].GetProperty("counters").EnumerateArray()
-                |> Seq.find (fun counter ->
-                    counter.GetProperty("name").GetString() = "instantiated-generic-borrow-hits")
-
-            Assert.True(hits.GetProperty("value").GetInt64() > 0L)
             Assert.NotEqual<string>("not-emitted", document.RootElement.GetProperty("codegenIdentity").GetString())
             Assert.Equal("released", (Array.last operations).GetProperty("label").GetString())
         else
@@ -1688,12 +1682,6 @@ type CompilerCliTests() =
         session.CodegenUnit() |> Helpers.get |> ignore
         let unchanged = session.Candidate(snapshotOf source, QueryExecutor(measure = true))
         unchanged.Mir() |> Helpers.get |> ignore
-        let unchangedCounts = unchanged.Queries.Counters() |> Map.ofList
-        // Only SemanticGeneric admission reuses proofs (decision VC1). Its certificates do not hit
-        // for a Kernel-importing package yet (the TypeId environment differs between candidates;
-        // POLICY Q6, ruling R44: PERF-IDENTITY-001), so the premise here is that the unchanged candidate
-        // checked the caller's loans; the non-Kernel variant below tests the forced miss.
-        Assert.True(unchangedCounts["instantiated-generic-borrow-attempts"] > 0L, string unchangedCounts)
 
         // Only Choose changes: the live copied descriptor now makes the same write invalid.
         let edited = snapshotOf (source.Replace("{ return left; }", "{ return right; }"))
@@ -1741,14 +1729,6 @@ type CompilerCliTests() =
         session.CodegenUnit() |> Helpers.get |> ignore
         let unchanged = session.Candidate(snapshotOf source, QueryExecutor(measure = true))
         unchanged.Mir() |> Helpers.get |> ignore
-        let unchangedCounts = unchanged.Queries.Counters() |> Map.ofList
-        // The unchanged candidate reuses every SemanticGeneric loan proof, Main's included.
-        Assert.True(unchangedCounts["instantiated-generic-borrow-hits"] > 0L, string unchangedCounts)
-
-        Assert.Equal(
-            unchangedCounts["instantiated-generic-borrow-attempts"],
-            unchangedCounts["instantiated-generic-borrow-hits"]
-        )
 
         // Only Choose changes: the live copied descriptor now makes the same write invalid.
         let edited = snapshotOf (source.Replace("{ return left; }", "{ return right; }"))

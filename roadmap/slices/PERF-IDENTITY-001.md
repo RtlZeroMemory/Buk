@@ -10,7 +10,7 @@
 | Unblocks | PERF-PARALLEL-001 |
 | Decisions | ID1, DS1, FP1, CS-NATIVE2 (symbol half) (decided; plan §7 and §10.5) |
 | Profile | stdlib-core |
-| Status | queued (sprint of the accepted [compiler performance plan](../compiler-performance-plan.md); read its §10 rulings first) |
+| Status | PR77 is an [owner review/merge candidate](https://github.com/RtlZeroMemory/Buk/pull/77). Code candidate `a0be1b5c` has completed corrected final pre-check, three Tier C surfaces, authentic S3 and measured GT4. Host timing, pathology and heap misses are priced below; the Tier A review of the four records passed (`gate-records-r2.md`, clear). “Landed through PR77” elsewhere describes the state after owner merge ([sprint record](../assessments/perf-identity-001/README.md)) |
 | Supersedes | [QUERY-DRIVER-001](QUERY-DRIVER-001.md); [COMPILE-SCALE-003](COMPILE-SCALE-003.md) item 8 |
 
 Line numbers are those of `8c1767cb`; re-anchor by function name.
@@ -374,6 +374,31 @@ that pricing order.
    (Production, `numeric-policy -Strict`), owned by T4.11(a); a miss goes through plan
    §5.9 again with data.
 
+### Measured GT4 acceptance (12 October 2026)
+
+The [full gate record](../assessments/perf-identity-001/gate.md) is on exact code
+candidate `a0be1b5c01eb86037b26433b912cb4c9291f2c4c`, tree
+`98149b27125db985f8eab261abde1830f2fa5d46`, before owner merge under R108.
+
+| Acceptance | Actual result | Disposition |
+| --- | --- | --- |
+| Comparator | Exact S3 ordinary/aggregate/50k pins and negative oracles passed | met |
+| Host 50k private edit ≤4 s; bsum ≤0.5 s | 18.145204 s [17.944817–18.5183737]; 0.6522457 s [0.6073798–0.6967717], N=5 | missed; existing T5.4/T5.5/T5.7/T5.8 owners, no target raised |
+| 50k/50-cycle heap ≤5% after cycle 10 | 346,345,760 → maximum cycles 11–50 457,331,968 bytes; +110,986,208 bytes (+32.044916%), all 50 cycles completed | missed; R125 retention REPAIR assigned below |
+| Approved output changes only | 45 corpus +48 matrix DS1 differences; zero phase-2/package differences; approved FP1/output records retained | met |
+| Carried Production mirWork ≤5.5M | 5,344,379 ×3, distinct 1,019,595, compliant 39 sources/zero violations | met |
+| M5 no regression (plan §6) | repeat 1.1086252/chained 7.4494874/independent 3.0074067 s, N=5, exceed GT3; chained-generic capacity failure ×5 | missed; existing PATH/HIR/MIR T5.8 with T5.2/T5.3, T5.7 as needed; failed generic row is not a runtime/performance pass |
+
+Corrected authorized full pre-check and authentic S3 passed 11,067/11,067,
+zero skips; three independent final-r2 Tier C surfaces cleared. Receipt/TRX and
+review identities are in the gate record. M4 receipt 1285.739152 s =21.4289858667 min
+is informative, separate from wrapper/grants time. Resource and idle-resident-
+process deviations are disclosed; no fully strict protocol or causal historical
+ratio is claimed. The implemented language ledger records the completed
+executions above and the GT4 misses; they do not promote it to validated.
+Owner merge, measured misses and priced carries
+remain open. Raw values, allocation outliers and failed setup remain preserved.
+
 ## Review surfaces
 
 1. Identity and projection keys (T4.1–T4.6).
@@ -390,3 +415,54 @@ SemanticGeneric remnants that body products replace.
 
 M1–M2 are landable without M3. If T4.7 falls back to module granularity, the
 50k gate becomes ≤8 s and Sprint 5 proceeds.
+
+## Final scoped dispositions (R104, R108)
+
+The [completion matrices](../assessments/perf-identity-001/README.md#member-results)
+and integration record preserve every executed result. R104 skips separate early
+FRONT2/MIRQ reviews; FINAL-QUERY covers both, alongside the other two independent
+Tier C surfaces. R108 requires an integration PR for the owner's merge; no
+agent land/publish/train or main push. The coordinator runs S3 on the final code
+candidate, then GT4 on that exact commit, then docs-only gate records and Tier A
+review before owner merge. The four-body 50-cycle regression is not the 50k gate.
+
+Exact stage-1 body replay and conservative MIR query families are retained.
+Per-body HIR, fine dependencies, import bottom-layer wiring, total stable MIR
+translation, substitution/instance products and receipt dedup have priced
+REPAIR/NEW dispositions in [PERF-PARALLEL-001](PERF-PARALLEL-001.md#t58-priced-sprint-4-carries).
+The second explain-borrow carry has its own [slice](EXPLAIN-BORROW-QUERY-001.md).
+No confirmed wrong-code acceptance is carried. Phase 2 changes no output golden;
+all 93 common-case diagnostics differences from 68061041 are the phase-1 DS1 set.
+
+### R125 priced retention repair assignment
+
+This is the tracked postqualification four-path amendment assigning a priced
+follow-up to existing [PERF-PARALLEL-001 T5.8](PERF-PARALLEL-001.md#t58-priced-sprint-4-carries)
+under plan §5.9/R125 and [decision GT4](../../development/decision-log.md).
+The four-path scope leaves the later-slice spec, ledger and
+[code-candidate coordinator snapshot](../assessments/perf-identity-001/coordinator-decisions.md)
+unchanged; that snapshot covers **R0–R124**, while GT4 records R125.
+
+- **OWNER / VERDICT.** LibraryCompilationMemo physical-product retention,
+  T4.9 follow-up, assigned to existing T5.8: **REPAIR** of existing retention
+  ownership/representation.
+- **PRICE.** After cycle 10, +110,986,208 retained bytes (+32.044916%):
+  346,345,760 → maximum cycles 11–50 457,331,968. Root object 2,750,223 bytes;
+  query entries fixed at 14,481/14,482. Nine library plus 51 root versions
+  (60 successful products) are inferred from complete telemetry and existing
+  below-capacity owner behavior, not a runtime table census or profiled heap
+  attribution. Bounded warming is a hypothesis, not a leak finding or waiver.
+- **COMPLETE OWNING TASK.** Attribute retained bytes and repair their retention
+  ownership/representation while preserving exact authority, admission, outputs,
+  work/capacity, parent backing, cleanup and physical-hit policy, with default
+  product capacity 64 and workspace capacity 4 unchanged.
+- **ACCEPTANCE.** Repeat the original 50k/50 edit/revert cycle forced-compaction
+  **≤5% post-cycle-10** gate; cover eviction beyond the existing capacity and
+  cancellation/failure cleanup. No smaller cap, cache disabling, source/workload/
+  GC tuning, weaker oracle or budget increase.
+
+Timing/PATH repricing remains with T5.4/T5.5/T5.7/T5.8 (T5.2/T5.3 as appropriate).
+The second Explain carry stays [EXPLAIN-BORROW-QUERY-001](EXPLAIN-BORROW-QUERY-001.md).
+R97 production wiring is complete and has no carry. No wrong-code acceptance
+is deferred. Qualified soundness/work wins remain distinct from missed gates;
+owner merge and Sprint 5 start remain owner decisions.

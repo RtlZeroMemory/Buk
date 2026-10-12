@@ -18,6 +18,7 @@ open LlvmState
 module internal LlvmLowering =
     let emit
         (functionSymbols: Map<FunctionId, string>)
+        (symbols: Map<FunctionId, string>)
         emitStartup
         (providedAsyncAbiAnchor: string option)
         (requiredAsyncAbiAnchors: string list)
@@ -38,6 +39,35 @@ module internal LlvmLowering =
               Unit = unit }
 
         let mir = Pipeline.value unit.Mir
+
+        // Helper and literal names (NativeSymbols): functions by stable key (an import by its
+        // link name), types by the program's type keys, literals by content and policy.
+        let naming: HelperNaming =
+            let localKeys =
+                mir.Functions
+                |> List.map (fun function' -> function'.FunctionId, Buk.Semantics.FunctionKeys.text function'.StableKey)
+                |> Map.ofList
+
+            let importedKeys =
+                mir.ImportedFunctions
+                |> List.map (fun function' -> function'.FunctionId, "import:" + function'.LinkName)
+                |> Map.ofList
+
+            let typeKeys = lazy (MirTypeKeys.ofProgram unit.Builtins mir)
+
+            { Package = mir.IdentityPackage
+              PolicyIdentity = CodegenPolicy.identity unit.Policy
+              LiteralComdat = NativeSymbols.literalComdatSelection unit.Abi.Target
+              FunctionIdentity =
+                fun functionId ->
+                    match Map.tryFind functionId localKeys with
+                    | Some key -> key
+                    | None ->
+                        match Map.tryFind functionId importedKeys with
+                        | Some key -> key
+                        | None -> invalidOp $"function {FunctionId.value functionId} has no stable identity"
+              TypeKey = fun typeId -> typeKeys.Value typeId
+              Ordinals = Dictionary<string * string, int>() }
 
         let foreignAbi =
             unit.Abi.ForeignFunctions
@@ -165,6 +195,7 @@ module internal LlvmLowering =
                 pointerType
                 allocatorReclaim
                 reclaimValueWith
+                naming
                 recursiveReclaimRoutines
 
         let reclaimValue =
@@ -304,6 +335,7 @@ module internal LlvmLowering =
                 runtimeHeaderIndex
                 runtimeSchedulerIndex
                 asyncSchedulerPointerType
+                naming
 
         let importedByFunction, foreignType =
             LlvmDeclarations.declareFunctions
@@ -311,6 +343,7 @@ module internal LlvmLowering =
                 llvmModule
                 unit
                 functionSymbols
+                symbols
                 mir
                 foreignAbi
                 llvmType
@@ -324,6 +357,7 @@ module internal LlvmLowering =
                 llvmModule
                 unit
                 functionSymbols
+                symbols
                 mir
                 runtimePhysicalType
                 asyncInitializerTypes
@@ -362,6 +396,7 @@ module internal LlvmLowering =
                 asyncInitializerTypes
                 asyncInitializers
                 asyncInitializerType
+                naming
 
         let mirFunctions =
             mir.Functions |> List.map (fun value -> value.FunctionId, value) |> Map.ofList
@@ -391,7 +426,7 @@ module internal LlvmLowering =
             LlvmConcurrency.structuredSlotTypes unit runtimePhysicalType
 
         let caches: HelperCaches =
-            { NativeThreadThunkIndex = 0
+            { Naming = naming
               CallableAdapters = Dictionary<FunctionId * TypeId, LLVMValueRef>()
               StructuredEventDischarges = Dictionary<TypeId, LLVMValueRef>()
               StringLiterals = Dictionary<string, LLVMValueRef>(StringComparer.Ordinal)
@@ -402,7 +437,7 @@ module internal LlvmLowering =
         let stringLiterals = caches.StringLiterals
 
         let stringLiteral =
-            LlvmValues.stringLiteral context llvmModule stringViewType stringLiterals
+            LlvmValues.stringLiteral context llvmModule stringViewType caches.Naming stringLiterals
 
         let dischargeCallableEnvironment =
             LlvmCleanup.dischargeCallableEnvironment context pointerType

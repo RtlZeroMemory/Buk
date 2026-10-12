@@ -202,13 +202,11 @@ module internal LlvmCallables =
         if cleanup.Actions.IsEmpty && cleanup.Reclaims.IsEmpty then
             LLVMValueRef.CreateConstNull(pointerType)
         else
-            caches.NativeThreadThunkIndex <- caches.NativeThreadThunkIndex + 1
-
             let cleanupType =
                 LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
 
             let mutable cleanupFunction =
-                llvmModule.AddFunction($"buk_callable_cleanup_{caches.NativeThreadThunkIndex}", cleanupType)
+                addUniqueFunction llvmModule (siteHelperName caches.Naming builder "callable-cleanup") cleanupType
 
             cleanupFunction.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
@@ -372,10 +370,14 @@ module internal LlvmCallables =
                     | true, adapter -> adapter
                     | _ ->
                         let mutable adapter =
-                            llvmModule.AddFunction(
-                                $"buk_async_callable_adapter_{FunctionId.value target}_{TypeId.value value.Type}",
-                                asyncInitializerType callablePassing contract.ParameterTypes
-                            )
+                            addUniqueFunction
+                                llvmModule
+                                (keyedHelperName
+                                    caches.Naming
+                                    "async-callable-adapter"
+                                    [ caches.Naming.FunctionIdentity target
+                                      Buk.Semantics.StableKey.value (caches.Naming.TypeKey value.Type) ])
+                                (asyncInitializerType callablePassing contract.ParameterTypes)
 
                         adapter.Linkage <- LLVMLinkage.LLVMPrivateLinkage
                         use builder = context.CreateBuilder()
@@ -448,10 +450,14 @@ module internal LlvmCallables =
                             )
 
                         let mutable adapter =
-                            llvmModule.AddFunction(
-                                $"buk_callable_adapter_{FunctionId.value target}_{TypeId.value value.Type}",
+                            addUniqueFunction
+                                llvmModule
+                                (keyedHelperName
+                                    caches.Naming
+                                    "callable-adapter"
+                                    [ caches.Naming.FunctionIdentity target
+                                      Buk.Semantics.StableKey.value (caches.Naming.TypeKey value.Type) ])
                                 adapterType
-                            )
 
                         adapter.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
@@ -564,15 +570,13 @@ module internal LlvmCallables =
                     )
                     |> ignore)
 
-                caches.NativeThreadThunkIndex <- caches.NativeThreadThunkIndex + 1
-
                 let callablePassing = unit.Abi.CallablePassing[value.Type]
                 let targetPassing = unit.Abi.ParameterPassing[target]
 
                 let initializerType = asyncInitializerType callablePassing contract.ParameterTypes
 
                 let mutable initializer =
-                    llvmModule.AddFunction($"buk_async_callable_{caches.NativeThreadThunkIndex}", initializerType)
+                    addUniqueFunction llvmModule (siteHelperName caches.Naming builder "async-callable") initializerType
 
                 initializer.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
@@ -668,8 +672,6 @@ module internal LlvmCallables =
                     )
                     |> ignore)
 
-                caches.NativeThreadThunkIndex <- caches.NativeThreadThunkIndex + 1
-
                 let callablePassing = unit.Abi.CallablePassing[value.Type]
                 let targetPassing = unit.Abi.ParameterPassing[target]
 
@@ -682,7 +684,7 @@ module internal LlvmCallables =
                     )
 
                 let mutable adapter =
-                    llvmModule.AddFunction($"buk_callable_{caches.NativeThreadThunkIndex}", adapterType)
+                    addUniqueFunction llvmModule (siteHelperName caches.Naming builder "callable") adapterType
 
                 adapter.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
@@ -949,6 +951,7 @@ module internal LlvmCallables =
         (asyncInitializerTypes: Dictionary<FunctionId, LLVMTypeRef>)
         (asyncInitializers: Dictionary<FunctionId, LLVMValueRef>)
         (asyncInitializerType: MirParameterPassing list -> TypeId list -> LLVMTypeRef)
+        (naming: HelperNaming)
         =
         use builder = context.CreateBuilder()
         let erasedThunks = Dictionary<TypeId * InterfaceId, LLVMValueRef>()
@@ -989,11 +992,22 @@ module internal LlvmCallables =
                         | Buk.Semantics.Selectable ->
                             invalidOp "unresolved Selectable erased interface reached LLVM emission"
 
+                    // Named by its cache identity (the erased interface and the implementing type):
+                    // one inherent method auto-bound to several interfaces backs several thunks.
+                    let interfaceKey =
+                        match Map.tryFind erased.InterfaceId mir.StableInterfaceKeys with
+                        | Some key -> key
+                        | None -> invalidOp "erased interface reached LLVM emission without a stable key"
+
                     let mutable thunk =
-                        llvmModule.AddFunction(
-                            $"buk_erased_{InterfaceId.value erased.InterfaceId}_{TypeId.value conformance.TargetTypeId}",
+                        addUniqueFunction
+                            llvmModule
+                            (keyedHelperName
+                                naming
+                                "erased"
+                                [ interfaceKey
+                                  Buk.Semantics.StableKey.value (naming.TypeKey conformance.TargetTypeId) ])
                             thunkType
-                        )
 
                     thunk.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 

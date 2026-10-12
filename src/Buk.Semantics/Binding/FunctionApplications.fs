@@ -28,20 +28,20 @@ module internal FunctionApplications =
 
     type State =
         private
-            { Drafts: ResizeArray<FunctionApplicationDraft>
-              Interfaces: ResizeArray<SemanticFunctionApplication>
-              Headers: Dictionary<FunctionId * TypeId list, FunctionHeader>
-              InterfaceIds: Dictionary<FunctionId * TypeId list, FunctionId>
-              ExecutionCalls: Dictionary<FunctionId * ExecutionCall, FunctionId>
+            { Drafts: LayerList<FunctionApplicationDraft>
+              Interfaces: LayerList<SemanticFunctionApplication>
+              Headers: LayerMap<FunctionId * TypeId list, FunctionHeader>
+              InterfaceIds: LayerMap<FunctionId * TypeId list, FunctionId>
+              ExecutionCalls: LayerMap<FunctionId * ExecutionCall, FunctionId>
               Growth: InstantiationGrowth.Ledger<FunctionId, GrowthSite> }
 
-    let create () =
-        { Drafts = ResizeArray<FunctionApplicationDraft>()
-          Interfaces = ResizeArray<SemanticFunctionApplication>()
-          Headers = Dictionary<FunctionId * TypeId list, FunctionHeader>()
-          InterfaceIds = Dictionary<FunctionId * TypeId list, FunctionId>()
-          ExecutionCalls = Dictionary<FunctionId * ExecutionCall, FunctionId>()
-          Growth = InstantiationGrowth.create () }
+    let create scope =
+        { Drafts = LayerList(scope, ResizeArray<FunctionApplicationDraft>())
+          Interfaces = LayerList(scope, ResizeArray<SemanticFunctionApplication>())
+          Headers = LayerMap(scope, Dictionary<FunctionId * TypeId list, FunctionHeader>())
+          InterfaceIds = LayerMap(scope, Dictionary<FunctionId * TypeId list, FunctionId>())
+          ExecutionCalls = LayerMap(scope, Dictionary<FunctionId * ExecutionCall, FunctionId>())
+          Growth = InstantiationGrowth.createIn scope }
 
     let growth state = state.Growth
 
@@ -60,6 +60,9 @@ module internal FunctionApplications =
     let addInterface state (application: SemanticFunctionApplication) =
         state.Interfaces.Add application
         state.InterfaceIds.Add((application.TemplateFunctionId, application.Arguments), application.FunctionId)
+
+    let hasInterface state template arguments =
+        state.InterfaceIds.ContainsKey((template, arguments))
 
     let requestInterface state template arguments context =
         match state.InterfaceIds.TryGetValue((template, arguments)) with

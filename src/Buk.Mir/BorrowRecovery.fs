@@ -740,7 +740,7 @@ module internal BorrowRecovery =
         success
         && (invokedClosure context graph at
             |> Option.exists (fun (target, captures) ->
-                match context.Boundary.Calls.FunctionAt target with
+                match context.Boundary.Calls.BodyAt target with
                 | Some callee when captures.Length <= callee.Parameters.Length ->
                     let calleeGraph = graphFor context.Boundary context.Graphs callee
 
@@ -822,6 +822,17 @@ module internal BorrowRecovery =
                 else
                     None)
 
+    let private isParameterOf (graph: BorrowStoreGraph) local =
+        graph.FunctionBody.Parameters
+        |> List.exists (fun parameter -> parameter.LocalId = local)
+
+    // A carrier's entries add mutation points (`supplemental`) to the local's own changes.
+    let private reachingChangedAt context graph (supplemental: Set<PointId>) local =
+        if supplemental.IsEmpty then
+            storeChangedAt context graph local
+        else
+            fun point -> supplemental.Contains point || storeChangedAt context graph local point
+
     // One memo serves every reaching variant: the walk is a pure function of the graph,
     // the point, the local, the selection, whether moves are followed and the extra
     // mutation points (`supplemental`) a carrier's entries add.
@@ -842,15 +853,8 @@ module internal BorrowRecovery =
         match reachingStores.TryGetValue key with
         | true, result -> result
         | _ ->
-            let isParameter local =
-                graph.FunctionBody.Parameters
-                |> List.exists (fun parameter -> parameter.LocalId = local)
-
-            let changedAt =
-                if supplemental.IsEmpty then
-                    storeChangedAt context graph local
-                else
-                    fun point -> supplemental.Contains point || storeChangedAt context graph local point
+            let isParameter = isParameterOf graph
+            let changedAt = reachingChangedAt context graph supplemental local
 
             let reaching =
                 if followMoves then
@@ -888,21 +892,38 @@ module internal BorrowRecovery =
 
     // Retained calls and indirect writes are mutation occurrences of the same
     // carrier, even when they have no physical definition of its descriptor.
-    let internal storesReachingWithEntries recovery (graph: BorrowStoreGraph) entered at local selection =
-        let supplemental =
-            entered
-            |> List.filter (fun point ->
-                let instruction, _ = graph.Entries[point]
+    let private entriesSupplemental (graph: BorrowStoreGraph) entered local =
+        entered
+        |> List.filter (fun point ->
+            let instruction, _ = graph.Entries[point]
 
-                match instruction |> Option.bind MirInstruction.wholeDefinition with
-                | Some(target, _) when target = local -> false
-                | _ ->
-                    match instruction |> Option.bind MirInstruction.fieldStore with
-                    | Some(target, path, _) when target = local && not path.IsEmpty -> false
-                    | _ -> true)
-            |> Set.ofList
+            match instruction |> Option.bind MirInstruction.wholeDefinition with
+            | Some(target, _) when target = local -> false
+            | _ ->
+                match instruction |> Option.bind MirInstruction.fieldStore with
+                | Some(target, path, _) when target = local && not path.IsEmpty -> false
+                | _ -> true)
+        |> Set.ofList
+
+    let internal storesReachingWithEntries recovery (graph: BorrowStoreGraph) entered at local selection =
+        let supplemental = entriesSupplemental graph entered local
 
         reachingVariant recovery graph false supplemental at local selection
+
+    // The same reaching question asked at several points at once (PERF-IDENTITY-001
+    // T4.11(d)): one walk from every start, whose stores and mutations are the union of
+    // storesReachingWithEntries' at each start. Uncached: its caller asks once per store.
+    let internal storesReachingAnyWithEntries recovery (graph: BorrowStoreGraph) entered starts local selection =
+        let supplemental = entriesSupplemental graph entered local
+
+        MirStoreRecovery.reachingFrom
+            graph.Shape
+            (isParameterOf graph)
+            (reachingChangedAt recovery graph supplemental local)
+            (callbackReplaces recovery graph local selection)
+            starts
+            local
+            selection
 
     // A carrier forwards only definitions that reach this use. Unknown mutations
     // can rearrange its fields; a proven whole overwrite cuts its old provenance.
@@ -2524,7 +2545,7 @@ module internal BorrowRecovery =
         let namedOrigins = callbackNamedOrigins query
 
         [ for target, captures in DenseMap.tryFind mutationPoint graph.Environments |> Option.defaultValue [] do
-              match context.Boundary.Calls.FunctionAt target with
+              match context.Boundary.Calls.BodyAt target with
               | Some callee when captures.Length <= callee.Parameters.Length ->
                   let parameters = List.take captures.Length callee.Parameters
 

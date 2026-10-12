@@ -1,0 +1,14 @@
+// corpus: check
+// deps: Std.Kernel
+// PERF-IDENTITY-001 T4.7 fact script (constant values), before: a module constant sizes an
+// array type another function's body uses. The pair edits only the constant's value.
+module Main;
+
+const Size: usize = 4;
+
+func Total(values: [i32; Size]): i32
+{
+    return values[0] + values[3];
+}
+
+export func Main(): i32 { return Total([20, 0, 0, 22]); }

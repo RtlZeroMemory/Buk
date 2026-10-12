@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM138 @ 12:1
+// PERF-IDENTITY-001 T4.7 fact script (entry failure), after: only the failure type's
+// declaration changed (no cleanup), so the entry failure has no discharge for it.
+module Main;
+
+@must_drop struct Problem
+{
+    Marker: i32;
+}
+
+export func Main() fails Problem { fail Problem { Marker: 42 }; }

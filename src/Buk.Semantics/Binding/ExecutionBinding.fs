@@ -26,7 +26,7 @@ module internal ExecutionBinding =
           Applications: seq<FunctionApplicationDraft>
           SelectedCalls: Map<FunctionId * ExecutionCall, FunctionId>
           SubstituteType: Map<TypeId, TypeId> -> TypeId -> TypeId
-          CanonicalFixCandidates: ResizeArray<CanonicalFixCandidate>
+          CanonicalFixCandidates: LayerList<CanonicalFixCandidate>
           FunctionsById: Map<FunctionId, BoundFunction>
           Imports: ImportedFunction list
           ImportedTemplates: ImportedGenericFunction list

@@ -662,7 +662,8 @@ export func Main(in storage: Allocator): i32 {
 
         Assert.Contains("normalized associated relations", acceptedExplanation)
         Assert.Contains("ItemRelation =", acceptedExplanation)
-        Assert.Contains("ExclusiveBorrow", acceptedExplanation)
+        // The expansion is RelationAtom's explicit text (PERF-IDENTITY-001 R68, DIAG r1 F4).
+        Assert.Contains("ItemRelation = .ExclusiveLend; expansion = exclusive|", acceptedExplanation)
 
     [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     [<InlineData(".SharedLend")>]

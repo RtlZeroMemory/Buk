@@ -657,7 +657,7 @@ type LinkReceiptTests() =
                         true)
                     true
                     output
-                    true
+                    WorkMeasure.Measured
                 |> Helpers.get
                 |> snd
 
@@ -743,7 +743,7 @@ type LinkReceiptTests() =
                         true)
                     true
                     output
-                    true
+                    WorkMeasure.Measured
                 |> Helpers.get
                 |> snd
 
@@ -818,7 +818,7 @@ type LinkReceiptTests() =
                         true)
                     true
                     output
-                    true
+                    WorkMeasure.Measured
 
             use cancellation = new CancellationTokenSource()
 
@@ -838,7 +838,7 @@ type LinkReceiptTests() =
                         (fun _ -> buildIn cancellation.Token)
 
                 match waited with
-                | Error CompilationCancelled -> ()
+                | Error(CompilationCancelled, _) -> ()
                 | other -> failwithf "expected a cancelled build, got %A" other
 
                 // Nothing was written into the held output.

@@ -320,6 +320,9 @@ module internal NativeBuild =
 
     // libraries is the library compilation memo: production routes pass the process-wide
     // LibraryCompilationMemo.shared; an isolated memo changes reuse, never the build result.
+    // The request's QueryExecutor accompanies every outcome once the request's work exists (a
+    // failed build too), so its work totals and request statistics stay observable
+    // (PERF-IDENTITY-001 R29); only a failure before the work exists carries none.
     let private buildRootMeasured
         libraries
         (options: BuildOptions)
@@ -328,10 +331,36 @@ module internal NativeBuild =
         outputDirectory
         measure
         =
+        let started: QueryExecutor option ref = ref None
+        // The request's executor: a compile host's retained executor of this workspace (T4.9), or a
+        // request executor. Completion keeps the products a completed request reached.
+        let mutable complete: bool -> bool -> unit = fun _ _ -> ()
+        let mutable physicalCacheHit = false
+
         session
         |> Result.bind (fun (session, linker) ->
-            compilationWorkMeasured session.Request session.Queries.Limits measure
-            |> Result.map (fun work -> session, linker, work))
+            let queries, completion =
+                LibraryCompilationMemo.workspaceQueries
+                    libraries
+                    (String.Join(
+                        "|",
+                        [ "build"
+                          PackageSources.manifest session.Snapshot.Sources
+                          session.Snapshot.Profile ]
+                    ))
+                    session.Queries.Limits
+                    (measure <> WorkMeasure.Unmeasured)
+
+            complete <- completion
+
+            compilationWorkOn session.Request queries
+            |> Result.map (fun work ->
+                let work =
+                    { work with
+                        BoundAggregateWork = (measure = WorkMeasure.Aggregate) }
+
+                started.Value <- Some work.Queries
+                session, linker, work))
         |> Result.bind (fun (session, linker, work) ->
             try
                 if refreshLock && Loader.verifyLock session.Snapshot |> Result.isError then
@@ -355,8 +384,10 @@ module internal NativeBuild =
                             with _ ->
                                 () }
 
-                let compiled, loadDependencyClosure, compileDependency, authorities =
-                    libraryCompiler libraries work session.Snapshot staging
+                let authorities = captureAuthorities work session.Snapshot
+
+                let compiled, loadDependencyClosure, compileDependency =
+                    libraryCompiler libraries work session.Snapshot staging authorities
 
                 let compiledDependencies =
                     work.Queries.Measure(
@@ -373,55 +404,84 @@ module internal NativeBuild =
                 let authorityInputs () =
                     FfiBindgen.authorityInputs work.Cancellation work.Queries.Limits session.Snapshot
 
+                // The root's preparation of one work's driver: the selection this build made, prepared
+                // for that work (the build's own, or an inspection's fresh accounting).
+                let selection = ref None
+
+                let rawAuthority, trustedAuthority, canonicalAuthority =
+                    match authorities with
+                    | Ok authority -> FfiBindgen.authoritiesFor authority session.Snapshot
+                    | Error _ -> None, None, None
+
+                let driverFor (driverWork: CompilationWork) =
+                    CompilationDriver(
+                        driverWork.Queries,
+                        driverWork.Cancellation,
+                        DriverInputs.ofSnapshot
+                            driverWork
+                            session.Snapshot
+                            session.Snapshot.Profile
+                            session.Snapshot.ToolchainIdentity
+                            [ "root"
+                              DriverImportIdentity.ofAuthorities
+                                  "consumer"
+                                  rawAuthority
+                                  trustedAuthority
+                                  canonicalAuthority ]
+                            (fun _ ->
+                                match selection.Value with
+                                | None -> Error(CompilerInvariantFailure "root imports were not selected")
+                                | Some imports ->
+                                    driverWork.Queries.Measure(
+                                        "sf-import-prepare",
+                                        fun () ->
+                                            prepareConsumerImports
+                                                (LibraryCompilationMemo.importReuse libraries)
+                                                driverWork.Cancellation
+                                                driverWork.Queries
+                                                session.Snapshot.Target
+                                                imports
+                                    )
+                                    |> Result.mapError sourceFreeFailure
+                                    |> Result.map (
+                                        DriverImportProduct.consumer rawAuthority trustedAuthority canonicalAuthority
+                                    )),
+                        DriverRoute.consumer
+                    )
+
+                let driver = driverFor work
+
                 compiledDependencies
                 |> Result.bind (fun () -> authorities)
                 |> Result.bind (fun authority ->
                     loadDependencyClosure session.Snapshot.Dependencies
-                    |> Result.bind (sourceFreeImports work authority session.Snapshot)
-                    |> Result.map (fun imports -> authority, imports))
+                    |> Result.bind (fun dependencies ->
+                        driver.Parse()
+                        |> Result.bind (fun tree ->
+                            sourceFreeImports work authority session.Snapshot tree dependencies))
+                    |> Result.map (fun imports ->
+                        selection.Value <- Some imports
+                        authority, imports))
                 |> Result.bind (fun (authority, imports) ->
                     // Capture authority and admitted imports while staging exists. Inspection
                     // later uses these exact inputs, with its own work accounting, never files.
-                    let rawAuthority, trustedAuthority, canonicalAuthority =
-                        FfiBindgen.authoritiesFor authority session.Snapshot
-
                     let explainAuthority = FfiBindgen.explainWithCaptured authority session.Snapshot
 
-                    let prepare (inspectionWork: CompilationWork) =
-                        inspectionWork.Queries.Measure(
-                            "sf-import-prepare",
-                            fun () ->
-                                prepareConsumerImports
-                                    (LibraryCompilationMemo.importReuse libraries)
-                                    inspectionWork.Cancellation
-                                    inspectionWork.Queries
-                                    session.Snapshot.Target
-                                    imports
-                        )
-                        |> Result.mapError sourceFreeFailure
+                    let prepare (driver: CompilationDriver) =
+                        driver.Imports()
+                        |> Result.bind (fun product ->
+                            match product.Imports with
+                            | ConsumerImports consumer -> Ok consumer
+                            | LeafImports -> Error(CompilerInvariantFailure "a root has consumer imports"))
 
-                    let compilePrepared inspectionWork consumer =
-                        querySourceFree inspectionWork (fun () ->
-                            inspectionWork.Queries.Measure(
-                                "compile-consumer",
-                                fun () ->
-                                    compilePreparedSourceFreeModules
-                                        inspectionWork
-                                        session.Snapshot.Manifest.Name
-                                        rawAuthority
-                                        trustedAuthority
-                                        canonicalAuthority
-                                        session.Snapshot.Profile
-                                        (ToolchainObservation.create session.Snapshot.ToolchainIdentity)
-                                        true
-                                        options.Inspect
-                                        None
-                                        session.Snapshot.Target
-                                        session.Snapshot.Sources
-                                        consumer
-                            ))
+                    let compilePrepared (driverWork: CompilationWork) (driver: CompilationDriver) =
+                        driverWork.Queries.Measure(
+                            "compile-consumer",
+                            fun () -> driver.Emitted(ExecutableShape, None, options.Inspect)
+                        )
                         |> Result.mapError (
-                            sourceFreeFailure
+                            DriverFailure.consumer driver.Verification
+                            >> sourceFreeFailure
                             >> function
                                 | UserDiagnostics diagnostics -> UserDiagnostics(explainAuthority diagnostics)
                                 | failure -> failure
@@ -430,16 +490,17 @@ module internal NativeBuild =
                     let mutable produced = None
 
                     let compile inspectionWork =
-                        prepare inspectionWork |> Result.bind (compilePrepared inspectionWork)
+                        let driver = driverFor inspectionWork
+                        prepare driver |> Result.bind (fun _ -> compilePrepared inspectionWork driver)
 
-                    let compilePhysical consumer =
-                        compilePrepared work consumer
+                    let compilePhysical () =
+                        compilePrepared work driver
                         |> Result.map (fun compilation ->
                             produced <- Some compilation
                             compilation.Artifact)
 
                     let compileFresh () =
-                        prepare work |> Result.bind compilePhysical
+                        prepare driver |> Result.bind (fun _ -> compilePhysical ())
 
                     let physical =
                         if LibraryCompilationMemo.executableReuseEnabled libraries work then
@@ -486,23 +547,28 @@ module internal NativeBuild =
                                     LibraryCompilationMemo.obtainExecutable
                                         libraries
                                         work
+                                        session.Snapshot.Manifest.Name
                                         key
                                         identity
                                         (authorityBracketed
                                             authorityInputs
                                             (FfiBindgen.capturedInputs authority)
-                                            (fun () -> prepare work))
-                                        (fun consumer ->
+                                            (fun () -> prepare driver))
+                                        (fun _ ->
                                             (authorityBracketed
                                                 authorityInputs
                                                 (FfiBindgen.capturedInputs authority)
-                                                (fun () -> compilePhysical consumer)) ())
+                                                compilePhysical) ())
                                     |> Result.map (fun artifact -> artifact, Some key)
                         else
                             compileFresh () |> Result.map (fun artifact -> artifact, None)
 
                     authorityBracketed authorityInputs (FfiBindgen.capturedInputs authority) (fun () -> physical) ()
                     |> Result.bind (fun (artifact, executableKey) ->
+                        // Preparation can demand Parse/Imports even when the executable product
+                        // serves the root whole. Those reaches do not replace semantic backing.
+                        physicalCacheHit <- produced.IsNone
+
                         let inspection =
                             lazy
                                 (match produced with
@@ -772,14 +838,27 @@ module internal NativeBuild =
             with
             | :? OperationCanceledException -> Error CompilationCancelled
             | problem -> Error(InfrastructureFailure $"CMP001 {problem}"))
+        |> fun outcome ->
+            // A completed request (built, or rejected with source diagnostics) keeps its products;
+            // cancellation, capacity and compiler or infrastructure failures drop them (HOST1).
+            complete
+                (match outcome with
+                 | Ok _
+                 | Error(UserDiagnostics _) -> true
+                 | Error _ -> false)
+                physicalCacheHit
 
-    // Root failures leave the build in the root package's member-file coordinates.
+            outcome
+        |> Result.mapError (fun failure -> failure, started.Value)
+
+    // Root failures leave the build in the root package's member-file coordinates. A failure
+    // carries the request's QueryExecutor when the request's work exists (R29).
     let buildWithSessionMeasured libraries options session refreshLock outputDirectory measure =
         buildRootMeasured libraries options session refreshLock outputDirectory measure
-        |> Result.mapError (fun failure ->
+        |> Result.mapError (fun (failure, queries) ->
             match session with
-            | Ok(root: CompilerSession, _) -> CompilerFailure.localize root.Snapshot.Sources failure
-            | Error _ -> failure)
+            | Ok(root: CompilerSession, _) -> CompilerFailure.localize root.Snapshot.Sources failure, queries
+            | Error _ -> failure, queries)
 
     let buildWithSession
         options
@@ -787,8 +866,15 @@ module internal NativeBuild =
         refreshLock
         outputDirectory
         =
-        buildWithSessionMeasured LibraryCompilationMemo.shared options session refreshLock outputDirectory false
+        buildWithSessionMeasured
+            LibraryCompilationMemo.shared
+            options
+            session
+            refreshLock
+            outputDirectory
+            WorkMeasure.Unmeasured
         |> Result.map fst
+        |> Result.mapError fst
 
     let private ordinary = { Inspect = false }
 
@@ -988,8 +1074,13 @@ module internal NativeBuild =
                 try
                     compilationWork session.Request session.Queries.Limits
                     |> Result.bind (fun work ->
-                        let _, _, compile, _ =
-                            libraryCompiler LibraryCompilationMemo.shared work session.Snapshot staging
+                        let _, _, compile =
+                            libraryCompiler
+                                LibraryCompilationMemo.shared
+                                work
+                                session.Snapshot
+                                staging
+                                (captureAuthorities work session.Snapshot)
 
                         compile session.Snapshot)
                     |> Result.map (fun _ -> $"prepared {session.Snapshot.Manifest.Name}")
@@ -1113,7 +1204,7 @@ module internal NativeBuild =
                     (Ok resolved)
                     (ordinary && not locked)
                     outputDirectory
-                    true
+                    WorkMeasure.Measured
             with
             | Ok(artifact, queries) ->
                 let evidenceDirectory =
@@ -1182,7 +1273,7 @@ module internal NativeBuild =
                     | Error failure ->
                         write "error" (compilerFailureText failure) artifact.CodegenIdentity (Some queries)
                         Error failure)
-            | Error failure ->
+            | Error(failure, _) ->
                 write "error" (compilerFailureText failure) "" None
                 Error failure
 

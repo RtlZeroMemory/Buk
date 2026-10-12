@@ -133,6 +133,12 @@ module internal MirMaterialization =
                 identity
                 (StableKey.create key |> Result.defaultWith invalidOp)
 
+        for KeyValue(identity, key) in body.StableInterfaceKeys do
+            SemanticTypeCatalog.registerStableInterfaceKey
+                semanticCatalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
+
         for definition in body.Types do
             match definition.Kind with
             | MirFailureSet members ->
@@ -1678,9 +1684,9 @@ module internal MirMaterialization =
         arguments
         (template: MirFunctionTemplate)
         : MirFunctionApplication =
-        // Each discovered application owns fresh lowered locals, including
-        // snapshots introduced by MIR lowering. Reusing template locals aliases
-        // distinct concrete bodies and violates the global LocalId frontier.
+        // Each discovered application numbers its own locals (PERF-IDENTITY-001 T4.5): the
+        // template's parameters, then its declarations (snapshots introduced by MIR lowering
+        // included) in block order, from 1.
         let locals =
             [ yield! template.Function.Parameters |> List.map _.LocalId
               for block in template.Function.Blocks do
@@ -1688,12 +1694,19 @@ module internal MirMaterialization =
                       block.Instructions
                       |> List.choose (MirInstruction.declaration >> Option.map (fun (local, _, _) -> local)) ]
             |> List.distinct
-            |> List.map (fun source ->
-                let target, context = SemanticContext.addLocal catalog.Context
-                catalog.Context <- context
-                source, target)
+            |> List.mapi (fun index source -> source, LocalId.create (index + 1))
 
         { FunctionId = functionId
+          // The instance key over this catalog's type keys, by the one rule MirTypeKeys.instance
+          // also spells (FunctionKeys.instance over SemanticTypeCatalog.stableTypeKey). Not routed
+          // through MirTypeKeys.resolver: that module follows this one (its program resolver builds
+          // its catalog with this module's builder), and this catalog grows while it interns, so
+          // its walker's own memo (the catalog's StableTypeKeys) is the resolver here.
+          StableKey =
+            FunctionKeys.instance
+                template.Function.StableKey
+                (arguments
+                 |> List.map (SemanticTypeCatalog.stableTypeKey catalog.SemanticCatalog))
           BodyId = bodyId
           TemplateFunctionId = templateId
           ConcurrencyPrimitive = template.Function.ConcurrencyPrimitive
@@ -2572,7 +2585,7 @@ module internal MirMaterialization =
                         | _ -> localId
 
                     let local localId =
-                        Map.tryFind localId locals |> Option.defaultValue localId
+                        MirApplicationLocals.copyOf application.FunctionId locals localId
 
                     let rollbackPlace (place: MirRollbackPlace) : MirRollbackPlace =
                         { Root = local place.Root
@@ -3575,6 +3588,7 @@ module internal MirMaterialization =
 
                     let materialized: MirFunction =
                         { FunctionId = application.FunctionId
+                          StableKey = application.StableKey
                           BodyId = application.BodyId
                           OwnerTypeId = template.Function.OwnerTypeId |> Option.map (substituteType substitution)
                           HasReceiver = template.Function.HasReceiver

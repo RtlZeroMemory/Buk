@@ -1,0 +1,741 @@
+// What this file is:
+// Tests of PERF-IDENTITY-001 T4.8 (member MIRQ): the MIR query families. `MirQueryFamilyTests` is
+// an xUnit class of the MIR domain.
+// What it does:
+// Pins that SemanticGeneric verification is served as `Verified(function)` products on a retained
+// query executor: an edit re-verifies only the functions whose inputs changed, a contract change
+// propagates, a reused product charges exactly what recomputing charges (rulings R11, R84, R95),
+// Shadow compares every reused product with its recomputation, Paranoid reuses nothing, a one-shot
+// request executor keys and records no family product yet matches the retained route, and a long
+// call chain verifies without nesting family demands (R79).
+// Why and how:
+// Each compilation runs lowering and instantiation inside one query that declares the transient
+// scope, as the driver's `InstantiateMir` phase does, on an executor kept across requests as a
+// host's workspace executor is; a fresh executor is the clean recomputation it is compared with.
+namespace Buk.Tests
+
+open System
+open System.IO
+open System.Threading
+open Buk.Base
+open Buk.Mir
+open Buk.Semantics
+open Xunit
+
+// MirFamilyRun owns one compilation of a source through the MIR families on a given executor.
+module internal MirFamilyRun =
+    let private maximum = 100000000
+
+    /// The outcome of one request: the admitted body or its rejection, the request's work, and the
+    /// Verified(function) computes (all, and the transient ones).
+    type Outcome =
+        {
+            Body: Result<MirBody<InstantiatedState>, MirRejection>
+            Work: Map<string, int64>
+            Verified: int64
+            Transient: int64
+            /// MirLowered(function) and Contracts(scc) computes.
+            Lowered: int64
+            Contracts: int64
+        }
+
+    let compile (queries: QueryExecutor) policy (source: string) =
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let mutable verified = 0L
+        let mutable transient = 0L
+        let mutable lowered = 0L
+        let mutable contracts = 0L
+        queries.BeginRequest()
+
+        let work =
+            MirWork.ofExecutor
+                queries
+                CancellationToken.None
+                "test"
+                (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
+                (fun () -> queries.CheckWork(CancellationToken.None, "verify-work", maximum))
+
+        let counted =
+            { work with
+                Families =
+                    { new IMirFamilies with
+                        member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                            work.Families.Product(key, compute, fingerprint)
+
+                        member _.MarkTransient() = work.Families.MarkTransient()
+
+                        member _.Count name =
+                            match name with
+                            | "functions-verified" -> verified <- verified + 1L
+                            | "functions-verified-transient" -> transient <- transient + 1L
+                            | "functions-lowered" -> lowered <- lowered + 1L
+                            | "contracts-inferred" -> contracts <- contracts + 1L
+                            | _ -> () } }
+
+        let body =
+            queries.EvaluateOrRaise(
+                QueryKey.create ("InstantiateMir:test@" + string (Guid.NewGuid())),
+                CancellationToken.None,
+                (fun () ->
+                    Pipeline.lowerWithWork counted builtins hir
+                    |> Pipeline.instantiateWithWork policy counted),
+                (fun _ -> ContentHash.ofString (string (Guid.NewGuid()))),
+                QueryAccounting.Internal,
+                QueryTransience.Scope
+            )
+
+        { Body = body
+          Work = queries.Statistics().RequestWork
+          Verified = verified
+          Transient = transient
+          Lowered = lowered
+          Contracts = contracts }
+
+    /// One request that compiles `source` to CodegenReady through `chain` (MirPhaseChain) under
+    /// `policy`: the admitted body or its rejection, the request's work, and every family count.
+    let ready (queries: QueryExecutor) policy chain (source: string) =
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let counts = Collections.Generic.Dictionary<string, int64>()
+        queries.BeginRequest()
+
+        let work =
+            MirWork.ofExecutor
+                queries
+                CancellationToken.None
+                "test"
+                (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
+                (fun () -> queries.CheckWork(CancellationToken.None, "verify-work", maximum))
+
+        let count name =
+            match counts.TryGetValue name with
+            | true, value -> value
+            | false, _ -> 0L
+
+        let counted =
+            { work with
+                Families =
+                    { new IMirFamilies with
+                        member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                            work.Families.Product(key, compute, fingerprint)
+
+                        member _.MarkTransient() = work.Families.MarkTransient()
+                        member _.Count name = counts[name] <- count name + 1L } }
+
+        let body =
+            queries.EvaluateOrRaise(
+                QueryKey.create ("ReadyMir:test@" + string (Guid.NewGuid())),
+                CancellationToken.None,
+                (fun () ->
+                    Pipeline.lowerWithWork counted builtins hir
+                    |> Pipeline.instantiateWithWork policy counted
+                    |> Result.bind (Pipeline.specializeWithWork policy counted)
+                    |> Result.bind (Pipeline.primitiveWithWork policy counted)
+                    |> Result.bind (Pipeline.codegenReadyWithChain chain policy counted)),
+                (fun _ -> ContentHash.ofString (string (Guid.NewGuid()))),
+                QueryAccounting.Internal,
+                QueryTransience.Scope
+            )
+
+        body, queries.Statistics().RequestWork, count
+
+    /// The edited program compiled on an executor that first compiled the original (reused), and
+    /// on a fresh executor (clean).
+    let editedTwice policy original edited =
+        let retained = QueryExecutor(retained = true)
+        let first = compile retained policy original
+        let reused = compile retained policy edited
+        let clean = compile (QueryExecutor()) policy edited
+        first, reused, clean
+
+[<Trait("Slice", "mir")>]
+type MirQueryFamilyTests() =
+    // A `use` of a must_drop resource with a capturing closure in a generic with two instances
+    // (corpus run/mir-identity/generic-use-cleanup-guarded-alternatives.buk).
+    let useCleanup (last: int) =
+        "module Main; interface Gate { func Check(self): i32; } struct Code { Value: i32; } conform Code to Gate { func Check(self): i32 { return self.Value; } } struct Wide { Count: i32; } conform Wide to Gate { func Check(self): i32 { return self.Count + 1; } } @must_drop struct Resource[T] { Value: T; @cleanup func Close(take self) requires T: Gate { return; } } type Score = func(): i32; func Measure[T](take value: T, flag: i32): i32 requires T: Gate { use item = Resource[T] { Value: value }; let base = item.Value.Check(); let bonus: Score = [copy base] || base + 1; return match (flag, base) { (v, 11) | (11, v) if v == 1 => bonus(), (v, 13) | (13, v) if v > 5 => base + v, _ => 0, }; } export func Main(): i32 { return Measure(Code { Value: 11 }, 1) + Measure(Wide { Count: 12 }, "
+        + string last
+        + "); }"
+
+    // A generic with a defer and a capturing closure (MirLocalNumberingTests' shapes).
+    let genericDefer (start: int) =
+        "module Main; type Work = func(): i32; func Apply(value: i32): i32 { var offset = value + 1; let add: Work = [copy offset] || offset + 1; defer { offset = 0; } return match add() { 0 => 1, other => other, }; } func Keep[T](take value: T): T { let kept = value; return kept; } export func Main(): i32 { let start = "
+        + string start
+        + "; return Apply(Keep(start)) + 1; }"
+
+    let calls (leaf: string) =
+        "module Main; "
+        + leaf
+        + " func Caller(value: i32): i32 { return Leaf(value); } func Other(value: i32): i32 { return value * 2; } export func Main(): i32 { return Caller(41) + Other(0); }"
+
+    [<Theory; Trait("Category", "MirFamily")>]
+    [<InlineData("use-cleanup")>]
+    [<InlineData("generic-defer")>]
+    member _.``an edited program reused charges exactly what its clean compile charges``(shape: string) =
+        let original, edited =
+            match shape with
+            | "use-cleanup" -> useCleanup 13, useCleanup 14
+            | _ -> genericDefer 20, genericDefer 21
+
+        let first, reused, clean = MirFamilyRun.editedTwice Production original edited
+        Assert.True(Result.isOk first.Body && Result.isOk reused.Body && Result.isOk clean.Body)
+        Assert.Equal<Map<string, int64>>(clean.Work, reused.Work)
+        Assert.True(reused.Verified < clean.Verified, $"reused {reused.Verified}, clean {clean.Verified}")
+
+        Assert.Equal(Pipeline.fingerprint (Helpers.get clean.Body), Pipeline.fingerprint (Helpers.get reused.Body))
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a function that touches the shared substitution catalog is transient and charges once``() =
+        // Measure[T]'s `item.Value.Check()` is an interface call on a type parameter: its
+        // SemanticGeneric verification substitutes the method contract through the shared
+        // catalog (R95). (A generic without interface calls makes no substitution request.)
+        let first, reused, clean =
+            MirFamilyRun.editedTwice Production (useCleanup 13) (useCleanup 14)
+
+        Assert.True(first.Transient > 0L, $"transient {first.Transient}")
+        Assert.Equal(clean.Transient, reused.Transient)
+        Assert.Equal<Map<string, int64>>(clean.Work, reused.Work)
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``an equal-contract body edit re-verifies one function and a contract edit propagates``() =
+        let original = calls "func Leaf(value: i32): i32 { return value + 1; }"
+        let bodyEdit = calls "func Leaf(value: i32): i32 { return value + 2; }"
+
+        let contractEdit =
+            calls
+                "func Leaf(value: i32): i32 { let kept = value; return kept + 1; } func Unused(take value: i32): i32 { return value; }"
+
+        let retained = QueryExecutor(retained = true)
+        let first = MirFamilyRun.compile retained Production original
+        Assert.True(first.Verified >= 4L, $"verified {first.Verified}")
+        let body = MirFamilyRun.compile retained Production bodyEdit
+        Assert.Equal(1L + body.Transient, body.Verified)
+        let unchanged = MirFamilyRun.compile retained Production bodyEdit
+        Assert.Equal(unchanged.Transient, unchanged.Verified)
+        let contract = MirFamilyRun.compile retained Production contractEdit
+        // A new declaration changes every function's header catalog: stage 1 keys bind it whole.
+        Assert.True(contract.Verified >= first.Verified, $"verified {contract.Verified}")
+
+        Assert.Equal<Map<string, int64>>(
+            (MirFamilyRun.compile (QueryExecutor()) Production contractEdit).Work,
+            contract.Work
+        )
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``Shadow compares every reused product and Paranoid reuses none``() =
+        let _, shadow, _ =
+            MirFamilyRun.editedTwice (Shadow ShadowRecord) (useCleanup 13) (useCleanup 14)
+
+        Assert.True(shadow.Verified > 0L)
+        Assert.Empty(Pipeline.shadowRejections (Helpers.get shadow.Body))
+
+        let _, paranoid, _ =
+            MirFamilyRun.editedTwice Paranoid (useCleanup 13) (useCleanup 14)
+
+        Assert.Equal(0L, paranoid.Verified)
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a long call chain verifies its functions without nesting family demands``() =
+        let length = 2000
+
+        let functions =
+            [ for index in 0 .. length - 1 ->
+                  if index = length - 1 then
+                      $"func F{index}(value: i32): i32 {{ return value + 1; }}"
+                  else
+                      $"func F{index}(value: i32): i32 {{ return F{index + 1}(value) + 1; }}" ]
+            |> String.concat " "
+
+        let source =
+            "module Main; "
+            + functions
+            + " export func Main(): i32 { return F0(0) - 1958; }"
+
+        let retained = QueryExecutor(retained = true)
+        let first = MirFamilyRun.compile retained Production source
+        Assert.True(Result.isOk first.Body)
+        Assert.True(first.Verified >= int64 length)
+        let again = MirFamilyRun.compile retained Production source
+        Assert.Equal(again.Transient, again.Verified)
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a type or callee header meaning change misses every product that reads it``() =
+        let source =
+            "module Main; struct Cell { Value: i32; } func First(value: i32): i32 { return value; } func Stay(value: i32): i32 { return value + 1; } export func Main(): i32 { return Stay(41); }"
+
+        for edited in
+            [ source.Replace("Value: i32", "Value: bool")
+              source.Replace("First(value: i32): i32", "First(value: i64): i64")
+              source.Replace("First(value: i32)", "First(take value: i32)")
+              source.Replace("First(value: i32)", "First(change value: i32)") ] do
+            let _, reused, clean = MirFamilyRun.editedTwice Production source edited
+
+            Assert.Equal(Pipeline.fingerprint (Helpers.get clean.Body), Pipeline.fingerprint (Helpers.get reused.Body))
+
+            Assert.Equal(clean.Verified, reused.Verified)
+            Assert.Equal<Map<string, int64>>(clean.Work, reused.Work)
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``roots that enter the shared crossing owner are transient``() =
+        let source =
+            "module Main; func First(value: i32): i32 { return value; } func Stay(value: i32): i32 { return value + 1; } interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } func Again(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return Stay(41); }"
+
+        let first, reused, clean = MirFamilyRun.editedTwice Production source source
+        Assert.True(first.Transient >= 2L, $"transient {first.Transient}")
+        Assert.Equal(reused.Transient, reused.Verified)
+        Assert.Equal<Map<string, int64>>(clean.Work, reused.Work)
+
+        Assert.Equal(Pipeline.fingerprint (Helpers.get clean.Body), Pipeline.fingerprint (Helpers.get reused.Body))
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``an aggregate-mode edit script charges every step's mir-work exactly as a clean build``() =
+        // AUDIT B6a, rulings R11, R92 Q4 and R95 (d): the comparator in aggregate-work mode over a
+        // program whose SemanticGeneric verification makes substitution requests.
+        let root = Helpers.testArtifactRoot "mir-family-aggregate"
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            "[package]
+name = \"mir-family-aggregate\"
+kind = \"executable\"
+root = \"src\"
+entry = \"src/main.buk\"
+"
+        )
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), useCleanup 13)
+
+        let pin: IncrementalParity.Pin =
+            { Name = "mir-family-aggregate"
+              Root = root
+              Manifest = Path.Combine(root, "buk.toml")
+              Grant = None
+              Run = Some { Arguments = [] } }
+
+        let step name before after : IncrementalParity.Step =
+            { Name = name
+              Edits = [ IncrementalParity.Replace("src/main.buk", before, after) ]
+              Regrant = false }
+
+        let reports =
+            IncrementalParity.runAggregate
+                pin
+                [ step "argument-edit" "Count: 12 }, 13)" "Count: 12 }, 14)"
+                  step "body-edit" "return self.Count + 1;" "return self.Count + 2;"
+                  { Name = "revert"
+                    Edits = [ IncrementalParity.Revert ]
+                    Regrant = false } ]
+
+        for report in reports do
+            let work = Map.ofList report.Retained.Work
+            Assert.True(Map.tryFind "mir-work" work |> Option.exists (fun value -> value > 0L), $"%A{work}")
+
+    // A leaf whose contract relates its result to its parameter, called by a caller with its own
+    // component (Contracts(scc), T4.8). The leaf comes last, so its edits move no other body's
+    // source ranges (declaration-relative ranges are stage 2, ruling R94).
+    static member private Views(leaf: string) =
+        "module Main; func Caller(text: StringView): StringView { return Leaf(text); } func Other(value: i32): i32 { return value * 2; } export func Main(): i32 { let text = Caller(\"abc\"); _ = text; return Other(21); } "
+        + leaf
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``an equal-contract body edit infers one component and a contract edit reaches its callers``() =
+        let original =
+            MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { return text; }"
+
+        let bodyEdit =
+            MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { let kept = text; return kept; }"
+
+        let contractEdit =
+            MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { _ = text; return \"x\"; }"
+
+        let retained = QueryExecutor(retained = true)
+        let first = MirFamilyRun.compile retained Production original
+        Assert.True(first.Contracts >= 3L, $"contracts {first.Contracts}")
+        Assert.True(first.Lowered >= 4L, $"lowered {first.Lowered}")
+        let body = MirFamilyRun.compile retained Production bodyEdit
+        // The edited leaf lowers and infers again; its equal contract cuts its callers off.
+        Assert.True(
+            (body.Lowered, body.Contracts) = (1L, 1L),
+            $"first {first.Lowered}/{first.Contracts}, body edit lowered {body.Lowered}, contracts {body.Contracts}"
+        )
+
+        let clean = MirFamilyRun.compile (QueryExecutor()) Production bodyEdit
+        Assert.Equal<Map<string, int64>>(clean.Work, body.Work)
+        Assert.Equal(Pipeline.fingerprint (Helpers.get clean.Body), Pipeline.fingerprint (Helpers.get body.Body))
+        let contract = MirFamilyRun.compile retained Production contractEdit
+        // The leaf's contract changed: its caller infers again, and so does Main, which reads the
+        // caller's changed contract; Other's component is reused.
+        Assert.Equal(3L, contract.Contracts)
+        let clean = MirFamilyRun.compile (QueryExecutor()) Production contractEdit
+        Assert.Equal<Map<string, int64>>(clean.Work, contract.Work)
+
+        Assert.Equal(Pipeline.fingerprint (Helpers.get clean.Body), Pipeline.fingerprint (Helpers.get contract.Body))
+
+    // A test-only registered pass (R102 d).
+    static member private TestPass(name, phase, cached, interprocedural, reads, rewrite) =
+        { Name = name
+          Check = name
+          Phase = phase
+          Transform =
+            FunctionPass
+                { Reads = reads
+                  Interprocedural = interprocedural
+                  Cached = cached
+                  Rewrite = rewrite } }
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``registered ready-chain passes run in order and each is followed by its Paranoid hook``() =
+        let log = Collections.Generic.List<string>()
+
+        let recording name =
+            MirQueryFamilyTests.TestPass(
+                name,
+                CodegenReady,
+                false,
+                false,
+                (fun _ -> []),
+                fun check _ function' ->
+                    check ()
+                    log.Add name
+                    function'
+            )
+
+        let source =
+            MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { return text; }"
+
+        let chain = MirPhaseChain.ready @ [ recording "first"; recording "second" ]
+        let body, _, _ = MirFamilyRun.ready (QueryExecutor()) Paranoid chain source
+        Assert.True(Result.isOk body)
+        let firsts = log |> Seq.filter ((=) "first") |> Seq.length
+        Assert.True(firsts > 0)
+        // Every function passes the first pass before any passes the second.
+        Assert.Equal<string list>(List.replicate firsts "first" @ List.replicate firsts "second", List.ofSeq log)
+
+        // A pass whose output does not verify: Paranoid rejects it at its own check, Shadow records
+        // the check's name, Production skips the hook.
+        let emptied =
+            MirQueryFamilyTests.TestPass(
+                "Emptied",
+                CodegenReady,
+                false,
+                false,
+                (fun _ -> []),
+                fun _ _ function' ->
+                    { function' with
+                        Blocks = function'.Blocks |> List.map (fun block -> { block with Terminator = None }) }
+            )
+
+        let chain = MirPhaseChain.ready @ [ emptied ]
+        let paranoid, _, _ = MirFamilyRun.ready (QueryExecutor()) Paranoid chain source
+        Assert.True(Result.isError paranoid)
+
+        let shadow, _, _ =
+            MirFamilyRun.ready (QueryExecutor()) (Shadow ShadowRecord) chain source
+
+        Assert.Contains(Pipeline.verifiedShadowRejections (Helpers.get shadow), fun (check, _) -> check = "Emptied")
+
+        let production, _, _ = MirFamilyRun.ready (QueryExecutor()) Production chain source
+        Assert.True(Result.isOk production)
+
+    [<Theory; Trait("Category", "MirFamily")>]
+    [<InlineData(true)>]
+    [<InlineData(false)>]
+    member _.``a cached pass replays its work and a declared callee read invalidates only by its kind``(body: bool) =
+        let original =
+            MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { let a = text; return a; }"
+
+        let edited =
+            MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { var a = text; return a; }"
+
+        let kind = if body then ChainBody else ChainContract
+
+        // Each function reads every function it calls; through the CGSCC rule, Caller reads Leaf's
+        // output of this pass (a completed callee SCC).
+        let rec calls (value: MirValue) =
+            (match value.Kind with
+             | MirCall(target, _) -> [ target ]
+             | _ -> [])
+            @ (MirValue.children value |> List.collect calls)
+
+        let reads (function': MirFunction) =
+            MirFacts.functionValues function'
+            |> List.collect calls
+            |> List.distinct
+            |> List.map (fun target -> target, kind)
+
+        let echo =
+            MirQueryFamilyTests.TestPass(
+                "echo",
+                CodegenReady,
+                true,
+                true,
+                reads,
+                fun check read function' ->
+                    check ()
+
+                    for target, kind in reads function' do
+                        read target kind |> ignore
+
+                    function'
+            )
+
+        let chain = MirPhaseChain.ready @ [ echo ]
+        let retained = QueryExecutor(retained = true)
+        let first, _, firstCounts = MirFamilyRun.ready retained Production chain original
+        Assert.True(Result.isOk first)
+        let total = firstCounts "echo-functions"
+        Assert.True(total >= 4L, $"echo computes {total}")
+
+        let again, againWork, againCounts =
+            MirFamilyRun.ready retained Production chain original
+
+        Assert.Equal(0L, againCounts "echo-functions")
+        let _, cleanWork, _ = MirFamilyRun.ready (QueryExecutor()) Production chain original
+        Assert.Equal<Map<string, int64>>(cleanWork, againWork)
+        Assert.Equal(Pipeline.verifiedFingerprint (Helpers.get first), Pipeline.verifiedFingerprint (Helpers.get again))
+
+        let changed, changedWork, changedCounts =
+            MirFamilyRun.ready retained Production chain edited
+        // Leaf's own product misses; its caller's misses only when it reads Leaf's body.
+        Assert.Equal((if body then 2L else 1L), changedCounts "echo-functions")
+
+        let clean, cleanWork, _ =
+            MirFamilyRun.ready (QueryExecutor()) Production chain edited
+
+        Assert.Equal<Map<string, int64>>(cleanWork, changedWork)
+
+        Assert.Equal(
+            Pipeline.verifiedFingerprint (Helpers.get clean),
+            Pipeline.verifiedFingerprint (Helpers.get changed)
+        )
+
+    [<Theory; Trait("Category", "MirFamily")>]
+    [<InlineData(false, false)>]
+    [<InlineData(false, true)>]
+    [<InlineData(true, false)>]
+    [<InlineData(true, true)>]
+    member _.``a recursive component reads pass inputs in either member order and its callers read outputs``
+        (reverse: bool, bodyRead: bool)
+        =
+        let left =
+            "func Left(value: i32): i32 { if value == 0 { return 1; } return Right(value - 1); }"
+
+        let right =
+            "func Right(value: i32): i32 { if value == 0 { return 2; } return Left(value - 1); }"
+
+        let source =
+            "module Main; "
+            + (if reverse then right + left else left + right)
+            + "func Caller(value: i32): i32 { return Left(value); } export func Main(): i32 { return Caller(2); }"
+
+        let admitted, _, _ =
+            MirFamilyRun.ready (QueryExecutor()) Production MirPhaseChain.ready source
+
+        let input = Pipeline.value (Helpers.get admitted)
+
+        let rows =
+            input.Functions
+            |> List.map (fun function' -> function'.FunctionId, function')
+            |> Map.ofList
+
+        let members =
+            input.Functions
+            |> List.filter (fun function' ->
+                let key = FunctionKeys.text function'.StableKey
+
+                key.EndsWith("/function/Left", StringComparison.Ordinal)
+                || key.EndsWith("/function/Right", StringComparison.Ordinal))
+            |> List.map _.FunctionId
+            |> Set.ofList
+
+        Assert.Equal(2, members.Count)
+
+        let definitions =
+            input.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let kind = if bodyRead then ChainBody else ChainContract
+        let targets = MirFacts.functionFunctionTargets ignore definitions Map.empty
+        let seen = Collections.Generic.HashSet<FunctionId>()
+        let mutable ownReads = 0
+        let mutable completedOwnReads = 0
+        let mutable externalReads = 0
+
+        let pass =
+            MirQueryFamilyTests.TestPass(
+                "scc-input",
+                CodegenReady,
+                false,
+                true,
+                (fun function' -> targets function' |> List.map (fun target -> target, kind)),
+                fun _ read function' ->
+                    for target in targets function' do
+                        let row = read target kind |> Option.get
+                        let original = Map.find target rows
+
+                        if members.Contains function'.FunctionId && members.Contains target then
+                            ownReads <- ownReads + 1
+
+                            if seen.Contains target then
+                                completedOwnReads <- completedOwnReads + 1
+
+                            Assert.Equal(original.NoAlloc, row.NoAlloc)
+                        else
+                            externalReads <- externalReads + 1
+                            Assert.True(seen.Contains target)
+                            Assert.Equal(not original.NoAlloc, row.NoAlloc)
+
+                    seen.Add function'.FunctionId |> ignore
+
+                    { function' with
+                        NoAlloc = not function'.NoAlloc }
+            )
+
+        let output =
+            MirPhaseChain.apply (MirWork.unmetered ignore ignore) pass input |> Helpers.get
+
+        Assert.Equal(input.Functions.Length, output.Functions.Length)
+        Assert.Equal(2, ownReads)
+        Assert.Equal(1, completedOwnReads)
+        Assert.Equal(2, externalReads)
+
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a request executor keys no family product and matches the retained route``() =
+        // Products are kept only for a later request of a retained executor (ruling R93, K2): a
+        // one-shot request executor computes every family product in place, records no
+        // Verified/MirLowered/Contracts/pass query and spells no key, with the retained route's
+        // body, rejection, work and computes (PR 77 review, perf F1).
+        let cached =
+            MirQueryFamilyTests.TestPass(
+                "cached",
+                CodegenReady,
+                true,
+                false,
+                (fun _ -> []),
+                fun check _ function' ->
+                    check ()
+                    function'
+            )
+
+        let chain = MirPhaseChain.ready @ [ cached ]
+        let families = [ "Verified:"; "MirLowered:"; "Contracts:"; "cached:" ]
+
+        let familyRecords (queries: QueryExecutor) =
+            queries.Records()
+            |> List.filter (fun record -> families |> List.exists record.Key.StartsWith)
+
+        let names =
+            [ "functions-verified"
+              "functions-verified-transient"
+              "functions-lowered"
+              "contracts-inferred"
+              "cached-functions" ]
+
+        let rejected =
+            "module Main; type Work = func(): i32; func Mk(x: i32): (Work, i32) { return ([copy x] || x + 0, 1); } export func Main(): i32 { let (f, k) = Mk(42); return f(); }"
+
+        for source in
+            [ MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { return text; }"
+              useCleanup 13
+              rejected ] do
+            let oneShot = QueryExecutor(measure = true)
+            let retained = QueryExecutor(measure = true, retained = true)
+            let once, onceWork, onceCounts = MirFamilyRun.ready oneShot Production chain source
+            let kept, keptWork, keptCounts = MirFamilyRun.ready retained Production chain source
+
+            Assert.Empty(familyRecords oneShot)
+            Assert.Equal<Map<string, int64>>(keptWork, onceWork)
+            Assert.Equal<int64 list>(names |> List.map keptCounts, names |> List.map onceCounts)
+
+            match once, kept with
+            | Ok once, Ok kept ->
+                Assert.Equal(Pipeline.verifiedFingerprint kept, Pipeline.verifiedFingerprint once)
+                Assert.True(onceCounts "functions-lowered" > 0L)
+                Assert.True(onceCounts "cached-functions" > 0L)
+
+                for family in [ "Verified:"; "MirLowered:"; "cached:" ] do
+                    Assert.Contains(familyRecords retained, fun record -> record.Key.StartsWith family)
+
+                // A second request: the retained executor reuses, the request executor recomputes
+                // every product, and both charge the same work.
+                let _, againWork, againCounts = MirFamilyRun.ready oneShot Production chain source
+
+                let _, reusedWork, reusedCounts =
+                    MirFamilyRun.ready retained Production chain source
+
+                Assert.Empty(familyRecords oneShot)
+                Assert.Equal<int64 list>(names |> List.map onceCounts, names |> List.map againCounts)
+                Assert.Equal(0L, reusedCounts "functions-lowered")
+                Assert.Equal(0L, reusedCounts "cached-functions")
+                Assert.Equal<Map<string, int64>>(againWork, reusedWork)
+            | Error once, Error kept -> Assert.Equal(kept, once)
+            | once, kept -> failwithf "the routes disagree: %A against %A" (Result.isOk once) (Result.isOk kept)
+
+        // The Views program's components are Contracts(scc) products on the retained route.
+        let retained = QueryExecutor(retained = true)
+
+        MirFamilyRun.ready
+            retained
+            Production
+            chain
+            (MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { return text; }")
+        |> ignore
+
+        Assert.Contains(familyRecords retained, fun record -> record.Key.StartsWith "Contracts:")
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a pass that reads a function outside its completed callees or its own SCC fails closed``() =
+        let source =
+            MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { return text; }"
+
+        // Every function reads every other function: the first function rewritten reads one whose
+        // SCC is not complete and is not its own (R102 c).
+        let everything =
+            MirQueryFamilyTests.TestPass(
+                "everything",
+                CodegenReady,
+                false,
+                true,
+                (fun _ -> []),
+                fun _ read function' ->
+                    for other in 0..4096 do
+                        read (FunctionId.create other) ChainContract |> ignore
+
+                    function'
+            )
+
+        let error =
+            Assert.Throws<InvalidOperationException>(fun () ->
+                MirFamilyRun.ready (QueryExecutor()) Production (MirPhaseChain.ready @ [ everything ]) source
+                |> ignore)
+
+        Assert.Contains("MIR089", error.Message)
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a long chain of generic instances instantiates without nesting demands``() =
+        // Instances(package): the instantiation worklist is iterative (R79). Binding dominates this
+        // case's time (about 0.3 s per generic at 200), so the chain stays short.
+        let length = 100
+
+        let functions =
+            [ for index in 0 .. length - 1 ->
+                  if index = length - 1 then
+                      $"func G{index}[T](take value: T): T {{ return value; }}"
+                  else
+                      $"func G{index}[T](take value: T): T {{ return G{index + 1}(take value); }}" ]
+            |> String.concat " "
+
+        let source =
+            "module Main; " + functions + " export func Main(): i32 { return G0(42); }"
+
+        let retained = QueryExecutor(retained = true)
+        let first = MirFamilyRun.compile retained Production source
+        Assert.True(Result.isOk first.Body)
+        let again = MirFamilyRun.compile retained Production source
+        Assert.Equal<Map<string, int64>>(first.Work, again.Work)

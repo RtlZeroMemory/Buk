@@ -2748,10 +2748,25 @@ type ExpressionInferenceFact =
       Substitutions: (string * TypeId) list
       Evidence: (string * TextRange) list }
 
+// One step of a generated function's identity below the declaration whose body holds it
+// (decision ID1): a closure or a defer, numbered from zero per kind in depth-first source order
+// within its innermost enclosing closure, defer or declaration body.
+type GeneratedStep =
+    | ClosureStep of int
+    | DeferStep of int
+
+// Where a closure or defer thunk, or a closure's environment type, comes from: the declaration
+// whose body holds it and the steps from that body down to it. A pure function of the
+// declaration's syntax, so an edit elsewhere never changes it.
+type GeneratedOrigin =
+    { Declaration: FunctionId
+      Steps: GeneratedStep list }
+
 // The declaring module of every source declaration of a bound package, recorded once by the
 // binder from the member module extents (PackageModules). Conformance members take their
-// conformance's module, inherent members their owner type's, interface default templates their
-// interface's and generative domains the module of the function whose body allocates them.
+// conformance's module, inherent members their owner type's and interface default templates their
+// interface's; generated functions, closure environments and generative domains are recorded by
+// their origin (decision ID1).
 // Consumers read this record; a missing entry is an invariant failure.
 type DeclarationModuleTable =
     { // Every member module of the package after target selection, whether or not it declares
@@ -2765,7 +2780,13 @@ type DeclarationModuleTable =
       // modules may declare the same name.
       Aliases: Map<TextRange, string>
       Constants: Map<TextRange, string>
-      GenerativeDomains: Map<TypeId, string> }
+      // The origin of every closure and defer thunk, and of every closure environment type
+      // (decision ID1); their stable keys and names derive from it, never from an offset or an ID.
+      GeneratedFunctions: Map<FunctionId, GeneratedOrigin>
+      ClosureEnvironments: Map<TypeId, GeneratedOrigin>
+      // Each generative domain's allocating declaration and call site; a domain is keyed by its
+      // declaration and its site's order among that declaration's sites.
+      GenerativeSites: Map<TypeId, FunctionId * TextRange> }
 
 // The projected declaration keys of imported nominal types and interfaces, as the import catalog
 // resolved them. Projection and target layout pair an imported declaration by this key, never by
@@ -2809,6 +2830,9 @@ type BoundModule =
     { ModuleId: ModuleId
       Context: SemanticContext
       Name: string
+      // The package segment of every source stable key the binder spells (the package name, or
+      // `buk.source` for a standalone compilation); function keys read it (FunctionKeys).
+      IdentityPackage: string
       Modules: DeclarationModuleTable
       ImportedKeys: ImportedDeclarationKeys
       // The primary (entry) module's `module` path, the anchor of package-level entry problems.

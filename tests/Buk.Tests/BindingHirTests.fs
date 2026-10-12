@@ -255,7 +255,8 @@ type BindingHirTests() =
                 raise (InvalidOperationException "finite alternative work budget")
 
         let error =
-            Assert.Throws<InvalidOperationException>(fun () -> Pipeline.lowerWithWork check builtins hir |> ignore)
+            Assert.Throws<InvalidOperationException>(fun () ->
+                Pipeline.lowerWithWork (MirWork.unmetered check ignore) builtins hir |> ignore)
 
         Assert.Equal("finite alternative work budget", error.Message)
         Assert.Equal(13, work)

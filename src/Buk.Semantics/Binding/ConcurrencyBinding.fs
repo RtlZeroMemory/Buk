@@ -236,7 +236,7 @@ module internal ConcurrencyBinding =
     // Ordinary for binding has completed. Mark its protocol Next call at the
     // generated loop condition; descend through wrapping blocks, not loop bodies,
     // so nested iteration retains its own independently bound await behavior.
-    let awaitFor range (fixes: ResizeArray<CanonicalFixCandidate>) statement =
+    let awaitFor range (fixes: LayerList<CanonicalFixCandidate>) statement =
         let markNext (expression: BoundExpression) =
             match expression.Kind with
             | BoundIs(next, pattern, patternLocalIds, bindings, negated) ->

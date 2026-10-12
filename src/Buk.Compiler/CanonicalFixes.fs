@@ -549,12 +549,14 @@ module internal CanonicalFixes =
                     | Error _ -> None
                     | Ok candidateSource ->
                         let candidate =
-                            session.Candidate(
+                            session.WithCandidate(
                                 (candidateSnapshot session.Snapshot candidateSource).Value,
-                                QueryExecutor()
+                                QueryLimits.defaults,
+                                false,
+                                admittedProgram
                             )
 
-                        match admittedProgram candidate with
+                        match candidate with
                         | Ok value when value = original ->
                             Some
                                 { Id = "CAN008"
@@ -623,11 +625,12 @@ module internal CanonicalFixes =
                         | Error _ -> None
                         | Ok candidateSource ->
                             match
-                                session.Candidate(
+                                session.WithCandidate(
                                     (candidateSnapshot session.Snapshot candidateSource).Value,
-                                    QueryExecutor()
+                                    QueryLimits.defaults,
+                                    false,
+                                    admittedProgram
                                 )
-                                |> admittedProgram
                             with
                             | Ok value when value = original ->
                                 Some

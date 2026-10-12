@@ -49,6 +49,16 @@ module internal SemanticIdentity =
     let localId maps value =
         Map.tryFind value maps.Locals |> Option.defaultValue value
 
+    // The shared leaves are BoundRewrite's: one traversal per shape.
+    let private mapping maps =
+        { BoundRewrite.identity with
+            Type = typeId maps
+            Field = fieldId maps
+            Case = caseId maps
+            Function = functionId maps
+            Body = bodyId maps
+            Local = localId maps }
+
     let callable maps (value: CallableContract) =
         { value with
             ParameterTypes = List.map (typeId maps) value.ParameterTypes
@@ -72,10 +82,7 @@ module internal SemanticIdentity =
         | BorrowLender held -> BorrowLender(Option.map (List.map (typeId maps)) held)
         | BorrowPlain held -> BorrowPlain(Option.map (List.map (typeId maps)) held)
 
-    let extent maps =
-        function
-        | KnownExtent value -> KnownExtent value
-        | DependentExtent value -> DependentExtent(typeId maps value)
+    let extent maps = BoundRewrite.extent (mapping maps)
 
     let genericKind maps =
         function
@@ -187,24 +194,12 @@ module internal SemanticIdentity =
             ElementTypeId = typeId maps value.ElementTypeId
             Length = extent maps value.Length }
 
-    let associatedSelection maps (value: AssociatedConstantSelection) =
-        { value with
-            Subject = typeId maps value.Subject
-            Arguments = List.map (typeId maps) value.Arguments }
+    let associatedSelection maps =
+        BoundRewrite.associatedSelection (mapping maps)
 
-    let unary maps =
-        function
-        | BoundRetainedCallbackFinish target -> BoundRetainedCallbackFinish(functionId maps target)
-        | BoundProcessArgumentCount target -> BoundProcessArgumentCount(functionId maps target)
-        | BoundProcessArgument target -> BoundProcessArgument(functionId maps target)
-        | operation -> operation
+    let unary maps = BoundRewrite.unary (mapping maps)
 
-    let binary maps =
-        function
-        | BoundRetainedCallbackStart target -> BoundRetainedCallbackStart(functionId maps target)
-        | BoundScopeSpawn target -> BoundScopeSpawn(functionId maps target)
-        | BoundStructuredChildStart target -> BoundStructuredChildStart(functionId maps target)
-        | operation -> operation
+    let binary maps = BoundRewrite.binary (mapping maps)
 
     let rec scalarTerm maps (value: ScalarConstantTerm) =
         { ValueType = typeId maps value.ValueType
@@ -221,18 +216,10 @@ module internal SemanticIdentity =
         { TypeId = typeId maps value.TypeId
           Term = scalarTerm maps value.Term }
 
-    let takeFailure maps =
-        function
-        | Returned -> Returned
-        | Transferred value -> Transferred(typeId maps value)
-        | Discharged value -> Discharged(functionId maps value)
-        | EnvironmentDischarged value -> EnvironmentDischarged(typeId maps value)
-        | Committed value -> Committed(functionId maps value)
-        | Invoked value -> Invoked(typeId maps value)
+    let takeFailure maps = BoundRewrite.takeFailure (mapping maps)
 
     let takeFailures maps values =
-        values
-        |> List.map (fun (index, values) -> index, List.map (takeFailure maps) values)
+        BoundRewrite.takeFailures (mapping maps) values
 
     let opaqueAccess maps (value: OpaqueAccess) =
         { Construction = Set.map (typeId maps) value.Construction

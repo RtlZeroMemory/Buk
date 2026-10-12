@@ -76,7 +76,19 @@ module internal BorrowArguments =
           ArgumentPlace: PlaceProjection list -> MirValue -> Place option
           NamesArgumentPlace: MirValue -> bool
           WriteToken: TypeId -> bool
-          IsCopy: TypeId -> bool }
+          IsCopy: TypeId -> bool
+          // The transient facts of a walk rooted at a local's load, and whether that walk
+          // reported a cyclic temporary, memoized per function (PERF-IDENTITY-001 T4.11(d)).
+          Transients: Dictionary<LocalId, (Place * ArgumentAuthorityKind) list * bool>
+          // The cyclic-temporary reports made so far: a walk that raised it reported one.
+          mutable CyclicReports: int }
+
+    // The one problem write of a transient walk (an invariant problem, not a rule).
+    let private reportCyclicTemporary (context: ArgumentFactContext) =
+        context.CyclicReports <- context.CyclicReports + 1
+
+        RecoveryProblem.set context.Recovery.Problem
+        <| Some "MIR061 cyclic argument sequencing temporary"
 
     // An argument sequenced into a temporary, or lent from a compiler temporary, is the
     // value evaluated there (a kept place acts as a snapshot). Each temporary is followed
@@ -89,9 +101,7 @@ module internal BorrowArguments =
             if followed.Add local then
                 Some value
             else
-                RecoveryProblem.set context.Recovery.Problem
-                <| Some "MIR061 cyclic argument sequencing temporary"
-
+                reportCyclicTemporary context
                 None)
 
     let private isTemporary (context: ArgumentFactContext) local =
@@ -208,9 +218,90 @@ module internal BorrowArguments =
 
         List.ofSeq found
 
+    /// A walk memoized by its key (none: not memoized). The walk reports through `report`,
+    /// whose count `reports` reads; a hit returns the walk's result and, when the walk
+    /// reported, reports once more. That leaves a cell written only by identical reports as
+    /// the walk left it (PERF-IDENTITY-001 T4.11(d)).
+    let internal memoizedWalk
+        (memo: Dictionary<'K, 'R list * bool>)
+        (reports: unit -> int)
+        (report: unit -> unit)
+        (key: 'K option)
+        (walk: unit -> 'R list)
+        =
+        match key with
+        | None -> walk ()
+        | Some key ->
+            match memo.TryGetValue key with
+            | true, (found, reported) ->
+                if reported then
+                    report ()
+
+                found
+            | _ ->
+                let before = reports ()
+                let found = walk ()
+                memo[key] <- (found, reports () > before)
+                found
+
+    // The local a value loads, for every value form (no default arm): a walk rooted at a
+    // load has the same facts for every load of one local.
+    let private loadedLocal (value: MirValue) =
+        match value.Kind with
+        | MirLoadLocal local -> Some local
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
+    // A walk rooted at a load of `local` visits the same nodes, other than loads of that
+    // local, in the same pre-order whichever load roots it: a load yields no fact and its one
+    // child is the local's shared temporary value. So its facts are memoized by the local.
+    // The walk's only problem write is the cyclic-temporary report (an invariant problem
+    // through RecoveryProblem.set, one message); a memo hit repeats it once, which leaves the
+    // problem cell as the walk's identical writes did (PERF-IDENTITY-001 T4.11(d)).
+    let private transientWalk (context: ArgumentFactContext) (passed: MirValue) =
+        memoizedWalk
+            context.Transients
+            (fun () -> context.CyclicReports)
+            (fun () -> reportCyclicTemporary context)
+            (loadedLocal passed)
+            (fun () -> preorderOnce (transientChildren context) (transientPass context) passed)
+
     let private transientFacts (context: ArgumentFactContext) index (passed: MirValue) =
-        preorderOnce (transientChildren context) (transientPass context) passed
-        |> List.map (fact index false true)
+        transientWalk context passed |> List.map (fact index false true)
 
     // The borrows a borrowing call's result holds: the places its lending relation names,
     // exclusively for an ExclusiveBorrow (one result: several facts about one source are
@@ -554,7 +645,9 @@ module internal BorrowArguments =
           ArgumentPlace = argumentPlace typeDefinitions origins.Blocks origins.Affine
           NamesArgumentPlace = namesArgumentPlace origins.Blocks
           WriteToken = MirParameterPassing.writeToken typeDefinitions
-          IsCopy = recovery.Copy.Bound }
+          IsCopy = recovery.Copy.Bound
+          Transients = Dictionary()
+          CyclicReports = 0 }
 
     // The argument rule of one function's calls (MIR066), built once from its facts; the
     // result checks one call and records its SEM125 at the call's point. The call's own

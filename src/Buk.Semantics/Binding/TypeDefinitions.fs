@@ -20,15 +20,18 @@ module internal TypeDefinitions =
 
     type State =
         private
-            { Templates: Dictionary<TypeId, SemanticTypeDefinition>
+            { Templates: LayerMap<TypeId, SemanticTypeDefinition>
               Active: HashSet<TypeId>
               Results: Dictionary<TypeId, Result<SemanticTypeDefinition, Diagnostic list>> }
 
-    let create (imports: SemanticTypeTemplate list) =
+    let create scope (imports: SemanticTypeTemplate list) =
         { Templates =
-            Dictionary<TypeId, SemanticTypeDefinition>(
-                imports
-                |> Seq.map (fun template -> KeyValuePair(template.Definition.TypeId, template.Definition))
+            LayerMap(
+                scope,
+                Dictionary<TypeId, SemanticTypeDefinition>(
+                    imports
+                    |> Seq.map (fun template -> KeyValuePair(template.Definition.TypeId, template.Definition))
+                )
             )
           Active = HashSet<TypeId>()
           Results = Dictionary<TypeId, Result<SemanticTypeDefinition, Diagnostic list>>() }
@@ -622,23 +625,44 @@ module internal TypeDefinitions =
 
     // Materialized application representations are distinct from nominal templates;
     // one result is added only after the driver's existing field/case demands.
-    type ApplicationState = private ApplicationState of Dictionary<TypeId, SemanticTypeDefinition>
+    type ApplicationState = private ApplicationState of LayerScope * LayerMap<TypeId, SemanticTypeDefinition>
 
-    let createApplications () =
-        ApplicationState(Dictionary<TypeId, SemanticTypeDefinition>())
+    let createApplications (scope: LayerScope) =
+        ApplicationState(scope, LayerMap<TypeId, SemanticTypeDefinition>(scope))
 
-    let hasApplication (ApplicationState values) typeId = values.ContainsKey typeId
-    let tryApplication (ApplicationState values) typeId = values.TryGetValue typeId
-    let addApplication (ApplicationState values) (typeId, definition) = values.Add(typeId, definition)
+    // A hit reads the application's shape and the entry that materialized its members, at the
+    // read site, so a body that reaches materialized fields or cases another body created
+    // records both touches in first-touch order (R67 i, R83).
+    let private readMaterialized (scope: LayerScope) typeId =
+        let shape = IdentityClaim.ofType typeId
+        scope.Read shape
+        scope.ReadDerived("materialization", [ shape ])
 
-    let rewriteApplicationIdentities (ApplicationState values) maps =
+    let hasApplication (ApplicationState(scope, values)) typeId =
+        let found = values.ContainsKey typeId
+
+        if found then
+            readMaterialized scope typeId
+
+        found
+
+    let tryApplication (ApplicationState(scope, values)) typeId =
+        match values.TryGetValue typeId with
+        | true, definition ->
+            readMaterialized scope typeId
+            true, definition
+        | _ -> false, Unchecked.defaultof<_>
+
+    let addApplication (ApplicationState(_, values)) (typeId, definition) = values.Add(typeId, definition)
+
+    let rewriteApplicationIdentities (ApplicationState(_, values)) maps =
         for key in Seq.toList values.Keys do
             values[key] <- SemanticIdentity.definition maps values[key]
 
-    let applicationNamedTypes (ApplicationState values) =
+    let applicationNamedTypes (ApplicationState(_, values)) =
         values.Values |> Seq.collect definitionTypes
 
-    let applications (ApplicationState values) =
+    let applications (ApplicationState(_, values)) =
         values.Values :> seq<SemanticTypeDefinition>
 
     let storedFields (definition: SemanticTypeDefinition) =
@@ -727,6 +751,10 @@ module internal TypeDefinitions =
             | _ -> None
 
         let name, kind = builtinShape application.Arguments storage builtin
+        let (ApplicationState(scope, _)) = state
+        // The completed definition is one keyed entry of the body that demands it (as a declared
+        // materialization), so a later body's read records whether it was there.
+        scope.Open(DerivedKey("materialization", [ IdentityClaim.ofType application.TypeId ]))
 
         addApplication
             state
@@ -747,6 +775,8 @@ module internal TypeDefinitions =
                Cases = []
                FiniteScalar = None
                Origin = SyntheticOrigin.range })
+
+        scope.Close()
 
     let tryBuiltinApplicationShape
         (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
@@ -1311,7 +1341,11 @@ module internal TypeDefinitions =
                         )
                     | _ -> ()
 
-        for memberSet, typeId, application in applicationMembers do
+        // One report per request syntax: of the applications a syntax requested (directly or
+        // through its demand chain), the first by displayed type is reported, never the first by
+        // TypeId, which follows allocation order (decision DS1; the sort is stable).
+        for memberSet, typeId, application in
+            applicationMembers |> Seq.sortBy (fun (_, typeId, _) -> facts.Describe typeId) do
             let templateReported =
                 match application.Template with
                 | DeclaredTemplate template -> reportedDeclarations.Contains template

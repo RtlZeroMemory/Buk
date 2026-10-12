@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM230 @ 19:12
+// expect-error: SEM230 @ 25:46
+// PERF-IDENTITY-001 T4.7 fact script (execution), after: only the private callee's body
+// changed (it now yields), so its caller's unchanged call needs await, and so does
+// that caller's caller.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+func Later[C](runtime: Runtime[C], n: i32): i32
+{
+    await runtime.Yield();
+    return n;
+}
+
+func Serve[C](runtime: Runtime[C]): i32
+{
+    return Later(runtime, 42);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, };
+    return RuntimeHost.Run(config, |runtime| Serve(runtime), in: storage) catch { _ => 0, };
+}

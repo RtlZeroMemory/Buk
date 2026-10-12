@@ -157,6 +157,100 @@ module BuiltinTypes =
             else
                 None)
 
+/// One dense identity domain of a SemanticContext. Module identities are allocated by
+/// registration only and never by a body, so they have no domain here.
+type IdentityDomain =
+    | TypeDomain
+    | FunctionDomain
+    | BodyDomain
+    | FieldDomain
+    | CaseDomain
+    | InterfaceDomain
+    | ConformanceDomain
+    | LocalDomain
+    | CleanupDomain
+
+/// One identity in its domain: what a keyed overlay entry claims (PERF-IDENTITY-001 T4.7).
+[<Struct>]
+type IdentityClaim = { Domain: IdentityDomain; Value: int }
+
+[<RequireQualifiedAccess>]
+module IdentityClaim =
+    let ofType typeId =
+        { Domain = TypeDomain
+          Value = TypeId.value typeId }
+
+    let ofFunction functionId =
+        { Domain = FunctionDomain
+          Value = FunctionId.value functionId }
+
+    let ofBody bodyId =
+        { Domain = BodyDomain
+          Value = BodyId.value bodyId }
+
+    let ofField fieldId =
+        { Domain = FieldDomain
+          Value = FieldId.value fieldId }
+
+    let ofCase caseId =
+        { Domain = CaseDomain
+          Value = CaseId.value caseId }
+
+    let ofInterface interfaceId =
+        { Domain = InterfaceDomain
+          Value = InterfaceId.value interfaceId }
+
+    let ofConformance conformanceId =
+        { Domain = ConformanceDomain
+          Value = ConformanceId.value conformanceId }
+
+    let ofLocal localId =
+        { Domain = LocalDomain
+          Value = LocalId.value localId }
+
+    let ofCleanup cleanupId =
+        { Domain = CleanupDomain
+          Value = CleanupId.value cleanupId }
+
+    // Rehydration belongs to the ID owner. A replay map may translate ordinals, but may
+    // never silently turn a claim from one domain into an ID of another.
+    let private read domain (create: int -> 'T) (claim: IdentityClaim) =
+        if claim.Domain <> domain then
+            invalidOp "BND003 an identity was read from a claim of another domain"
+
+        create claim.Value
+
+    let typeId claim = read TypeDomain TypeId.create claim
+    let fieldId claim = read FieldDomain FieldId.create claim
+    let caseId claim = read CaseDomain CaseId.create claim
+
+    let functionId claim =
+        read FunctionDomain FunctionId.create claim
+
+    let bodyId claim = read BodyDomain BodyId.create claim
+    let localId claim = read LocalDomain LocalId.create claim
+
+    let cleanupId claim =
+        read CleanupDomain CleanupId.create claim
+
+    let interfaceId claim =
+        read InterfaceDomain InterfaceId.create claim
+
+    let conformanceId claim =
+        read ConformanceDomain ConformanceId.create claim
+
+    let domainName =
+        function
+        | TypeDomain -> "type"
+        | FunctionDomain -> "function"
+        | BodyDomain -> "body"
+        | FieldDomain -> "field"
+        | CaseDomain -> "case"
+        | InterfaceDomain -> "interface"
+        | ConformanceDomain -> "conformance"
+        | LocalDomain -> "local"
+        | CleanupDomain -> "cleanup"
+
 type SemanticContext =
     private
         { NextModule: int
@@ -249,9 +343,56 @@ module SemanticContext =
         { context with
             NextType = max context.NextType (TypeId.value typeId + 1) }
 
-    let reserveLocalsThrough localId context =
+    /// The next unused identity of one domain: a frame's frontier in that domain.
+    let next domain context =
+        match domain with
+        | TypeDomain -> context.NextType
+        | FunctionDomain -> context.NextFunction
+        | BodyDomain -> context.NextBody
+        | FieldDomain -> context.NextField
+        | CaseDomain -> context.NextCase
+        | InterfaceDomain -> context.NextInterface
+        | ConformanceDomain -> context.NextConformance
+        | LocalDomain -> context.NextLocal
+        | CleanupDomain -> context.NextCleanup
+
+    /// Allocates the next identity of one domain.
+    let allocate domain context =
+        let value = next domain context
+
+        let advanced =
+            match domain with
+            | TypeDomain -> { context with NextType = value + 1 }
+            | FunctionDomain ->
+                { context with
+                    NextFunction = value + 1 }
+            | BodyDomain -> { context with NextBody = value + 1 }
+            | FieldDomain -> { context with NextField = value + 1 }
+            | CaseDomain -> { context with NextCase = value + 1 }
+            | InterfaceDomain ->
+                { context with
+                    NextInterface = value + 1 }
+            | ConformanceDomain ->
+                { context with
+                    NextConformance = value + 1 }
+            | LocalDomain -> { context with NextLocal = value + 1 }
+            | CleanupDomain -> { context with NextCleanup = value + 1 }
+
+        { Domain = domain; Value = value }, advanced
+
+    /// The same frontier advanced by `offset` in every body-allocated domain: the shifted
+    /// commit target of the re-commit oracle (R67 iii).
+    let shifted offset context =
         { context with
-            NextLocal = max context.NextLocal (LocalId.value localId + 1) }
+            NextFunction = context.NextFunction + offset
+            NextBody = context.NextBody + offset
+            NextLocal = context.NextLocal + offset
+            NextCleanup = context.NextCleanup + offset
+            NextType = context.NextType + offset
+            NextField = context.NextField + offset
+            NextCase = context.NextCase + offset
+            NextInterface = context.NextInterface + offset
+            NextConformance = context.NextConformance + offset }
 
     // Merge allocation high-water marks, retaining left.Builtins. This does not merge
     // semantic tables or repair collisions from two forks allocating the same integers;
@@ -273,6 +414,7 @@ module SemanticContext =
         ModuleId.create context.NextModule,
         { context with
             NextModule = context.NextModule + 1 }
+
 
     let addFunction context =
         FunctionId.create context.NextFunction,

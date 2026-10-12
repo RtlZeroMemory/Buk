@@ -988,7 +988,12 @@ export func Main(): i32
         let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
 
         Assert.Contains("%buk_string_view = type { ptr, i64 }", llvm)
-        Assert.Contains("@buk_text_0 = private constant [5 x i8]", llvm)
+        // Content-named (CS-NATIVE2): a linkonce_odr constant in an exactmatch COMDAT of its name.
+        Assert.Matches(
+            @"\$(__buk_lit_[0-9a-f]{64}) = comdat exactmatch[\s\S]*@\1 = linkonce_odr constant \[5 x i8\] c""B\\C3\\BCk\\0A"", comdat, align 1",
+            llvm
+        )
+
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]

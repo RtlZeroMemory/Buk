@@ -256,6 +256,7 @@ type DenseAnalysisTests() =
 
         let calls: BorrowModel.BorrowCallFacts =
             { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
+              BodyAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
               Imports = Map.empty
               InterfaceMethods = Map.empty
               Definitions = Map.empty

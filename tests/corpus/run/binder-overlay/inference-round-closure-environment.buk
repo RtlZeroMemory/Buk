@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// PERF-IDENTITY-001 T4.7 (R45, R63, R81): every bare-`fails` inference round binds First's
+// closure again; the discarded speculative frames leave no environment type behind, so one
+// environment is published (with ID1 names, stray copies collided: HIR011).
+module Main;
+enum ReadError { Missing }
+func ReadA(code: i32): i32 fails ReadError { if code < 0 { fail ReadError.Missing; } return code; }
+func Apply(func action(): i32): i32 { return action(); }
+func First(code: i32): i32 fails { let seed = code; let value = Apply(|| seed + 1); return try ReadA(value); }
+export func Main(): i32 { return First(41) catch { error: ReadError => 0, }; }

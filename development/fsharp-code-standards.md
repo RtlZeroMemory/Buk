@@ -186,7 +186,27 @@ hot spots:
 - **No reflection API (NR1).** Compiler code names no `FSharp.Reflection`,
   `FSharpValue` or `FSharpType`; name union cases with an exhaustive `match`. The
   architecture check refuses a new use; its allowlist holds only the pre-existing
-  debt (`StructuralFingerprint.fs`, `CommandLine.fs`) and only shrinks.
+  debt (`StructuralFingerprint.fs`, `CommandLine.fs`) and only shrinks, except for
+  the decided [NR1-REPLAY1](decision-log.md) store-translation owner
+  `Buk.Semantics/ValueRewrite.fs` (PERF-IDENTITY-001 R96/R103/R111). That exact file
+  may use reflection APIs and `GetType()` to build cached per-type plans. Its
+  registered-store coverage, typed `StoreMutation`, range-shift and replay parity
+  oracles and fail-closed unsupported values are required evidence. This grants
+  no reflective formatting or text-key exception. The same
+  check refuses reflective formatting (`%A` with any flags or width, in plain,
+  verbatim, triple-quoted and interpolated literals; `%O`), `GetType()` dispatch,
+  and reflective text as a key: `string`, `sprintf` or `ToString` as the key of a
+  keyed sort, dedupe, grouping or extremum (`sortBy`, `sortWith`, `distinctBy`,
+  `groupBy`, `countBy`, `minBy`, `maxBy`; bare, `_.ToString()` or inside the key
+  lambda), and `map string` followed by `sort`, `distinct` or a set. Other spellings
+  (a key computed in a named helper) are left to review. The `%A`
+  debt is listed per file with its exact count (`$script:ReflectionFormatDebt` in
+  `tools/buk.ps1`): removing a use removes it from the list in the same change. A
+  union's `ToString()` or `string` elsewhere is not decidable without types; review
+  refuses it, and identity or diagnostic text spells each case out. The known
+  pre-existing uses that build a digest (the async ABI digest's runtime program and
+  host plan texts) are named rows of `$script:ReflectiveTextDebt`: each row's code
+  must still exist, so removing a use removes its row.
 - **Measure before and after.** Interleave the base and candidate runs at least
   three times, use scratch `BUK_CACHE_DIR` and `BUK_CACHE_KEY_DIR` directories,
   report wall time, CPU and managed allocation, and state that a shared machine

@@ -837,6 +837,7 @@ module internal ProjectionDeclarations =
             |> collect
             |> Result.map (fun values -> index, values))
         |> collect
+        |> Result.map ProjectionCodec.canonicalTakeFailures
 
     let projectAliases (source: ProjectionSourceIndex.PreparedSourceIndex) (boundModule: BoundModule) =
         let prefix = ProjectionSourceIndex.aliasPrefix source.Prefixes

@@ -15,19 +15,11 @@
 // `Signature` fields excluded (the interface vector's Implementation channel after admission under this
 // process's trust), because every process signs with its own ephemeral key (ruling R17). The
 // goldens bind the Windows host toolchain; the Linux lane does not select Slice=backend.
-// A golden chain is the parent golden followed by task deltas: `t1-11.json` (captured at the
-// T1.11 parent), then `t1-10b.json`, which replaces only the outputs decision RA1 changes (a
-// module holding a repeat of more than 64 elements: Std.Kernel's float text buffers,
-// Std.Sys.Files's find-data names, bsum's and Rift's read buffers, a root that instantiates
-// Kernel float formatting, and every executable linking one of them). A delta never adds a key.
-// The integration branch composes the sprint's two decided object deltas: `int-t1-7-over-t1-11`
-// applies FB4-OBJ (T1.7's `Buk.Std.Memory.obj` and the executables linking it) to this chain, and
-// `int-t1-10b-over-t1-7` applies RA1 to T1.7's Std golden. Their object values are derived from
-// the member goldens, never captured; the two executable values of FB4-OBJ were captured from the
-// combined tree (each executable's only changed input is `Buk.Std.Memory.obj`). A test proves the
-// derived objects are exactly the decided deltas and that an executable changes only where a
-// linked object did. `confref1-over-t1-11` and `confref1-over-t1-7` apply decision CONFREF1's
-// Std source change (ruling R66: Kernel's and Platform's `.bki` payloads only).
+// One golden set (PERF-IDENTITY-001 R90, R91): each sprint's decided output changes (RA1, FB4-OBJ,
+// CONFREF1, ID1, CS-NATIVE2, T4.5's local names) are re-captured in place once, named in the file's
+// `#decided-delta` and `#history` notes. PERF-IDENTITY-001's are proven by recomputation: both LLVM
+// texts of every inspected case, rename-normalized (NativeOutputParity.decidedLlvm), equal the same
+// form of the parent 68061041 (t4-6.json); objects and executables are built from those texts.
 namespace Buk.Tests
 
 open System
@@ -88,32 +80,135 @@ module internal NativeOutputParity =
         Array.append (fileHashes case output) texts
         |> Array.sortWith (fun (left, _) (right, _) -> String.CompareOrdinal(left, right))
 
+    /// A golden's entries (`#` keys are the file's notes).
     let golden (repository: string) (task: string) =
         let path =
             Path.Combine(repository, "tests", "fixtures", "perf-parity", task + ".json")
 
         JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText path)
+        |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#'))
+        |> Seq.map (fun entry -> KeyValuePair(entry.Key, entry.Value))
+        |> Dictionary
 
-    /// The parent golden with each later task's delta applied in order; a delta only replaces.
-    let goldenChain repository (tasks: string list) =
-        match tasks with
-        | [] -> invalidArg (nameof tasks) "a golden chain names its parent golden"
-        | parent :: deltas ->
-            let values = golden repository parent
+    // Generated private symbols of both spellings: the counter and ID names of the parent and the
+    // stable CS-NATIVE2 names (PERF-IDENTITY-001 T4.6).
+    let private symbolFamilies =
+        [ "F", @"buk_fn_\d+"
+          "L", @"buk_text_\d+"
+          "A", @"__buk_async_init_[0-9A-Za-z_]+"
+          "H",
+          @"buk_(?:callable_cleanup_\d+|async_callable_adapter_\d+_\d+|callable_adapter_\d+_\d+|async_callable_\d+|callable_\d+|erased_\d+_\d+|reclaim_recursive_\d+|structured_event_discharge_\d+|thread_\d+|structured_child_\d+|runtime_program_host_\d+|repeat(?:\.\d+)?)"
+          "F", @"__buk_[0-9a-f]{8}_[0-9a-f]{64}"
+          "L", @"__buk_lit_[0-9a-f]{64}"
+          "H", @"__buk_helper_[0-9a-f]{64}" ]
 
-            for delta in deltas do
-                // `#` keys are a delta's notes, not outputs.
-                for entry in
-                    golden repository delta
-                    |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#')) do
-                    Assert.True(values.ContainsKey entry.Key, $"golden delta {delta} adds {entry.Key}")
-                    values[entry.Key] <- entry.Value
+    let private symbol =
+        RegularExpressions.Regex(
+            "@("
+            + String.concat "|" (symbolFamilies |> List.map (fun (_, family) -> $"(?:{family})"))
+            + @")(?![\w.$])"
+        )
 
-            values
+    let private kindOf (name: string) =
+        symbolFamilies
+        |> List.find (fun (_, family) -> RegularExpressions.Regex.IsMatch(name, $"^(?:{family})$"))
+        |> fst
 
-    /// The golden chain of the native outputs at this commit: T1.11's parent golden, RA1's delta
-    /// and FB4-OBJ's delta over these keys (`int-t1-7-over-t1-11`, composed at integration).
-    let tasks = [ "t1-11"; "t1-10b"; "int-t1-7-over-t1-11"; "confref1-over-t1-11" ]
+    /// An LLVM text in the form PERF-IDENTITY-001's decided changes leave invariant: generated
+    /// private symbols renamed by first occurrence (ID1 and CS-NATIVE2 names), a literal's
+    /// linkage, COMDAT and alignment spelling dropped (CS-NATIVE2 literals), COMDAT lines and
+    /// blank lines dropped, and every function's SSA values and labels renamed by first
+    /// occurrence (T4.5's function-local `local_N`, and the names LLVM uniques after them).
+    /// Named struct types keep their names.
+    let decidedLlvm (text: string) =
+        let types =
+            RegularExpressions.Regex.Matches(text, @"^%([-\w.$]+) = type ", RegularExpressions.RegexOptions.Multiline)
+            |> Seq.map _.Groups[1].Value
+            |> HashSet
+
+        let symbols = Dictionary<string, string>()
+        let locals = ref (null: Dictionary<string, string>)
+
+        let rename (table: Dictionary<string, string>) key make =
+            match table.TryGetValue key with
+            | true, name -> name
+            | false, _ ->
+                let name = make table.Count
+                table[key] <- name
+                name
+
+        let local key =
+            rename locals.Value key (fun index -> $"%%v{index}")
+
+        let lines = ResizeArray<string>()
+
+        for raw in text.Split '\n' do
+            let mutable line = raw.TrimEnd '\r'
+
+            if
+                line.Trim().Length > 0
+                && not (RegularExpressions.Regex.IsMatch(line, @"^\$\S+ = comdat \w+$"))
+            then
+                line <-
+                    symbol.Replace(
+                        line,
+                        fun (m: RegularExpressions.Match) ->
+                            let name = m.Groups[1].Value
+                            rename symbols name (fun index -> $"@{kindOf name}{index}")
+                    )
+
+                if RegularExpressions.Regex.IsMatch(line, @"^@L\d+ = ") then
+                    line <-
+                        RegularExpressions.Regex.Replace(
+                            line,
+                            @"^(@L\d+ = )(?:private |linkonce_odr )?(?:unnamed_addr |local_unnamed_addr )?",
+                            "$1LITERAL "
+                        )
+
+                    line <- RegularExpressions.Regex.Replace(line, @", comdat(?:\(\$[^)]*\))?", "")
+                    line <- RegularExpressions.Regex.Replace(line, @", align 1$", "")
+
+                if line.StartsWith "define " then
+                    locals.Value <- Dictionary<string, string>()
+
+                if not (isNull locals.Value) then
+                    line <-
+                        RegularExpressions.Regex.Replace(
+                            line,
+                            @"^([-\w.$]+):",
+                            fun (m: RegularExpressions.Match) -> local ("%" + m.Groups[1].Value) + ":"
+                        )
+
+                    line <-
+                        RegularExpressions.Regex.Replace(
+                            line,
+                            @"%[-\w.$]+",
+                            fun (m: RegularExpressions.Match) ->
+                                if types.Contains(m.Value.Substring 1) then
+                                    m.Value
+                                else
+                                    local m.Value
+                        )
+
+                if line = "}" then
+                    locals.Value <- null
+
+                lines.Add line
+
+        String.Join("\n", lines)
+
+    /// Both LLVM texts of an inspected build compared, in the decided form, with the parent's
+    /// (t4-6.json, captured at 68061041): PERF-IDENTITY-001's native changes are names only.
+    let checkDecided repository case (artifact: BuildArtifact) =
+        if String.IsNullOrEmpty(Environment.GetEnvironmentVariable "BUK_PARITY_CAPTURE") then
+            let parent = golden repository "t4-6"
+
+            for name, text in
+                [ "raw.ll", artifact.RawLlvmText.Value |> Helpers.get
+                  "optimized.ll", artifact.LlvmText.Value |> Helpers.get ] do
+                let key = $"{case}/{name}"
+                Assert.True(parent.ContainsKey key, $"t4-6 pins no {key}")
+                Assert.Equal(parent[key], textHash (decidedLlvm text))
 
     /// Compares one case's hashes with the task golden, or writes them under BUK_PARITY_CAPTURE.
     let check repository case (actual: (string * string) array) =
@@ -121,7 +216,7 @@ module internal NativeOutputParity =
         | null
         | "" ->
             let expected =
-                goldenChain repository tasks
+                golden repository "t1-11"
                 |> Seq.filter (fun entry -> entry.Key.StartsWith(case + "/", StringComparison.Ordinal))
                 |> Seq.map (fun entry -> entry.Key, entry.Value)
                 |> Seq.sortWith (fun (left, _) (right, _) -> String.CompareOrdinal(left, right))
@@ -146,148 +241,6 @@ module internal NativeOutputParity =
 type NativeOutputParityTests() =
     static let repository () =
         Helpers.repositoryRoot AppContext.BaseDirectory
-
-    // CONFREF1 (R66): Std.Kernel's Iterator.Collect states its storage backing, which changes only
-    // published `.bki` payloads: Kernel's, and Platform's (its Directory conformance carries the
-    // slot contract), and the T3.13 wire closures that admit Kernel's interface. The deltas
-    // replace those keys only, one new hash per package, and never an object, an executable, an
-    // LLVM text, a selection or a diagnostic.
-    [<Fact>]
-    member _.``CONFREF1 deltas replace only the Kernel and Platform interface payloads``() =
-        let repository = repository ()
-
-        for delta, prefixes in
-            [ "confref1-over-t1-11", []
-              "confref1-over-t1-7", [ "std/" ]
-              "confref1-over-t2-1", [ "corpus/"; "dogfood/" ]
-              "confref1-over-t3-13", [ "corpus/"; "dogfood/" ] ] do
-            let values =
-                NativeOutputParity.golden repository delta
-                |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#'))
-                |> Seq.filter (fun entry ->
-                    // A T3.13 wire closure hashes the admitted interfaces it carries.
-                    not (
-                        delta = "confref1-over-t3-13"
-                        && entry.Key.EndsWith("/closure", StringComparison.Ordinal)
-                    ))
-                |> Seq.toList
-
-            Assert.NotEmpty values
-
-            let package (key: string) =
-                let name = key.Substring(key.LastIndexOf '/' + 1)
-
-                if name.EndsWith(".bki#payload", StringComparison.Ordinal) then
-                    name.Substring(0, name.Length - ".bki#payload".Length)
-                elif name.EndsWith(".bki", StringComparison.Ordinal) then
-                    name.Substring(0, name.Length - ".bki".Length)
-                else
-                    failwithf "%s replaces %s, which is not an interface payload" delta key
-
-            for entry in values do
-                Assert.Contains(package entry.Key, [ "Buk.Std.Kernel"; "Buk.Std.Platform" ])
-
-                if not prefixes.IsEmpty then
-                    Assert.Contains(
-                        prefixes,
-                        fun (prefix: string) -> entry.Key.StartsWith(prefix, StringComparison.Ordinal)
-                    )
-
-            for _, entries in values |> List.groupBy (fun entry -> package entry.Key) do
-                Assert.Single(entries |> List.map _.Value |> List.distinct) |> ignore
-
-    // The integration deltas' object values are derived from the member goldens, never captured:
-    // RA1 over T1.7's Std golden gives an object exactly the hash t1-10b gives the same object with
-    // the same T1.11 parent hash; FB4-OBJ over the T1.11 chain gives `Buk.Std.Memory.obj` T1.7's
-    // accepted hash exactly where the chain holds T1.7's parent hash. FB4-OBJ's executable values
-    // were captured from the combined tree; the test requires them only in a case whose linked
-    // object changed, and different from the chain. Both deltas are complete: no other key
-    // carries a decided delta.
-    [<Fact>]
-    member _.``integration deltas are exactly the decided RA1 and FB4-OBJ deltas``() =
-        let repository = repository ()
-
-        let notes (values: Dictionary<string, string>) =
-            values |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#'))
-
-        let fileName (key: string) = key.Substring(key.LastIndexOf '/' + 1)
-        let caseOf (key: string) = key.Substring(0, key.LastIndexOf '/')
-        let parent = NativeOutputParity.golden repository "t1-11"
-        let ra1 = NativeOutputParity.golden repository "t1-10b"
-        let frontGolden = NativeOutputParity.golden repository "t1-7"
-
-        let ra1Of key hash =
-            ra1
-            |> Seq.filter (fun entry -> fileName entry.Key = fileName key && parent[entry.Key] = hash)
-            |> Seq.map _.Value
-            |> Seq.distinct
-            |> Seq.toList
-
-        let expectedRa1 =
-            notes frontGolden
-            |> Seq.filter (fun entry ->
-                entry.Key.StartsWith("std/", StringComparison.Ordinal)
-                && not (entry.Key.Contains '#'))
-            |> Seq.choose (fun entry ->
-                match ra1Of entry.Key entry.Value with
-                | [] -> None
-                | [ hash ] -> Some(entry.Key, hash)
-                | hashes -> failwith $"RA1 gives {entry.Key} several hashes: {hashes}")
-            |> Seq.sort
-            |> Seq.toList
-
-        let actualRa1 =
-            notes (NativeOutputParity.golden repository "int-t1-10b-over-t1-7")
-            |> Seq.map (fun entry -> entry.Key, entry.Value)
-            |> Seq.sort
-            |> Seq.toList
-
-        Assert.NotEmpty expectedRa1
-        Assert.Equal<(string * string) list>(expectedRa1, actualRa1)
-
-        let chain = NativeOutputParity.goldenChain repository [ "t1-11"; "t1-10b" ]
-
-        let fb4 =
-            NativeOutputParity.golden repository "int-t1-7-over-t1-11"
-            |> notes
-            |> Seq.toList
-
-        let expectedObjects =
-            chain
-            |> Seq.choose (fun entry ->
-                match frontGolden.TryGetValue("std/" + fileName entry.Key + "#parent") with
-                | true, parentHash when parentHash = entry.Value ->
-                    Some(entry.Key, frontGolden["std/" + fileName entry.Key])
-                | _ -> None)
-            |> Seq.sort
-            |> Seq.toList
-
-        let objects, executables =
-            fb4
-            |> List.partition (fun entry -> not (entry.Key.EndsWith(".exe", StringComparison.Ordinal)))
-
-        Assert.NotEmpty expectedObjects
-
-        Assert.Equal<(string * string) list>(
-            expectedObjects,
-            objects |> List.map (fun entry -> entry.Key, entry.Value) |> List.sort
-        )
-
-        let changedCases = objects |> List.map (fun entry -> caseOf entry.Key) |> Set.ofList
-
-        let expectedExecutables =
-            chain
-            |> Seq.filter (fun entry ->
-                entry.Key.EndsWith(".exe", StringComparison.Ordinal)
-                && changedCases.Contains(caseOf entry.Key))
-            |> Seq.map _.Key
-            |> Seq.sort
-            |> Seq.toList
-
-        Assert.Equal<string list>(expectedExecutables, executables |> List.map _.Key |> List.sort)
-
-        for entry in executables do
-            Assert.NotEqual<string>(chain[entry.Key], entry.Value)
 
     static member Dogfood: obj array seq =
         [ "dogfood/bsum"; "dogfood/Rift"; "dogfood/Weave" ]
@@ -328,6 +281,7 @@ type NativeOutputParityTests() =
         let output = Path.Combine(Path.GetDirectoryName manifest, "out")
         let artifact = Service.buildInspected manifest output |> Helpers.get
         NativeOutputParity.check (repository ()) package (NativeOutputParity.hashes package output artifact)
+        NativeOutputParity.checkDecided (repository ()) package artifact
 
     // The o2 pass pipeline and a build without inspection: object emission after the pipeline
     // writes the same bytes from memory as the parent's file route did.
@@ -427,4 +381,5 @@ type NativeOutputParityTests() =
             let manifest = Corpus.writePackage root casePath case
             let output = Path.Combine(root, "out")
             let artifact = Service.buildInspected manifest output |> Helpers.get
-            NativeOutputParity.check (repository ()) key (NativeOutputParity.hashes key output artifact))
+            NativeOutputParity.check (repository ()) key (NativeOutputParity.hashes key output artifact)
+            NativeOutputParity.checkDecided (repository ()) key artifact)

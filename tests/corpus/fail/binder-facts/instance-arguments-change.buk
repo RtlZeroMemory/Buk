@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM415 @ 14:9
+// deps: Std.Kernel
+// PERF-IDENTITY-001 T4.7 fact script (generic body dependencies), after: the instance
+// Handle[B] keeps both catch arms distinct. The pair edits only Main's instance argument;
+// the template's own body then reports SEM415 for the instance Handle[A].
+module Main;
+enum A { One }
+enum B { Two }
+func Read[E](): i32 fails E | A { fail A.One; }
+func Handle[E](): i32 {
+    return Read[E]() catch {
+        error: E => 1,
+        error: A => 2,
+    };
+}
+export func Main(): i32 { return Handle[A](); }

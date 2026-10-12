@@ -37,7 +37,7 @@ module internal BorrowDiagnostics =
                     let expansion =
                         match RelationDescriptor.relations descriptor with
                         | [] -> "Independent"
-                        | relations -> relations |> List.map string |> String.concat "; "
+                        | relations -> relations |> List.map RelationAtom.render |> String.concat "; "
 
                     Some $"{name} = {normalized}; expansion = {expansion}"
                 | ForwardedRelation -> None)
@@ -60,7 +60,7 @@ module internal BorrowDiagnostics =
             |> Option.map (fun normal ->
                 let facts =
                     RelationDescriptor.relations descriptor
-                    |> List.map (fun relation -> $"  {relation}")
+                    |> List.map (fun relation -> "  " + RelationAtom.render relation)
                     |> String.concat "\n"
 
                 $"{label}\ninferred presentation:\n  {normal}\nnormalized truth:\n{facts}\nsource requirement:\n  {sourceRequirement}")
@@ -68,29 +68,33 @@ module internal BorrowDiagnostics =
         let boundaries =
             (body.Functions
              |> List.choose (fun function' ->
-                 explain "none # body-bearing" $"function {function'.FunctionId}" function'.Relations))
+                 explain "none # body-bearing" $"function {FunctionId.value function'.FunctionId}" function'.Relations))
             @ (body.Interfaces
                |> List.collect _.Methods
                |> List.choose (fun method' ->
                    explain
                        "finite presentation or exact atoms # bodyless"
-                       $"interface method {method'.FunctionId}"
+                       $"interface method {FunctionId.value method'.FunctionId}"
                        method'.Relations))
 
         (associated @ boundaries) |> List.distinct
 
     let sourceOrigins (body: UncheckedMir) functionId =
-        let sourceFunction, localMap, instantiation =
+        let sourceFunction, templates, instantiation =
             body.FunctionApplications
             |> List.tryFind (fun application -> application.FunctionId = functionId)
             |> Option.map (fun application ->
-                application.TemplateFunctionId, application.LocalIds |> Map.ofList, application.InstantiationOrigin)
-            |> Option.defaultValue (functionId, Map.empty, None)
+                application.TemplateFunctionId,
+                Some(MirApplicationLocals.templates application.LocalIds),
+                application.InstantiationOrigin)
+            |> Option.defaultValue (functionId, None, None)
 
+        // A generic instance's local through its template's (fails closed when unmapped); any
+        // other function's local is its own.
         let sourceLocal local =
-            localMap
-            |> Map.tryFindKey (fun _ materialized -> materialized = local)
-            |> Option.defaultValue local
+            match templates with
+            | Some templates -> MirApplicationLocals.templateOf functionId templates local
+            | None -> local
 
         let sourcePoint includeCurrent (blockId, index) =
             body.SourcePoints

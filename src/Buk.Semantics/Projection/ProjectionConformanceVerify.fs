@@ -946,7 +946,8 @@ module internal ProjectionConformanceVerify =
                                                     |> List.map (function
                                                         | TransferredContract key ->
                                                             TransferredContract(substitute key)
-                                                        | value -> value)) }
+                                                        | value -> value))
+                                                |> ProjectionCodec.canonicalTakeFailures }
 
                                     if valid then Some(normalized, relations) else None
                             | Some _ -> None)

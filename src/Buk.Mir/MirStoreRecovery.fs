@@ -16,7 +16,20 @@ module internal MirStoreRecovery =
 
     // `followMoves` asks for the storage a moved owner still names: a retiring
     // transfer ends the descriptor's value, not the identity of its stable storage.
-    let private reachingCore followMoves (graph: MirFunctionGraph) isParameter changedAt replacedAt at local selection =
+    // The walk starts from every point of `starts`. What it records at an edge
+    // depends only on that edge, and `visited` dedups edges, so a walk from several
+    // points visits exactly the union of the edges, stores and mutations of the
+    // one-point walks (PERF-IDENTITY-001 T4.11(d)).
+    let private reachingCore
+        followMoves
+        (graph: MirFunctionGraph)
+        isParameter
+        changedAt
+        replacedAt
+        starts
+        local
+        selection
+        =
         let pending = Stack<PointId * PointId>()
         let visited = HashSet<PointId * PointId>()
         let stores = ResizeArray<PointId * MirValue * PlaceProjection list>()
@@ -38,7 +51,7 @@ module internal MirStoreRecovery =
             | None when at <> graph.Entry -> unknown <- true
             | None -> ()
 
-        previous at
+        starts |> List.iter previous
 
         while pending.Count > 0 do
             let at, next = pending.Pop()
@@ -101,10 +114,15 @@ module internal MirStoreRecovery =
         result
 
     let reaching graph isParameter changedAt replacedAt at local selection =
-        reachingCore false graph isParameter changedAt replacedAt at local selection
+        reachingCore false graph isParameter changedAt replacedAt [ at ] local selection
 
     let reachingThroughMoves graph isParameter changedAt replacedAt at local selection =
-        reachingCore true graph isParameter changedAt replacedAt at local selection
+        reachingCore true graph isParameter changedAt replacedAt [ at ] local selection
+
+    /// The reaching stores of a place at any of `starts`: one walk whose stores and
+    /// mutations are the union of the one-point walks' (`reaching` at each start).
+    let reachingFrom graph isParameter changedAt replacedAt starts local selection =
+        reachingCore false graph isParameter changedAt replacedAt starts local selection
 
     // Unknown Change operations may rearrange the root's held fields (WC-15).
     // Preserve an origin when it reaches any part of that root before a mutation;
@@ -142,3 +160,25 @@ module internal MirStoreRecovery =
                     found
 
         reaches Set.empty at selection
+
+    /// Whether an origin entered at `entered` reaches any of `exits`: the answer of
+    /// `exits |> List.exists (originReaches reachingAt entered (fun _ _ -> false) exit [])`
+    /// with one walk instead of one per exit in the decided cases. `reachingAll` is the walk
+    /// from every exit (`reachingFrom`). When it reaches an entered store or mutation, some
+    /// exit's walk reaches it before any recursion: true. When it holds no preserving
+    /// mutation, no exit's walk has a store, mutation or recursion that answers true: false.
+    /// Otherwise the per-exit answer depends on recursion order (cycles and the depth and
+    /// work ceilings), and the per-exit loop decides it unchanged.
+    let survivesExits reachingAll reachingAt entered (exits: PointId list) =
+        let definitions, _, _, mutations, _ = reachingAll ()
+
+        if
+            (definitions |> List.exists (fun (point, _, _) -> entered point))
+            || (mutations |> List.exists (fun (point, _, _) -> entered point))
+        then
+            true
+        elif mutations |> List.exists (fun (_, _, preservesPrevious) -> preservesPrevious) then
+            exits
+            |> List.exists (fun exit -> originReaches reachingAt entered (fun _ _ -> false) exit [])
+        else
+            false
