@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member MIR5: completion matrix
 
-MIR5-g4 is the sole writer in `F:/Buk-worktrees/perf-parallel-001-mir5`,
+MIR5-g5 is the sole writer in `F:/Buk-worktrees/perf-parallel-001-mir5`,
 branch `slice/perf-parallel-001-mir5`, starting at
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. Tier C surface: MIR query
 families, translation, verification and parallel MIR. The coordinator owns
@@ -134,6 +134,24 @@ interface; FRONT5's source-coordinate descriptor seam into MIR using the one
 BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
 
 ## Execution log
+
+- MIR5-g5 S5-R37: copied the exact R29 guard at FRONT `70284232` in
+  Binding.SourceBodies, HirLowering source-map construction and ImportedGenericHir
+  empty-map maintenance. The complete mandatory FunctionKeys producer, MIR
+  metadata and Query/current APIs remain at their existing owners. Copied the
+  matching retained coordinate fixtures and independently empty full-field fresh
+  oracle, plus the actual one-shot native/interface/work/diagnostic/admission
+  comparison. Focused run passes 60/60, no skips, TRX
+  `5118ccdf1d814cf78cde8c1f86ee6725`, test wall78.8s. All changed projects build
+  with zero warnings/errors; format passes. Log `.buk/perf/mir5-g5-guard-focus.log`.
+  A combined patch check refused two absent FRONT-only test contexts and applied
+  nothing; the exact source/body fixtures and coordinate additions then applied
+  separately. Classification, broader owning proof and check remain pending.
+- S5-R39 names the sole shared `HirIdentityCatalog` owner in Semantics for
+  bound/HIR/MIR stable references. Concrete opaque catalog/scope/observed-reference
+  and MIR adapter signatures have been sent to the coordinator before any new
+  implementation. No duplicate resolver, global canonical-ID table or semantic-ID
+  reuse claim is present. Parallel MIR still awaits the reviewed BUDGET rebase.
 
 - `1c93b295` ordinary capacity baseline: 2/2 passed, TRX
   `a467dc9d842643929b72b9034de16de1`.

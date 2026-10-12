@@ -248,13 +248,21 @@ type BodyReplayTests() =
         result, counter "bodies-bound", counter "bodies-replayed"
 
     let fresh (text: string) =
-        Binding.bindPackageModuleObserving
-            (fun _ _ -> ())
-            None
-            "Buk.Std.Kernel"
-            (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
-            (Helpers.semanticContext ())
-            (Helpers.parse (kernel text))
+        let queries = QueryExecutor(measure = true, retained = true)
+        Assert.Equal(0, queries.Statistics().CacheEntries)
+        let result, bound, replayed = request queries text
+        Assert.Equal(0L, replayed)
+        Assert.Equal(0L, queries.Statistics().CacheHits)
+
+        let demanded =
+            queries.Counters()
+            |> List.tryFind (fst >> (=) "bodies-demanded")
+            |> Option.map snd
+            |> Option.defaultValue 0L
+
+        Assert.Equal(demanded, bound)
+        queries.Release()
+        result
 
     let outcome (result: Result<BoundModule, Diagnostic list>) =
         match result with
