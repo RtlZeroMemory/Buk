@@ -174,7 +174,7 @@ module HirIdentityRewrite =
 
     /// Rewrites a raw body through the supplied total mappings. This does no retained-product
     /// bookkeeping itself; its caller decides whether normalization/replay is required.
-    let body (mapping: IdentityMapping) (value: HirBody) =
+    let bodyWithDeclarations declarations (mapping: IdentityMapping) (value: HirBody) =
         let pending = Stack<unit -> unit>()
 
         let rec pattern (value: HirPattern) accept =
@@ -185,7 +185,12 @@ module HirIdentityRewrite =
                 | HirWildcard -> fun () -> HirWildcard
                 | HirBooleanPattern value -> fun () -> HirBooleanPattern value
                 | HirBinding(local, mutable', origin) ->
-                    fun () -> HirBinding(mapping.Local local, mutable', mapping.Range origin)
+                    fun () ->
+                        HirBinding(
+                            BoundRewrite.declaredLocal declarations IdentityLocalDeclaration.PatternValue mapping local,
+                            mutable',
+                            mapping.Range origin
+                        )
                 | HirScalarPattern(typeId, lower, upper) ->
                     fun () -> HirScalarPattern(mapping.Type typeId, lower, upper)
                 | HirCasePattern(typeId, caseId, payload) ->
@@ -391,22 +396,44 @@ module HirIdentityRewrite =
                     fun () ->
                         HirMatch(
                             subject (),
-                            mapping.Local local,
+                            BoundRewrite.declaredLocal declarations IdentityLocalDeclaration.MatchSubject mapping local,
                             arms |> List.map (fun get -> get ()),
-                            mapping.Local result
+                            BoundRewrite.declaredLocal declarations IdentityLocalDeclaration.MatchResult mapping result
                         )
                 | HirBlockValue(statements, tail) ->
                     let statements, tail = children steps statement statements, nested tail
                     fun () -> HirBlockValue(statements (), tail ())
                 | HirIs(value, subject, selected, result, negated) ->
                     let value, selected = nested value, child steps pattern selected
-                    fun () -> HirIs(value (), mapping.Local subject, selected (), mapping.Local result, negated)
+
+                    fun () ->
+                        HirIs(
+                            value (),
+                            BoundRewrite.declaredLocal declarations IdentityLocalDeclaration.IsSubject mapping subject,
+                            selected (),
+                            BoundRewrite.declaredLocal declarations IdentityLocalDeclaration.IsResult mapping result,
+                            negated
+                        )
                 | HirFail(local, value, failureType, edge) ->
                     let value = nested value
-                    fun () -> HirFail(mapping.Local local, value (), mapping.Type failureType, failure mapping edge)
+
+                    fun () ->
+                        HirFail(
+                            BoundRewrite.declaredLocal declarations IdentityLocalDeclaration.FailValue mapping local,
+                            value (),
+                            mapping.Type failureType,
+                            failure mapping edge
+                        )
                 | HirCatch(value, caught, handler, result) ->
                     let value, handler = nested value, nested handler
-                    fun () -> HirCatch(value (), mapping.Local caught, handler (), mapping.Local result)
+
+                    fun () ->
+                        HirCatch(
+                            value (),
+                            BoundRewrite.declaredLocal declarations IdentityLocalDeclaration.CatchError mapping caught,
+                            handler (),
+                            BoundRewrite.declaredLocal declarations IdentityLocalDeclaration.CatchResult mapping result
+                        )
                 | HirAttempt(value, okCase, errorCase, success, failure') ->
                     let value = nested value
 
@@ -415,8 +442,16 @@ module HirIdentityRewrite =
                             value (),
                             mapping.Case okCase,
                             mapping.Case errorCase,
-                            mapping.Local success,
-                            mapping.Local failure'
+                            BoundRewrite.declaredLocal
+                                declarations
+                                IdentityLocalDeclaration.AttemptSuccess
+                                mapping
+                                success,
+                            BoundRewrite.declaredLocal
+                                declarations
+                                IdentityLocalDeclaration.AttemptError
+                                mapping
+                                failure'
                         )
                 | HirTryResult(value, okCase, okField, errorCase, errorField, local, failureType, edge) ->
                     let value = nested value
@@ -428,7 +463,7 @@ module HirIdentityRewrite =
                             mapping.Field okField,
                             mapping.Case errorCase,
                             mapping.Field errorField,
-                            mapping.Local local,
+                            BoundRewrite.declaredLocal declarations IdentityLocalDeclaration.TryValue mapping local,
                             mapping.Type failureType,
                             failure mapping edge
                         )
@@ -443,7 +478,15 @@ module HirIdentityRewrite =
 
                         HirAwait(site, value ())
                 | HirScratchAllocator(local, extent) ->
-                    fun () -> HirScratchAllocator(mapping.Local local, BoundRewrite.extent mapping extent)
+                    fun () ->
+                        HirScratchAllocator(
+                            BoundRewrite.declaredLocal
+                                declarations
+                                IdentityLocalDeclaration.ScratchAllocator
+                                mapping
+                                local,
+                            BoundRewrite.extent mapping extent
+                        )
                 | HirPanic -> fun () -> HirPanic
                 | HirTrap -> fun () -> HirTrap
 
@@ -465,7 +508,14 @@ module HirIdentityRewrite =
                 match value with
                 | HirLocalDeclaration(local, mutable', value, origin) ->
                     let value = nested value
-                    fun () -> HirLocalDeclaration(mapping.Local local, mutable', value (), mapping.Range origin)
+
+                    fun () ->
+                        HirLocalDeclaration(
+                            BoundRewrite.declaredLocal declarations IdentityLocalDeclaration.DefinedValue mapping local,
+                            mutable',
+                            value (),
+                            mapping.Range origin
+                        )
                 | HirAssignment(local, value, origin) ->
                     let value = nested value
                     fun () -> HirAssignment(mapping.Local local, value (), mapping.Range origin)
@@ -477,7 +527,13 @@ module HirIdentityRewrite =
                     fun () -> HirExpressionStatement(value (), mapping.Range origin)
                 | HirReturn(local, value, origin) ->
                     let value = nested value
-                    fun () -> HirReturn(mapping.Local local, value (), mapping.Range origin)
+
+                    fun () ->
+                        HirReturn(
+                            BoundRewrite.declaredLocal declarations IdentityLocalDeclaration.ReturnValue mapping local,
+                            value (),
+                            mapping.Range origin
+                        )
                 | HirIf(condition, yes, no, origin) ->
                     let condition, yes, no = nested condition, statements yes, statements no
                     fun () -> HirIf(condition (), yes (), no (), mapping.Range origin)
@@ -500,8 +556,12 @@ module HirIdentityRewrite =
 
                     fun () ->
                         HirUse(
-                            mapping.Cleanup cleanup,
-                            mapping.Local local,
+                            BoundRewrite.declaredCleanup
+                                declarations
+                                IdentityCleanupDeclaration.UseCleanup
+                                mapping
+                                cleanup,
+                            BoundRewrite.declaredLocal declarations IdentityLocalDeclaration.UseValue mapping local,
                             action todo,
                             value (),
                             mapping.Range origin
@@ -509,7 +569,11 @@ module HirIdentityRewrite =
                 | HirDefer(cleanup, target, captures, origin) ->
                     fun () ->
                         HirDefer(
-                            mapping.Cleanup cleanup,
+                            BoundRewrite.declaredCleanup
+                                declarations
+                                IdentityCleanupDeclaration.DeferCleanup
+                                mapping
+                                cleanup,
                             mapping.Function target,
                             captures
                             |> List.map (fun (local, mode, typeId, owner) ->
@@ -540,7 +604,12 @@ module HirIdentityRewrite =
                         value.Parameters
                         |> List.map (fun parameter ->
                             { parameter with
-                                LocalId = mapping.Local parameter.LocalId
+                                LocalId =
+                                    BoundRewrite.declaredLocal
+                                        declarations
+                                        IdentityLocalDeclaration.ParameterValue
+                                        mapping
+                                        parameter.LocalId
                                 Type = mapping.Type parameter.Type
                                 Origin = mapping.Range parameter.Origin })
                     TakeFailureDispositions = BoundRewrite.takeFailures mapping value.TakeFailureDispositions
@@ -563,3 +632,6 @@ module HirIdentityRewrite =
             pending.Pop () ()
 
         Option.get result
+
+    /// The ordinary path uses this same traversal without declaration observations.
+    let body mapping value = bodyWithDeclarations None mapping value

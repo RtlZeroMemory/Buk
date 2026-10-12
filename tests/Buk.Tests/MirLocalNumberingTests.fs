@@ -489,6 +489,89 @@ type HirIdentityRewriteTests() =
         Assert.Throws<InvalidOperationException>(fun () -> HirIdentityRewrite.body rejecting raw |> ignore)
         |> ignore
 
+    [<Fact>]
+    member _.``HIR declaration observations cover implicit roles while references keep their original mappings``() =
+        let expressions = rows false
+        let raw = List.head expressions
+
+        let body =
+            { template with
+                Parameters =
+                    [ { LocalId = LocalId.create 4
+                        Role = Ordinary
+                        Mode = Look
+                        Type = raw.Type
+                        Origin = raw.Origin } ]
+                Statements =
+                    [ yield!
+                          expressions
+                          |> List.map (fun value -> HirReturn(LocalId.create 18, value, value.Origin))
+                      HirLocalDeclaration(LocalId.create 56, false, raw, raw.Origin)
+                      HirUse(
+                          CleanupId.create 8,
+                          LocalId.create 55,
+                          StaticCleanupTarget(FunctionId.create 6),
+                          raw,
+                          raw.Origin
+                      )
+                      HirDefer(
+                          CleanupId.create 9,
+                          FunctionId.create 6,
+                          [ LocalId.create 55, Look, raw.Type, Some(CleanupId.create 99) ],
+                          raw.Origin
+                      ) ] }
+
+        let localRoles = ResizeArray<LocalId * IdentityLocalDeclaration>()
+        let cleanupRoles = ResizeArray<CleanupId * IdentityCleanupDeclaration>()
+
+        let observers: IdentityDeclarations =
+            { Local = (fun local role -> localRoles.Add(local, role))
+              Cleanup = (fun cleanup role -> cleanupRoles.Add(cleanup, role)) }
+
+        let ordinaryCalls, observingCalls = ResizeArray<LocalId>(), ResizeArray<LocalId>()
+
+        let withCalls (calls: ResizeArray<LocalId>) =
+            { mapping with
+                Local =
+                    fun local ->
+                        calls.Add local
+                        mapping.Local local }
+
+        let ordinary = HirIdentityRewrite.body (withCalls ordinaryCalls) body
+
+        let observing =
+            HirIdentityRewrite.bodyWithDeclarations (Some observers) (withCalls observingCalls) body
+
+        Assert.Equal<HirBody>(ordinary, observing)
+        Assert.Equal<LocalId list>(List.ofSeq ordinaryCalls, List.ofSeq observingCalls)
+
+        Assert.Equal<Set<IdentityLocalDeclaration>>(
+            Set.ofList
+                [ IdentityLocalDeclaration.ParameterValue
+                  IdentityLocalDeclaration.PatternValue
+                  IdentityLocalDeclaration.DefinedValue
+                  IdentityLocalDeclaration.MatchSubject
+                  IdentityLocalDeclaration.MatchResult
+                  IdentityLocalDeclaration.IsSubject
+                  IdentityLocalDeclaration.IsResult
+                  IdentityLocalDeclaration.FailValue
+                  IdentityLocalDeclaration.CatchError
+                  IdentityLocalDeclaration.CatchResult
+                  IdentityLocalDeclaration.AttemptSuccess
+                  IdentityLocalDeclaration.AttemptError
+                  IdentityLocalDeclaration.TryValue
+                  IdentityLocalDeclaration.ScratchAllocator
+                  IdentityLocalDeclaration.ReturnValue
+                  IdentityLocalDeclaration.UseValue ],
+            localRoles |> Seq.map snd |> Set.ofSeq
+        )
+
+        Assert.Equal<(CleanupId * IdentityCleanupDeclaration) list>(
+            [ CleanupId.create 708, IdentityCleanupDeclaration.UseCleanup
+              CleanupId.create 709, IdentityCleanupDeclaration.DeferCleanup ],
+            List.ofSeq cleanupRoles
+        )
+
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "MirIdentity")>]
 type MirLocalNumberingTests() =

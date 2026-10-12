@@ -106,3 +106,19 @@ refs must remain bound. Source/environment/sharing coverage and opaque admission
 still belong to each phase. S5-R40/R43 preserve single-use suspension descriptors,
 parent-generation edges through child disposal, complete immutable receipt backing
 and canonical fresh resolution; actual consumers wait for the reviewed BUDGET merge.
+The g6 implementation adds R54 `referenceFingerprint: ObservedReferences -> ContentHash`
+over the complete immutable typed reference projection, domain `buk.hir.references.v1`.
+Declaration observations carry IdentityLocalDeclaration / IdentityCleanupDeclaration;
+BodyScope local/cleanup inputs are explicit declared `(identity, role)` slots. Different
+roles at the same ordinal cannot recommit one another. The normal Bound/HIR entries
+still delegate to the single walker with None and keep identical mapping calls.
+BodyReuse.coordinates owns the former guarded HirLowering source/generated/application
+construction, used by both existing lowering and prepareBound. Catalog freezing privately
+copies each shared coordinate table once and validates complete endpoint roundtrips.
+Nineteen catalog facts plus the existing seven HIR-walker facts qualify typed domains,
+complete actual bound/HIR shifted and generated/failure recommit, all declaration roles,
+refusals, 20k depth, immutable readers and full reference-fingerprint collisions. The
+owning run preserved543 passes and one exact inventory-admission failure, then the
+corrected inventory/key/new-leaf requalification passed69/69. Final check passes (architecture33), as do fresh private strict Production numeric
+5344379/distinct1019595. Consuming phase product/read/current/work/admission
+integration remains open and is distinct from this shared-source qualification.
