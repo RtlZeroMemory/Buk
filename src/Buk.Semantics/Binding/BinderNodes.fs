@@ -937,6 +937,7 @@ module internal BinderNodes =
             | Error problems -> Ok(RejectedBody problems), None
 
         let mutable fresh = None
+        frame.Inputs.Queries.Count "bodies-demanded"
 
         let outcome =
             frame.Inputs.Queries.Evaluate(

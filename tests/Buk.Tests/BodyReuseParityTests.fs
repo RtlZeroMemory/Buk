@@ -29,7 +29,12 @@ module internal BodyReuseParity =
 
             counters.Add(
                 match queries with
-                | Some(queries: QueryExecutor) -> Map.ofList (queries.Counters())
+                | Some(queries: QueryExecutor) ->
+                    // Phase times ride along as `ms:<phase>` (whole milliseconds, for reports).
+                    queries.Counters()
+                    @ (queries.PhaseRecords()
+                       |> List.map (fun phase -> "ms:" + phase.Name, int64 phase.InclusiveMilliseconds))
+                    |> Map.ofList
                 | None -> Map.empty
             )
 
@@ -150,3 +155,95 @@ type BodyReuseParityTests() =
         Assert.Equal(Some 42, (fst reports.Head).Retained.Run |> Option.map (fun (exit, _, _) -> exit))
         Assert.Equal(1L, BodyReuseParity.counter reports[1] "bodies-bound")
         Assert.Equal(int64 (depth + 1), BodyReuseParity.counter reports[1] "bodies-replayed")
+
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuseScale")>]
+type BodyReuseScaleTests() =
+
+    // Spec T4.7 acceptance: the 50k `scale` program's one-body private edit (its leaf constant)
+    // binds exactly that body through a retained context (the compile host's route), replays every
+    // other body, and the edited build equals a clean build.
+    [<Fact>]
+    member _.``a one-body private edit of the 50k program binds one body``() =
+        let root = Helpers.testArtifactRoot "body-reuse-50k"
+        let program = Path.Combine(root, "program")
+
+        let exit, output =
+            BorrowMatrixTools.pwsh
+                (TimeSpan.FromMinutes 5.0)
+                [ BorrowMatrixTools.script "generate-scale.ps1"
+                  "-Lines"
+                  "50000"
+                  "-Language"
+                  "buk"
+                  "-Seed"
+                  "1"
+                  "-Edits"
+                  "1"
+                  "-OutputDirectory"
+                  program
+                  "-StdRoot"
+                  Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "lib") ]
+
+        Assert.True((exit = 0), output)
+
+        use description =
+            System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(program, "scale.json")))
+
+        let scale = description.RootElement
+        let editPath = scale.GetProperty("editPath").GetString()
+        let edit = scale.GetProperty("edits")[0]
+        let before = File.ReadAllText(Path.Combine(program, editPath))
+
+        let after =
+            File.ReadAllText(Path.Combine(program, edit.GetProperty("replacement").GetString()))
+
+        let manifest = Path.Combine(program, "buk.toml")
+        let packages = Corpus.grantedPackages [ "Std.Kernel"; "Std.Platform" ]
+
+        let pin: IncrementalParity.Pin =
+            { Name = "body-reuse-50k"
+              Root = root
+              Manifest = manifest
+              Grant =
+                Some(fun () ->
+                    Buk.Compiler.Service.grantResolvedAuthority manifest packages
+                    |> Helpers.get
+                    |> ignore)
+              Run = Some { Arguments = [] } }
+
+        let steps: IncrementalParity.Step list =
+            [ { Name = "leaf-body-edit"
+                Edits = [ IncrementalParity.Replace(editPath, before, after) ]
+                Regrant = false } ]
+
+        let reports = BodyReuseParity.run pin steps
+        let functions = scale.GetProperty("functions").GetInt32()
+        let edited = reports[1]
+
+        Assert.Equal(
+            Some(edit.GetProperty("expectedStdout").GetString()),
+            (fst edited).Retained.Run |> Option.map (fun (_, text, _) -> text)
+        )
+
+        Assert.True(BodyReuseParity.counter reports.Head "bodies-bound" >= int64 functions)
+        Assert.Equal(1L, BodyReuseParity.counter edited "bodies-bound")
+
+        Assert.True(BodyReuseParity.counter edited "bodies-demanded" >= int64 functions)
+
+        let timing (report: IncrementalParity.StepReport, counters: Map<string, int64>) =
+            report.Step
+            + ": "
+            + (counters
+               |> Seq.filter (fun pair -> pair.Key.StartsWith "ms:" || pair.Key.StartsWith "bodies-")
+               |> Seq.map (fun pair -> $"{pair.Key}={pair.Value}")
+               |> String.concat ",")
+
+        // The phase times of each step, for the member's pricing record (indicative).
+        File.WriteAllLines(Path.Combine(root, "body-reuse-50k-phases.txt"), List.map timing reports)
+
+        // The first request also compiles the Std libraries from source (their bodies count too);
+        // the edited request binds the root package only.
+        Assert.Equal(
+            BodyReuseParity.counter edited "bodies-demanded" - 1L,
+            BodyReuseParity.counter edited "bodies-replayed"
+        )
