@@ -37,6 +37,7 @@
     { "pattern": "^tests/Buk\\.Tests/BinderNodeTests\\.fs$", "filters": ["Category=BinderNodes"] },
     { "pattern": "^tests/Buk\\.Tests/BodyReplayTests\\.fs$", "filters": ["Category=BodyReplay"] },
     { "pattern": "^tests/Buk\\.Tests/BodyReuseParityTests\\.fs$", "filters": ["Category=BodyReuse"] },
+    { "pattern": "^tests/Buk\\.Tests/HostTests\\.fs$", "filters": ["Category=HostRetention"] },
     { "pattern": "^tests/Buk\\.Tests/PatternCoverageTests\\.fs$", "filters": ["Category=PatternCoverage"] },
     { "pattern": "^tests/Buk\\.Tests/(ArgumentAuthority|BorrowDiagnostic|BorrowRelation|BorrowRelationNative|PrimitiveMemory|SemanticExplanation|SharedDowngrade|SummaryProduction)Tests\\.fs$", "filters": ["Slice=borrow"] },
     { "pattern": "^tests/Buk\\.Tests/(CapsuleDispatch|CheckedArithmeticNative|GenericCopyBound|FiniteScalarNative|Iterator|NativeCallable|NativeCollection|NativeExecution|NativeGeneric|NativeIo[A-Za-z]*|NativePublishedReader|NativeResidualPayload|NativeStartup|NativeWriteFailure|PublishedExitNative|ImportedCleanupNative|ScratchStorage)Tests\\.fs$", "filters": ["Slice=native"] },

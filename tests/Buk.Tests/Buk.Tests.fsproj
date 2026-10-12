@@ -176,5 +176,6 @@
     <Compile Include="IncrementalParity.fs" />
     <Compile Include="IncrementalParityTests.fs" />
     <Compile Include="BodyReuseParityTests.fs" />
+    <Compile Include="HostTests.fs" />
   </ItemGroup>
 </Project>

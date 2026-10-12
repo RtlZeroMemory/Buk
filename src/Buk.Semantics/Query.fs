@@ -940,7 +940,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
     /// PERF-IDENTITY-001 T4.9): keeps only the Internal-class products this request reached whose
     /// whole dependency closure is Internal and reached, so the next request starts with the last
     /// snapshot's products and no Demand-class record (its query capacity equals a fresh
-    /// executor's). Everything else, stale backing included, is released.
+    /// executor's). Everything else, stale backing included, is released. A request that reached
+    /// no Internal product keeps the retained ones (the last snapshot that reached any).
     member _.RetainCurrent() =
         if stack.Count <> 0 then
             invalidOp "query backing cannot be swept during evaluation"
@@ -976,7 +977,18 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
 
                 accepted
 
-        for key in Seq.toList reachedInternal do
+        // A request that reached no Internal product (served whole from a build cache, or rejected
+        // before binding) leaves the retained products as they are: they stay the last snapshot's.
+        let roots =
+            if reachedInternal.Count = 0 then
+                Seq.toList internalKeys
+            else
+                Seq.toList reachedInternal
+
+        if reachedInternal.Count = 0 then
+            reachedInternal.UnionWith internalKeys
+
+        for key in roots do
             keep key (HashSet()) |> ignore
 
         for key in Seq.toList cache.Keys do
