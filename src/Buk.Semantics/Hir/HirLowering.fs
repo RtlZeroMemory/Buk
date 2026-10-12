@@ -460,7 +460,7 @@ module internal HirLowering =
 
             sites |> Seq.toList
 
-        let functionKeys = lazy (FunctionKeys.localKeys program.Module)
+        let functionKeys = lazy (FunctionKeys.programFunctionKeys program.Module)
 
         let lowerBody (function': BoundFunction) =
             let statements = function'.Body.Statements |> List.map lowerStatement
@@ -569,6 +569,7 @@ module internal HirLowering =
           Types = program.Module.Types |> List.map lowerTypeDefinition
           StableTypeKeys = FunctionKeys.programTypeKeys program.Module
           StableInterfaceKeys = FunctionKeys.programInterfaceKeys program.Module
+          StableFunctionKeys = functionKeys.Value
           TypeTemplates =
             program.Module.TypeTemplates
             |> List.map (fun template ->
@@ -789,6 +790,7 @@ module internal HirLowering =
           Types = types
           StableTypeKeys = Map.empty
           StableInterfaceKeys = Map.empty
+          StableFunctionKeys = Map.empty
           TypeTemplates = []
           TypeApplications = []
           TypeConstructors = []

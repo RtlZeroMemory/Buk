@@ -732,6 +732,11 @@ module ImportedGenericHir =
 
         let hir =
             { hir with
+                StableFunctionKeys =
+                    hir.StableFunctionKeys
+                    |> Map.toSeq
+                    |> Seq.map (fun (functionId, key) -> canonicalFunction functionId, key)
+                    |> fun keys -> FunctionKeys.withFunctionKeys keys Map.empty
                 EntryFailureReports =
                     hir.EntryFailureReports
                     |> Map.toList
@@ -1268,6 +1273,10 @@ module ImportedGenericHir =
                         (fun keys id key -> Map.add id key keys)
                         hir.StableInterfaceKeys
                         prepared.Imports.DeclarationKeys.Interfaces
+                StableFunctionKeys =
+                    importedHirTemplates
+                    |> Seq.map (fun template -> template.Body.FunctionId, template.Body.StableKey)
+                    |> fun keys -> FunctionKeys.withFunctionKeys keys hir.StableFunctionKeys
                 TypeApplications = typeApplications
                 Bodies = hir.Bodies
                 FunctionTemplates =

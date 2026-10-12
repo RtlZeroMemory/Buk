@@ -39,6 +39,7 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 | --- | --- | --- | --- |
 | A.1 | Phase A matrix and <=60-line design note committed and branch pushed | done | `1c93b295` pushed; coordinator GO received; no execution claimed at that checkpoint |
 | ID.0 | REPAIR prerequisite: extend the existing exhaustive MIR walk to semantic/function/block/header/cleanup/constant/unsafe/source identities | implemented-unverified | One MirIdentityRename owner, used by existing lowering/local allocation; shared BoundRewrite scalar/atomic/unsafe/extent/take leaves (S5-R10), exact FRONT5 BodyReuse visibility diff from `6defc961` (S5-R8). Focused 58/58; expanded identity/family/work/body-replay/PerfParity/architecture/FactProducer 707/707. Whole-corpus/numeric/final checks remain |
+| ID.transport | S5-R15 complete declaration FunctionKey transport through HIR/MIR and imported completion | implemented-unverified | WIP after `e5cc0dda`: FunctionKeys.withFunctionKeys/programFunctionKeys, HirProgram/UncheckedMir.StableFunctionKeys, HirLowering/MirLowering initialization, ImportedGenericHir canonical/extended map, STABLE-FUNCTION-TRANSPORT1 decision. Not formatted, built or tested; existing Release assembly is stale for this delta. Key-neighbor tests and possible constructor migrations remain |
 | ID.1 | NEW: total dense-to-stable maps, extending `MirIdentityRename` in `MirLocals.fs` | open | Every identity in retained MIR and its product metadata has a canonical owner; no implicit unchanged-ID fallback |
 | ID.2 | Stable translation back into the current snapshot for lowering, contracts and verification | open | Shifted re-commit equals fresh MIR, diagnostics, work and admission |
 | ID.3 | NEW: function-local environment slices at `MirLowering`, `MirSummaryScheduler`, `MirFlowVerification` | open | Record all positive/absent reads and preserve fail-closed uncovered-read handling |
@@ -153,3 +154,13 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
 - `git diff 6defc961 -- src/Buk.Semantics/Binding/BodyReuse.fs` is empty:
   FRONT5's approved coordinate visibility seam is identical. Search finds no
   displaced `SemanticIdentity.unary/binary/associatedSelection` references.
+- Typed-walk checkpoint committed/pushed as `e5cc0dda89cb4a6c1727c7428fe5aa0d4db6b652`.
+  The 707/707 and check evidence applies to that checkpoint only.
+- S5-R15 metadata transport started after it, with seven source/decision files
+  changed. No command has built/tested/formatted that delta; the attempted
+  key-transport test addition failed patch-context validation and applied no
+  test change. S5-R16 orders rotation now; WIP and exact remaining proof go to
+  `.buk/rotation/handoff-g2.md`. No rebase has occurred.
+- S5-R16: successor must price extra semantic/range metadata reconstruction
+  on the local-only renumbering path within the same total walker, preserving
+  the one-shot retention-only rule and exact work/output/admission/cleanup.
