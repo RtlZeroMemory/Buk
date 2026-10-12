@@ -261,6 +261,7 @@ module internal AwaitFacts =
                         MirBorrow.collectBoundaryLoans
                             program
                             (BorrowModel.functionLookup (fun _ _ -> ()) program.Functions)
+                            (BorrowModel.functionLookup (fun _ _ -> ()) program.Functions)
                             canonical
                             mutableLocals
                             function'

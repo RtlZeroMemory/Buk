@@ -237,39 +237,51 @@ type FfiTests() =
         let goodFunctions = (MirLowering.lower builtins good).Functions
         let badFunctions = (MirLowering.lower builtins bad).Functions
         Assert.Equal<MirFunction list>(goodFunctions, badFunctions)
-        Assert.True(MirBorrow.sameFunctions (List.zip goodFunctions badFunctions))
-        // SemanticGeneric reuse is Production's (decision VC1): Paranoid verifies fresh.
-        let instantiate =
-            Pipeline.instantiateWithWork Production (MirWork.unmetered ignore ignore)
+        // SemanticGeneric reuse is Production's Verified(function) family (decision VC1, T4.8):
+        // one retained executor serves both requests, as a host's workspace executor does.
+        let mutable verified = 0L
 
-        let originalGeneric = Pipeline.lowerWithReuse Production None builtins good
-        let originalInstantiated = instantiate originalGeneric |> Helpers.get
+        let instantiate (queries: QueryExecutor) generic =
+            queries.BeginRequest()
 
-        // Prepare reaches the shared preparation owner first; Rebuild must be
-        // an actual eligible receipt before testing its metadata invalidation.
-        Assert.Equal(2L, (Pipeline.reuseCounts originalInstantiated |> Map.ofList)["generic-flow-captured"])
+            let work =
+                MirWork.ofExecutor queries System.Threading.CancellationToken.None "test" ignore ignore
 
-        let originalPrimitive =
-            originalInstantiated
-            |> Pipeline.specialize
-            |> Helpers.get
-            |> Pipeline.primitive
-            |> Helpers.get
+            let counted =
+                { work with
+                    Families =
+                        { new IMirFamilies with
+                            member _.Product<'T>(key: string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                                work.Families.Product(key, compute, fingerprint)
 
-        let seed = Pipeline.reuseFacts originalPrimitive
-        Assert.True(seed.IsSome)
+                            member _.MarkTransient() = work.Families.MarkTransient()
 
-        let repeated =
-            Pipeline.lowerWithReuse Production seed builtins good
-            |> instantiate
-            |> Helpers.get
+                            member _.Count name =
+                                if name = "functions-verified" then
+                                    verified <- verified + 1L } }
 
-        Assert.Equal(2L, (Pipeline.reuseCounts repeated |> Map.ofList)["generic-flow-hits"])
+            queries.EvaluateOrRaise(
+                QueryKey.create ("InstantiateMir:test@" + string (System.Guid.NewGuid())),
+                System.Threading.CancellationToken.None,
+                (fun () -> Pipeline.instantiateWithWork Production counted generic),
+                (fun _ -> ContentHash.ofString (string (System.Guid.NewGuid()))),
+                QueryAccounting.Internal,
+                QueryTransience.Scope
+            )
 
-        let reject previous =
-            let generic = Pipeline.lowerWithReuse Production previous builtins bad
+        let retained = QueryExecutor()
+        instantiate retained (Pipeline.lower builtins good) |> Helpers.get |> ignore
+        let original = verified
+        Assert.True(original > 0L)
+        verified <- 0L
+        instantiate retained (Pipeline.lower builtins good) |> Helpers.get |> ignore
+        // Prepare and Rebuild are reused: only transient products are verified again.
+        Assert.True(verified < original, $"{verified} of {original}")
 
-            match instantiate generic with
+        let reject (queries: QueryExecutor) =
+            let generic = Pipeline.lower builtins bad
+
+            match instantiate queries generic with
             | Error(SourceViolation violation as rejection) ->
                 Assert.Equal("MIR083 raw reconstruction is missing provenance", violation.VerifierProblem)
                 let located = Pipeline.locateSourceViolation generic violation
@@ -285,8 +297,8 @@ type FfiTests() =
                 violation, located, diagnostics
             | other -> failwithf "expected MIR083 source rejection, got %A" other
 
-        let cold = reject None
-        let reused = reject seed
+        let cold = reject (QueryExecutor())
+        let reused = reject retained
         Assert.Equal(cold, reused)
         let _, _, diagnostics = reused
         let diagnostic = List.exactlyOne diagnostics

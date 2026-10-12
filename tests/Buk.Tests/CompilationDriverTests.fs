@@ -117,7 +117,7 @@ module private DriverFixture =
             (Ok(rebuilt, linker))
             false
             (Path.Combine(Path.GetDirectoryName manifest, "out"))
-            true
+            WorkMeasure.Measured
         // The failure's request executor (R29) is not under test here.
         |> Result.mapError fst
 
@@ -289,8 +289,6 @@ type CompilationDriverTests() =
                 record.Key.StartsWith("MirGeneric:", StringComparison.Ordinal)
                 && record.Disposition = Recomputed
         )
-
-        Assert.True((cancelled.Driver.ReuseFacts()).IsNone)
 
         // A later request on the same executor and snapshot reuses the completed phases and
         // computes the cancelled one.

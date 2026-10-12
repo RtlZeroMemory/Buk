@@ -65,12 +65,13 @@ module internal MirVerification =
         (scope: Set<FunctionId> option)
         (structureFor: MirFunction -> MirFunctionStructure)
         (sourceMetadataFor: UncheckedMir -> MirContracts.SourceMetadata)
-        (borrowReuse: BorrowReuse option)
-        (flowReuse: MirFlowVerification.FlowReuse option)
+        // The request's query families: a SemanticGeneric function's verification is its
+        // Verified(function) product (PERF-IDENTITY-001 T4.8); None verifies every function fresh.
+        (families: MirVerifiedFamily option)
         (checkWork: unit -> unit)
         // Runs one function's verification as that function's work segment (PERF-IDENTITY-001
         // T4.5, ruling R53); it never changes which functions are verified or their order.
-        (functionSegment: FunctionId -> (unit -> Result<unit, MirRejection>) -> Result<unit, MirRejection>)
+        (functionSegment: MirFunction -> (unit -> Result<unit, MirRejection>) -> Result<unit, MirRejection>)
         (expectedPhase: MirPhase)
         (builtins: BuiltinTypes)
         (concurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>)
@@ -1142,7 +1143,7 @@ module internal MirVerification =
                             |> Set.ofList
                             |> Set.union implementations)
                         |> Option.defaultValue Set.empty
-                      BorrowReuse = borrowReuse
+                      BorrowReads = MirReadLog()
                       BoundaryLoans =
                         lazy
                             (let program =
@@ -1173,8 +1174,24 @@ module internal MirVerification =
 
                              { program with Copy = copyQueries }) }
 
+                // With families, the shared program-wide products a function's verification may
+                // force are forced here, at one fixed point before any function, so a reused
+                // function never leaves their work to another one (MIRID review F3).
                 let verifyFunction =
-                    MirFlowVerification.verifyFunctionWithReuse flowReuse checkWork functionFacts
+                    match families with
+                    | Some families when expectedPhase = SemanticGeneric ->
+                        typeFacts.StorageOwnerTypes.Force() |> ignore
+                        typeFacts.ClosureEnvironments.Force() |> ignore
+                        typeFacts.PlannedUses.Force() |> ignore
+                        let environment = MirFlowVerification.environmentDigest functionFacts
+
+                        MirFlowVerification.verifiedFunction
+                            families
+                            body.IdentityPackage
+                            environment
+                            checkWork
+                            functionFacts
+                    | _ -> MirFlowVerification.verifyFunction checkWork functionFacts
 
                 cleanupFlowProblem
                 |> Option.map (InvariantViolation >> Error)
@@ -1184,7 +1201,7 @@ module internal MirVerification =
                         |> List.filter (fun function' ->
                             scope |> Option.forall (fun scope -> scope.Contains function'.FunctionId))
                         |> List.map (fun function' ->
-                            function', functionSegment function'.FunctionId (fun () -> verifyFunction function'))
+                            function', functionSegment function' (fun () -> verifyFunction function'))
                         |> List.choose (function
                             | function', Error problem -> Some(function', problem)
                             | _, Ok() -> None)
@@ -1239,7 +1256,6 @@ module internal MirVerification =
         verifyUncheckedWithStructures
             (MirFacts.functionStructures ())
             (MirContracts.sourceMetadata ())
-            None
             None
             checkWork
             (fun _ verify -> verify ())

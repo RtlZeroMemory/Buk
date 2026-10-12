@@ -25,16 +25,39 @@ type IMirWorkCapture =
     abstract Capture<'T> : (unit -> 'T) -> 'T * WorkCharge list
     abstract Replay: WorkCharge list -> unit
 
-/// The work capability of one MIR request: one unit of mir-work (`Check`), one unit of the
-/// verify-work Production skips (`CheckVerify`, decision VC1), and trace capture and replay.
-type MirWork =
-    { Check: unit -> unit
-      CheckVerify: unit -> unit
-      Traces: IMirWorkCapture }
+/// The MIR query families of one request (PERF-IDENTITY-001 T4.8): a family product is an
+/// executor query keyed by the compile unit, a stable function key and its input hash, whose work
+/// the executor captures and replays on reuse (R11). Outside a request, every product is computed
+/// in place.
+type IMirFamilies =
+    /// The product of `key`: reused when the executor retains it, else computed.
+    abstract Product<'T> : key: string * compute: (unit -> 'T) * fingerprint: ('T -> ContentHash) -> 'T
+    /// Declares the product being computed transient: it read or wrote state its scope owns
+    /// (a shared verification catalog), so it is returned but never retained (ruling R95).
+    abstract MarkTransient: unit -> unit
+    /// A deterministic request statistic (ruling R10), never a work charge.
+    abstract Count: string -> unit
 
-/// Who a segment's work belongs to: one function's product, or a named program-wide product.
+/// The work capability of one MIR request: one unit of mir-work (`Check`), one unit of the
+/// verify-work Production skips (`CheckVerify`, decision VC1), trace capture and replay, and the
+/// request's query families.
+type MirWork =
+    {
+        Check: unit -> unit
+        CheckVerify: unit -> unit
+        Traces: IMirWorkCapture
+        Families: IMirFamilies
+        /// The compile unit's target triple. Family keys read `<Family>:<package>@<target>/...`
+        /// (ruling R101): work receipts and their attribution are per (package, target), so a
+        /// target-independent body compiled for two targets in one request is two products, each
+        /// charged by its own compile.
+        Unit: string
+    }
+
+/// Who a segment's work belongs to: one function's product (by its stable key, R52), or a named
+/// program-wide product.
 type MirWorkOwner =
-    | FunctionWork of FunctionId
+    | FunctionWork of FunctionKey
     | ProgramWork of string
 
 type MirWorkSegment =
@@ -57,24 +80,45 @@ type MirWorkRecorder =
 module MirWork =
     /// The work of a request served by `queries`: the given charges, captured and replayed by the
     /// executor (a replay that crosses capacity raises exactly as the recomputation's charge).
-    let ofExecutor (queries: QueryExecutor) (cancellation: CancellationToken) check checkVerify =
-        { Check = check
+    let ofExecutor (queries: QueryExecutor) (cancellation: CancellationToken) unit check checkVerify =
+        { Unit = unit
+          Check = check
           CheckVerify = checkVerify
           Traces =
             { new IMirWorkCapture with
                 member _.Capture<'T>(compute: unit -> 'T) = queries.CaptureWork compute
 
                 member _.Replay charges =
-                    queries.ReplayWorkOrRaise(cancellation, charges) } }
+                    queries.ReplayWorkOrRaise(cancellation, charges) }
+          Families =
+            { new IMirFamilies with
+                member _.Product<'T>(key: string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                    queries.EvaluateOrRaise(
+                        QueryKey.create<'T> key,
+                        cancellation,
+                        compute,
+                        fingerprint,
+                        QueryAccounting.Internal,
+                        QueryTransience.Propagate
+                    )
+
+                member _.MarkTransient() = queries.MarkTransient()
+                member _.Count name = queries.Count name } }
 
     /// Work outside a request (tests and tools): the given charges; traces are empty.
     let unmetered check checkVerify =
-        { Check = check
+        { Unit = ""
+          Check = check
           CheckVerify = checkVerify
           Traces =
             { new IMirWorkCapture with
                 member _.Capture<'T>(compute: unit -> 'T) = compute (), []
-                member _.Replay _ = () } }
+                member _.Replay _ = () }
+          Families =
+            { new IMirFamilies with
+                member _.Product<'T>(_: string, compute: unit -> 'T, _: 'T -> ContentHash) = compute ()
+                member _.MarkTransient() = ()
+                member _.Count _ = () } }
 
     let empty = { Phase = []; Segments = [] }
 

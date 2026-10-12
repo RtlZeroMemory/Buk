@@ -197,8 +197,13 @@ module internal BorrowModel =
             Dictionary<MirTerminator, BorrowCallReading option * BorrowCallReading option>(HashIdentity.Reference) }
 
     // Immutable callable modes shared by affine invalidation and reaching-store recovery.
+    // Two read kinds (PERF-IDENTITY-001 T4.8, SCC review F6): `FunctionAt` reads a callee's
+    // contract (signature, relations, access summary, flags; never its blocks) and `BodyAt` its
+    // whole row, blocks included (a closure body Recovery walks). Both report the read to their
+    // observer, so a product's dependencies name what it read and of which kind.
     type BorrowCallFacts =
         { FunctionAt: FunctionId -> MirFunction option
+          BodyAt: FunctionId -> MirFunction option
           Imports: Map<FunctionId, MirImportedFunction>
           InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
           Definitions: Map<TypeId, MirTypeDefinition>

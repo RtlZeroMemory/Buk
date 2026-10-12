@@ -108,7 +108,7 @@ module private LibraryMemoFixture =
                 true)
             refreshLock
             output
-            true
+            WorkMeasure.Measured
 
     let build memo manifestPath output =
         buildWith memo true manifestPath output |> Helpers.get
@@ -181,7 +181,7 @@ type LibraryCompilationMemoTests() =
                 (Ok(session, linker))
                 true
                 (Path.Combine(root, "cold"))
-                true
+                WorkMeasure.Measured
             |> Helpers.get
 
         Assert.Equal(2L, LibraryMemoFixture.misses coldQueries)

@@ -2,12 +2,16 @@
 // MirFlowVerification owns per-function MIR admission checks, flow state and same-phase function receipts.
 // What it does:
 // Checks values, instructions, successors and controlled exits; joins assignment, ownership and case facts.
-// A function that passes without work charges, substitution, normalization or crossing queries is staged as a FlowCertificate.
+// Serves a SemanticGeneric function's verification as the `Verified(function)` query family
+// (PERF-IDENTITY-001 T4.8): keyed by the function's stable key and the hash of every input it reads.
 // Why and how:
 // MirFacts owns independently demanded immutable CFG/dominance products; each function receives fresh mutable
-// flow state. A certificate is reused only in the same phase, under an equal FlowEnvironment of body-free
-// catalogs, the same function and constants and a borrow-certificate hit; admission publishes candidates only
-// after the whole phase succeeds. Existing iteration/edge order is preserved so admission diagnostics
+// flow state. A Verified(function) key binds the FlowEnvironment of body-free catalogs, the borrow environment,
+// the function with its sharing, its constants, protected owners, mutable locals and aggregate stores, and the
+// closure rows its body reads; a compute whose reads leave that slice, that touched shared verification state
+// (substitution, normalization, constant failures, crossing queries) or that rejected is transient, recomputed
+// on every demand (ruling R95). A reused product replays the work its compute charged, deriveBoundaryLoans
+// included (R11, R84). Existing iteration/edge order is preserved so admission diagnostics
 // and queue scheduling retain the same precedence. The boundary borrow solver runs first;
 // its problem, with its witnesses, is the function's rejection whenever it reports one.
 namespace Buk.Mir
@@ -33,6 +37,33 @@ type internal MirOwnershipFacts =
       LocalTypes: Map<LocalId, TypeId>
       BorrowedLocals: Set<LocalId>
       Copy: TypeId -> bool }
+
+// The callee rows one function's verification read, by kind (PERF-IDENTITY-001 T4.8): contract reads
+// (`FunctionAt`) and body reads (`BodyAt`). Verification is serial; the Verified(function) family
+// clears the log before a compute and checks every entry against its key afterwards.
+[<Sealed>]
+type internal MirReadLog() =
+    let contracts = ResizeArray<FunctionId * MirFunction option>()
+    let bodies = ResizeArray<FunctionId * MirFunction option>()
+    member _.Contract (target: FunctionId) (row: MirFunction option) = contracts.Add(target, row)
+    member _.Body (target: FunctionId) (row: MirFunction option) = bodies.Add(target, row)
+    member _.Contracts = List.ofSeq contracts
+    member _.Bodies = List.ofSeq bodies
+
+    member _.Clear() =
+        contracts.Clear()
+        bodies.Clear()
+
+/// How SemanticGeneric verification uses the Verified(function) family: the request's families and,
+/// under Shadow (ruling R94), the verify-work check a reused product's recomputation charges when
+/// it is compared with the product.
+type internal MirVerifiedFamily =
+    {
+        Families: IMirFamilies
+        /// The compile unit's target triple (MirWork.Unit, ruling R101).
+        Unit: string
+        Recheck: (unit -> unit) option
+    }
 
 // The coordinator freezes these catalogs after ordered program checks. Shared crossing
 // and substitution state keep their invocation lifetime; function flow state stays local.
@@ -72,7 +103,7 @@ type internal MirFunctionVerificationFacts =
       ExactConversionFunctions: Set<FunctionId>
       // Derived on the first function that reaches the boundary solver, then shared.
       BoundaryLoans: Lazy<BoundaryLoanProgram>
-      BorrowReuse: BorrowReuse option }
+      BorrowReads: MirReadLog }
 // One simulation owns this mutable block state. Instructions publish their complete
 // next triple in source order; the terminator reads that triple and emits edge facts.
 type private MirBlockState =
@@ -145,46 +176,6 @@ module internal MirFlowVerification =
           ConversionFunctions: Set<FunctionId>
           Specializations: MirSpecializationSelection list }
 
-    type private FlowCertificate =
-        { Function: MirFunction
-          Constants: Map<TypeId, TypeId>
-          ProtectedOwners: (Map<BlockId, Set<LocalId>> * Map<BlockId * int, Set<LocalId>>) option }
-
-    type FlowCertificates = private FlowCertificates of FlowEnvironment * Map<FunctionId, FlowCertificate>
-
-    // Candidates are published only after the entire phase/authority admission succeeds.
-    // No query, solver callback, normalization or old verification context escapes.
-    type FlowReuse =
-        private
-            { Previous: FlowCertificates option
-              mutable Current:
-                  (MirFunctionVerificationFacts * FlowEnvironment * Map<FunctionId, FlowCertificate>) option
-              Candidates: Dictionary<FunctionId, FlowCertificate>
-              mutable Attempts: int64
-              mutable Hits: int64
-              mutable Captured: int64 }
-
-    let flowReuse previous =
-        { Previous = previous
-          Current = None
-          Candidates = Dictionary()
-          Attempts = 0L
-          Hits = 0L
-          Captured = 0L }
-
-    let flowReuseCounts reuse =
-        [ "flow-attempts", reuse.Attempts
-          "flow-hits", reuse.Hits
-          "flow-captured", reuse.Captured ]
-
-    let flowCertificates reuse =
-        match reuse.Current with
-        | Some(_, environment, _) when reuse.Candidates.Count > 0 ->
-            Some(
-                FlowCertificates(environment, reuse.Candidates |> Seq.map (fun row -> row.Key, row.Value) |> Map.ofSeq)
-            )
-        | _ -> None
-
     let private flowEnvironment (context: MirFunctionVerificationFacts) =
         let types = context.Types
         let body = types.Body
@@ -247,21 +238,6 @@ module internal MirFlowVerification =
           ProvenanceApplications = context.ProvenanceTypeApplications
           ConversionFunctions = context.ExactConversionFunctions
           Specializations = body.SpecializationSelections }
-
-    let private compatibleFlow reuse context =
-        match reuse.Current with
-        | Some(previous, _, certificates) when obj.ReferenceEquals(previous, context) -> certificates
-        | _ ->
-            let environment = flowEnvironment context
-
-            let certificates =
-                match reuse.Previous with
-                | Some(FlowCertificates(previous, certificates)) when previous = environment -> certificates
-                | _ -> Map.empty
-
-            reuse.Candidates.Clear()
-            reuse.Current <- Some(context, environment, certificates)
-            certificates
 
     let private canonicalDisjointPredicates
         (builtins: BuiltinTypes)
@@ -1031,8 +1007,9 @@ module internal MirFlowVerification =
                         None
 
                 let boundaryProblem, boundaryWitnesses =
-                    verifyBoundaryLoansWithReuse
-                        context.BorrowReuse
+                    verifyBoundaryLoansObserved
+                        context.BorrowReads.Contract
+                        context.BorrowReads.Body
                         context.BoundaryLoans.Value
                         canonicalDisjointFunctionId
                         mutableLocals
@@ -3629,83 +3606,148 @@ module internal MirFlowVerification =
                     )
                 | None, None -> Ok()
 
-    // This first reusable subset has no work or shared semantic side effects. The
-    // supplied callback still owns every miss charge; a nonempty observed schedule
-    // is deliberately ineligible rather than introducing another work-replay owner.
-    // The first solver-reaching root always runs: forcing BoundaryLoans uses the
-    // coordinator's original callback and prepares shared state at its original point.
-    let verifyFunctionWithReuse reuse checkWork (context: MirFunctionVerificationFacts) (function': MirFunction) =
-        match reuse with
-        | None -> verifyFunction checkWork context function'
-        | Some reuse ->
-            reuse.Attempts <- reuse.Attempts + 1L
-            let certificates = compatibleFlow reuse context
-            let prepared = context.BoundaryLoans.IsValueCreated
+    // The order in which a function's values share objects: each value in a deterministic walk is
+    // numbered on first visit and named by that number on a later one. Two structurally equal
+    // function lists with equal digests share exactly alike; analyses keyed by value identity
+    // observe sharing, so the Verified(function) key binds it.
+    let private sharingDigest (functions: MirFunction list) =
+        let seen = Dictionary<MirValue, int>(HashIdentity.Reference)
+        let order = ResizeArray<int>()
+        let pending = Stack<MirValue>()
 
-            let constants =
-                Map.tryFind (function'.FunctionId, function'.BodyId) context.ConstantParametersByBody
-                |> Option.defaultValue Map.empty
+        let visit (value: MirValue) =
+            pending.Push value
 
-            let protectedOwners =
-                Map.tryFind function'.FunctionId context.ProtectedOwnersByFunction
+            while pending.Count > 0 do
+                let value = pending.Pop()
 
-            let reusable =
-                prepared
-                && (Map.tryFind function'.FunctionId certificates
-                    |> Option.exists (fun certificate ->
-                        certificate.Constants = constants
-                        && certificate.ProtectedOwners = protectedOwners
-                        && MirBorrow.sameFunctions [ certificate.Function, function' ]))
-                && (context.BorrowReuse
-                    |> Option.exists (fun borrow ->
-                        let canonical =
-                            if context.Types.Body.CanonicalDisjointFunctionIds.Contains function'.FunctionId then
-                                Some function'.FunctionId
-                            else
-                                None
+                match seen.TryGetValue value with
+                | true, index -> order.Add index
+                | false, _ ->
+                    seen.Add(value, seen.Count)
+                    order.Add -1
 
-                        MirBorrow.reuseBoundaryLoans
-                            borrow
-                            context.BoundaryLoans.Value
-                            canonical
-                            (context.StructureFor function').MutableLocals
-                            function'))
+                    for child in List.rev (MirValue.children value) do
+                        pending.Push child
 
-            let certificate () =
-                { Function = function'
-                  Constants = constants
-                  ProtectedOwners = protectedOwners }
+        for function' in functions do
+            order.Add -2
+            MirFacts.functionValues function' |> List.iter visit
 
-            if reusable then
-                reuse.Hits <- reuse.Hits + 1L
-                reuse.Candidates[function'.FunctionId] <- certificate ()
-                Ok()
-            else
-                let substitution = context.Dispatch.Substitution
-                let substitutions = substitution.SubstitutionRequests
-                let normalizations = substitution.ConstantNormalizationRequests
-                let failures = substitution.ConstantFailures.Count
-                let crossings = context.Crossing.Queries
-                let mutable charged = false
+        order
+        |> Seq.map string
+        |> String.concat ","
+        |> ContentHash.ofString
+        |> ContentHash.value
 
-                let observedWork () =
-                    charged <- true
-                    checkWork ()
+    /// The fingerprint of the catalogs every SemanticGeneric function's verification reads besides its
+    /// own slice: the body-free FlowEnvironment and the borrow environment. It forces the shared
+    /// boundary-loan program at this fixed point, before any function is verified, so whether a
+    /// function's product is reused never moves that program's work into another function.
+    let environmentDigest (context: MirFunctionVerificationFacts) =
+        StructuralFingerprint.ofValue (
+            flowEnvironment context,
+            MirBorrow.environmentFingerprint context.BoundaryLoans.Value
+        )
+        |> ContentHash.value
 
-                let result = verifyFunction observedWork context function'
+    // Every other shared verification state a function's compute may touch (ruling R95).
+    let private sharedRequests (context: MirFunctionVerificationFacts) =
+        let substitution = context.Dispatch.Substitution
+
+        substitution.SubstitutionRequests,
+        substitution.ConstantNormalizationRequests,
+        substitution.ConstantFailures.Count,
+        context.Crossing.Queries
+
+    let private header (function': MirFunction) = { function' with Blocks = [] }
+
+    // A read is covered when the key hashed what it returned: a contract read by the FlowEnvironment's
+    // header of the same function, a body read by the created-closure rows of the key.
+    let private covered (context: MirFunctionVerificationFacts) closures (reads: MirReadLog) =
+        (reads.Contracts
+         |> List.forall (fun (target, row) ->
+             Option.map header (Map.tryFind target context.Types.Functions) = Option.map header row))
+        && (reads.Bodies
+            |> List.forall (fun (target, row) ->
+                List.contains target closures
+                && Map.tryFind target context.Types.Functions = row))
+
+    /// One SemanticGeneric function's verification as its `Verified(function)` product
+    /// (PERF-IDENTITY-001 T4.8): reused when the executor retains a product under the same key,
+    /// else computed; `functions-verified` counts computes, transient ones included. The key is
+    /// `Verified:<package>@<target>/<function key digest>@<input hash>` (rulings R93, R101),
+    /// `package` the identity package of the program being verified.
+    let verifiedFunction
+        (family: MirVerifiedFamily)
+        (package: string)
+        (environment: string)
+        checkWork
+        context
+        (function': MirFunction)
+        =
+        let families = family.Families
+        let mutable computed = false
+
+        let closures = MirFacts.createdClosures function'
+
+        let closureRows =
+            closures |> List.map (fun target -> Map.tryFind target context.Types.Functions)
+
+        let slice =
+            Map.tryFind (function'.FunctionId, function'.BodyId) context.ConstantParametersByBody,
+            Map.tryFind function'.FunctionId context.ProtectedOwnersByFunction,
+            (context.StructureFor function').MutableLocals,
+            context.Types.Body.CanonicalDisjointFunctionIds.Contains function'.FunctionId,
+            Map.tryFind function'.FunctionId context.BoundaryLoans.Value.AggregateProjectionStores
+
+        let input =
+            StructuralFingerprint.ofValue (
+                environment,
+                function',
+                closureRows,
+                sharingDigest (function' :: List.choose id closureRows),
+                slice
+            )
+            |> ContentHash.value
+
+        families.Product(
+            "Verified:"
+            + package
+            + "@"
+            + family.Unit
+            + "/"
+            + FunctionKeys.digest function'.StableKey
+            + "@"
+            + input,
+            (fun () ->
+                computed <- true
+                families.Count "functions-verified"
+                context.BorrowReads.Clear()
+                let before = sharedRequests context
+                let result = verifyFunction checkWork context function'
 
                 if
-                    prepared
-                    && Result.isOk result
-                    && not charged
-                    && substitutions = substitution.SubstitutionRequests
-                    && normalizations = substitution.ConstantNormalizationRequests
-                    && failures = substitution.ConstantFailures.Count
-                    && crossings = context.Crossing.Queries
-                    && (context.BorrowReuse
-                        |> Option.exists (fun borrow -> MirBorrow.hasBorrowCertificate borrow function'.FunctionId))
+                    Result.isError result
+                    || sharedRequests context <> before
+                    || not (covered context closures context.BorrowReads)
                 then
-                    reuse.Captured <- reuse.Captured + 1L
-                    reuse.Candidates[function'.FunctionId] <- certificate ()
+                    families.Count "functions-verified-transient"
+                    families.MarkTransient()
 
-                result
+                result),
+            StructuralFingerprint.ofValue
+        )
+        |> fun reused ->
+            match family.Recheck with
+            | Some recheck when not computed ->
+                let fresh = verifyFunction recheck context function'
+
+                if fresh = reused then
+                    reused
+                else
+                    Error(
+                        InvariantViolation
+                            $"MIR088 the reused Verified product of {FunctionKeys.text function'.StableKey} differs from its recomputation"
+                    )
+            | _ -> reused

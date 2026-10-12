@@ -174,5 +174,6 @@
     <Compile Include="ClientHostEndToEndTests.fs" />
     <Compile Include="IncrementalParity.fs" />
     <Compile Include="IncrementalParityTests.fs" />
+    <Compile Include="MirQueryFamilyTests.fs" />
   </ItemGroup>
 </Project>
