@@ -602,7 +602,8 @@ declaration-relative range owner. No output golden changed.
 
 Format passed with zero changes. The heavy-wrapped full Release build passed
 with zero warnings/errors (94.4 s build); grants refreshed and prepared all 20
-libraries. The frozen combined interaction selection executed **7,851/7,851**,
+libraries. The frozen MIRQ selection plus FRONT2 replay/host interaction subset
+executed **7,851/7,851**,
 zero skipped, 857.6 s command wall. TRX
 `.buk/test-results/ab924936498341199ffc3deba50821aa/k3nig_NULLPTRXDE_2026-10-12_11_38_15_net10.0.trx`;
 summary `.buk/int/g5-front2-trx-summary.json`. Selection:
@@ -613,6 +614,10 @@ construction-failure retry and inventory isolation, R110 cached-root retention,
 R112 authority/policy isolation, retained body and aggregate comparators, and
 both 50k parity/reuse pins. Inputs stayed frozen during build/grants/tests.
 No full pre-check, S3 or host measurement was performed for this merge.
+The exact-name intersection with FRONT2's 2,418-test frozen focus is 1,037;
+1,381 semantic/projection cases were not selected. The merged-member procedure
+therefore also requires its complete semantic/projection focus after the R113
+repair. This run alone does not complete FRONT2's combined READY selection.
 
 ## 15. R113 request-scope budget matrix
 
@@ -632,3 +637,29 @@ implementation, the finite probe matrix is:
 R113 is an existing-owner REPAIR if confirmed. Production candidate wiring is
 a separate lean-optional R97 task; its disposition cannot close a failed scope
 contract or weaken this matrix.
+
+The old combined production scope (at `75e59816`) was probed with the first 15
+rows: **11 passed, 4 failed**, zero skipped, TRX
+`.buk/test-results/e4c9bf9b929a41eea6b9d389c295aa52/k3nig_NULLPTRXDE_2026-10-12_11_59_34_net10.0.trx`.
+The all-new candidate cases at limits 1/2/4 were refused by the full parent's
+records, and the deeper nested scope inherited records rather than reaching
+the intended injected exception. This confirms a settled R97 scope defect.
+
+Query now owns a stack of Demand identity sets. The outer set preserves ordinary
+retained-record behavior across BeginRequest; each Nested callback pushes an
+empty set and pops it in finally. Publishing records charges the current scope,
+and work replay admits cached child identities in trace order without new
+evaluation/depth attempts. A retention-only step preserves a transient Demand
+identity when its work folds into a cached parent. Internal classification removes
+that identity from all active budgets; RetainCurrent/Release clear released
+Demand backing. There is no separate executor, cache or capacity policy.
+
+The original 15 rows passed after the repair, TRX
+`.buk/test-results/5d289bb88db24262b9ce32526859844e/k3nig_NULLPTRXDE_2026-10-12_12_04_17_net10.0.trx`.
+An additional prefix-budget probe requires a cached root's child to be the exact
+first crossing (`child`, retained-queries, maximum 2, observed 3), with fresh
+work equality and sticky repeat. All **16/16** final probes pass, zero skipped,
+TRX `.buk/test-results/f372e2e6cade4e8b83670425e88a79c2/k3nig_NULLPTRXDE_2026-10-12_12_07_18_net10.0.trx`.
+The initial before-fix run contains 15 rows; no before-fix result is claimed for
+the later neighbor. Full semantic/projection and owning interaction rechecks
+remain pending. Production R97 wiring is still a separate pending disposition.

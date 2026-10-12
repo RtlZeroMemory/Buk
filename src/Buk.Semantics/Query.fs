@@ -190,6 +190,7 @@ type private QueryWorkTrace =
 and private QueryWorkStep =
     | Charges of WorkCharge list
     | Demand of QueryIdentity * ContentHash
+    | RetainedDemand of QueryIdentity
 
 type private QueryWorkCapture =
     { OwnWork: WorkCapture
@@ -372,9 +373,12 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
     let observed = Dictionary<QueryIdentity, HashSet<QueryIdentity>>()
     let dirty = HashSet<QueryIdentity>()
     let records = Dictionary<QueryIdentity, QueryRecord>()
-    // Internal-class identities (QC1) and how many of them hold a record.
+    // Internal-class identities (QC1) never consume a request scope's retention budget.
     let internalKeys = HashSet<QueryIdentity>()
-    let mutable internalRecords = 0
+    // The outer scope preserves ordinary retained-record accounting across BeginRequest.
+    // Each Nested scope counts only its own Demand identities, including cached child traces.
+    let demandScopes = ResizeArray<HashSet<QueryIdentity>>()
+    do demandScopes.Add(HashSet())
     let phases = Dictionary<string, PhaseRecord>(StringComparer.Ordinal)
     let counters = Dictionary<string, int64>(StringComparer.Ordinal)
     let spanStack = ResizeArray<MeasurementSpan>()
@@ -479,6 +483,11 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                         $"transient query '{trace.Owner.Name}' returned to a parent that declares no transient scope"
 
             flushQueryWork parent
+
+            // Folding discards the transient value, not the demand that consumed retention.
+            if not (internalKeys.Contains trace.Owner) then
+                parent.Steps.Add(RetainedDemand trace.Owner)
+
             parent.Steps.AddRange trace.Steps
 
             if not completed then
@@ -513,6 +522,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                         cancellation.ThrowIfCancellationRequested()
                         recordCapture capture charge.Limit charge.Maximum charge.Amount charge.Calls charge.Distinct
                 | ReplayStep(Demand(key, fingerprint)) -> pending.Push(EnterWork(currentWork key fingerprint))
+                | ReplayStep(RetainedDemand _) -> ()
 
     let emptyTiming record : QueryRecord =
         { record with
@@ -573,8 +583,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
             else
                 emptyTiming record
 
-        if internalKeys.Contains key && not (records.ContainsKey key) then
-            internalRecords <- internalRecords + 1
+        if not (internalKeys.Contains key) then
+            demandScopes[demandScopes.Count - 1].Add key |> ignore
 
         if measure then
             match records.TryGetValue key with
@@ -622,6 +632,38 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
 
     let stack = ResizeArray<QueryIdentity>()
 
+    let retentionCapacity (key: QueryIdentity) =
+        let demanded = demandScopes[demandScopes.Count - 1]
+
+        let activeUnrecorded =
+            stack
+            |> Seq.filter (fun active -> not (demanded.Contains active || internalKeys.Contains active))
+            |> Seq.length
+
+        if
+            not (demanded.Contains key || stack.Contains key)
+            && demanded.Count + activeUnrecorded >= limits.MaxRetainedQueries
+        then
+            Some
+                { Key = CapacityKey.display key.Name
+                  Limit = "retained-queries"
+                  Maximum = limits.MaxRetainedQueries
+                  Observed = int64 demanded.Count + int64 activeUnrecorded + 1L }
+        else
+            None
+
+    // Work replay reaches identities without new Evaluate calls. Count retention only;
+    // evaluation/depth semantics still belong to actual calls, including their cache hits.
+    let replayDemand key =
+        if internalKeys.Contains key then
+            None
+        else
+            match retentionCapacity key with
+            | Some capacity -> Some capacity
+            | None ->
+                demandScopes[demandScopes.Count - 1].Add key |> ignore
+                None
+
     // Count Evaluate attempts (including hits), active query depth and retained identities.
     // In-flight unrecorded keys count toward retention; these are query-level bounds,
     // not bounds on arbitrary compute/fingerprint callbacks.
@@ -629,13 +671,6 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
     let capacity (accounting: QueryAccounting) (key: QueryIdentity) =
         let name = CapacityKey.display key.Name
         let demand = accounting = QueryAccounting.Demand
-
-        let activeUnrecorded =
-            stack
-            |> Seq.filter (fun active -> not (records.ContainsKey active || internalKeys.Contains active))
-            |> Seq.length
-
-        let retained = records.Count - internalRecords
 
         let depth = stack |> Seq.filter (internalKeys.Contains >> not) |> Seq.length
 
@@ -651,16 +686,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                   Limit = "depth"
                   Maximum = limits.MaxDepth
                   Observed = int64 depth + 1L }
-        elif
-            demand
-            && not (records.ContainsKey key || stack.Contains key)
-            && retained + activeUnrecorded >= limits.MaxRetainedQueries
-        then
-            Some
-                { Key = name
-                  Limit = "retained-queries"
-                  Maximum = limits.MaxRetainedQueries
-                  Observed = int64 retained + int64 activeUnrecorded + 1L }
+        elif demand then
+            retentionCapacity key
         else
             None
 
@@ -702,7 +729,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                         let unchanged =
                             entry.Work.Steps
                             |> List.forall (function
-                                | Charges _ -> true
+                                | Charges _
+                                | RetainedDemand _ -> true
                                 | Demand(dependency, fingerprint) ->
                                     match cache.TryGetValue dependency with
                                     | true, child -> not (dirty.Contains dependency) && child.Fingerprint = fingerprint
@@ -868,18 +896,29 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                 cancellation.ThrowIfCancellationRequested()
 
                 match pending.Pop() with
-                | EnterWork trace when appliedQueryWork.Contains trace -> ()
                 | EnterWork trace ->
-                    stack.Add trace.Owner
-                    pending.Push(LeaveWork trace)
+                    match replayDemand trace.Owner with
+                    | Some capacity ->
+                        lastCapacity <- Some capacity
+                        result <- Error(Capacity capacity)
+                    | None when appliedQueryWork.Contains trace -> ()
+                    | None ->
+                        stack.Add trace.Owner
+                        pending.Push(LeaveWork trace)
 
-                    for step in List.rev trace.Steps do
-                        pending.Push(ReplayStep step)
+                        for step in List.rev trace.Steps do
+                            pending.Push(ReplayStep step)
                 | LeaveWork trace ->
                     appliedQueryWork.Add trace |> ignore
                     stack.RemoveAt(stack.Count - 1)
                 | ReplayStep(Charges charges) -> result <- this.ReplayWork(cancellation, charges)
                 | ReplayStep(Demand(key, fingerprint)) -> pending.Push(EnterWork(currentWork key fingerprint))
+                | ReplayStep(RetainedDemand key) ->
+                    match replayDemand key with
+                    | Some capacity ->
+                        lastCapacity <- Some capacity
+                        result <- Error(Capacity capacity)
+                    | None -> ()
 
             cancellation.ThrowIfCancellationRequested()
             result
@@ -1068,7 +1107,9 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                 records.Remove key |> ignore
 
         internalKeys.IntersectWith kept
-        internalRecords <- internalKeys |> Seq.filter records.ContainsKey |> Seq.length
+
+        for scope in demandScopes do
+            scope.Clear()
 
         if preservePrevious then
             retainedBacking.IntersectWith kept
@@ -1121,11 +1162,13 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
             counters.Clear()
             spanStack.Clear()
 
+        demandScopes.Add(HashSet())
         clear ()
 
         try
             request ()
         finally
+            demandScopes.RemoveAt(demandScopes.Count - 1)
             clear ()
             requestEvaluations <- savedEvaluations
             lastCapacity <- savedCapacity
@@ -1164,7 +1207,10 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
         internalKeys.Clear()
         retainedBacking.Clear()
         requestBacking.Clear()
-        internalRecords <- 0
+
+        for scope in demandScopes do
+            scope.Clear()
+
         this.BeginRequest()
 
     member _.MeasureEnabled = measure
@@ -1232,12 +1278,9 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
             | Some check -> check (unbox<'T> entry.Value)
             | None -> true
 
-        if
-            accounting = QueryAccounting.Internal
-            && internalKeys.Add key
-            && records.ContainsKey key
-        then
-            internalRecords <- internalRecords + 1
+        if accounting = QueryAccounting.Internal && internalKeys.Add key then
+            for scope in demandScopes do
+                scope.Remove key |> ignore
 
         evaluations <- evaluations + 1L
 

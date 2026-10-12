@@ -3159,3 +3159,307 @@ type QueryTests() =
             : Result<int, QueryError<string>>
 
         Assert.Equal(Ok 1, result)
+
+    [<Theory; Trait("Category", "Query")>]
+    [<InlineData(0, false); InlineData(1, false); InlineData(2, false); InlineData(4, false)>]
+    [<InlineData(0, true); InlineData(1, true); InlineData(2, true); InlineData(4, true)>]
+    member _.``nested demand retention equals fresh at every boundary``(maximum: int, shared: bool) =
+        let limits =
+            { QueryLimits.defaults with
+                MaxRetainedQueries = maximum }
+
+        let parent = QueryExecutor(limits, measure = true, retained = true)
+
+        let run (queries: QueryExecutor) name : Result<int, QueryError<string>> =
+            queries.Evaluate(
+                QueryKey.create<int> name,
+                CancellationToken.None,
+                (fun () ->
+                    queries.ChargeWork("probe-work", 100, 1L) |> ignore
+                    Ok 1),
+                string >> ContentHash.ofString
+            )
+
+        for index in 0 .. maximum - 1 do
+            Assert.Equal(Ok 1, run parent $"parent-{index}")
+
+        parent.Count "parent-counter"
+        let before = parent.Statistics()
+        let counters = parent.Counters()
+
+        let candidate queries =
+            let results = ResizeArray<Result<int, QueryError<string>>>()
+            let prefix = if shared then "parent" else "candidate"
+
+            for index in 0..maximum do
+                results.Add(run queries $"{prefix}-{index}")
+
+                if index = 0 && maximum > 0 then
+                    results.Add(run queries $"{prefix}-{index}")
+
+            queries.Count "candidate-counter"
+            List.ofSeq results, queries.Statistics().RequestWork, queries.Statistics().RequestEvaluations
+
+        let fresh = QueryExecutor(limits, measure = true)
+        let expected = candidate fresh
+        let actual = parent.Nested(fun () -> candidate parent)
+        Assert.Equal(expected, actual)
+        Assert.Equal<Map<string, int64>>(before.RequestWork, parent.Statistics().RequestWork)
+        Assert.Equal(before.RequestEvaluations, parent.Statistics().RequestEvaluations)
+        Assert.Equal(before.LastCapacity, parent.Statistics().LastCapacity)
+        Assert.Equal<(string * int64) list>(counters, parent.Counters())
+
+        match run parent "parent-crossing" with
+        | Error(Capacity capacity) ->
+            Assert.Equal("parent-crossing", capacity.Key)
+            Assert.Equal("retained-queries", capacity.Limit)
+            Assert.Equal(maximum, capacity.Maximum)
+            Assert.Equal(int64 maximum + 1L, capacity.Observed)
+        | other -> failwithf "expected unchanged parent retention crossing, got %A" other
+
+    [<Theory; Trait("Category", "Query")>]
+    [<InlineData(false, false); InlineData(false, true); InlineData(true, false); InlineData(true, true)>]
+    member _.``nested cached dependency retention counts unique demand children``(internalRoot: bool, diamond: bool) =
+        let maximum = (if internalRoot then 0 else 1) + (if diamond then 3 else 1)
+
+        let limits =
+            { QueryLimits.defaults with
+                MaxRetainedQueries = maximum }
+
+        let evaluate (queries: QueryExecutor) name accounting compute : Result<int, QueryError<string>> =
+            queries.Evaluate(
+                QueryKey.create<int> name,
+                CancellationToken.None,
+                (fun () ->
+                    queries.ChargeWork("probe-work", 100, 1L) |> ignore
+                    Ok(compute ())),
+                string >> ContentHash.ofString,
+                accounting
+            )
+
+        let root queries =
+            let leaf () =
+                evaluate queries "child" QueryAccounting.Demand (fun () -> 1) |> Helpers.get
+
+            evaluate
+                queries
+                "root"
+                (if internalRoot then
+                     QueryAccounting.Internal
+                 else
+                     QueryAccounting.Demand)
+                (fun () ->
+                    if diamond then
+                        evaluate queries "left" QueryAccounting.Demand leaf |> Helpers.get |> ignore
+                        evaluate queries "right" QueryAccounting.Demand leaf |> Helpers.get |> ignore
+                    else
+                        leaf () |> ignore
+
+                    1)
+
+        let candidate (queries: QueryExecutor) =
+            Assert.Equal(Ok 1, root queries)
+            Assert.Equal(Ok 1, root queries)
+            let crossing = evaluate queries "third" QueryAccounting.Demand (fun () -> 3)
+            crossing, queries.Statistics().RequestWork
+
+        let fresh = QueryExecutor(limits)
+        let expected = candidate fresh
+        let parent = QueryExecutor(limits)
+        Assert.Equal(Ok 1, root parent)
+        parent.BeginRequest()
+        let actual = parent.Nested(fun () -> candidate parent)
+        Assert.Equal(expected, actual)
+
+        match fst actual with
+        | Error(Capacity capacity) ->
+            Assert.Equal("third", capacity.Key)
+            Assert.Equal("retained-queries", capacity.Limit)
+            Assert.Equal(maximum, capacity.Maximum)
+            Assert.Equal(int64 maximum + 1L, capacity.Observed)
+        | other -> failwithf "expected cached dependency retention crossing, got %A" other
+
+        Assert.Equal(0L, parent.Statistics().RequestEvaluations)
+        Assert.Empty(parent.Statistics().RequestWork)
+        Assert.True(parent.Statistics().LastCapacity.IsNone)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``nested scopes restore budgets after exceptions and sweep candidate products``() =
+        let limits =
+            { QueryLimits.defaults with
+                MaxRetainedQueries = 2 }
+
+        let parent = QueryExecutor(limits, measure = true, retained = true)
+
+        let run name accounting : Result<int, QueryError<string>> =
+            parent.Evaluate(
+                QueryKey.create<int> name,
+                CancellationToken.None,
+                (fun () ->
+                    parent.ChargeWork("probe-work", 100, 1L) |> ignore
+                    Ok 1),
+                string >> ContentHash.ofString,
+                accounting
+            )
+
+        Assert.Equal(Ok 1, run "parent" QueryAccounting.Demand)
+        Assert.Equal(Ok 1, run "parent-internal" QueryAccounting.Internal)
+        let before = parent.Statistics()
+
+        parent.Nested(fun () ->
+            Assert.Equal(Ok 1, run "candidate" QueryAccounting.Demand)
+            Assert.Equal(Ok 1, run "candidate-internal" QueryAccounting.Internal)
+            let outer = parent.Statistics()
+
+            Assert.Throws<InvalidOperationException>(fun () ->
+                parent.Nested(fun () ->
+                    Assert.Equal(Ok 1, run "inner" QueryAccounting.Demand)
+                    invalidOp "candidate failed")
+                |> ignore)
+            |> ignore
+
+            Assert.Equal<Map<string, int64>>(outer.RequestWork, parent.Statistics().RequestWork)
+            Assert.Equal(outer.RequestEvaluations, parent.Statistics().RequestEvaluations)
+            Assert.Equal(outer.LastCapacity, parent.Statistics().LastCapacity)
+            Assert.Equal(Ok 1, run "candidate-second" QueryAccounting.Demand)
+
+            match run "candidate-third" QueryAccounting.Demand with
+            | Error(Capacity capacity) -> Assert.Equal(3L, capacity.Observed)
+            | other -> failwithf "expected nested retention crossing, got %A" other)
+
+        Assert.Equal<Map<string, int64>>(before.RequestWork, parent.Statistics().RequestWork)
+        Assert.Equal(before.RequestEvaluations, parent.Statistics().RequestEvaluations)
+        Assert.Equal(before.LastCapacity, parent.Statistics().LastCapacity)
+        Assert.Equal(Ok 1, run "parent-second" QueryAccounting.Demand)
+
+        match run "parent-third" QueryAccounting.Demand with
+        | Error(Capacity capacity) -> Assert.Equal(3L, capacity.Observed)
+        | other -> failwithf "expected parent retention crossing, got %A" other
+
+        parent.RetainCurrent()
+        parent.BeginRequest()
+        Assert.Equal(Some 1, parent.TryPeekCompleted(QueryKey.create<int> "parent-internal"))
+        Assert.True((parent.TryPeekCompleted(QueryKey.create<int> "candidate-internal")).IsNone)
+        Assert.True((parent.TryPeekCompleted(QueryKey.create<int> "inner")).IsNone)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``nested internal products consume no demand budget at zero limits``() =
+        let limits =
+            { QueryLimits.defaults with
+                MaxRetainedQueries = 0
+                MaxEvaluations = 0
+                MaxDepth = 0 }
+
+        let parent = QueryExecutor(limits)
+
+        let run (queries: QueryExecutor) =
+            queries.Evaluate<int, string>(
+                QueryKey.create<int> "internal",
+                CancellationToken.None,
+                (fun () ->
+                    queries.ChargeWork("probe-work", 10, 1L) |> ignore
+                    Ok 1),
+                string >> ContentHash.ofString,
+                QueryAccounting.Internal
+            )
+
+        Assert.Equal(Ok 1, run parent)
+        let fresh = QueryExecutor(limits)
+        let expected = run fresh, fresh.Statistics().RequestWork
+        let actual = parent.Nested(fun () -> run parent, parent.Statistics().RequestWork)
+        Assert.Equal(expected, actual)
+        Assert.Equal(0L, parent.Statistics().RequestEvaluations)
+        Assert.True(parent.Statistics().LastCapacity.IsNone)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``nested cached transient work retains its demand identity``() =
+        let limits =
+            { QueryLimits.defaults with
+                MaxRetainedQueries = 1 }
+
+        let root (queries: QueryExecutor) =
+            queries.EvaluateOrRaise(
+                QueryKey.create<int> "scope",
+                CancellationToken.None,
+                (fun () ->
+                    queries.EvaluateOrRaise(
+                        QueryKey.create<int> "transient-demand",
+                        CancellationToken.None,
+                        (fun () ->
+                            queries.MarkTransient()
+                            queries.ChargeWork("probe-work", 10, 1L) |> ignore
+                            1),
+                        string >> ContentHash.ofString,
+                        QueryAccounting.Demand,
+                        QueryTransience.Refuse
+                    )),
+                string >> ContentHash.ofString,
+                QueryAccounting.Internal,
+                QueryTransience.Scope
+            )
+
+        let candidate (queries: QueryExecutor) =
+            Assert.Equal(1, root queries)
+
+            queries.Evaluate<int, string>(
+                QueryKey.create<int> "third",
+                CancellationToken.None,
+                (fun () -> Ok 3),
+                string >> ContentHash.ofString
+            ),
+            queries.Statistics().RequestWork
+
+        let fresh = QueryExecutor(limits)
+        let expected = candidate fresh
+        let parent = QueryExecutor(limits)
+        Assert.Equal(1, root parent)
+        Assert.Equal(expected, parent.Nested(fun () -> candidate parent))
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``nested cached child retention crosses at its original boundary``() =
+        let limits =
+            { QueryLimits.defaults with
+                MaxRetainedQueries = 2 }
+
+        let demand (queries: QueryExecutor) name compute : Result<int, QueryError<string>> =
+            queries.Evaluate(
+                QueryKey.create<int> name,
+                CancellationToken.None,
+                (fun () ->
+                    queries.ChargeWork("probe-work", 100, 1L) |> ignore
+                    Ok(compute ())),
+                string >> ContentHash.ofString
+            )
+
+        let root (queries: QueryExecutor) =
+            demand queries "root" (fun () ->
+                queries.EvaluateOrRaise(
+                    QueryKey.create<int> "child",
+                    CancellationToken.None,
+                    (fun () ->
+                        queries.ChargeWork("probe-work", 100, 1L) |> ignore
+                        1),
+                    string >> ContentHash.ofString,
+                    QueryAccounting.Demand,
+                    QueryTransience.Refuse
+                ))
+
+        let candidate (queries: QueryExecutor) =
+            Assert.Equal(Ok 1, demand queries "leading" (fun () -> 1))
+            let crossing = root queries
+            Assert.Equal(crossing, root queries)
+            crossing, queries.Statistics().RequestWork
+
+        let fresh = QueryExecutor(limits)
+        let expected = candidate fresh
+        let parent = QueryExecutor(limits)
+        Assert.Equal(Ok 1, root parent)
+        Assert.Equal(expected, parent.Nested(fun () -> candidate parent))
+
+        match fst expected with
+        | Error(Capacity capacity) ->
+            Assert.Equal("child", capacity.Key)
+            Assert.Equal("retained-queries", capacity.Limit)
+            Assert.Equal(2, capacity.Maximum)
+            Assert.Equal(3L, capacity.Observed)
+        | other -> failwithf "expected first crossing at the replayed child, got %A" other

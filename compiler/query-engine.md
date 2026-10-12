@@ -127,7 +127,15 @@ heap after every cycle; the separate 50k plateau belongs to the sprint gate.
 
 `Nested` runs a repair candidate on the same content-keyed cache with independent
 work, capacity, statistics and counters (R97). On return it restores the parent's
-accounting and retention checkpoint. Candidate-only products are swept at outer
+accounting and retention checkpoint. Each scope owns its Demand retention set
+(R113): unrelated parent or candidate records never consume its budget. Cached
+work traces count every unique Demand child in original demand order, including
+a transient child's identity when its work folds into a retained scope. These
+reaches consume retention only; they introduce no new evaluation or depth
+attempts. The ordinary outer scope keeps its records across `BeginRequest`,
+as before. Internal products remain outside all query limits. Nested scopes
+restore the enclosing budget even when the callback raises.
+Candidate-only products are swept at outer
 completion, including when a physical-cache hit preserves prior backing. The
 parent releases after its candidates. Integration wires the candidate calls;
 the API and isolation tests belong to the query owner.
