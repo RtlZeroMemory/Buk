@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member PARTS completion matrix
 
-Single writer: PARTS-g3. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
+Single writer: PARTS-g4. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
 branch `slice/perf-parallel-001-parts`, base `2d5e2a3b`. Tier C surface: LLVM
 partitions, symbols, ABI and cleanup budget. Scope/order: T5.7, T5.4, T5.5.
 [Phase A design](parts-design.md). Controlling contracts: the
@@ -27,13 +27,13 @@ executed counts and raw reports. Timings are indicative on a shared machine.
 | P4.3 | Fixed hash buckets from function count | done | R3 table/digest tests plus actual 65/71-function support+2-bucket emissions; g3 NativePartitions24/24 |
 | P4.4 | Membership independent of jobs/declaration order | open | Jobs 1/2/8; unrelated insertion/reorder; stable keys |
 | P4.5 | Threshold crossing deliberately repartitions | done | NativePartitions count table covers zero/one,64/65, powers of two and overflow-safe256 clamp; g3 NativePartitions24/24 |
-| P4.6 | One support partition owns startup | open | Executable and library startup boundary |
-| P4.7 | Support owns ABI anchors and llvm.used | open | Provided/required anchors, imported neighbors, symbol tables |
+| P4.6 | One support partition owns startup | open | g4 actual Windows COFF support-only executable startup/library absence and cross-bucket native42 pass; jobs/Linux completion remains |
+| P4.7 | Support owns ABI anchors and llvm.used | open | g4 actual provided support-only definition/one deduplicated required external reference pass; broader trust/jobs completion remains |
 | P4.8 | Support owns runtime programs | open | Async, native-thread and callable runtime neighbors |
 | P4.9 | Support owns allocator providers, globals and trap | open | No duplicate definitions; Windows/Linux IR facts |
 | P4.10 | Content-named literals/duplicable helpers use linkonce_odr | open | Same-name same-content, target COMDAT, closure/reclaim neighbors |
 | P4.11 | Original total cleanup work checked once in plan | open | Original 16,384 boundary, shared-helper dedup, cache-hit equivalence |
-| P4.12 | Lowering consumes plan and partition | open | All unassigned callees external; only assigned bodies defined |
+| P4.12 | Lowering consumes plan and partition | open | g4 actual71-function COFF every definition belongs only to its sealed bucket, cross-bucket callees external; sliced-read/jobs proof remains |
 | P4.13 | Ordered multi-object LinkPlan | open | Stable support/bucket order across requests/jobs |
 | P4.14 | Library receipts carry an ordered object set | open | Authenticated exact .bki/object membership and work; no path pairing |
 | P4.15 | Same-policy fresh/incremental/serial/parallel byte parity | open | Ordered object hashes and executable bytes |
@@ -48,7 +48,7 @@ executed counts and raw reports. Timings are indicative on a shared machine.
 | P5.5 | Cancel other workers without changing first error | open | Canonical-prefix settlement and caller-cancellation cleanup |
 | P5.6 | Existing authenticated store gains role partition | open | Miss/hit, malformed/forged/wrong-role rejection; private stores only |
 | P5.7 | Complete concrete-function/layout/ABI cache identity | open | One negative invalidation test per consumed identity input |
-| P5.8 | Target/profile/toolchain lease/policy cache identity | open | Each changed field misses; same fields hit |
+| P5.8 | Target/profile/toolchain lease/policy cache identity | open | R49 actual loaded compiler backing/lease component passes g4; R52 fixed LLVM loader/IAT closure and native root/leaf scoped admission remain open |
 | P5.9 | Stable sliced identity avoids unrelated-root invalidation | open | Shifted IDs, imported/generic neighbors; one-body edit emits one bucket |
 | P5.10 | Cache publication only for complete success | open | Failed/cancelled emission, interrupted publication and recovery |
 | P5.11 | Link consumes ordered objects and completed-link receipt | open | Unchanged/missing/modified output; concurrent output-lock neighbors |
@@ -295,6 +295,89 @@ facts; branch is committed/pushed before ROTATED. Current69 native parent golden
 failures remain preserved until final combined INT proof/consolidation. All other
 open rows keep their explicit contract/evidence requirements; this checkpoint is
 not READY, completed T5.4/T5.5, or clearance.
+
+## Generation 4 independent native ownership proof (WIP)
+
+R43-R53 are read; no clean catalog/normalization seam or reviewed BUDGET
+integration merge has been named. Whole-unit codegen identity remains
+conservative. No sliced-cache/parallel claim, rebase, native golden recapture,
+default change or READY is made.
+
+NativePartitions26/26 passed,0skipped on this worktree's
+Release/net10.0/win-x64/Buk.Tests.dll (TRXff2344f67880455e90c5e7d1a6ebd3dd,
+raw `.buk/parts/g4-native-ownership-02.log`). The two added facts read actual
+COFF symbol sections to prove every concrete function is defined only in its
+sealed bucket and called functions in another bucket remain external.
+Executable startup, trap and process globals are defined only in support;
+library support alone defines the supplied ABI anchor, retains one required
+external reference despite duplicate/self requirements, and has no startup.
+The cross-bucket program also builds/links and executes42. These are Windows
+object/runtime facts, not Linux or cache/jobs evidence. All previous24 actual
+image/work/boundary facts remain. The one COFF reader moved from
+NativeSymbolFixture to NativeSupport and now uses an iterative scan; the
+displaced reader is deleted and its two callers migrated.
+
+The first new-fixture build failed on index-call precedence and an assumed
+MirFunction.Name field; both test-only mistakes were repaired, with the raw
+`.buk/parts/g4-native-ownership-01.log` preserved. Final build/test reports
+0warnings/errors. Check and owning reader-neighbor proof remain pending.
+
+R44/R49/R50/R52 authorize actual native image observation through the existing loader and
+ToolchainFileLease. Pinned LLVMSharp's explicit alternative resolver precedes
+the original logical libLLVM runtime fallback; this checkout ships/loads
+libLLVM.dll. Its actual PE imports include MSVCP140/VCRUNTIME140/VCRUNTIME140_1
+plus Windows system/API-set contracts. Matching names/MVID alone cannot bind
+old mapped code to replaced path bytes. R49's existing-scope comparison is now
+implemented: Scope.LoadedIdentity(path,loadedAddress) uses its SAME held
+FileStream, maps a temporary read-only view, accepts only
+NtAreMappedFilesTheSame status0, then uses the existing observe/hash/tuple
+owner. Missing/empty/non-image/different backing, a missing base, unavailable
+primitive or unsupported platform refuses. Windows proof accepts actual mapped
+assemblies and rejects identical copies, including renamed originals whose
+former paths have been replaced. CompilerBuildIdentity.physicalImageFor uses
+that owner instead of separate assembly-image ReadAllBytes hashing. Authority
+identity is unchanged by this representation repair; native root/leaf
+publication scopes remain open.
+
+Initial loaded backing3/3 (TRX4bb277ff), original owning lease18/18
+(TRXd9add72f) and expanded cache/architecture/fact-producer selection290/290
+(TRX99f072bd) all pass,0skips. Actual broad census is51 LibraryArtifactCache,
+21 ToolchainFileLease,28 FactProducerGate,143 NumericPolicy,18 inventory,
+13 ergonomics,12 TestArtifact and4 single neighbors. Raw logs/summaries are
+`.buk/parts/g4-loaded-*`. Positive all-compiler-image backing, concurrent8
+observations, missing/refused/disposed cases, original cancellation/failure
+preservation and scope release pass. The subsequent empty-file guard rejects
+before creating a zero-capacity mapping; final23/23 (TRX0766b393) covers all21
+lease cases and the located/unlocated compiler-image oracles,0skips.
+
+The resolver event is insufficient: earlier conditional custom handlers can
+select later P/Invoke symbols without being observed. Private-event reflection
+was rejected under NR1; no such code was added. R52 settles one fixed assembly
+resolver through the existing initialization. Preserve public GetData, set the
+exact DisableResolveLibraryHook data true, force the pinned LLVM initializer
+BEFORE registering Buk's resolver, then initialize targets. Original-disable
+mode keeps original runtime fallback only; normal mode keeps pinned alternatives
+plus fallback. Return one actual handle for all P/Invokes; ownership/prior/custom
+refusal preserves fresh execution. Actual IAT-selected dependency handles, full
+managed/native backing and publication scope lifetime are successor work.
+The exact approved trace is `.buk/parts/g4-native-loader-research.md`.
+
+Final fresh private grants passed after the final compiler rebuild (one pass,
+20 prepared libraries). Strict Production `.buk/parts/g4-final-numeric.json`
+passes39 sources,0 violations, mirWork5344379 and distinct1019595 unchanged;
+SHA25654886269b7edd8e80a2b6e25759a6aa73d59b6461748bc2f673dfe8ed0302b1c.
+BUK_VERIFY was absent and cache/key directories were private g4-final-numeric
+paths; raw `.buk/parts/g4-grants-numeric-02.log` and prior run are preserved.
+
+R53 orders rotation after the current green backing/COFF owner proof, fresh
+private numeric/check and records. No R52 source, copied catalog, new native
+cache lookup/publication, WorkerBudget scheduling or rebase starts in g4.
+Owning check01 passes truth/format/build,33 architecture facts,
+architecture/locks/scalars/diff; raw `.buk/parts/g4-check-01.log`. Final
+record-only check02 follows this matrix update. No broad/full/S3, publication
+or new performance acceptance is inferred. The branch is committed/pushed,
+all owned processes are stopped, and the <=250-line all-ruling handoff is
+`.buk/rotation/handoff-g5.md` before ROTATED.
 
 ## Generation 1 rotation
 

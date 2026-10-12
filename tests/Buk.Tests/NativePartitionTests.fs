@@ -9,6 +9,7 @@
 namespace Buk.Tests
 
 open System
+open System.IO
 open Buk.Backend.Llvm
 open Buk.Base
 open Buk.Codegen
@@ -181,6 +182,107 @@ type NativePartitionTests() =
             Assert.Equal(first.ImageIdentity, second.ImageIdentity)
             Assert.Equal<byte>(first.Image.ToArray(), second.Image.ToArray())
             Assert.Equal<CleanupWorkReceipt>(first.CleanupWork, second.CleanupWork)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``native definitions belong to exactly their sealed bucket and support owns startup``() =
+        if OperatingSystem.IsWindows() then
+            let source = scalarProgram (scalarFunctions ()) (scalarCalls ())
+            let unit = prepareSource source
+            let facts = Abi.value unit
+            let plan = EmissionPlan.create facts.CExports true None [] unit |> Helpers.get
+            let artifact = Backend.emitVerifiedObject false unit |> Helpers.get
+
+            let tables =
+                NativeObjects.entries artifact.Objects
+                |> List.map (fun object -> object.PartitionKey, NativeSupport.coffSymbolTable (object.Image.ToArray()))
+
+            let owners name =
+                tables
+                |> List.collect (fun (key, symbols) ->
+                    symbols
+                    |> List.choose (fun symbol ->
+                        if symbol.Name = name && symbol.Section > 0s then
+                            Some key
+                        else
+                            None))
+
+            for partition in EmissionPlan.partitions plan do
+                for function' in EmissionPlan.functions partition do
+                    Assert.Equal<string list>(
+                        [ EmissionPlan.partitionKey partition ],
+                        owners ((EmissionPlan.symbols plan)[function'.FunctionId])
+                    )
+
+            for symbol in
+                [ facts.Abi.Symbol
+                  "buk.trap"
+                  facts.Abi.ProcessArguments.CountSymbol
+                  facts.Abi.ProcessArguments.ValuesSymbol ] do
+                Assert.Equal<string list>([ "support" ], owners symbol)
+
+            let main = (Buk.Mir.Pipeline.value facts.Mir).MainFunctionId |> Option.get
+
+            let mainBucket =
+                EmissionPlan.partitions plan
+                |> List.find (fun partition ->
+                    EmissionPlan.functions partition
+                    |> List.exists (fun function' -> function'.FunctionId = main))
+                |> EmissionPlan.partitionKey
+
+            let imports = tables |> List.find (fst >> (=) mainBucket) |> snd
+
+            let otherBodies =
+                EmissionPlan.partitions plan
+                |> List.filter (fun partition -> EmissionPlan.partitionKey partition <> mainBucket)
+                |> List.collect EmissionPlan.functions
+
+            Assert.NotEmpty otherBodies
+
+            for function' in otherBodies do
+                let symbol = (EmissionPlan.symbols plan)[function'.FunctionId]
+                Assert.Contains(imports, fun imported -> imported.Name = symbol && imported.Section = 0s)
+
+            let root = Helpers.tempSourcePackage source
+
+            let built =
+                Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+                |> Helpers.get
+
+            Assert.Equal(3, built.ObjectPaths.Length)
+            Assert.Equal(42, Helpers.run built.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``library support defines the provided ABI and retains each required anchor once``() =
+        if OperatingSystem.IsWindows() then
+            let unit = prepareSource (scalarProgram (scalarFunctions ()) (scalarCalls ()))
+            let provided = "partition_provided_abi"
+            let required = "partition_required_abi"
+
+            let artifact =
+                Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
+                    false
+                    Map.empty
+                    provided
+                    [ required; provided; required ]
+                    unit
+                |> Helpers.get
+
+            let tables =
+                NativeObjects.entries artifact.Objects
+                |> List.map (fun object -> object.PartitionKey, NativeSupport.coffSymbolTable (object.Image.ToArray()))
+
+            let references name =
+                tables
+                |> List.collect (fun (key, symbols) ->
+                    symbols
+                    |> List.filter (fun symbol -> symbol.Name = name)
+                    |> List.map (fun symbol -> key, symbol.Section))
+
+            let definition = Assert.Single(references provided)
+            Assert.Equal("support", fst definition)
+            Assert.True(snd definition > 0s)
+            Assert.Equal<(string * int16) list>([ "support", 0s ], references required)
+            Assert.Empty(references (Abi.value unit).Abi.Symbol)
 
     [<Fact>]
     member _.``a body edit changes one image and insertion below threshold changes at most two``() =

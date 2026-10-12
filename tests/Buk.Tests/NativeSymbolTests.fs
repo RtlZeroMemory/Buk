@@ -17,7 +17,6 @@ namespace Buk.Tests
 
 open System
 open System.IO
-open System.Text
 open System.Text.RegularExpressions
 open Buk.Backend.Llvm
 open Buk.Base
@@ -33,32 +32,6 @@ module internal NativeSymbolFixture =
         let path = Path.Combine(root, relative)
         Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
         File.WriteAllText(path, text)
-
-    /// The names of a COFF object's symbol table (short names inline, long names from the string
-    /// table), auxiliary records skipped.
-    let coffSymbols (path: string) =
-        let bytes = File.ReadAllBytes path
-        let pointer = BitConverter.ToInt32(bytes, 8)
-        let count = BitConverter.ToInt32(bytes, 12)
-        let strings = pointer + count * 18
-
-        let rec read index names =
-            if index >= count then
-                List.rev names
-            else
-                let offset = pointer + index * 18
-
-                let name =
-                    if BitConverter.ToInt32(bytes, offset) = 0 then
-                        let start = strings + BitConverter.ToInt32(bytes, offset + 4)
-                        let finish = Array.IndexOf(bytes, 0uy, start)
-                        Encoding.UTF8.GetString(bytes, start, finish - start)
-                    else
-                        Encoding.UTF8.GetString(bytes, offset, 8).TrimEnd(char 0)
-
-                read (index + 1 + int bytes[offset + 17]) (name :: names)
-
-        read 0 []
 
     let private generatedName =
         Regex(@"@(__buk_[0-9a-f]{8}_[0-9a-f]{64}|__buk_helper_[0-9a-f]{64}|__buk_lit_[0-9a-f]{64})\b")
@@ -141,7 +114,7 @@ type NativeSymbolTests() =
 
             let objects =
                 Directory.GetFiles(output, "*.obj", SearchOption.AllDirectories)
-                |> Seq.collect NativeSymbolFixture.coffSymbols
+                |> Seq.collect NativeSupport.coffSymbols
                 |> Set.ofSeq
 
             llvm, objects
@@ -313,7 +286,7 @@ type NativeSymbolTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
         let literalSymbols path =
-            NativeSymbolFixture.coffSymbols path
+            NativeSupport.coffSymbols path
             |> List.filter (fun name -> name.StartsWith("__buk_lit_", StringComparison.Ordinal))
             |> Set.ofList
 

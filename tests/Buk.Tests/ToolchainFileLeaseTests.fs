@@ -15,7 +15,9 @@ open System
 open System.Diagnostics
 open System.IO
 open System.Runtime.InteropServices
+open System.Runtime.Loader
 open System.Threading
+open System.Threading.Tasks
 open Microsoft.Win32.SafeHandles
 open Buk.Base
 open Buk.Codegen
@@ -62,6 +64,123 @@ type ToolchainFileLeaseTests() =
         let path = Path.Combine(root, name)
         File.WriteAllBytes(path, bytes)
         path
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``loaded image lease binds actual managed backing and refuses an identical copy``() =
+        let assembly = typeof<ContentHash>.Assembly
+        let address = Marshal.GetHINSTANCE assembly.ManifestModule
+        use scope = ToolchainFileLease.hold ()
+
+        if OperatingSystem.IsWindows() then
+            let bytes = File.ReadAllBytes assembly.Location
+            Assert.Equal(Ok(ContentHash.ofBytes bytes), scope.LoadedIdentity(assembly.Location, address))
+            let copy = file "copied-image.dll" bytes
+            Assert.True(scope.LoadedIdentity(copy, address) |> Result.isError)
+            Assert.Equal(0, ToolchainFileLease.hashCount copy)
+        else
+            Assert.Equal(
+                Error "loaded image backing is not qualified on this platform",
+                scope.LoadedIdentity(assembly.Location, address)
+            )
+
+        Assert.True(scope.LoadedIdentity(assembly.Location, 0n) |> Result.isError)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``rename and replacement before the first loaded observation refuse new backing``() =
+        if OperatingSystem.IsWindows() then
+            let bytes = File.ReadAllBytes typeof<ContentHash>.Assembly.Location
+            let path = file "loaded-image.dll" bytes
+            let context = new AssemblyLoadContext("lease-image-rename", true)
+
+            try
+                let assembly = context.LoadFromAssemblyPath path
+                let address = Marshal.GetHINSTANCE assembly.ManifestModule
+                let moved = Path.ChangeExtension(path, "moved.dll")
+                File.Move(path, moved)
+                File.WriteAllBytes(path, bytes)
+
+                do
+                    use scope = ToolchainFileLease.hold ()
+                    Assert.True(scope.LoadedIdentity(path, address) |> Result.isError)
+                    Assert.Equal(0, ToolchainFileLease.hashCount path)
+                    Assert.Equal(Ok(ContentHash.ofBytes bytes), scope.LoadedIdentity(moved, address))
+
+                    Assert.Throws<IOException>(fun () -> File.Move(moved, moved + ".renamed"))
+                    |> ignore
+
+                File.Move(moved, moved + ".renamed")
+            finally
+                context.Unload()
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``loaded observations refuse missing files and release failed mapping scopes``() =
+        let assembly = typeof<ContentHash>.Assembly
+        let address = Marshal.GetHINSTANCE assembly.ManifestModule
+        let path = file "not-an-image.dll" [| 1uy |]
+        let empty = file "empty-image.dll" [||]
+
+        do
+            use scope = ToolchainFileLease.hold ()
+            Assert.True(scope.LoadedIdentity(path, address) |> Result.isError)
+            Assert.True(scope.LoadedIdentity(path + ".missing", address) |> Result.isError)
+            Assert.True(scope.LoadedIdentity(empty, address) |> Result.isError)
+            Assert.Equal(0, ToolchainFileLease.hashCount path)
+            Assert.Equal(0, ToolchainFileLease.hashCount empty)
+
+        File.WriteAllBytes(path, [| 2uy |])
+        let disposed = ToolchainFileLease.hold ()
+        (disposed :> IDisposable).Dispose()
+
+        Assert.Throws<ObjectDisposedException>(fun () -> disposed.LoadedIdentity(path, address) |> ignore)
+        |> ignore
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``concurrent loaded observations share the scope and bind the same image``() =
+        if OperatingSystem.IsWindows() then
+            let assembly = typeof<ContentHash>.Assembly
+            let address = Marshal.GetHINSTANCE assembly.ManifestModule
+            use scope = ToolchainFileLease.hold ()
+
+            let results =
+                [| for _ in 1..8 -> Task.Run(fun () -> scope.LoadedIdentity(assembly.Location, address)) |]
+                |> Task.WhenAll
+                |> _.GetAwaiter().GetResult()
+
+            let expected = Ok(ContentHash.ofBytes (File.ReadAllBytes assembly.Location))
+            Assert.All(results, fun result -> Assert.Equal(expected, result))
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Native")>]
+    member _.``failure and cancellation release a successful loaded scope``(cancelled: bool) =
+        if OperatingSystem.IsWindows() then
+            let path =
+                file "failed-scope-image.dll" (File.ReadAllBytes typeof<ContentHash>.Assembly.Location)
+
+            let context = new AssemblyLoadContext("lease-image-failure", true)
+
+            try
+                let assembly = context.LoadFromAssemblyPath path
+                let address = Marshal.GetHINSTANCE assembly.ManifestModule
+
+                let action () =
+                    use scope = ToolchainFileLease.hold ()
+                    Assert.True(scope.LoadedIdentity(path, address) |> Result.isOk)
+
+                    if cancelled then
+                        raise (OperationCanceledException("original cancellation"))
+                    else
+                        raise (InvalidOperationException("original failure"))
+
+                if cancelled then
+                    let error = Assert.Throws<OperationCanceledException>(Action action)
+                    Assert.Equal("original cancellation", error.Message)
+                else
+                    let error = Assert.Throws<InvalidOperationException>(Action action)
+                    Assert.Equal("original failure", error.Message)
+
+                File.Move(path, path + ".moved")
+                Assert.Equal(0, ToolchainFileLease.hashCount path)
+            finally
+                context.Unload()
 
     [<Fact; Trait("Category", "Native")>]
     member _.``an unchanged identity tuple returns the recorded hash without rehashing``() =

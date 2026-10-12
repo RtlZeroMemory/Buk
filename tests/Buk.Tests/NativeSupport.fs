@@ -1,8 +1,8 @@
 // What this file is:
-// NativeSupport owns published-consumer linking, Windows native probe compilation and
+// NativeSupport owns COFF symbol inspection, published-consumer linking, Windows native probe compilation and
 // launching a native executable without a standard-input handle.
 // What it does:
-// Links a Buk object with extra native objects, compiles clang/llvm-lib probes, starts a
+// Inspects emitted symbols, links a Buk object with extra native objects, compiles clang/llvm-lib probes, starts a
 // child whose standard input is closed (POSIX `<&-`, Windows a NULL handle), and runs one
 // through the host shell with a single redirection (write-only or directory stdin).
 // Why and how:
@@ -21,6 +21,8 @@ open Buk.Codegen
 open Buk.Compiler
 open Buk.Project
 open Xunit
+
+type internal NativeCoffSymbol = { Name: string; Section: int16 }
 
 // Win32 STARTUPINFOW and PROCESS_INFORMATION, for starting a child with NULL
 // standard handles; .NET Process always supplies inherited handles instead.
@@ -77,6 +79,36 @@ module internal NativeProcessApi =
     extern bool CloseHandle(nativeint handle)
 
 module internal NativeSupport =
+    /// One COFF symbol-table reader for emitted images; auxiliary records are not symbols.
+    let coffSymbolTable (bytes: byte array) =
+        let pointer = BitConverter.ToInt32(bytes, 8)
+        let count = BitConverter.ToInt32(bytes, 12)
+        let strings = pointer + count * 18
+        let symbols = ResizeArray<NativeCoffSymbol>()
+        let mutable index = 0
+
+        while index < count do
+            let offset = pointer + index * 18
+
+            let name =
+                if BitConverter.ToInt32(bytes, offset) = 0 then
+                    let start = strings + BitConverter.ToInt32(bytes, offset + 4)
+                    let finish = Array.IndexOf(bytes, 0uy, start)
+                    Encoding.UTF8.GetString(bytes, start, finish - start)
+                else
+                    Encoding.UTF8.GetString(bytes, offset, 8).TrimEnd(char 0)
+
+            symbols.Add
+                { Name = name
+                  Section = BitConverter.ToInt16(bytes, offset + 12) }
+
+            index <- index + 1 + int bytes[offset + 17]
+
+        List.ofSeq symbols
+
+    let coffSymbols path =
+        File.ReadAllBytes path |> coffSymbolTable |> List.map _.Name
+
     // Runs an argument-free executable through the host shell with one redirection
     // (cmd.exe on Windows, /bin/sh elsewhere) in `directory`; returns its exit code.
     let runWithShellRedirection (executable: string) (redirection: string) (directory: string) =

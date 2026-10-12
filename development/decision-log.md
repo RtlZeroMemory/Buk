@@ -69,6 +69,25 @@ and the [BUDGET matrix](../roadmap/assessments/perf-parallel-001/members/budget.
 | CS-NATIVE2-PARTITION1 | Policy `buk.native.partition.v1`: support first, then numeric buckets; count is the smallest power of two >= ceil(concrete emitted functions/64), clamped to1..256. Bucket selection uses FunctionKeys.digest's first eight raw SHA-256 bytes interpreted unsigned big endian modulo count, and functions follow ordinal FunctionKeys.text. Jobs do not enter identity. Crossing a count threshold deliberately repartitions. Same-policy fresh/incremental/jobs parity replaces the historical single-object bytes; INT recaptures only attributed object/executable goldens once on the settled implementation with old/new hashes. Public ABI, .bki, work/capacity and runtime/cleanup stay exact. | decided by coordinator under owner delegation, S5-R3/R4 (2026-10-12); implementation/evidence in progress | [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md) |
 | CLEANUP-BUDGET-PARTITION1 | Record the existing LlvmCleanup.reclaimValueWith charge occurrences per stable enclosing function/helper, authenticate full operation receipts with each emitted object, and check the total once at canonical EmissionPlan result merge before native object/cache/root/output/link publication. Equal content-owner receipts contribute once; unequal/missing/unverifiable receipts refuse or miss. Preserve16,384 and exact LLVM003 text. Local stopping yields only an incomplete private prefix, never a worker-selected admitted diagnostic or object. The global check moves from the old module-local producer to publication admission; final LLVM/trust review and fresh/cached/mixed, boundary, error-order and cancellation proof remain required. | decided by coordinator under owner delegation, S5-R11 (2026-10-12); implementation/evidence in progress | [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md) |
 
+## 2026-10-13: physical loaded LLVM image admission
+
+| ID | Decision | Status | Owner |
+| --- | --- | --- | --- |
+| NATIVE-LLVM-IMAGE1 | Bind physical native products to actual loaded compiler/LLVMSharp/Interop/native LLVM images and the complete non-system dependency closure through the existing LLVM initialization and ToolchainFileLease owners. Preserve pinned LLVMSharp resolver alternatives and original logical libLLVM runtime fallback. Never guess a sibling/basename image or reidentify old mapped code with replaced path bytes. The compiler scope holds each existing read-share stream through emission, global cleanup admission and cache publication. Scope.LoadedIdentity briefly maps that same stream read-only and accepts only Windows NtAreMappedFilesTheSame STATUS_SUCCESS0 against the actual loaded base borrowed within Backend.withNativeImageFiles; an identical copy or replaced backing refuses. Resolve imported dependency handles from actual IAT addresses, without loading comparison libraries or freeing borrowed handles. Custom/unobserved/previously resolved, missing/unsupported/ambiguous/delay/uncovered mappings refuse physical native cache use/publication while fresh emission continues. Linux requires actual device/inode corroboration or conservative refusal. This private platform observation adds no Buk language primitive/public semantics; undocumented syscall availability is fail closed and requires actual positive/hostile/disposal evidence. | decided by coordinator under owner delegation, S5-R44/R49/R50 (2026-10-13); loader/closure/caller integration and full evidence remain in progress | [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md) |
+
+NATIVE-LLVM-IMAGE1's loader refinement S5-R52 replaces insufficient vendor-event
+observation with one fixed Buk assembly DllImportResolver. Preserve original
+public AppContext data and original-disable behavior; set the pinned exact
+DisableResolveLibraryHook GetData key true, force its LLVM type initializer
+before registering Buk's resolver, then initialize targets. A supported cohort
+returns the same actual OS handle for every LLVM P/Invoke; late public vendor
+event handlers cannot change its selected image. Prior/custom/unobserved or
+already-owned resolver cohorts refuse native physical reuse/publication while
+their original fresh route remains intact and public data is restored as
+appropriate. NR1 grants no event-field reflection exemption. Root/leaf native
+scope integration and complete managed/native/IAT closure proof remain open;
+S5-R53 ends PARTS-g4 at the proven loaded-backing prerequisite checkpoint.
+
 ## 2026-10-09: compiler performance plan (COMPILER-PERF-PLAN-001)
 
 Decided under the owner's delegation on 9 October 2026 for the accepted

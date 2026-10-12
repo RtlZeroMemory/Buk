@@ -10,6 +10,8 @@
 // it while the linker runs (Linux locks are advisory, so there the tuple check before launch is the
 // guard). No handle outlives its scope. Concurrent observations of one path are serialized, so
 // concurrent first uses hash a file once.
+// A loaded-image observation additionally compares the actual image mapping with a read-only
+// view of that same held stream. A renamed/replaced path cannot reidentify old loaded code.
 // Why and how:
 // A native build hashed the 69 MB linker and the system import libraries twice per build. The
 // tuple must change on any write an unprivileged writer can make: a replaced file shows a new file
@@ -28,6 +30,7 @@ open System
 open System.Collections.Concurrent
 open System.Collections.Generic
 open System.IO
+open System.IO.MemoryMappedFiles
 open System.Runtime.InteropServices
 open System.Text
 open Microsoft.Win32.SafeHandles
@@ -95,6 +98,9 @@ module internal ToolchainFileLease =
     // exports `fstat`). A host without it has no tuple and always rehashes.
     [<DllImport("libc.so.6", EntryPoint = "fstat", SetLastError = true)>]
     extern int private fstat(int descriptor, byte[] buffer)
+
+    [<DllImport("ntdll.dll")>]
+    extern int private NtAreMappedFilesTheSame(nativeint image, nativeint file)
 
     let private fileIdInfoClass = 18
     let private fileBasicInfoClass = 0
@@ -325,6 +331,22 @@ module internal ToolchainFileLease =
         let retained = HashSet<string>(comparer)
         let mutable disposed = false
 
+        let streamFor path =
+            if disposed then
+                raise (ObjectDisposedException "ToolchainFileLease.Scope")
+
+            let canonical = AbsolutePath.normalize path
+
+            let stream =
+                match held.TryGetValue canonical with
+                | true, stream -> stream
+                | false, _ ->
+                    let stream = openShared canonical
+                    held[canonical] <- stream
+                    stream
+
+            canonical, stream
+
         /// Keeps the records of `paths` (toolchain and SDK files) after this scope ends.
         member _.Retain(paths: string seq) =
             lock gate (fun () ->
@@ -333,20 +355,55 @@ module internal ToolchainFileLease =
 
         member _.Identity(path: string) =
             lock gate (fun () ->
+                let canonical, stream = streamFor path
+                observe canonical stream)
+
+        /// Binds bytes to the actual loaded image's backing, rather than its possibly stale
+        /// filename. Only Windows' exact success status admits that relation; other platforms
+        /// and mappings remain ordinary fresh inputs without physical native cache authority.
+        member _.LoadedIdentity(path: string, loadedAddress: nativeint) =
+            lock gate (fun () ->
                 if disposed then
                     raise (ObjectDisposedException "ToolchainFileLease.Scope")
 
-                let canonical = AbsolutePath.normalize path
+                if not (OperatingSystem.IsWindows()) then
+                    Error "loaded image backing is not qualified on this platform"
+                elif loadedAddress = 0n || loadedAddress = -1n then
+                    Error "loaded image has no verifiable base address"
+                else
+                    try
+                        let canonical, stream = streamFor path
 
-                let stream =
-                    match held.TryGetValue canonical with
-                    | true, stream -> stream
-                    | false, _ ->
-                        let stream = openShared canonical
-                        held[canonical] <- stream
-                        stream
+                        if stream.Length = 0L then
+                            Error "loaded image file is empty"
+                        else
+                            use mapping =
+                                MemoryMappedFile.CreateFromFile(
+                                    stream,
+                                    null,
+                                    0L,
+                                    MemoryMappedFileAccess.Read,
+                                    HandleInheritability.None,
+                                    true
+                                )
 
-                observe canonical stream)
+                            use view = mapping.CreateViewAccessor(0L, 0L, MemoryMappedFileAccess.Read)
+
+                            let status =
+                                NtAreMappedFilesTheSame(
+                                    loadedAddress,
+                                    view.SafeMemoryMappedViewHandle.DangerousGetHandle()
+                                )
+
+                            if status = 0 then
+                                Ok(observe canonical stream)
+                            else
+                                Error $"loaded image backing refused with status {status}"
+                    with
+                    | :? EntryPointNotFoundException -> Error "loaded image backing comparison is unavailable"
+                    | :? DllNotFoundException -> Error "loaded image backing comparison is unavailable"
+                    | :? IOException as problem -> Error $"loaded image file: {problem.Message}"
+                    | :? UnauthorizedAccessException as problem -> Error $"loaded image file: {problem.Message}")
 
         interface IDisposable with
             member _.Dispose() =

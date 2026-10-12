@@ -271,6 +271,20 @@ open CacheFixture
 type LibraryArtifactCacheTests() =
 
     [<Fact>]
+    member _.``loaded compiler physical images have verified backing on Windows``() =
+        if OperatingSystem.IsWindows() then
+            Assert.DoesNotContain("unavailable:", CompilerBuildIdentity.physicalImage.Value)
+
+            let assembly = typeof<CompilerFailure>.Assembly
+
+            let expected =
+                assembly.GetName().Name
+                + "="
+                + (ContentHash.ofBytes (File.ReadAllBytes assembly.Location) |> ContentHash.value)
+
+            Assert.Equal(expected, CompilerBuildIdentity.physicalImageFor [ assembly ])
+
+    [<Fact>]
     member _.``unlocated compiler images disable physical equality without changing authority identity``() =
         let authority = CompilerBuildIdentity.value.Value
 

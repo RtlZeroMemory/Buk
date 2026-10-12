@@ -1,13 +1,14 @@
 // What this file is:
 // CompilerBuildIdentity, the process-immutable compiler build identity owner.
 // What it does:
-// Names IL module/dependency identities for grants and exact loaded images for physical caches.
+// Names IL module/dependency identities for grants and verified loaded-image backing for physical caches.
 // Why and how:
 // R2R preserves authority semantics but has different physical images. Each consumer binds its
-// required observations; missing manifests/images disable equality with a process-unique identity.
+// required observations; missing or unqualified images disable equality with a process-unique identity.
 namespace Buk.Compiler
 
 open System
+open System.Runtime.InteropServices
 open Buk.Backend.Llvm
 open Buk.Base
 open Buk.Codegen
@@ -56,8 +57,9 @@ module internal CompilerBuildIdentity =
 
     // R2R preserves IL module identities and authority semantics. Physical caches must
     // additionally distinguish the emitted assembly images, including the resolved
-    // FSharp runtime. Unreadable images disable cross-process equality rather than
-    // silently falling back to the IL identity. The image is immutable for this host.
+    // FSharp runtime. Compare actual mapped backing through the existing file-lease owner:
+    // a renamed DLL's original filename may now name an identical but different file.
+    // Unreadable/unqualified mappings disable equality instead of using an IL-only stamp.
     let physicalImageFor (assemblies: Reflection.Assembly list) =
         if
             assemblies
@@ -66,14 +68,23 @@ module internal CompilerBuildIdentity =
             "unavailable:" + Guid.NewGuid().ToString("N")
         else
             try
+                use scope = ToolchainFileLease.hold ()
+
                 assemblies
                 |> List.distinctBy _.FullName
                 |> List.map (fun assembly ->
-                    assembly.GetName().Name
-                    + "="
-                    + (ContentHash.ofBytes (IO.File.ReadAllBytes assembly.Location)
-                       |> ContentHash.value))
-                |> String.concat ","
+                    scope.LoadedIdentity(assembly.Location, Marshal.GetHINSTANCE assembly.ManifestModule)
+                    |> Result.map (fun hash -> assembly.GetName().Name + "=" + ContentHash.value hash))
+                |> List.fold
+                    (fun result image ->
+                        result
+                        |> Result.bind (fun images -> image |> Result.map (fun image -> image :: images)))
+                    (Ok [])
+                |> function
+                    | Ok images ->
+                        scope.Retain(assemblies |> Seq.map _.Location)
+                        List.rev images |> String.concat ","
+                    | Error _ -> "unavailable:" + Guid.NewGuid().ToString("N")
             with
             | :? IO.IOException
             | :? UnauthorizedAccessException -> "unavailable:" + Guid.NewGuid().ToString("N")
