@@ -616,7 +616,7 @@ type SummaryProductionTests() =
 
         let produced =
             MirLowering.lower builtins hir
-            |> MirSummaryScheduler.produceWithBudgetAndWork ignore (fun _ -> 0) builtins
+            |> MirSummaryScheduler.produceWithBudgetAndWork (MirWork.unmetered ignore ignore) (fun _ -> 0) builtins
 
         Assert.Equal(Explicit, produced.States[pick].RelationState)
 
@@ -969,7 +969,7 @@ type SummaryProductionTests() =
 
         for budget in [ (fun _ -> 0); (fun paths -> paths * paths + 1) ] do
             let produced =
-                MirSummaryScheduler.produceWithBudgetAndWork ignore budget builtins body
+                MirSummaryScheduler.produceWithBudgetAndWork (MirWork.unmetered ignore ignore) budget builtins body
 
             Assert.Equal(2, produced.Body.FunctionTemplates.Length)
 
@@ -1036,7 +1036,7 @@ type SummaryProductionTests() =
                         |> Helpers.get
 
                 let produced =
-                    MirSummaryScheduler.produceWithBudgetAndWork ignore budget builtins body
+                    MirSummaryScheduler.produceWithBudgetAndWork (MirWork.unmetered ignore ignore) budget builtins body
 
                 Assert.Equal(2, produced.Body.FunctionTemplates.Length)
 

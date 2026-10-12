@@ -252,10 +252,11 @@ module internal MirAdmission =
         let lowerAndInfer recorder =
             let lowered = MirLowering.lowerWithWork recorder builtins verifiedHir
 
-            // Contract inference is one program segment until it runs per SCC (T4.11(a)).
+            // Contract inference is one program segment; each component is a Contracts(scc)
+            // product of `work`'s families (T4.8).
             let produced =
                 MirWork.segment recorder (ProgramWork "contracts") (fun () ->
-                    MirSummaryScheduler.produceWithWork work.Check builtins lowered)
+                    MirSummaryScheduler.produceWithFamilies work builtins lowered)
 
             createBody (
                 builtins,

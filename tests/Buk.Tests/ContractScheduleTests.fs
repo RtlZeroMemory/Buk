@@ -42,7 +42,10 @@ type ContractScheduleTests() =
 
         let produced =
             MirLowering.lower builtins hir
-            |> MirSummaryScheduler.produceWithBudgetAndWork (fun () -> charges <- charges + 1) budget builtins
+            |> MirSummaryScheduler.produceWithBudgetAndWork
+                (MirWork.unmetered (fun () -> charges <- charges + 1) ignore)
+                budget
+                builtins
 
         builtins, hir, produced, charges
 

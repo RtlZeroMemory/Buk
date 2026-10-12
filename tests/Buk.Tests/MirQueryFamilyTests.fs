@@ -28,10 +28,15 @@ module internal MirFamilyRun =
     /// The outcome of one request: the admitted body or its rejection, the request's work, and the
     /// Verified(function) computes (all, and the transient ones).
     type Outcome =
-        { Body: Result<MirBody<InstantiatedState>, MirRejection>
-          Work: Map<string, int64>
-          Verified: int64
-          Transient: int64 }
+        {
+            Body: Result<MirBody<InstantiatedState>, MirRejection>
+            Work: Map<string, int64>
+            Verified: int64
+            Transient: int64
+            /// MirLowered(function) and Contracts(scc) computes.
+            Lowered: int64
+            Contracts: int64
+        }
 
     let compile (queries: QueryExecutor) policy (source: string) =
         let bound = Helpers.bind source |> Helpers.get
@@ -39,6 +44,8 @@ module internal MirFamilyRun =
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
         let mutable verified = 0L
         let mutable transient = 0L
+        let mutable lowered = 0L
+        let mutable contracts = 0L
         queries.BeginRequest()
 
         let work =
@@ -62,6 +69,8 @@ module internal MirFamilyRun =
                             match name with
                             | "functions-verified" -> verified <- verified + 1L
                             | "functions-verified-transient" -> transient <- transient + 1L
+                            | "functions-lowered" -> lowered <- lowered + 1L
+                            | "contracts-inferred" -> contracts <- contracts + 1L
                             | _ -> () } }
 
         let body =
@@ -79,7 +88,9 @@ module internal MirFamilyRun =
         { Body = body
           Work = queries.Statistics().RequestWork
           Verified = verified
-          Transient = transient }
+          Transient = transient
+          Lowered = lowered
+          Contracts = contracts }
 
     /// The edited program compiled on an executor that first compiled the original (reused), and
     /// on a fresh executor (clean).
@@ -272,3 +283,44 @@ entry = \"src/main.buk\"
         for report in reports do
             let work = Map.ofList report.Retained.Work
             Assert.True(Map.tryFind "mir-work" work |> Option.exists (fun value -> value > 0L), $"%A{work}")
+
+    // A leaf whose contract relates its result to its parameter, called by a caller with its own
+    // component (Contracts(scc), T4.8). The leaf comes last, so its edits move no other body's
+    // source ranges (declaration-relative ranges are stage 2, ruling R94).
+    static member private Views(leaf: string) =
+        "module Main; func Caller(text: StringView): StringView { return Leaf(text); } func Other(value: i32): i32 { return value * 2; } export func Main(): i32 { let text = Caller(\"abc\"); _ = text; return Other(21); } "
+        + leaf
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``an equal-contract body edit infers one component and a contract edit reaches its callers``() =
+        let original =
+            MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { return text; }"
+
+        let bodyEdit =
+            MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { let kept = text; return kept; }"
+
+        let contractEdit =
+            MirQueryFamilyTests.Views "func Leaf(text: StringView): StringView { _ = text; return \"x\"; }"
+
+        let retained = QueryExecutor()
+        let first = MirFamilyRun.compile retained Production original
+        Assert.True(first.Contracts >= 3L, $"contracts {first.Contracts}")
+        Assert.True(first.Lowered >= 4L, $"lowered {first.Lowered}")
+        let body = MirFamilyRun.compile retained Production bodyEdit
+        // The edited leaf lowers and infers again; its equal contract cuts its callers off.
+        Assert.True(
+            (body.Lowered, body.Contracts) = (1L, 1L),
+            $"first {first.Lowered}/{first.Contracts}, body edit lowered {body.Lowered}, contracts {body.Contracts}"
+        )
+
+        let clean = MirFamilyRun.compile (QueryExecutor()) Production bodyEdit
+        Assert.Equal<Map<string, int64>>(clean.Work, body.Work)
+        Assert.Equal(Pipeline.fingerprint (Helpers.get clean.Body), Pipeline.fingerprint (Helpers.get body.Body))
+        let contract = MirFamilyRun.compile retained Production contractEdit
+        // The leaf's contract changed: its caller infers again, and so does Main, which reads the
+        // caller's changed contract; Other's component is reused.
+        Assert.Equal(3L, contract.Contracts)
+        let clean = MirFamilyRun.compile (QueryExecutor()) Production contractEdit
+        Assert.Equal<Map<string, int64>>(clean.Work, contract.Work)
+
+        Assert.Equal(Pipeline.fingerprint (Helpers.get clean.Body), Pipeline.fingerprint (Helpers.get contract.Body))

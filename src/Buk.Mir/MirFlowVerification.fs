@@ -3606,18 +3606,6 @@ module internal MirFlowVerification =
                     )
                 | None, None -> Ok()
 
-    // Every value root of a function's blocks, in block, instruction and terminator order.
-    let private functionValues (function': MirFunction) =
-        [ for block in function'.Blocks do
-              for instruction in block.Instructions do
-                  yield! MirInstruction.values instruction
-
-                  match MirInstruction.argumentWindow instruction with
-                  | Some(_, Some value) -> yield value
-                  | _ -> ()
-
-              yield! MirTerminator.blockValues block.Terminator ]
-
     // The order in which a function's values share objects: each value in a deterministic walk is
     // numbered on first visit and named by that number on a later one. Two structurally equal
     // function lists with equal digests share exactly alike; analyses keyed by value identity
@@ -3644,32 +3632,13 @@ module internal MirFlowVerification =
 
         for function' in functions do
             order.Add -2
-            functionValues function' |> List.iter visit
+            MirFacts.functionValues function' |> List.iter visit
 
         order
         |> Seq.map string
         |> String.concat ","
         |> ContentHash.ofString
         |> ContentHash.value
-
-    // The closures a function creates: the rows its body reads may walk (Recovery), so their whole
-    // rows enter its key.
-    let private createdClosures (function': MirFunction) =
-        let found = HashSet<FunctionId>()
-        let pending = Stack<MirValue>()
-
-        for root in functionValues function' do
-            pending.Push root
-
-            while pending.Count > 0 do
-                let value = pending.Pop()
-
-                MirValue.closedThunkTarget value |> Option.iter (found.Add >> ignore)
-
-                for child in MirValue.children value do
-                    pending.Push child
-
-        found |> Seq.sort |> Seq.toList
 
     /// The fingerprint of the catalogs every SemanticGeneric function's verification reads besides its
     /// own slice: the body-free FlowEnvironment and the borrow environment. It forces the shared
@@ -3720,7 +3689,7 @@ module internal MirFlowVerification =
         let families = family.Families
         let mutable computed = false
 
-        let closures = createdClosures function'
+        let closures = MirFacts.createdClosures function'
 
         let closureRows =
             closures |> List.map (fun target -> Map.tryFind target context.Types.Functions)

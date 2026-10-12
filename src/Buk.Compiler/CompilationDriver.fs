@@ -630,8 +630,10 @@ type internal CompilationDriver
 
         value
 
+    // Lowering and contract inference own the summary scheduler's substitution catalog, so a
+    // transient Contracts(scc) product folds its work into this phase (ruling R95).
     let generic shape =
-        phase "MirGeneric" [ shapeName shape ] (fun product ->
+        phaseWith QueryTransience.Scope "MirGeneric" [ shapeName shape ] (fun product ->
             hirVerified shape
             |> Result.bind (fun hir ->
                 inputs.Verification.Force()
