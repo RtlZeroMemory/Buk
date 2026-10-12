@@ -8,8 +8,9 @@ partitions, symbols, ABI and cleanup budget. Scope/order: T5.7, T5.4, T5.5.
 CS-NATIVE1/CS-NATIVE2, DS1, Sprint 4 R73/R100/R121 and Sprint 5 S5-R1/R3/R4/R5.
 
 Phase A is accepted; GO authorizes T5.7 then T5.4. T5.7 is measured below;
-T5.4/T5.5 remain open. Generation2's production migration and20-test smoke are
-recorded below; broader native/parity/cleanup and member clearance remain open.
+T5.4/T5.5 remain open. Generation3 adds actual image/work/store proof and passing
+whole corpus/numeric/check records below; final native/parity/cleanup and member
+clearance remain open.
 Evidence will name this worktree's assemblies, exact commit, commands, TRX
 executed counts and raw reports. Timings are indicative on a shared machine.
 
@@ -64,14 +65,14 @@ executed counts and raw reports. Timings are indicative on a shared machine.
 | Row | Selection / acceptance | Disposition | Evidence |
 | --- | --- | --- | --- |
 | E1 | Native suites, runtime and cleanup outcomes | open | TRX executed classes/counts and exact assembly |
-| E2 | Whole corpus | open | Through heavy wrapper; no edited inputs during run |
+| E2 | Whole corpus | done | g3-corpus-01:4820/4820,0skips (4791corpus+27headers+host+native-library count), TRX4b53cb969a734ad1bc5fb6ff7e48306e, own assembly/heavy wrapper |
 | E3 | Category=PerfParity | open | Goldens change only under attributed partition ruling |
 | E4 | Category=IncrementalParity | open | Fresh oracle, exact outputs/work/capacity |
 | E5 | Slice=architecture and FactProducerGate | open | New owner/sealed boundary assertions |
-| E6 | Strict numeric policy | open | Grants after rebuild; Production mirWork 5,344,379 unless ruled work removal |
+| E6 | Strict numeric policy | done | Fresh private grants then g3-numeric.json:strict/compliant true,39sources,0violations, mirWork5344379/distinct1019595 unchanged; SHA256 cb7fb0d76c29adfed057cac2f53b9915aa49a41a816717feb54f738e79500c70 |
 | E7 | Relevant M5 pathology fixtures | open | Native-phase price and no-regression evidence; known failures retained |
 | E8 | Host bsum/50k private-edit before/after | open | scale -ViaHost, A/B N >=5, one heavy run at a time |
-| E9 | check | done | g3-check-01.log passes truth, format, build,33 architecture facts, architecture/locks/scalars/diff; later code deltas require another check |
+| E9 | check | done | g3-check-01/02.log pass truth, format, build,33 architecture facts, architecture/locks/scalars/diff;02 includes all final fixture deltas |
 | E10 | Final affected evidence | open | test -Affected or coordinator-authorized integration pre-check |
 | E11 | READY identity and pushed branch | open | Every row evidence-backed; tree identity; branch then frozen |
 
@@ -247,13 +248,53 @@ cap2 and MSBUILDDISABLENODEREUSE1; owning heavy runs use the existing wrapper.
 Raw logs and harness TRX summaries are under `.buk/parts/g3-*`; original failures
 remain. Initial fixture additions also exposed two F# overload annotations,
 repaired before executing their probes; failed build logs are preserved. Every
-successful rebuild reports0warnings/errors. Native broad/corpus/parity/numeric/
-and READY remain open. The g3 check checkpoint passes truth/format/build,33
+successful rebuild reports0warnings/errors. Final native/parity qualification and READY
+remain open. The g3 check checkpoint passes truth/format/build,33
 architecture facts, architecture/locks/scalars/diff; its raw log is preserved.
 T5.5 still awaits the exact reviewed BUDGET
 integration commit; whole-unit codegen identities are conservative, not sliced
 cache completion. FRONT5 retains immutable payload sharing/lifecycle ownership.
 No KILL, deferral, independent cache mechanism, golden refresh or default switch.
+
+The subsequent broad native/LLVM/store/architecture selection at13bdb4ca ran
+1455,1382passed/73failed/0skipped (TRX0dba95aa). Failures comprise69 controlling
+parent-output goldens (NativeOutput23,ImportFacts27,WireClosure17,InterfaceRequest2)
+and4 remaining fixture assumptions. Goldens remain unchanged and require complete
+R4 classification/final combined consolidation; their failure is not clearance.
+The4 fixtures now enumerate/copy complete ordered library partitions, retain exact
+two-object counts for the small model/adapter libraries, recognize external native
+function definitions in the HashState seed oracle, and permit an identified-type
+numeric suffix while preserving exact StringView layout/literal bytes/runtime.
+Captured ignored IR proves `%buk_string_view.0 = type { ptr, i64 }`. The original
+StringView assertion remained controlling during capture;5/6 passed in that run
+(TRX1435a02d). Final focused fixture recheck6/6,0skips (TRX5c845a82) passes the
+seed-policy native oracle, source-free nested Thread handle consumption and UTF-8
+execution. No production change followed13bdb4ca; these are consumer assertions.
+
+Whole corpus plus the strengthened small-library count fact then passed4820/4820,
+0skips (TRX4b53cb96):4791 corpus cases,27 header cases,1 corpus-host fact and1
+native library fact. Inputs stayed frozen throughout every run. Exact failed-test
+names/messages are preserved in `.buk/parts/g3-native-broad-01-failures.json`,
+with harness summaries/raw logs alongside. `.buk/parts/g3-native-key-research.md`
+records actual current identity reads and required compiler/native-toolchain lease
+and MIR5 slice seams without adding a cache or retention mechanism. LiveR30-R32
+are read; no BUDGET integration rebase or naked-root flight API was adopted.
+
+Fresh private grants passed after the compiler rebuild (one grant pass,20 prepared
+lib packages). Strict Production numeric policy then passed39 sources,0 violations,
+mirWork5344379 and distinct1019595 exactly unchanged. `.buk/parts/g3-numeric.json`
+SHA256 is cb7fb0d76c29adfed057cac2f53b9915aa49a41a816717feb54f738e79500c70.
+The raw grants/numeric log is preserved; BUK_VERIFY was absent, and cache/key
+directories are private under this worktree. LiveR33-R34 are also read; retained
+MIR maps/current-validity remain MIR5's owners, with no copied or competing seam.
+
+LiveR35-R42 are read and recorded verbatim in the successor handoff. R42 orders
+rotation after this current proof/check/record boundary: no next sliced-cache/T5.5
+task or rebase starts here. Final check02 passes all cheap gates and33 architecture
+facts; branch is committed/pushed before ROTATED. Current69 native parent golden
+failures remain preserved until final combined INT proof/consolidation. All other
+open rows keep their explicit contract/evidence requirements; this checkpoint is
+not READY, completed T5.4/T5.5, or clearance.
 
 ## Generation 1 rotation
 
