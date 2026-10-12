@@ -1,12 +1,13 @@
 # BUDGET: accepted WorkerBudget contract
 
-S5-R6 fixes worker accounting, R7 extracts work recording; S5-R32 corrects cyclic publication.
-
-## Exact API (Buk.Base, WorkerBudget.fs)
+R6/R7 fix accounting/recording; R32 corrects cyclic publication; R40/R43 fix depth/lifetime.
 
 ```fsharp
 [<RequireQualifiedAccess>]
 type WorkerFlightResult<'T> = Complete of 'T | NeedsCanonicalResolution
+type WorkerFlightStep<'K,'T> = Complete of 'T | Demand of WorkerFlightDemand<'K,'T>
+and WorkerFlightTask<'K,'T> = { Advance: 'T option -> WorkerFlightStep<'K,'T>; Dispose: unit -> unit }
+and WorkerFlightDemand<'K,'T> // opaque owner/scope/parent-generation suspension
 type WorkerBudget =
     member Capacity: int
     member Active: int
@@ -17,9 +18,9 @@ type WorkerBudget =
     member Await: CancellationToken * Task<'T> -> 'T
     member SingleFlight: IComparer<'K> * ('K list -> 'T) -> WorkerSingleFlight<'K,'T>
 type WorkerSingleFlight<'K,'T> =
-    member Capture: CancellationToken * 'K * (unit -> 'T) -> WorkerFlightResult<'T>
-    member Resolve: CancellationToken * 'K * (unit -> 'T) -> 'T
-    member Demand: CancellationToken * 'K * (unit -> 'T) -> 'T
+    member Capture: CancellationToken * 'K * (unit -> WorkerFlightTask<'K,'T>) -> WorkerFlightResult<'T>
+    member Resolve: CancellationToken * 'K * (unit -> WorkerFlightTask<'K,'T>) -> 'T
+    member Demand: CancellationToken * 'K * (unit -> WorkerFlightTask<'K,'T>) -> WorkerFlightStep<'K,'T>
 module WorkerBudget =
     val create: int -> int -> WorkerBudget
     val shared: WorkerBudget
@@ -33,21 +34,22 @@ Acquire is synchronous/same-thread; nested scopes reuse permits, child tasks nev
 Map returns canonical slots, drains work and selects thrown errors in input order; nested Map
 runs inline. Await/joins surrender and restore permits before enclosing catch/finally resumes.
 
-Capture/Resolve are live root scopes; Demand is dependency-only. Parallel captures may share
-complete acyclic flights. A cycle marks its actual flights and incoming active consumers pending,
-using the same graph's iterative reverse walk. A private owner-matched signal unwinds opaque
-callbacks into NeedsCanonicalResolution; no domain cycle callback/T or successful pending flight
-publishes, even after a swallowed signal. Edges name flight instances, excluding retired retries.
-Root/mode overlap and escaped/undrained child scopes refuse. Failures/cancellation release;
-canceled waiters preserve owners. Successful request-local coordination is not retained products.
+Capture/Resolve own iterative private frame stacks in the same request-local registry/graph.
+Advance(None) starts once; Advance(Some child) resumes once per consumed dependency, without
+callback replay or CLR depth. Demand issues a live owner/parent-generation single-use step;
+Unused/reused/escaped/foreign/wrong-parent steps refuse; one ambient guard spans registries/budgets and rejects inherited live/stale roots.
+Child Task/Map constructs ordered steps only. Dispose runs once before success or during full
+iterative cleanup; edges live through Dispose until parent resume. Original failure/cancel wins;
+real Dispose failure outranks private cycle interruption. Waiter cancel preserves the owner.
 
 The caller drains captures, then visits canonical roots through its existing Query owner.
-Resolve receives a fresh private factory; it replaces pending cells in the same registry and
-invokes the domain cycle callback in canonical demand order. Internal RunCanonical keeps nested
-Map canonical within that resolution, including inherited child contexts; unrelated work remains
-parallel. Generic Map performs no hidden replay. Complete acyclic dependencies retain full
-read/work receipts. Interrupted private prefixes discard reads/charges/diagnostics/counters;
-only resolved products replay work, preserving terminal work and first capacity crossings.
+Cycles mark actual flights and active incoming consumers pending iteratively; Capture returns
+NeedsCanonicalResolution without a domain callback/T, even after swallowed control signals.
+Resolve replaces pending cells with fresh private tasks and alone calls the domain cycle owner.
+RunCanonical flows to child contexts; generic Map stays unchanged, unrelated work parallel.
+Pending/cancel/live checks after Dispose suppress T. Complete children retain safe immutable
+read/work/diagnostic receipts; interrupted prefixes discard. Query alone merges terminal traces
+and replays their work at original demand sites, preserving exact first capacity crossings.
 
 QueryWorkRecorder.Record(limit,maximum,amount,calls,distinct) and Take():WorkCharge list preserve
 the displaced collector; one private capture owns a recorder. QueryExecutor alone decides
@@ -55,5 +57,4 @@ capacity/admission/fingerprint/publication; its old collector is deleted.
 BuildRequest/CompilationWork/DriverInputs/session carry one Workers/Jobs owner, without keying
 it. Root phase compute envelopes remain inside Evaluate. Backend entries take the same budget
 and cancellation; LlvmModule owns acquisition and native cleanup. nativeEmissionGate is deleted.
-Context/module/machine/options/buffer/builders/cleanup are local; target init is thread-safe lazy.
-KILL: any concurrent LLVM corruption. No timing saving is claimed; partition/gate prices are INT's.
+Native handles/cleanup are local; target init is thread-safe lazy. KILL: concurrent LLVM corruption; no timing saving claimed (prices INT's).

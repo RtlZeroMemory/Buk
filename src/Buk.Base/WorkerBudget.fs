@@ -23,22 +23,70 @@ type WorkerFlightResult<'T> =
     | Complete of 'T
     | NeedsCanonicalResolution
 
+[<RequireQualifiedAccess>]
+type WorkerFlightStep<'K, 'T> =
+    | Complete of 'T
+    | Demand of WorkerFlightDemand<'K, 'T>
+
+and WorkerFlightTask<'K, 'T> =
+    { Advance: 'T option -> WorkerFlightStep<'K, 'T>
+      Dispose: unit -> unit }
+
+/// A live parent issues this opaque, single-use suspension; only its root driver consumes it.
+and [<Sealed>] WorkerFlightDemand<'K, 'T>
+    internal
+    (
+        owner: obj,
+        root: obj,
+        parent: obj,
+        cancellation: CancellationToken,
+        key: 'K,
+        create: unit -> WorkerFlightTask<'K, 'T>
+    ) =
+    let mutable root = root
+    let mutable parent = parent
+    let mutable factory = Some create
+    member internal _.Owner = owner
+    member internal _.Root = root
+    member internal _.Parent = parent
+    member internal _.Cancellation = cancellation
+    member internal _.Key = key
+    member internal _.Factory = factory
+
+    member internal _.Discard() =
+        root <- null
+        parent <- null
+        factory <- None
+
 [<ReferenceEquality>]
 type private WorkerFlight<'K, 'T> =
     { Key: 'K
       Completion: TaskCompletionSource<'T>
       Children: Dictionary<WorkerFlight<'K, 'T>, int>
       Parents: Dictionary<WorkerFlight<'K, 'T>, int>
+      Issued: HashSet<WorkerFlightDemand<'K, 'T>>
       mutable Running: bool
+      mutable Closing: bool
       mutable Pending: bool }
 
 type private WorkerDemandScope =
     { Canonical: bool
       mutable Live: bool
-      mutable Active: int }
+      Issued: HashSet<obj> }
 
-// Opaque synchronous dependency callbacks cannot return an unfinished T. This private,
-// owner-matched signal unwinds them to Capture's typed outcome, never to a source diagnostic.
+type private WorkerFlightFrame<'K, 'T> =
+    { Flight: WorkerFlight<'K, 'T>
+      Owns: bool
+      Cancellation: CancellationToken
+      Path: WorkerFlight<'K, 'T> list
+      Attached: (WorkerFlight<'K, 'T> * WorkerFlight<'K, 'T>) option
+      Cycle: 'K list option
+      mutable Factory: (unit -> WorkerFlightTask<'K, 'T>) option
+      mutable Task: WorkerFlightTask<'K, 'T> option
+      mutable Input: 'T option
+      mutable ResumeEdge: (WorkerFlight<'K, 'T> * WorkerFlight<'K, 'T>) option }
+
+// Faulted pending promises interrupt waiters at this owner's typed Capture boundary.
 type private WorkerCycleInterrupted(owner: obj) =
     inherit Exception("unfinished cyclic compiler work")
     member _.Owner = owner
@@ -46,6 +94,9 @@ type private WorkerCycleInterrupted(owner: obj) =
 /// One counting owner; production callers use WorkerBudget.shared, tests may inject an isolated owner.
 [<Sealed>]
 type WorkerBudget internal (capacity: int) =
+    // Logical root entry spans registries and budget instances. Children inherit the marker
+    // even after their parent closes; independent external execution contexts stay concurrent.
+    static let flightRoot = AsyncLocal<bool>()
     let permits = new SemaphoreSlim(capacity, capacity)
     let lease = new ThreadLocal<WorkerLease option>(fun () -> None)
     let batchDepth = new ThreadLocal<int>(fun () -> 0)
@@ -80,6 +131,21 @@ type WorkerBudget internal (capacity: int) =
                 acquire CancellationToken.None
                 state.Owned <- true
         | _ -> action ()
+
+    member internal _.EnterFlightRoot() : IDisposable =
+        let prior = flightRoot.Value
+
+        if prior then
+            invalidOp "a flight root cannot be nested inside an inherited flight scope"
+
+        flightRoot.Value <- true
+        let mutable disposed = false
+
+        { new IDisposable with
+            member _.Dispose() =
+                if not disposed then
+                    disposed <- true
+                    flightRoot.Value <- prior }
 
     member _.Capacity = capacity
     member _.Active = Volatile.Read(&active)
@@ -216,7 +282,6 @@ and [<Sealed>] WorkerSingleFlight<'K, 'T> internal (budget: WorkerBudget, compar
     let scope = AsyncLocal<WorkerDemandScope option>()
     let path = AsyncLocal<WorkerFlight<'K, 'T> list>()
     let mutable captures = 0
-    let mutable demands = 0
     let mutable resolving = false
 
     let interrupt () = raise (WorkerCycleInterrupted owner)
@@ -308,131 +373,263 @@ and [<Sealed>] WorkerSingleFlight<'K, 'T> internal (budget: WorkerBudget, compar
                     if parent.Running then
                         pending.Enqueue parent
 
-    let activeScope () =
+    let validate current (frame: WorkerFlightFrame<'K, 'T>) (rootCancellation: CancellationToken) =
+        rootCancellation.ThrowIfCancellationRequested()
+        frame.Cancellation.ThrowIfCancellationRequested()
+
         lock gate (fun () ->
-            match scope.Value with
-            | Some current when current.Live ->
-                current.Active <- current.Active + 1
-                demands <- demands + 1
-                current
-            | _ -> invalidOp "a dependency demand requires a live Capture or Resolve scope")
+            if not current.Live then
+                invalidOp "a demand escaped its root scope"
 
-    let demand (cancellation: CancellationToken) (key: 'K) (compute: unit -> 'T) =
-        cancellation.ThrowIfCancellationRequested()
-        let currentScope = activeScope ()
-        let prior = if isNull (box path.Value) then [] else path.Value
-        let parent = List.tryHead prior
-        let mutable attached = None
-        let mutable owned = None
+            if frame.Flight.Pending then
+                interrupt ())
 
-        try
-            try
-                let flight, owns, detected =
-                    lock gate (fun () ->
-                        match parent with
-                        | Some parent when parent.Pending && not currentScope.Canonical -> interrupt ()
+    let invoke (frame: WorkerFlightFrame<'K, 'T>) cancellation action =
+        budget.Run(
+            cancellation,
+            fun () ->
+                let prior = path.Value
+                path.Value <- frame.Path
+
+                try
+                    action ()
+                finally
+                    path.Value <- prior
+        )
+
+    // Creating a frame does no user work. Its edge remains live until the result resumes
+    // the parent or cleanup unwinds it; frames, rather than CLR calls, hold dependency depth.
+    let createFlight current cancellation key create parent prior =
+        lock gate (fun () ->
+            let flight, owns =
+                match flights.TryGetValue key with
+                | true, flight when not (flight.Pending && current.Canonical) -> flight, false
+                | _ ->
+                    let flight =
+                        { Key = key
+                          Completion = TaskCompletionSource<'T>(TaskCreationOptions.RunContinuationsAsynchronously)
+                          Children = Dictionary()
+                          Parents = Dictionary()
+                          Issued = HashSet()
+                          Running = true
+                          Closing = false
+                          Pending = false }
+
+                    flights[key] <- flight
+                    flight, true
+
+            let attached, detected =
+                match parent with
+                | Some parent when not flight.Completion.Task.IsCompleted ->
+                    addEdge parent flight
+                    Some(parent, flight), findCycle parent flight
+                | _ -> None, None
+
+            if not current.Canonical then
+                match detected with
+                | Some nodes -> markPending nodes
+                | None when flight.Pending ->
+                    match parent with
+                    | Some parent -> markPending [ parent ]
+                    | None -> ()
+                | None -> ()
+
+            { Flight = flight
+              Owns = owns
+              Cancellation = cancellation
+              Path = flight :: prior
+              Attached = attached
+              Cycle =
+                if current.Canonical then
+                    Option.map cycleKeys detected
+                else
+                    None
+              Factory = if owns then Some create else None
+              Task = None
+              Input = None
+              ResumeEdge = None })
+
+    let attachDemand current frame (request: WorkerFlightDemand<'K, 'T>) =
+        lock gate (fun () ->
+            if
+                isNull (box request)
+                || not (obj.ReferenceEquals(request.Owner, owner))
+                || not (obj.ReferenceEquals(request.Root, current))
+                || not (obj.ReferenceEquals(request.Parent, frame.Flight))
+                || not current.Live
+            then
+                invalidOp "a demand descriptor requires its issuing live parent and owner"
+
+            match request.Factory with
+            | None -> invalidOp "a demand descriptor can be consumed only once"
+            | Some create ->
+                request.Cancellation.ThrowIfCancellationRequested()
+                frame.Flight.Issued.Remove request |> ignore
+                current.Issued.Remove(box request) |> ignore
+                request.Discard()
+                createFlight current request.Cancellation request.Key create (Some frame.Flight) frame.Path)
+
+    let discardIssued current (flight: WorkerFlight<'K, 'T>) =
+        for request in flight.Issued do
+            current.Issued.Remove(box request) |> ignore
+            request.Discard()
+
+        flight.Issued.Clear()
+
+    let disposeFrame frame =
+        match frame.Task with
+        | Some task ->
+            // Consume ownership before calling cleanup, including when cleanup itself throws.
+            frame.Task <- None
+            invoke frame CancellationToken.None task.Dispose
+        | None -> ()
+
+    let detachFrame frame =
+        match frame.Attached with
+        | Some(parent, child) -> removeEdge parent child
+        | None -> ()
+
+        match frame.ResumeEdge with
+        | Some(parent, child) -> removeEdge parent child
+        | None -> ()
+
+        frame.ResumeEdge <- None
+
+    let finishFrame current frame (rootCancellation: CancellationToken) value =
+        if frame.Owns then
+            lock gate (fun () ->
+                frame.Flight.Closing <- true
+
+                if frame.Flight.Issued.Count <> 0 then
+                    invalidOp "a task returned with unconsumed child demands")
+
+            disposeFrame frame
+
+            lock gate (fun () ->
+                if not current.Live then
+                    invalidOp "a demand escaped its root scope"
+
+                rootCancellation.ThrowIfCancellationRequested()
+                frame.Cancellation.ThrowIfCancellationRequested()
+
+                if frame.Flight.Pending then
+                    interrupt ()
+
+                frame.Flight.Running <- false
+                frame.Flight.Completion.SetResult value)
+
+    let unwindFrames current (frames: ResizeArray<WorkerFlightFrame<'K, 'T>>) error =
+        let mutable primary = ExceptionDispatchInfo.Capture error
+
+        lock gate (fun () ->
+            for frame in frames do
+                if frame.Owns then
+                    frame.Flight.Closing <- true)
+
+        for index in frames.Count - 1 .. -1 .. 0 do
+            let frame = frames[index]
+
+            if frame.Owns then
+                try
+                    disposeFrame frame
+                with cleanup ->
+                    match primary.SourceException with
+                    | :? WorkerCycleInterrupted as signal when obj.ReferenceEquals(signal.Owner, owner) ->
+                        primary <- ExceptionDispatchInfo.Capture cleanup
+                    | _ -> ()
+
+        lock gate (fun () ->
+            for index in frames.Count - 1 .. -1 .. 0 do
+                let frame = frames[index]
+
+                if frame.Owns then
+                    let flight = frame.Flight
+                    flight.Running <- false
+                    discardIssued current flight
+
+                    if not flight.Pending then
+                        match flights.TryGetValue flight.Key with
+                        | true, present when obj.ReferenceEquals(present, flight) ->
+                            flights.Remove flight.Key |> ignore
                         | _ -> ()
 
-                        let flight, owns =
-                            match flights.TryGetValue key with
-                            | true, flight when not (flight.Pending && currentScope.Canonical) -> flight, false
-                            | _ ->
-                                let flight =
-                                    { Key = key
-                                      Completion =
-                                        TaskCompletionSource<'T>(TaskCreationOptions.RunContinuationsAsynchronously)
-                                      Children = Dictionary()
-                                      Parents = Dictionary()
-                                      Running = true
-                                      Pending = false }
+                    flight.Completion.TrySetException primary.SourceException |> ignore
+                    flight.Completion.Task.Exception |> ignore
 
-                                flights[key] <- flight
-                                owned <- Some flight
-                                flight, true
+                detachFrame frame)
 
-                        let detected =
-                            match parent with
-                            | Some parent when not flight.Completion.Task.IsCompleted ->
-                                addEdge parent flight
-                                attached <- Some(parent, flight)
-                                findCycle parent flight
-                            | _ -> None
+        primary.Throw()
 
-                        if not currentScope.Canonical then
-                            match detected with
-                            | Some nodes -> markPending nodes
-                            | None when flight.Pending ->
-                                match parent with
-                                | Some parent -> markPending [ parent ]
-                                | None -> ()
-                            | None -> ()
+    let runRoot current (cancellation: CancellationToken) key create =
+        let frames = ResizeArray<WorkerFlightFrame<'K, 'T>>()
+        frames.Add(createFlight current cancellation key create None [])
+        let mutable result = None
 
-                        flight, owns, detected)
+        try
+            while frames.Count > 0 do
+                let frame = frames[frames.Count - 1]
+                validate current frame cancellation
 
-                match detected with
-                | Some nodes when currentScope.Canonical -> cycle (cycleKeys nodes)
-                | _ when flight.Pending -> interrupt ()
-                | _ when not owns -> budget.Await(cancellation, flight.Completion.Task)
-                | _ ->
-                    let result =
-                        budget.Run(
-                            cancellation,
-                            fun () ->
-                                path.Value <- flight :: prior
+                lock gate (fun () ->
+                    match frame.ResumeEdge with
+                    | Some(parent, child) -> removeEdge parent child
+                    | None -> ()
 
-                                try
-                                    compute ()
-                                finally
-                                    path.Value <- prior
-                        )
+                    frame.ResumeEdge <- None)
 
-                    lock gate (fun () ->
-                        cancellation.ThrowIfCancellationRequested()
+                let step =
+                    match frame.Cycle with
+                    | Some keys -> WorkerFlightStep.Complete(invoke frame frame.Cancellation (fun () -> cycle keys))
+                    | None when not frame.Owns ->
+                        let value =
+                            if cancellation = frame.Cancellation || not cancellation.CanBeCanceled then
+                                budget.Await(frame.Cancellation, frame.Flight.Completion.Task)
+                            elif not frame.Cancellation.CanBeCanceled then
+                                budget.Await(cancellation, frame.Flight.Completion.Task)
+                            else
+                                use linked =
+                                    CancellationTokenSource.CreateLinkedTokenSource(cancellation, frame.Cancellation)
 
-                        if not currentScope.Live then
-                            invalidOp "a demand escaped its root scope"
+                                budget.Await(linked.Token, frame.Flight.Completion.Task)
 
-                        if flight.Pending then
-                            interrupt ()
+                        WorkerFlightStep.Complete value
+                    | None ->
+                        let task =
+                            match frame.Task with
+                            | Some task -> task
+                            | None ->
+                                let create = Option.get frame.Factory
+                                frame.Factory <- None
+                                let task = invoke frame frame.Cancellation create
+                                frame.Task <- Some task
+                                validate current frame cancellation
+                                task
 
-                        if prior.IsEmpty && currentScope.Active <> 1 then
-                            invalidOp "a root returned before its child demands drained"
+                        invoke frame frame.Cancellation (fun () -> task.Advance frame.Input)
 
-                        flight.Running <- false
-                        flight.Completion.SetResult result)
+                validate current frame cancellation
 
-                    result
-            with error ->
-                match owned with
-                | Some flight ->
-                    lock gate (fun () ->
-                        flight.Running <- false
+                match step with
+                | WorkerFlightStep.Demand request -> frames.Add(attachDemand current frame request)
+                | WorkerFlightStep.Complete value ->
+                    finishFrame current frame cancellation value
+                    frames.RemoveAt(frames.Count - 1)
 
-                        if not flight.Pending then
-                            match flights.TryGetValue key with
-                            | true, present when obj.ReferenceEquals(present, flight) -> flights.Remove key |> ignore
-                            | _ -> ()
+                    if frames.Count = 0 then
+                        result <- Some value
+                    else
+                        let parent = frames[frames.Count - 1]
+                        parent.Input <- Some value
+                        parent.ResumeEdge <- frame.Attached
 
-                        flight.Completion.TrySetException error |> ignore
-                        flight.Completion.Task.Exception |> ignore)
-                | None -> ()
-
-                reraise ()
-        finally
-            lock gate (fun () ->
-                match attached with
-                | Some(parent, child) -> removeEdge parent child
-                | None -> ()
-
-                currentScope.Active <- currentScope.Active - 1
-                demands <- demands - 1)
+            Option.get result
+        with error ->
+            unwindFrames current frames error
+            Unchecked.defaultof<'T>
 
     let startScope canonical =
         lock gate (fun () ->
-            if scope.Value.IsSome then
-                invalidOp "Capture and Resolve are root operations, not nested demands"
-
-            if resolving || (canonical && (captures <> 0 || demands <> 0)) then
+            if resolving || (canonical && captures <> 0) then
                 invalidOp "canonical resolution requires drained captures and exclusive ownership"
 
             if canonical then
@@ -443,7 +640,7 @@ and [<Sealed>] WorkerSingleFlight<'K, 'T> internal (budget: WorkerBudget, compar
             let current =
                 { Canonical = canonical
                   Live = true
-                  Active = 0 }
+                  Issued = HashSet() }
 
             scope.Value <- Some current
             current)
@@ -458,21 +655,45 @@ and [<Sealed>] WorkerSingleFlight<'K, 'T> internal (budget: WorkerBudget, compar
             else
                 captures <- captures - 1
 
-            if current.Active <> 0 then
-                invalidOp "a root scope closed with undrained child demands")
+            if current.Issued.Count <> 0 then
+                invalidOp "a root scope closed with unconsumed child demands")
 
-    member _.Demand(cancellation: CancellationToken, key: 'K, compute: unit -> 'T) : 'T =
-        demand cancellation key compute
+    member _.Demand
+        (cancellation: CancellationToken, key: 'K, create: unit -> WorkerFlightTask<'K, 'T>)
+        : WorkerFlightStep<'K, 'T> =
+        cancellation.ThrowIfCancellationRequested()
+
+        lock gate (fun () ->
+            match scope.Value, path.Value with
+            | Some current, parent :: _ when current.Live && parent.Running && not parent.Closing ->
+                if parent.Pending then
+                    interrupt ()
+
+                if not current.Canonical then
+                    match flights.TryGetValue key with
+                    | true, child when child.Pending ->
+                        markPending [ parent ]
+                        interrupt ()
+                    | _ -> ()
+
+                let request = WorkerFlightDemand(owner, current, parent, cancellation, key, create)
+                parent.Issued.Add request |> ignore
+                current.Issued.Add(box request) |> ignore
+                WorkerFlightStep.Demand request
+            | _ -> invalidOp "a dependency demand requires a live Capture or Resolve parent")
 
     /// Compute factories own fresh unpublished state. A cycle discards this attempt,
     /// including its prefix; the caller resolves it after every capture has drained.
-    member _.Capture(cancellation: CancellationToken, key: 'K, compute: unit -> 'T) : WorkerFlightResult<'T> =
+    member _.Capture
+        (cancellation: CancellationToken, key: 'K, create: unit -> WorkerFlightTask<'K, 'T>)
+        : WorkerFlightResult<'T> =
         cancellation.ThrowIfCancellationRequested()
+        use ambient = budget.EnterFlightRoot()
         let current = startScope false
 
         try
             try
-                WorkerFlightResult.Complete(demand cancellation key compute)
+                WorkerFlightResult.Complete(budget.Run(cancellation, fun () -> runRoot current cancellation key create))
             with :? WorkerCycleInterrupted as signal when obj.ReferenceEquals(signal.Owner, owner) ->
                 cancellation.ThrowIfCancellationRequested()
                 WorkerFlightResult.NeedsCanonicalResolution
@@ -481,12 +702,13 @@ and [<Sealed>] WorkerSingleFlight<'K, 'T> internal (budget: WorkerBudget, compar
 
     /// The existing canonical query owner supplies a new private factory and owns
     /// receipts/publication. This scope only resolves unfinished coordination.
-    member _.Resolve(cancellation: CancellationToken, key: 'K, compute: unit -> 'T) : 'T =
+    member _.Resolve(cancellation: CancellationToken, key: 'K, create: unit -> WorkerFlightTask<'K, 'T>) : 'T =
         cancellation.ThrowIfCancellationRequested()
+        use ambient = budget.EnterFlightRoot()
         let current = startScope true
 
         try
-            budget.RunCanonical(cancellation, fun () -> demand cancellation key compute)
+            budget.RunCanonical(cancellation, fun () -> runRoot current cancellation key create)
         finally
             finishScope current
 

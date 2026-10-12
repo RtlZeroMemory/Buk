@@ -8,14 +8,37 @@ decision, its rationale and its implementation slice.
 
 ## 2026-10-13: unfinished cyclic worker captures (QUERY-CYCLE-RESOLUTION1)
 
-Decided by the coordinator under the owner's delegation, PERF-PARALLEL-001 S5-R32.
+Decided by the coordinator under the owner's delegation, PERF-PARALLEL-001 S5-R32,
+revised by S5-R40/S5-R43 after the actual synchronous-demand depth failure.
 Independent BUDGET-R1-01 proved that returning a domain cycle value from the closing
 worker wait edge changes canonical root outcomes with jobs 1 versus 2/8. Worker
 single-flight roots now use `Capture` and `Resolve`; `Demand` is dependency-only
 inside their live scopes. Cyclic captures and their active consumers remain unfinished,
 returning `WorkerFlightResult.NeedsCanonicalResolution` without a cycle callback,
 domain value or successful flight publication. A scope-matched private interruption
-unwinds opaque synchronous callbacks to that typed root outcome.
+unwinds pending waiters to that typed root outcome.
+
+The synchronous flight callback contract is replaced completely by explicit disposable
+continuations: WorkerFlightStep<K,T> is Complete T or Demand of opaque
+WorkerFlightDemand<K,T>; WorkerFlightTask<K,T> carries Advance:T option->step and
+Dispose:unit->unit. Capture/Resolve accept fresh task factories. Dependency-only Demand
+returns a single-use descriptor bound to its live owner, scope and actual parent generation;
+it never drives another flight. One iterative frame stack per root drives the same registry
+and graph. Advance(None) starts once and Advance(Some child) resumes once per completed
+dependency. Child Task/Map may construct ordered steps under inherited scope; unused,
+reused, escaped, foreign, competing or wrong-parent descriptors refuse publication.
+
+Each returned private task disposes once before success publication and on every
+unfinished/failure/cancel path. Edges remain active through child disposal until parent
+resume/unwind; pending/cancel/liveness is checked again immediately before publication.
+Cleanup drains completely: original real failure/cancellation wins, while real disposal
+failure outranks only private cycle interruption. A failed factory owns partial-creation
+cleanup. Old opaque unit->T flight overloads are removed; generic Map never replays effects.
+
+S5-R51 repairs root entry across sibling registries/budget instances with one private
+ambient AsyncLocal guard. Live inherited or stale closed child contexts refuse root
+entry before private work; outer close restores its prior context. Independent external
+contexts remain concurrent, with per-registry/generation descriptor validation unchanged.
 
 After captures drain, the existing canonical Query owner supplies fresh unpublished,
 disposable compute factories to resolve affected work in root/demand order. The same

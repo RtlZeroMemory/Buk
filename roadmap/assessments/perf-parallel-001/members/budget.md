@@ -221,3 +221,61 @@ of BUK_VERIFY. Logs and actual TRX summaries are under `.buk/budget-evidence/`.
 The deep/reordered rows were deliberately excluded to investigate independent
 boundaries safely. Neither selection clears the preserved 256-depth stack failure,
 the expanded contract, check, FIXED, review, integration, publication or S3.
+
+## BUDGET-g3 R40/R43/R51 owning continuation proof
+
+R40 replaces every opaque flight callback overload with WorkerFlightStep/Task and
+opaque single-use Demand descriptors. One iterative frame stack drives the same
+registry/graph; private factory, Advance and Dispose ownership never replay an
+arbitrary callback. Parent edges remain through child disposal until resume.
+Pending/cancel/live checks after disposal precede publication. R51 moves root entry
+to one ambient guard across all registries/budget instances, preserving independent
+external contexts. The 60-line design, decision row and existing architecture owner
+record this contract; no new executor, cache, production file or generic Map route.
+
+- Initial migrated source proof **51/51**, zero skips, TRX
+  `.buk/test-results/b189a552b887486fb4bb93d40e523b63/k3nig_NULLPTRXDE_2026-10-13_01_43_40_net10.0.trx`:
+  original P1, controlled/reversed roots, unchanged 64/256 oracle and all legacy rows.
+- Expanded R40/R43 proof **72/72**, zero skips, TRX
+  `.buk/test-results/86c3e669adcc4330a8b93b33e37ed53e/k3nig_NULLPTRXDE_2026-10-13_01_54_31_net10.0.trx`:
+  jobs1/2/8 at 4,096-deep acyclic/cyclic duplicate roots with exact factory/step/disposal
+  counts; factory/Advance/Dispose failure/cancel cleanup and retry; descriptor misuse;
+  child construction; blocked cycle disposal, cancellation during disposal; throwing
+  cleanup precedence; cycle-callback fail/cancel; distinct-token canceled waiter;
+  full shared reads/diagnostics/work after private scratch disposal and first crossings.
+- The sibling root guard's **failing-before 0/2**, zero skips, TRX
+  `.buk/test-results/60d876681f054b999463222985628a1d/k3nig_NULLPTRXDE_2026-10-13_02_02_34_net10.0.trx`:
+  changing registry or budget allowed nested root entry. Neither required refusal threw.
+  This is an owning contract failure, not infrastructure; its full log/summary is kept.
+- Final core **77/77**, zero skips, TRX
+  `.buk/test-results/974d70ca39114acb92efd46ff452d35d/k3nig_NULLPTRXDE_2026-10-13_02_07_28_net10.0.trx`:
+  includes repaired direct/child/cleanup roots across registries/budgets, stale child
+  contexts with zero started factories, and external overlapping roots (peak2/active0).
+- Final API selection **563/563**, zero skips, TRX
+  `.buk/test-results/4e90f2f0446847dcb45518177569924a/k3nig_NULLPTRXDE_2026-10-13_02_15_21_net10.0.trx`:
+  workers/query/architecture/FactProducerGate/CLI, real jobs1/2/8 emission rows,
+  configuration and host/request neighbors. All compiler/test inputs match final core.
+- Fresh `.buk/budget-evidence/numeric-g3/{cache,keys}` grants passed after one ordinary
+  grant pass and prepared twenty libraries. Strict Production numeric remains pending.
+
+All above runtime proofs name this worktree's Release assembly. Explicit job runs use
+heavy.ps1 -Slots1 with processor count uncapped and Production by absent BUK_VERIFY.
+Successful source/test builds report zero warnings/errors; format passed. TRX summaries
+and raw logs are in `.buk/budget-evidence/`. Test-authoring parse, Assert delegate, let-order,
+Task overload and lambda-indent failures are retained; they are compilation failures,
+not runtime proof. The corrected scope fixture uses named callbacks. No stack tuning,
+smaller depth fixture, generic delegate replay or golden update was used.
+
+The source mechanism and owning API are qualified at this checkpoint; native/parity,
+corpus, fresh strict numeric, final check and the same reviewer delta remain required.
+Affected rows remain open pending those obligations; no FIXED or review clearance yet.
+
+The subsequent native/parity run executed **1,579 passed / zero failed / zero skipped**
+but is **INVALID publication evidence**: the writer edited this matrix while tests were
+active, and the harness refused test evidence because tracked content changed. This is
+an evidence-authoring failure, not infrastructure or native clearance. Preserve TRX
+`.buk/test-results/5dddb1f36e1b48589aa1f0cac2e4c804/k3nig_NULLPTRXDE_2026-10-13_02_18_32_net10.0.trx`
+and `.buk/budget-evidence/budget-g3-native-parity.log`. Rerun the same selection with
+ALL tracked files frozen, including documents/records. The Release build stamp was
+retained; no code/test input changed and no assertion/golden is relaxed. Corpus,
+fresh strict numeric and final qualifying check remain open for the successor.
