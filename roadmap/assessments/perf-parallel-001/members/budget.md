@@ -71,3 +71,25 @@ before their former arguments. PackageCompilation.sessionFromSnapshot now return
 validating selected jobs before constructing a CompilerSession; every existing caller migrated.
 
 No numerical mirWork, native-suite, corpus, broad parity or check clearance is claimed yet.
+
+## Rotation checkpoint
+
+Implementation is committed/pushed at `c694d1402b5e6524db638f4e2fb560fb19a71a97`, code tree
+`74ec9ae459abb22da36e0e3eb6c4a00d85fdce12`, tracked content digest
+`c17893247b7f2254758832cd21133241efddca965d30587576676fe07803af36`.
+The coordinator ordered rotation after the clear 517 selection, before remaining packet proof.
+Native context sample `2026-10-12T19:15:24.036Z`: 277,513/354,350 (cached input included).
+No independent review, `check`, READY or integration clearance is implied by this checkpoint.
+
+Executed class audit of the 517 TRX includes QueryTests92, QueryWorkRecorderTests2,
+WorkerBudgetTests31, WorkerConfigurationTests6, WorkerEmissionTests4,
+WorkerBudgetArchitectureTests1, FactProducerGateTests28, CompilerCliTests129,
+RequestInputTests16 and CompileHostTests18. NumericPolicyTests143 are unit tests;
+they do not establish the separate Production mirWork command's 5,344,379 requirement.
+
+Successor: inspect the ignored `.buk/rotation/handoff-g2.md`, finish native suites, whole
+corpus, PerfParity/IncrementalParity, exact numeric policy, `check`, update every disposition,
+commit/push and report READY with harness identity. Follow S5-R5 for selections containing
+explicit jobs (heavy.ps1 -Slots 1, no DOTNET_PROCESSOR_COUNT), and ordinary two-slot wrapping
+for other heavy runs. The full pre-check, S3, review assignment and integration remain with
+the coordinator/INT. No owned host or test/build process remained at rotation inspection.
