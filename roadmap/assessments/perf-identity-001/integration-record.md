@@ -46,6 +46,7 @@ the member matrices (`members/<member>.md`, merged with each member).
 | 5 | SYNTAX (T4.2, T4.3 ID1, C3/C4/C5, ID1b) | `b0b80655` (tree `a15252cc`) | `38f3bdce` | `CompilerSession.fs` (R25: Parse moves into `DriverParse.parsePackage`), `QueryTests.fs` (parse-key assertion) | corpus 4,788/4,788; focused 1,035/1,302 with 267 decided golden rows; Scale 1/1, see [SYNTAX](#5-syntax) |
 | 6 | DIAG (T4.4 DS1, T4.11(f), T4.11(g)) | `529caafa` (tree `65e11fde`) | `85a516d7` | none textual; R42 test interaction `0b0ff9fc`; NR1 debt move `2cfd83f6` (R87) | corpus + sample 4,794/4,794; focused 781/996 = decided rows only; `harness-test` pass after `2cfd83f6`, see [DIAG](#6-diag) |
 | 7 | MIRID (T4.5 numbering, work capture) | `b5589458` (tree `79daaef6`) | `66963cc6` | `CompilationDriver.fs`, `CompilerSession.fs`, `PackageCompilation.fs`, `SourceFreeCompilation.fs` (R52 onto DRIVER's driver), `MirVerification.fs` (R53), `Buk.Mir.fsproj`, `compiler-architecture.json` (union), `QueryTests.fs` | corpus + sample + Native 5,862/5,935; focused 752/976; 10 undecided failures open, see [MIRID](#7-mirid) |
+| 10 | MIRQ (T4.8, T4.11(b), priced carries) | `6cc360ef` (tree `e604d574`) | `a4257ffd` | none; phase-1 records retained | combined READY union 7,740/7,740, see [MIRQ](#12-mirq-phase-2-merge) |
 
 ## 1. AUDIT
 
@@ -510,3 +511,36 @@ Changes from the other classes:
 - **R68**: 0.
 
 **Unclassified: 0. No defect found.**
+
+## 12. MIRQ phase-2 merge
+
+INT-g4 merged the exact frozen member head
+`6cc360ef249ce2a671224960561c954977df8543` (tree
+`e604d5748278aa50b6863c79a913f6313cc53423`) with `--no-ff` after fetching and
+verifying `origin/slice/perf-identity-001-mirq`. Merge commit
+`a4257ffdf348572ea07e1b4ed7bfaa97fb42aede`, combined tree
+`3a3379a416eb785681ab92f3b39d46ddbef14f8e`. There were no textual conflicts;
+the phase-1 records and 45 MIRQ paths coexist. No parity golden changed.
+
+The combined Release build passed (zero warnings/errors, 101.3 s); `grants`
+passed after that rebuild. The heavy-wrapped selection used process-local
+`DOTNET_PROCESSOR_COUNT=2` and `MSBUILDDISABLENODEREUSE=1`, with no compiler,
+test or tracked-document edits while it ran. This is post-merge interaction
+evidence, not the separately authorized full pre-check or S3.
+
+Selection: `Category=Corpus|Category=BorrowMatrixSample|FullyQualifiedName~MirVerifierTests|FullyQualifiedName~Hostile|Category=Native|Category=PerfParity|Slice=architecture|FullyQualifiedName~FactProducerGate|Category=MirFamily|FullyQualifiedName~QueryTests|FullyQualifiedName~FfiTests|FullyQualifiedName~MirWorkTests|FullyQualifiedName~AwaitFactTests|FullyQualifiedName~IncrementalParity|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~CompilerCliTests|FullyQualifiedName~ContractScheduleTests|FullyQualifiedName~SummaryProductionTests|FullyQualifiedName~VerificationPolicyTests`.
+
+Executed **7,740/7,740**, zero skipped, test interval 874.6 s; TRX
+`.buk/test-results/aff19f9f66934d318cb4f230b412152e/k3nig_NULLPTRXDE_2026-10-12_09_38_53_net10.0.trx`.
+`trx-summary` reports 14.5 min wall and 8,796 test-seconds. Counted classes:
+MirQueryFamily 19, Query 61, IncrementalParity 28 plus Scale 1,
+FactProducerGate 28, VerificationPolicy 14, NativeSymbol 3, ContractSchedule 5
+plus its parity case 1. The recursive-SCC reader regression and completed-callee
+neighbors pass on this tree; the member's failing-before proof remains in
+[MIRQ's matrix](members/mirq.md).
+
+R94-a needs no duplicate range-function resolution: MIRQ retains conservative
+absolute-range fingerprints and carries stable translation; FRONT2's
+`BodyReuse.encode/decode` remains the relativization owner. FRONT2 retention,
+aggregate work with its retained executor, R97/R113 candidate accounting, final
+diagnostics and the combined host indication remain integration obligations.
