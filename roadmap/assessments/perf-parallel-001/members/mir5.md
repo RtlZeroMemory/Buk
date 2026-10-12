@@ -41,13 +41,13 @@ two-slot wrapper, private stores and at most one heavy run from this member.
 | ID.0 | REPAIR prerequisite: extend the existing exhaustive MIR walk to semantic/function/block/header/cleanup/constant/unsafe/source identities | implemented-unverified | One MirIdentityRename owner, used by existing lowering/local allocation; shared BoundRewrite scalar/atomic/unsafe/extent/take leaves (S5-R10), exact FRONT5 BodyReuse visibility diff from `6defc961` (S5-R8). Focused 58/58; expanded identity/family/work/body-replay/PerfParity/architecture/FactProducer 707/707. Whole-corpus/numeric/final checks remain |
 | ID.transport | S5-R15 complete declaration FunctionKey transport through HIR/MIR and imported completion | implemented-unverified | Formatted/build PASS; own focused key/walk/family/work/BodyReuse/Std-key/architecture/FactProducer run 302/302, zero skips (TRX `c0881173019e40f08699e79f0c60a620`). Five new key facts cover distinct admitted import keys with equal name/LinkName, repeated/conflicting claims, generated/template/slot/shifted transport, actual generic source-deleted native42 and colliding-application relocation. The last failed before the owning repair (TRX `f515123c9a8945918cee0efd07190bc5`): application aliases must not relocate declaration keys. Raw metadata fingerprint classification remains under S5-R20; no golden recapture |
 | ID.metadata | S5-R20 exact e5cc0dda/current old-new root hashes and field classification | done (S5-R23 classification only) | Same 515 programs/rows at exact `e5cc0dda` and `c0b2beb0`: 415 complete authority/body hashes change, 100 unchanged, 0 missing/added/unmatched/unscoped. Every existing rank text matches after removal of exactly one added StableFunctionKeys field; complete added-field texts and all old/new hashes saved. All 410 baseline file goldens equal the canonical authority/body pair. Original controlling test baseline 1/1 pass, candidate 0/1 pass remains; broad 395 failures preserved. S5-R23 permits this attributed metadata transition, defers one consolidated refresh until the S5-R21 coordinate feature is separately classified. No current golden recapture or whole-member clearance |
-| ID.1 | NEW: total dense-to-stable maps, extending `MirIdentityRename` in `MirLocals.fs` | open | Every identity in retained MIR and its product metadata has a canonical owner; no implicit unchanged-ID fallback |
+| ID.1 | NEW: total dense-to-stable maps, extending MirIdentityRename | dependency(MIR5-g6; S5-R47) | S5-R39/R41 approve one immutable HirIdentityCatalog in Semantics; R48 approves declaration observations on existing typed walkers. Complete API/phase consumer/type-owner trace in [catalog contract](mir5-catalog-api.md); no catalog source or actual semantic-ID product reuse added in g5 |
 | ID.hir | S5-R25 sole typed raw-HIR identity/range walker | implemented-unverified (product integration open) | `HirIdentityRewrite.body` uses IdentityMapping and BoundRewrite leaves with one explicit work stack. Six facts assert exact semantic/header/pattern/cleanup/unsafe/await operands, observing/refusing callbacks, bound-to-HIR commuting and 20,000-node mixed trees/patterns. Final owning selection 409/409, zero skips, TRX `3ebd6077d813493598dc0fb342c49940`; includes existing HIR verification, body/store replay, MIR identity/families/work, Std keys and architecture/FactProducer. FRONT5 retains HIR scheduling/admission; stable normalization/replay wiring remains open |
 | ID.2 | Stable translation back into the current snapshot for lowering, contracts and verification | open | Shifted re-commit equals fresh MIR, diagnostics, work and admission |
 | ID.3 | NEW: function-local environment slices at `MirLowering`, `MirSummaryScheduler`, `MirFlowVerification` | open | Record all positive/absent reads and preserve fail-closed uncovered-read handling |
 | ID.4 | Declaration/body-relative positions through the existing `BodyReuse.encode/decode` owner (R94-a) | open | Imported/source/generated metadata shifts exactly; unsupported positions refuse reuse |
-| ID.coordinates | S5-R21 mirror the FRONT5-owned SourceCoordinates descriptor at HIR-to-MIR | implemented-unverified (R29 guard/classification open) | Copied only exact corrected source regions at FRONT5 `94b677852d9cbd273591b972a807776a1b762334`; matching UncheckedMir/MirLowering transport passes 12/12 focus, 529/529 neighbors and separate InterfaceRequest4/4. Generated/template/source-free/colliding-declaration descriptors and actual earlier-body edit HIR/local/range/MIR-sourcepoint translation equal fresh lowering. S5-R29 assigns the single retained-only producer guard to FRONT5; consume that settled seam before exact new-field classification and R23's consolidated refresh. Provisional whole-map alias rewrites remain forbidden; no second relativizer or fabricated origin |
-| ID.retention | S5-R16/R29 one-shot metadata and local-walk cost | dependency(FRONT5 guard); pricing open | Source trace shows SourceBodies/Spans/SourceCoordinates are retention inputs with no ordinary native/verifier reads. FRONT5 guards the existing BodyReuseInputs.Queries.Retained producer and empty-map construction; no new flag/signature/route. StableFunctionKeys aliases the same lazy programFunctionKeys consumed by every body's and slot's native StableKey, preserving mandatory validation. G4 must prove no one-shot products/source maps and exact outputs/work/admission, price incremental imported-key completion and extra local-only typed-walk reconstruction; no price or saving is claimed yet |
+| ID.coordinates | S5-R21/R37 guarded SourceCoordinates transport and S5-R46 exact field classification | done (metadata prerequisite only; product integration open) | Exact FRONT guard from 70284232 preserves mandatory keys and MIR/current owners; own focus60/60. Frozen ALL src+tests bbc289ef..ee5e0939:515 rows,415 complete hash changes,100 unchanged; exactly one new SourceCoordinates field,0 other/missing/added/unmatched/unscoped and prior c0b2 baseline mismatches. Original assertions0/1 on both captures remain. [Complete record and per-row hashes](mir5-coordinate-classification.md). No provisional recapture: final INT owns one consolidated update |
+| ID.retention | S5-R16/R29 one-shot metadata and local-walk cost | guard done; pricing open | Copied settled R37 retained-only Binding SourceBodies producer and HIR/import empty-map short circuit. One-shot raw maps/records and actual native/interface/work/diagnostic/admission parity pass; full fresh retained comparator uses an empty executor. Mandatory complete FunctionKeys producer remains. Incremental imported-key and extra local-only typed-walk prices remain open; no measured saving claimed |
 | ID.capability | S5-R33 expose the existing MIR family retention decision before identity preparation | implemented-unverified (product integration open) | `IMirFamilies.Retained` mirrors the existing `QueryExecutor.Retained` branch; in-place/unmetered false; all seven implementations migrated. Positive coordinate fixtures use independently empty retained observing binders and release them. Own focused 322/322, zero skips, TRX `20de8bf145e14eadb49ee237f4000cd7` includes explicit one-shot/retained/unmetered state assertions, six key/coordinate facts and existing query/family/work/FFI/raw-HIR neighbors. This does not implement stable products, certify the pending FRONT guard or claim zero metadata work |
 | ID.validity | S5-R34 forward the existing Query current-value validity callback through MIR families | implemented-unverified (actual maps/slices open) | Optional `current` forwarded only through `IMirFamilies.Product` and `QueryExecutor.EvaluateOrRaise` to existing `Evaluate.current`; no new validity algorithm or product table. Four adapter facts pass 4/4, no skips, TRX `0febaf89be2c4e52b396f35c6fe827c8`: one-shot/unmetered invoke no retained callbacks; positive/absent reads and unsupported-owner transience; dependency invalidation/cancellation/exception/retry; valid/refused fresh capacity owner and partial work. These synthetic captures qualify forwarding, not complete actual HIR/MIR environment slices or recommit |
 | ID.5 | Refuse reuse on absent stable keys, unmapped IDs, unsupported sharing or incomplete slices | open | Fresh owning computation remains authoritative; no stale admission or partial product publication |
@@ -383,3 +383,42 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
   metadata remains the unguarded R27 transport; no R29 seam has been copied.
   The new APIs qualify existing retention/validity owners only. Whole-member
   corpus/sample/strict numeric/M5/host/jobs and stable products remain open.
+
+- MIR5-g5 S5-R46 accepts only the exact source-coordinate metadata attribution:
+  515 rows,415 complete hash changes,100 unchanged,0 unrelated differences and
+  0 accepted c0b2 baseline mismatches. The complete record and all per-row hashes
+  are in mir5-coordinate-classification.md and mir5-coordinate-hashes.json.
+  Baseline TRX2f8f6b005d3544609df73fef96c52803 and candidate74f893a39147447cb90dbeba39fc7a37
+  each preserve the original controlling0/1 failure. No golden changed.
+- The first baseline attempt TRX849234eceab74c98ba43fe83e3eae832 captured515 but
+  is INVALID: tracked API-proposal docs changed during the test. The harness
+  rejected evidence. Entire attempt preserved in .buk/perf/mir5-g5-classification-invalid-doc-edit.
+  Frozen replacement and candidate changed no tracked content during execution;
+  both restored exact clean source/hooks. Source/test/assembly/image provenance
+  and complete rank/field comparison remain in .buk/perf/mir5-g5-classification.
+- Restored frozen guard owning neighbors:733 executed,732pass/1fail/0skip,
+  TRXba8c3941425c4638be831abd66539b3e,121.8s. Sole failure is QueryTests' fresh
+  candidate comparator using an unretained cold executor against retained
+  WithCandidate. Under R31, only the cold oracle now uses a newly empty retained
+  executor, with initial entries/hits0, all4 MIR functions freshly lowered,
+  demanded bodies=bound bodies and body replays0. Every original complete
+  fingerprint/work/native/capacity/retry/revert/diagnostic assertion remains.
+- Query92/BodyReplay13/actual-oneShot1 pass106/106, no skips, TRX258ca3ac5084407f9734c2312e4bacbf,
+ 89.8s. Final extra explicit initial-hit/demanded=bound assertions pass1/1,
+  TRX3b2576ad5eb3456a9376e7b523c2989d,8.6s. The valid original732 results are
+  preserved; no compiler change followed the mode-oracle failure. Logs and class
+  censuses are .buk/perf/mir5-g5-guard-neighbors* and -fresh-query-oracle*.
+- S5-R39/R41 approve the shared immutable catalog API; R48 approves optional
+  declaration observations on the existing typed walkers. R40/R43 settle the
+  iterative flight continuation/disposal boundary. R47 orders rotation at this
+  complete classification checkpoint before any catalog/walker production source.
+  The successor owns that complete implementation/proof, then MIR products and
+  substitution. No new dormant owner, total-reuse, READY or BUDGET rebase claim.
+- Final frozen g5 owning check PASS: truth, format, verified Release build,
+  architecture33/33 (TRX7e10b6a61b1148629453434069a9a18a),10locks,scalars,diff.
+  Log .buk/perf/mir5-g5-final-check.log. All final compiler/test inputs match
+  this checked candidate; subsequent edits only record results in documents.
+  Source/test capture hooks are restored; no owned compiler/host/test process
+  remains. Native sample2026-10-12T21:56:48Z=271379/window354350, no compaction.
+  S5-R47 rotation is ordered before the shared catalog source. No READY,
+  full-member, corpus/sample/strict numeric/M5/host/jobs/S3/rebase clearance.

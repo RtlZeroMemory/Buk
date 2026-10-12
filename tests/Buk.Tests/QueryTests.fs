@@ -481,7 +481,11 @@ type QueryTests() =
                 Sources = sources
                 Identity = Text.hash admitted }
 
-        let cold = session.Candidate(snapshot, QueryExecutor(measure = true))
+        let cold =
+            session.Candidate(snapshot, QueryExecutor(measure = true, retained = true))
+
+        Assert.Equal(0, cold.Queries.Statistics().CacheEntries)
+        Assert.Equal(0L, cold.Queries.Statistics().CacheHits)
         Assert.Equal(0L, session.Queries.Statistics().ExecutedQueries)
         session.CodegenUnit() |> Helpers.get |> ignore
         let originalBytes = session.ObjectFile() |> Helpers.get |> _.ObjectBytes
@@ -506,6 +510,9 @@ type QueryTests() =
         Assert.Equal<Map<string, int64>>(cold.Queries.Statistics().RequestWork, seededWork)
         Assert.Equal(1L, seededCounters["functions-lowered"])
         let coldCounters = cold.Queries.Counters() |> Map.ofList
+        Assert.Equal(4L, coldCounters["functions-lowered"])
+        Assert.Equal(coldCounters["bodies-demanded"], coldCounters["bodies-bound"])
+        Assert.Equal(0L, coldCounters |> Map.tryFind "bodies-replayed" |> Option.defaultValue 0L)
         Assert.True(seededCounters["functions-verified"] < coldCounters["functions-verified"])
         Assert.Equal(4, (Pipeline.value seededReady).Functions.Length)
         Pipeline.tryAdmitCodegenReadyUnchecked id seededReady |> Helpers.get

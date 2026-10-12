@@ -1,6 +1,6 @@
-# Shared stable-reference catalog proposal (S5-R39)
+# Shared stable-reference catalog API (S5-R39/R41)
 
-This is an API proposal, not implemented reuse or qualification. MIR5 owns
+S5-R41 approves this API; it is not implemented reuse or qualification. MIR5 owns
 `Buk.Semantics/Hir/HirIdentityCatalog.fs` after HirIdentityRewrite; FRONT consumes
 the same owner. Phase reads, work, scheduling and admission stay with their owners.
 
@@ -74,3 +74,35 @@ Interrupted prefixes publish nothing; complete dependencies keep their full
 receipts, canonical resolution uses fresh factories, and Query alone commits
 and decides capacity. This consumer trace is not a parallel implementation or
 BUDGET clearance; final signatures and the reviewed merge remain prerequisites.
+
+S5-R48 approves declaration-only optional observations in the SAME existing
+HirIdentityRewrite.body and BoundRewrite function/body traversal, named
+bodyWithDeclarations/functionWithDeclarations or an equivalent entry over their
+single implementation. Existing ordinary entries have no observers or retention
+preparation. Observe parameters, binding patterns, defining statements, explicit
+implicit-result/failure/catch/match/try definitions and Use/Defer cleanup owners;
+operands and assignments never declare. Stage a defining-ID mapping once;
+undeclared/conflicting/ambiguous claims refuse. HirFacts.bodyLocals currently mixes
+operands/assignments with definitions and must not supply these declared slots.
+MIR uses its existing declared local/cleanup tables. No observer/walker source
+was added in g5: S5-R47 rotates at the finished classification boundary.
+
+Caller-side catalog preparation freezes all forward/reverse indexes before
+workers. Use the existing LayerScope.Speculate owner around key preparation;
+workers must never call a memo/Offer-producing semantic resolver. Refactor the
+ONE SemanticTypeCatalog.stableTypeKey walker for typed expected owner refusal,
+while ordinary entry points preserve original BND001/budget/cycle/invariants;
+never catch arbitrary failures into cache misses. Preserve actual registered
+parameter keys instead of guessing erased HirGenericParameter names. A demanded
+HIR conformance without its admitted owner refuses until separately authorized
+origin transport; no domain can silently vanish from a totality claim.
+
+Per-product reference ranks are independent of unrelated snapshot additions.
+Normalize actual range endpoint pairs only through BodyReuse, retain those typed
+pairs in the product's complete intrinsic identity, and decode/round-trip every
+endpoint in the current explicit scope before Query.current. Keying only the raw
+ranked tree would discard the original reference/range meaning; complete observed
+refs must remain bound. Source/environment/sharing coverage and opaque admission
+still belong to each phase. S5-R40/R43 preserve single-use suspension descriptors,
+parent-generation edges through child disposal, complete immutable receipt backing
+and canonical fresh resolution; actual consumers wait for the reviewed BUDGET merge.
