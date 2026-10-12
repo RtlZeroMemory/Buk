@@ -732,6 +732,7 @@ module ImportedGenericHir =
 
         let hir =
             { hir with
+                SourceCoordinates = BodyReuse.remapCoordinates canonicalFunction hir.SourceCoordinates
                 EntryFailureReports =
                     hir.EntryFailureReports
                     |> Map.toList
@@ -1277,6 +1278,7 @@ module ImportedGenericHir =
                             Body = body template.Body })
                 ImportedFunctionTemplateBodyIds = Set.union importedTemplateBodyIds importedTemplateApplicationIds
                 FunctionApplications = applications
+                SourceCoordinates = BodyReuse.remapCoordinates canonicalFunction hir.SourceCoordinates
                 ConstantArguments = constantArguments.Values |> Seq.toList
                 FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) }
             |> Hir.extendPrimitiveAuthority

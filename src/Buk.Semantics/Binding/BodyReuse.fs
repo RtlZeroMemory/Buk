@@ -126,6 +126,30 @@ module BodyReuse =
           Prefix: int array
           LayerStarts: int array }
 
+    /// One explicitly known source body and its package's existing coordinate table.
+    type Coordinates =
+        { Spans: Spans
+          Own: (int * int) option }
+
+    /// Canonical completion may merge function identities. Conflicting source owners cannot
+    /// certify a coordinate and are omitted, so a downstream replay refuses that function.
+    let remapCoordinates mapping (coordinates: Map<FunctionId, Coordinates>) =
+        let mutable mapped = Map.empty
+        let mutable refused = Set.empty
+
+        for KeyValue(identity, coordinate) in coordinates do
+            let identity = mapping identity
+
+            if not (refused.Contains identity) then
+                match Map.tryFind identity mapped with
+                | None -> mapped <- Map.add identity coordinate mapped
+                | Some previous when previous = coordinate -> ()
+                | Some _ ->
+                    mapped <- Map.remove identity mapped
+                    refused <- Set.add identity refused
+
+        mapped
+
     /// The spans of the given bodies; a span overlapping an earlier one is dropped (its body
     /// keeps no relative positions).
     let spans (bodies: (int * int) seq) =

@@ -18,6 +18,114 @@ open Xunit
 [<Trait("Slice", "syntax")>]
 type BindingHirTests() =
     [<Fact; Trait("Category", "HIR")>]
+    member _.``source coordinates follow moved bodies and refuse positions in another body``() =
+        let lower early =
+            Helpers.bind (
+                "module Main; func Early(): i32 { "
+                + early
+                + " } export func Main(): i32 { return 42; }"
+            )
+            |> Helpers.get
+            |> Hir.lower
+
+        let before = lower "return 0;"
+        let after = lower "let unused: i32 = 0; return 1;"
+
+        let coordinate name (hir: HirProgram) =
+            let body = hir.Bodies |> List.find (fun body -> body.Name = name)
+            Map.find body.FunctionId hir.SourceCoordinates
+
+        let oldMain = coordinate "Main" before
+        let newMain = coordinate "Main" after
+        let oldStart, _ = oldMain.Own.Value
+        let newStart, _ = newMain.Own.Value
+        Assert.True(newStart > oldStart)
+
+        let encoded =
+            BodyReuse.encode oldMain.Spans oldMain.Own (oldStart + 3) |> Option.get
+
+        Assert.Equal(newStart + 3, BodyReuse.decode newMain.Spans newMain.Own encoded)
+        let otherStart, _ = (coordinate "Early" before).Own.Value
+        Assert.True((BodyReuse.encode oldMain.Spans oldMain.Own (otherStart + 1)).IsNone)
+        let header = BodyReuse.encode oldMain.Spans oldMain.Own 0 |> Option.get
+        Assert.Equal(0, BodyReuse.decode newMain.Spans newMain.Own header)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``closure and defer coordinates use their recorded declaration owner``() =
+        let program =
+            Helpers.bind
+                "module Main; export func Main(): i32 { var value: i32 = 0; defer { value = 1; } let callback: func(): i32 = || 42; return callback(); }"
+            |> Helpers.get
+
+        let hir = Hir.lower program
+        let origins = program.Module.Modules.GeneratedFunctions
+        Assert.NotEmpty origins
+
+        Assert.Contains(
+            origins.Values,
+            fun origin ->
+                origin.Steps
+                |> List.exists (function
+                    | ClosureStep _ -> true
+                    | DeferStep _ -> false)
+        )
+
+        Assert.Contains(
+            origins.Values,
+            fun origin ->
+                origin.Steps
+                |> List.exists (function
+                    | DeferStep _ -> true
+                    | ClosureStep _ -> false)
+        )
+
+        for KeyValue(identity, origin) in origins do
+            let owner = Map.find origin.Declaration hir.SourceCoordinates
+            let generated = Map.find identity hir.SourceCoordinates
+            Assert.Equal(owner.Own, generated.Own)
+            Assert.Same(owner.Spans, generated.Spans)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``source coordinates never infer missing or header-affecting origins from ranges``() =
+        let program =
+            Helpers.bind "module Main; func Header(): i32 fails { return 0; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let hir = Hir.lower program
+        let header = hir.Bodies |> List.find (fun body -> body.Name = "Header")
+        Assert.False(hir.SourceCoordinates.ContainsKey header.FunctionId)
+
+        let unknown =
+            { program with
+                Module =
+                    { program.Module with
+                        Modules =
+                            { program.Module.Modules with
+                                SourceBodies = Map.empty } } }
+            |> Hir.lower
+
+        Assert.NotEmpty unknown.Bodies
+        Assert.Empty unknown.SourceCoordinates
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``canonical coordinate collisions refuse unequal source owners``() =
+        let spans = BodyReuse.spans [ 10, 20; 30, 40 ]
+        let first: BodyReuse.Coordinates = { Spans = spans; Own = Some(10, 20) }
+        let second: BodyReuse.Coordinates = { Spans = spans; Own = Some(30, 40) }
+        let a, b, c = FunctionId.create 1, FunctionId.create 2, FunctionId.create 3
+
+        let equal =
+            Map.ofList [ a, first; b, first ] |> BodyReuse.remapCoordinates (fun _ -> c)
+
+        Assert.Equal(1, equal.Count)
+        Assert.Equal(first, equal[c])
+
+        let unequal =
+            Map.ofList [ a, first; b, second ] |> BodyReuse.remapCoordinates (fun _ -> c)
+
+        Assert.Empty unequal
+
+    [<Fact; Trait("Category", "HIR")>]
     member _.``forged alternatives reject binding identities modes types and arity``() =
         let program =
             Helpers.bind

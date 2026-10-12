@@ -251,7 +251,7 @@ type ImportFactsTests() =
             let tree =
                 Parser.parse (Helpers.source "module Main; export func Main(): i32 { return 42; }")
 
-            let bind prepared shared =
+            let bound prepared shared =
                 let imports = ImportedGenericHir.imports prepared
 
                 let imports =
@@ -269,12 +269,28 @@ type ImportFactsTests() =
                     (ImportedGenericHir.context prepared)
                     tree
                 |> Helpers.get
-                |> StructuralFingerprint.ofValue
+
+            let bind prepared shared =
+                bound prepared shared |> StructuralFingerprint.ofValue
 
             let expected = bind fresh.Prepared false
             Assert.Equal(expected, bind cold.Prepared true)
             Assert.Equal(expected, bind warm.Prepared true)
-            Assert.Equal(expected, bind cold.Prepared true))
+            Assert.Equal(expected, bind cold.Prepared true)
+
+            let program: ExecutableProgram =
+                { Module = bound warm.Prepared true
+                  Main = None }
+
+            let completed =
+                ImportedGenericHir.complete warm.Prepared program (Hir.lower program)
+                |> Helpers.get
+
+            Assert.NotEmpty completed.Hir.SourceCoordinates
+            Assert.NotEmpty completed.Hir.ImportedFunctionTemplateBodyIds
+
+            for identity in completed.Hir.ImportedFunctionTemplateBodyIds do
+                Assert.False(completed.Hir.SourceCoordinates.ContainsKey identity))
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``whole import layer keys isolate closure selection root authority and admission``() =
