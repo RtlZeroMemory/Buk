@@ -188,13 +188,6 @@ module IdentityClaim =
         { Domain = BodyDomain
           Value = BodyId.value bodyId }
 
-    /// The type identity a type claim names.
-    let typeId claim =
-        if claim.Domain <> TypeDomain then
-            invalidOp "BND003 a type identity was read from a claim of another domain"
-
-        TypeId.create claim.Value
-
     let ofField fieldId =
         { Domain = FieldDomain
           Value = FieldId.value fieldId }
@@ -218,6 +211,33 @@ module IdentityClaim =
     let ofCleanup cleanupId =
         { Domain = CleanupDomain
           Value = CleanupId.value cleanupId }
+
+    // Rehydration belongs to the ID owner. A replay map may translate ordinals, but may
+    // never silently turn a claim from one domain into an ID of another.
+    let private read domain (create: int -> 'T) (claim: IdentityClaim) =
+        if claim.Domain <> domain then
+            invalidOp "BND003 an identity was read from a claim of another domain"
+
+        create claim.Value
+
+    let typeId claim = read TypeDomain TypeId.create claim
+    let fieldId claim = read FieldDomain FieldId.create claim
+    let caseId claim = read CaseDomain CaseId.create claim
+
+    let functionId claim =
+        read FunctionDomain FunctionId.create claim
+
+    let bodyId claim = read BodyDomain BodyId.create claim
+    let localId claim = read LocalDomain LocalId.create claim
+
+    let cleanupId claim =
+        read CleanupDomain CleanupId.create claim
+
+    let interfaceId claim =
+        read InterfaceDomain InterfaceId.create claim
+
+    let conformanceId claim =
+        read ConformanceDomain ConformanceId.create claim
 
     let domainName =
         function

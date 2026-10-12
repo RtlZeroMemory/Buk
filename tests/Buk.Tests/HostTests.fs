@@ -6,8 +6,8 @@
 // bounded LRU, and a request that does not complete drops its workspace's retained products.
 // Why and how:
 // The host keeps the last completed snapshot's query products per workspace (spec T4.9, HOST1):
-// RetainCurrent sweeps everything the request did not reach, so the retained set is the current
-// snapshot's and the heap after a forced compacting collection stays flat once the workload is
+// RetainCurrent sweeps everything outside the current reaches and, on a root physical-cache hit,
+// one previous semantic generation. The heap after a forced compacting collection stays flat once the workload is
 // warm (§10.5: at most 5% growth after cycle 10). The plateau class runs alone (heap readings are
 // process-wide); the 50k plateau is measured at the gate, not here.
 namespace Buk.Tests
@@ -88,6 +88,12 @@ type HostTests() =
             build () |> ignore
             heaps.Add(heapAfterCompaction ())
 
+        File.WriteAllLines(
+            Path.Combine(pin.Root, "host-plateau.csv"),
+            [ "cycle,entries,replayed,heap" ]
+            @ [ for index in 0..49 -> $"{index + 1},{entries[index]},{replayed[index]},{heaps[index]}" ]
+        )
+
         // Every edit replayed the unchanged bodies, and retained one snapshot's products.
         Assert.All(replayed, fun count -> Assert.True(count >= 3L, $"an edit replayed {count} bodies"))
         // Each cycle retains exactly the current snapshot's products.
@@ -109,7 +115,7 @@ type HostTests() =
             let queries, complete =
                 LibraryCompilationMemo.workspaceQueries memo workspace QueryLimits.defaults false
 
-            complete succeeded
+            complete succeeded false
             queries
 
         let first = request "a" true
@@ -141,4 +147,51 @@ type HostTests() =
         Assert.False(obj.ReferenceEquals(first, request "a" true))
         // Retention off (a one-shot CLI) keeps nothing.
         LibraryCompilationMemo.retainWorkspaces memo 0
+        Assert.Empty(LibraryCompilationMemo.retainedWorkspaces memo)
+
+    [<Fact>]
+    member _.``consecutive cache-served snapshots keep one semantic generation and no candidates``() =
+        let memo = LibraryCompilationMemo.create 4
+        LibraryCompilationMemo.retainWorkspaces memo 1
+
+        let start () =
+            LibraryCompilationMemo.workspaceQueries memo "cached-root" QueryLimits.defaults false
+
+        let key name = QueryKey.create<int> name
+
+        let evaluate (queries: QueryExecutor) name =
+            queries.Evaluate(
+                key name,
+                Threading.CancellationToken.None,
+                (fun () -> Ok 1),
+                string >> ContentHash.ofString,
+                QueryAccounting.Internal
+            )
+            : Result<int, QueryError<string>>
+
+        let original, complete = start ()
+        Assert.Equal(Ok 1, evaluate original "semantic")
+        complete true false
+
+        for snapshot in 1..30 do
+            let queries, complete = start ()
+            Assert.True(obj.ReferenceEquals(original, queries))
+            Assert.Equal(Ok 1, evaluate queries $"parse-{snapshot}")
+            queries.Nested(fun () -> Assert.Equal(Ok 1, evaluate queries $"candidate-{snapshot}"))
+            complete true true
+            Assert.Equal(2, queries.Statistics().CacheEntries)
+            Assert.Equal(Some 1, queries.TryPeekCompleted(key "semantic"))
+            Assert.Equal(Some 1, queries.TryPeekCompleted(key $"parse-{snapshot}"))
+            Assert.Equal(None, queries.TryPeekCompleted(key $"parse-{snapshot - 1}"))
+            Assert.Equal(None, queries.TryPeekCompleted(key $"candidate-{snapshot}"))
+
+        // An ordinary compile replaces the generation; a failed cache-served request drops it.
+        let queries, complete = start ()
+        Assert.Equal(Ok 1, evaluate queries "new-semantic")
+        complete true false
+        Assert.Equal(1, queries.Statistics().CacheEntries)
+        Assert.Equal(None, queries.TryPeekCompleted(key "semantic"))
+        let queries, complete = start ()
+        complete false true
+        Assert.Equal(0, queries.Statistics().CacheEntries)
         Assert.Empty(LibraryCompilationMemo.retainedWorkspaces memo)

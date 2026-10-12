@@ -785,18 +785,18 @@ module internal BinderNodes =
                     invalidOp
                         $"BND003 replayed body '{header.Name}' names {IdentityClaim.domainName value.Domain} {value.Value} its commit does not map"
 
-        let through (create: int -> 'T) (read: 'T -> IdentityClaim) (value: 'T) = create (claim (read value)).Value
+        let through read create value = value |> read |> claim |> create
 
         let mapping: IdentityMapping =
-            { Type = through TypeId.create IdentityClaim.ofType
-              Field = through FieldId.create IdentityClaim.ofField
-              Case = through CaseId.create IdentityClaim.ofCase
-              Function = through FunctionId.create IdentityClaim.ofFunction
-              Body = through BodyId.create IdentityClaim.ofBody
-              Local = through LocalId.create IdentityClaim.ofLocal
-              Cleanup = through CleanupId.create IdentityClaim.ofCleanup
-              Interface = through InterfaceId.create IdentityClaim.ofInterface
-              Conformance = through ConformanceId.create IdentityClaim.ofConformance
+            { Type = through IdentityClaim.ofType IdentityClaim.typeId
+              Field = through IdentityClaim.ofField IdentityClaim.fieldId
+              Case = through IdentityClaim.ofCase IdentityClaim.caseId
+              Function = through IdentityClaim.ofFunction IdentityClaim.functionId
+              Body = through IdentityClaim.ofBody IdentityClaim.bodyId
+              Local = through IdentityClaim.ofLocal IdentityClaim.localId
+              Cleanup = through IdentityClaim.ofCleanup IdentityClaim.cleanupId
+              Interface = through IdentityClaim.ofInterface IdentityClaim.interfaceId
+              Conformance = through IdentityClaim.ofConformance IdentityClaim.conformanceId
               Range =
                 fun value ->
                     let start = BodyReuse.decode spans own value.Start

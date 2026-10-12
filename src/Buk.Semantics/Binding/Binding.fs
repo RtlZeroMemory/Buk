@@ -1410,7 +1410,14 @@ module Binding =
 
                             let synthesizedFunctionIds = BinderNodes.synthesizedFunctions declarationState
 
-                            BinderNodes.headerFailures bodyModule bindInitializer |> ignore
+                            match reuse with
+                            | Some inputs ->
+                                inputs.Queries.Measure(
+                                    "binder-header-body-scc",
+                                    fun () -> BinderNodes.headerFailures bodyModule bindInitializer
+                                )
+                                |> ignore
+                            | None -> BinderNodes.headerFailures bodyModule bindInitializer |> ignore
 
                             BinderNodes.ordinaryBodies
                                 bodyModule

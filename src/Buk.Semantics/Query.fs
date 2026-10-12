@@ -369,6 +369,10 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
     // The Internal-class identities the current request demanded successfully: what a retained
     // executor keeps for the next request (RetainCurrent).
     let reachedInternal = HashSet<QueryIdentity>()
+    // The last ordinary request's backing and its outer-request checkpoint. Cache-served
+    // requests may keep that generation, but their own reached products never extend it.
+    let retainedBacking = HashSet<QueryIdentity>()
+    let requestBacking = HashSet<QueryIdentity>()
     // Limit and identity of every distinct charge accumulated in the current request.
     let distinctWork = HashSet<struct (string * string)>()
 
@@ -910,6 +914,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
         distinctWork.Clear()
         appliedQueryWork.Clear()
         reachedInternal.Clear()
+        requestBacking.Clear()
+        requestBacking.UnionWith retainedBacking
 
     /// The current request's accumulated work of one limit (0 when nothing was charged).
     member _.RequestWorkTotal(limit: string) =
@@ -940,14 +946,21 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
     /// PERF-IDENTITY-001 T4.9): keeps only the Internal-class products this request reached whose
     /// whole dependency closure is Internal and reached, so the next request starts with the last
     /// snapshot's products and no Demand-class record (its query capacity equals a fresh
-    /// executor's). Everything else, stale backing included, is released. A request that reached
-    /// no Internal product keeps the retained ones (the last snapshot that reached any).
-    member _.RetainCurrent() =
+    /// executor's). A root served whole from the physical cache may preserve the last ordinary
+    /// request's backing as well: its parse/import demands do not replace a semantic generation.
+    /// Only that checkpoint and current reaches survive, never prior cache-served generations
+    /// or nested-only candidates. Everything else, stale backing included, is released.
+    member _.RetainCurrent(?preservePrevious: bool) =
         if stack.Count <> 0 then
             invalidOp "query backing cannot be swept during evaluation"
 
         let kept = HashSet<QueryIdentity>()
         let refused = HashSet<QueryIdentity>()
+        let preservePrevious = defaultArg preservePrevious false
+        let eligible = HashSet<QueryIdentity>(reachedInternal)
+
+        if preservePrevious then
+            eligible.UnionWith requestBacking
 
         // An entry is kept when it was reached, is Internal, is cached and every child is kept.
         let rec keep (key: QueryIdentity) (visiting: HashSet<QueryIdentity>) =
@@ -962,7 +975,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                     | false, _ -> []
 
                 let accepted =
-                    reachedInternal.Contains key
+                    eligible.Contains key
                     && internalKeys.Contains key
                     && cache.ContainsKey key
                     && not (dirty.Contains key)
@@ -977,18 +990,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
 
                 accepted
 
-        // A request that reached no Internal product (served whole from a build cache, or rejected
-        // before binding) leaves the retained products as they are: they stay the last snapshot's.
-        let roots =
-            if reachedInternal.Count = 0 then
-                Seq.toList internalKeys
-            else
-                Seq.toList reachedInternal
-
-        if reachedInternal.Count = 0 then
-            reachedInternal.UnionWith internalKeys
-
-        for key in roots do
+        for key in eligible do
             keep key (HashSet()) |> ignore
 
         for key in Seq.toList cache.Keys do
@@ -1017,6 +1019,14 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
 
         internalKeys.IntersectWith kept
         internalRecords <- internalKeys |> Seq.filter records.ContainsKey |> Seq.length
+
+        if preservePrevious then
+            retainedBacking.IntersectWith kept
+        else
+            retainedBacking.Clear()
+            retainedBacking.UnionWith kept
+
+        requestBacking.Clear()
         reachedInternal.Clear()
 
     /// Clears the request statistics a retained executor reports per request (phase spans and
@@ -1045,6 +1055,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
         let savedDistinct = Seq.toArray distinctWork
         let savedApplied = Seq.toArray appliedQueryWork
         let savedReached = Seq.toArray reachedInternal
+        let savedBacking = Seq.toArray requestBacking
         let savedPhases = Seq.toArray phases
         let savedCounters = Seq.toArray counters
         let savedSpans = Seq.toArray spanStack
@@ -1075,6 +1086,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
             distinctWork.UnionWith savedDistinct
             appliedQueryWork.UnionWith savedApplied
             reachedInternal.UnionWith savedReached
+            requestBacking.Clear()
+            requestBacking.UnionWith savedBacking
 
             for KeyValue(key, value) in savedPhases do
                 phases[key] <- value
@@ -1099,6 +1112,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
         spanStack.Clear()
         records.Clear()
         internalKeys.Clear()
+        retainedBacking.Clear()
+        requestBacking.Clear()
         internalRecords <- 0
         this.BeginRequest()
 

@@ -280,6 +280,30 @@ type BodyReplayTests() =
         Assert.Equal(40, BodyReuse.decode moved (Some(35, 50)) 5)
 
     [<Fact>]
+    member _.``claim rehydration preserves its ordinal and rejects every other identity domain``() =
+        let readers =
+            [ TypeDomain, IdentityClaim.typeId >> IdentityClaim.ofType
+              FieldDomain, IdentityClaim.fieldId >> IdentityClaim.ofField
+              CaseDomain, IdentityClaim.caseId >> IdentityClaim.ofCase
+              FunctionDomain, IdentityClaim.functionId >> IdentityClaim.ofFunction
+              BodyDomain, IdentityClaim.bodyId >> IdentityClaim.ofBody
+              LocalDomain, IdentityClaim.localId >> IdentityClaim.ofLocal
+              CleanupDomain, IdentityClaim.cleanupId >> IdentityClaim.ofCleanup
+              InterfaceDomain, IdentityClaim.interfaceId >> IdentityClaim.ofInterface
+              ConformanceDomain, IdentityClaim.conformanceId >> IdentityClaim.ofConformance ]
+
+        for domain, read in readers do
+            let own = { Domain = domain; Value = 42 }
+            Assert.Equal(own, read own)
+
+            for other, _ in readers do
+                if other <> domain then
+                    let failure =
+                        Assert.Throws<InvalidOperationException>(fun () -> read { own with Domain = other } |> ignore)
+
+                    Assert.StartsWith("BND003", failure.Message)
+
+    [<Fact>]
     member _.``an unchanged program replays every body exactly``() =
         let compared, reused, violations = sweep Some
 
@@ -386,3 +410,52 @@ type BodyReplayTests() =
             $"{violations.Length} violations: "
             + String.concat " || " (List.truncate 25 violations)
         )
+
+    [<Fact>]
+    member _.``cached value plans cover every registered store and reject unsupported values``() =
+        let storeTypes = HashSet<Type>()
+        let registrations = HashSet<string>()
+        let flags = Reflection.BindingFlags.Instance ||| Reflection.BindingFlags.NonPublic
+
+        let observe (state: DeclarationCompletion.State) _ =
+            let field = typeof<LayerScope>.GetField("stores", flags)
+            let stores = field.GetValue(state.Layers) :?> Collections.IEnumerable
+
+            for store in stores do
+                storeTypes.Add(store.GetType()) |> ignore
+                let registered = store :?> ILayerStore
+                registrations.Add($"{registered.Locator}: {store.GetType().FullName}") |> ignore
+
+        for _, text in corpus () do
+            Binding.bindPackageModuleObserving
+                observe
+                None
+                "Buk.Std.Kernel"
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                (Helpers.semanticContext ())
+                (Helpers.parse (kernel text))
+            |> ignore
+
+        Assert.NotEmpty storeTypes
+        Assert.NotEmpty registrations
+
+        File.WriteAllLines(
+            Path.Combine(Helpers.testArtifactRoot "body-replay-store-coverage", "types.txt"),
+            storeTypes |> Seq.map _.FullName |> Seq.sort
+        )
+
+        File.WriteAllLines(
+            Path.Combine(Helpers.testArtifactRoot "body-replay-store-inventory", "stores.txt"),
+            registrations |> Seq.sort
+        )
+
+        Assert.Empty(ValueRewrite.uncovered storeTypes)
+
+        let translation =
+            ValueTranslation.create BoundRewrite.identity (LayerScope()) (Dictionary<Type, obj -> obj option>())
+
+        let failure =
+            Assert.Throws<InvalidOperationException>(fun () ->
+                ValueRewrite.value translation (box (Action(fun () -> ()))) |> ignore)
+
+        Assert.StartsWith("BND006", failure.Message)

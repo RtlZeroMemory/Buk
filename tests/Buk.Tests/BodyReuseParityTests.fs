@@ -3,9 +3,10 @@
 // What it does:
 // Runs the IncrementalParity comparator with workspace retention on and asserts how many bodies
 // each step binds (`bodies-bound`) and replays (`bodies-replayed`): a one-body private edit of a
-// multi-module package binds that body only, a revert binds it again, a whitespace-only edit
-// before every body binds nothing, and a package whose bodies form a call chain thousands deep
-// replays every body without nesting queries.
+// multi-module package binds that body only; declaration, constant, generic and cross-body
+// fact edits equal fresh builds; same-snapshot authority and policy inputs stay isolated; and
+// a call chain thousands deep replays without nesting queries. A cached revert keeps one
+// semantic generation for the next edit.
 // Why and how:
 // The comparator proves every retained build equals a clean build of the same tree; the counters
 // prove the reuse is real (spec T4.7 acceptance, R10). Bodies are Internal queries evaluated in
@@ -24,9 +25,19 @@ module internal BodyReuseParity =
     /// read when the step completes (a retained executor serves the next step too).
     let run pin steps =
         let counters = ResizeArray<Map<string, int64>>()
+        let phases = ResizeArray<string>()
+        let counts = ResizeArray<string>()
 
         let observe pin context output =
             let observation, queries = IncrementalParity.observe pin context output
+
+            queries
+            |> Option.iter (fun queries ->
+                for phase in queries.PhaseRecords() do
+                    phases.Add($"{counters.Count},{phase.Name},{phase.CallCount},{phase.InclusiveMilliseconds:F4}")
+
+                for name, count in queries.Counters() do
+                    counts.Add($"{counters.Count},{name},{count}"))
 
             counters.Add(
                 match queries with
@@ -42,6 +53,8 @@ module internal BodyReuseParity =
             observation, queries
 
         let reports = IncrementalParity.runWith observe pin steps
+        File.WriteAllLines(Path.Combine(pin.Root, "body-reuse-phases.csv"), phases)
+        File.WriteAllLines(Path.Combine(pin.Root, "body-reuse-counters.csv"), counts)
         List.zip reports (List.ofSeq counters)
 
     let counter (_: IncrementalParity.StepReport, counters: Map<string, int64>) name =
@@ -70,6 +83,131 @@ module internal BodyReuseParity =
 
 [<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
 type BodyReuseParityTests() =
+
+    static member T47Scripts() =
+        IncrementalParityPins.t47Scripts |> Seq.map (fun (name, _) -> [| box name |])
+
+    static member FactScripts() =
+        [ "execution-callee-gains-await"
+          "exits-callee-gains-panic"
+          "effects-callee-gains-allocation"
+          "bare-fails-callee-gains-member"
+          "constant-value-change"
+          "instance-arguments-change"
+          "take-callee-gains-failure-edge"
+          "entry-failure-cleanup"
+          "default-noop-payload"
+          "conformance-added" ]
+        |> Seq.map (fun name -> [| box name |])
+
+    [<Theory; MemberData(nameof BodyReuseParityTests.T47Scripts)>]
+    member _.``each T4.7 declaration and generic edit equals fresh with body reuse active``(script: string) =
+        let pin = IncrementalParityPins.fixture ()
+        let steps = IncrementalParityPins.t47Scripts |> List.find (fst >> (=) script) |> snd
+        let reports = BodyReuseParity.run pin steps
+        Assert.True(BodyReuseParity.counter reports.Head "bodies-bound" >= 4L)
+
+        if script = "generic-body-change" then
+            Assert.Equal(1L, BodyReuseParity.counter reports[1] "bodies-bound")
+            Assert.Equal(3L, BodyReuseParity.counter reports[1] "bodies-replayed")
+
+        Assert.Equal(0L, BodyReuseParity.counter reports[reports.Length - 1] "bodies-bound")
+
+    [<Theory; MemberData(nameof BodyReuseParityTests.FactScripts)>]
+    member _.``each cross-body fact edit and revert equals fresh with body reuse active``(name: string) =
+        let beforeMode, afterMode =
+            if name = "conformance-added" then "fail", "check"
+            elif name = "entry-failure-cleanup" then "run", "fail"
+            else "check", "fail"
+
+        let path mode =
+            Path.Combine(Corpus.directory (), mode, "binder-facts", name + ".buk")
+
+        let parse file =
+            File.ReadAllText file |> Corpus.parse |> Helpers.get
+
+        let beforeCase = parse (path beforeMode)
+        let afterCase = parse (path afterMode)
+        let root = Helpers.testArtifactRoot ("body-reuse-fact-" + name)
+        let manifest = Corpus.writePackage root (path beforeMode) beforeCase
+
+        // Header comments differ between the corpus pair. Removing them makes this an edit of
+        // the language program itself, so unrelated metadata cannot invalidate every product.
+        let source mode =
+            let text = File.ReadAllText(path mode)
+            text.Substring(text.IndexOf("module Main;", StringComparison.Ordinal))
+
+        let before = source beforeMode
+        let after = source afterMode
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), before)
+
+        let pin: IncrementalParity.Pin =
+            { Name = "binder-facts/" + name
+              Root = root
+              Manifest = manifest
+              Grant = None
+              Run =
+                if beforeCase.Mode = Corpus.Run then
+                    Some { Arguments = [] }
+                else
+                    None }
+
+        let reports =
+            BodyReuseParity.run
+                pin
+                [ { Name = name
+                    Edits = [ IncrementalParity.Replace("src/main.buk", before, after) ]
+                    Regrant = false }
+                  IncrementalParityPins.revertStep ]
+
+        let initial = (fst reports.Head).Retained
+        let edited = (fst reports[1]).Retained
+        Assert.Equal((if beforeMode = "fail" then 1 else 0), initial.Exit)
+        Assert.Equal((if afterMode = "fail" then 1 else 0), edited.Exit)
+
+        if afterMode = "fail" then
+            use document = System.Text.Json.JsonDocument.Parse edited.Diagnostics
+
+            let actual =
+                document.RootElement.GetProperty("diagnostics").EnumerateArray()
+                |> Seq.map (fun diagnostic -> diagnostic.GetProperty("id").GetString())
+                |> Seq.sort
+                |> Seq.toList
+
+            Assert.Equal<string list>(afterCase.Errors |> List.map _.Code |> List.sort, actual)
+
+        if name = "instance-arguments-change" then
+            Assert.True(BodyReuseParity.counter reports[1] "bodies-replayed" >= 1L)
+
+    [<Fact>]
+    member _.``replayed generic requests retain their canonical order across bodies``() =
+        let pin =
+            BodyReuseParity.package
+                "body-reuse-request-order"
+                [ "src/main.buk",
+                  "module Main;\n"
+                  + "func Same[T](value: T): T requires T: Copy { return value; }\n"
+                  + "func First(): i32 { let flag = Same(true); return Same(20); }\n"
+                  + "func Second(): i32 { let flag = Same(false); return Same(22); }\n"
+                  + "export func Main(): i32 { return First() + Second(); }\n" ]
+
+        let reports =
+            BodyReuseParity.run
+                pin
+                [ { Name = "later-requester-edit"
+                    Edits = [ IncrementalParity.Replace("src/main.buk", "return Same(22);", "return Same(11 + 11);") ]
+                    Regrant = false }
+                  { Name = "earlier-requester-edit"
+                    Edits = [ IncrementalParity.Replace("src/main.buk", "return Same(20);", "return Same(10 + 10);") ]
+                    Regrant = false }
+                  IncrementalParityPins.revertStep ]
+
+        for report in reports |> List.take 3 do
+            Assert.Equal(Some 42, (fst report).Retained.Run |> Option.map (fun (exit, _, _) -> exit))
+
+        for report in reports |> List.skip 1 |> List.take 2 do
+            Assert.Equal(1L, BodyReuseParity.counter report "bodies-bound")
+            Assert.Equal(3L, BodyReuseParity.counter report "bodies-replayed")
 
     [<Fact>]
     member _.``a one-body private edit binds that body and replays the others``() =
@@ -166,6 +304,113 @@ type BodyReuseParityTests() =
         Assert.Empty(second.Diagnostics() |> Helpers.get)
         Assert.Equal<Diagnostic list>(broken, first.Diagnostics() |> Helpers.get)
 
+    [<Fact>]
+    member _.``session diagnostics on the same snapshot recheck revoked authority and its valid neighbor``() =
+        let root = Helpers.testArtifactRoot "body-reuse-session-authority"
+
+        let write (relative: string) (text: string) =
+            let path = Path.Combine(root, relative)
+            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+            File.WriteAllText(path, text)
+
+        write "trusted/buk.toml" "[package]\nname = \"session-trusted\"\nkind = \"library\"\nroot = \"src\"\n"
+        write "trusted/src/main.buk" "module Trusted; export trusted func Boundary(value: i32): i32 { return value; }"
+
+        write
+            "app/buk.toml"
+            "[package]\nname = \"session-reader\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\ntrusted = { path = \"../trusted\" }\n"
+
+        write "app/src/main.buk" "module Main; import Trusted.{Boundary}; export func Main(): i32 { return 42; }"
+        let manifest = Path.Combine(root, "app", "buk.toml")
+
+        let grant =
+            Buk.Compiler.Service.grantResolvedAuthority manifest [ "session-trusted" ]
+            |> Helpers.get
+
+        let snapshot =
+            Buk.Compiler.PackageCompilation.createSessionWithPolicyMeasured
+                (Buk.Compiler.BuildRequest.ofProcess ())
+                QueryLimits.defaults
+                manifest
+                true
+            |> Helpers.get
+            |> fst
+            |> _.Snapshot
+
+        let queries = QueryExecutor()
+
+        let opened () =
+            Buk.Compiler.PackageCompilation.sessionFromSnapshot
+                (Buk.Compiler.LibraryCompilationMemo.create 0)
+                (Buk.Compiler.BuildRequest.ofProcess ())
+                queries
+                snapshot
+
+        Assert.Empty(opened().Diagnostics() |> Helpers.get)
+        let granted = File.ReadAllBytes grant
+        File.Delete grant
+        queries.BeginRequest()
+
+        match opened().Diagnostics() with
+        | Error failure -> Assert.Contains("PRJ032", sprintf "%A" failure)
+        | Ok diagnostics -> failwithf "revoked authority returned stale diagnostics: %A" diagnostics
+
+        File.WriteAllBytes(grant, granted)
+        queries.BeginRequest()
+        Assert.Empty(opened().Diagnostics() |> Helpers.get)
+
+    [<Fact>]
+    member _.``session diagnostics on the same snapshot reject an invalid verification policy``() =
+        let pin =
+            BodyReuseParity.package
+                "body-reuse-session-policy"
+                [ "src/main.buk", "module Main; export func Main(): i32 { return 42; }" ]
+
+        let request = Buk.Compiler.BuildRequest.ofProcess ()
+
+        let template =
+            Buk.Compiler.PackageCompilation.createSessionWithPolicyMeasured
+                request
+                QueryLimits.defaults
+                pin.Manifest
+                true
+            |> Helpers.get
+            |> fst
+
+        let queries = QueryExecutor()
+
+        let opened request =
+            Buk.Compiler.PackageCompilation.sessionFromSnapshot
+                (Buk.Compiler.LibraryCompilationMemo.create 0)
+                request
+                queries
+                template.Snapshot
+
+        Assert.Empty((opened request).Diagnostics() |> Helpers.get)
+
+        let variables =
+            Collections.Generic.Dictionary<string, string>(
+                request.Environment,
+                Buk.Compiler.BuildRequest.environmentComparer
+            )
+
+        variables["BUK_VERIFY"] <- "invalid-session-policy"
+
+        let invalid =
+            { request with
+                Environment =
+                    Buk.Compiler.BuildRequest.environment (variables |> Seq.map (fun pair -> pair.Key, pair.Value))
+                    |> Helpers.get }
+
+        queries.BeginRequest()
+
+        match (opened invalid).Diagnostics() with
+        | Error failure -> Assert.Contains("BUK_VERIFY", sprintf "%A" failure)
+        | Ok diagnostics -> failwithf "invalid verification policy returned stale diagnostics: %A" diagnostics
+
+        queries.BeginRequest()
+        Assert.Empty((opened request).Diagnostics() |> Helpers.get)
+
     // R74 (option b): a workspace's retained executor is keyed by its limits, so a product kept
     // under a large inference budget is never replayed under a smaller one: the smaller request
     // recomputes and reaches the capacity outcome of a clean build, and the large workspace keeps
@@ -205,7 +450,7 @@ type BodyReuseParityTests() =
             Buk.Compiler.LibraryCompilationMemo.workspaceQueries memo "build|fixture" large true
 
         Assert.Equal(Ok 1, body first)
-        completeFirst true
+        completeFirst true false
 
         let smaller, completeSmaller =
             Buk.Compiler.LibraryCompilationMemo.workspaceQueries memo "build|fixture" small true
@@ -217,7 +462,7 @@ type BodyReuseParityTests() =
         | other -> failwithf "expected the clean build's capacity outcome, got %A" other
 
         Assert.Equal(2, computed)
-        completeSmaller false
+        completeSmaller false false
 
         let again, completeAgain =
             Buk.Compiler.LibraryCompilationMemo.workspaceQueries memo "build|fixture" large true
@@ -225,7 +470,7 @@ type BodyReuseParityTests() =
         Assert.True(obj.ReferenceEquals(first, again))
         Assert.Equal(Ok 1, body again)
         Assert.Equal(2, computed)
-        completeAgain true
+        completeAgain true false
 
     [<Fact>]
     member _.``a call chain thousands of bodies deep replays without nesting queries``() =

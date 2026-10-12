@@ -36,6 +36,12 @@ type internal ValueTranslation =
       Copies: Dictionary<obj, obj>
       References: IReadOnlyDictionary<Type, obj -> obj option> }
 
+// What this module is:
+// The constructor of one store-value translation context.
+// What it does:
+// Starts the mutable-record copy memo under the current identity mapping, layer scope and
+// declaration references. Why and how: every replay owns its copies so shared retained drafts
+// cannot be mutated by the new binding.
 module internal ValueTranslation =
     let create mapping scope references =
         { Mapping = mapping
@@ -48,6 +54,7 @@ module internal ValueRewrite =
     type private Plan = ValueTranslation -> obj -> obj
 
     let private plans = ConcurrentDictionary<Type, Plan option>()
+    let private unsupported = ConcurrentDictionary<Type, byte>()
 
     let private flags =
         BindingFlags.Public ||| BindingFlags.NonPublic ||| BindingFlags.Instance
@@ -439,6 +446,7 @@ module internal ValueRewrite =
                     | Some plan -> plan translation value
                     | None -> value)
         | None ->
+            unsupported[valueType] <- 0uy
             Some(fun _ _ -> invalidOp $"BND006 a binder store value of type {valueType.FullName} cannot be translated")
 
     and private dynamic (translation: ValueTranslation) (value: obj) =
@@ -451,3 +459,11 @@ module internal ValueRewrite =
 
     /// Translates one boxed store value (null and inert values are returned unchanged).
     let value (translation: ValueTranslation) (value: obj) = dynamic translation value
+
+    /// Test seam: build every registered store's complete field plan, including empty stores
+    /// and absent union cases. Unsupported types still fail only when a value reaches them.
+    let uncovered (storeTypes: Type seq) =
+        for storeType in storeTypes do
+            planOf storeType |> ignore
+
+        unsupported.Keys |> Seq.map _.FullName |> Seq.sort |> Seq.toList

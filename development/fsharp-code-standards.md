@@ -186,7 +186,13 @@ hot spots:
 - **No reflection API (NR1).** Compiler code names no `FSharp.Reflection`,
   `FSharpValue` or `FSharpType`; name union cases with an exhaustive `match`. The
   architecture check refuses a new use; its allowlist holds only the pre-existing
-  debt (`StructuralFingerprint.fs`, `CommandLine.fs`) and only shrinks. The same
+  debt (`StructuralFingerprint.fs`, `CommandLine.fs`) and only shrinks, except for
+  the decided [NR1-REPLAY1](decision-log.md) store-translation owner
+  `Buk.Semantics/ValueRewrite.fs` (PERF-IDENTITY-001 R96/R103/R111). That exact file
+  may use reflection APIs and `GetType()` to build cached per-type plans. Its
+  registered-store coverage, typed `StoreMutation`, range-shift and replay parity
+  oracles and fail-closed unsupported values are required evidence. This grants
+  no reflective formatting or text-key exception. The same
   check refuses reflective formatting (`%A` with any flags or width, in plain,
   verbatim, triple-quoted and interpolated literals; `%O`), `GetType()` dispatch,
   and reflective text as a key: `string`, `sprintf` or `ToString` as the key of a

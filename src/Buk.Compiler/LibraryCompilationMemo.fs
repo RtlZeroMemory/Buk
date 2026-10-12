@@ -76,13 +76,18 @@ module internal LibraryCompilationMemo =
           Snapshot: WorkspaceSnapshot
           Vector: InterfaceVector }
 
+    type private WorkspaceKey =
+        { Identity: string
+          Limits: QueryLimits
+          Measure: bool }
+
     /// The retained executors of a compile host's workspaces (PERF-IDENTITY-001 T4.9): per
     /// workspace key the executor holding the last completed request's products, most recently
     /// used first, at most Capacity of them. Retention is off (Capacity 0) until a host enables it.
     type private Workspaces =
         { mutable Capacity: int
-          Entries: LinkedList<string * QueryExecutor>
-          Busy: HashSet<string> }
+          Entries: LinkedList<WorkspaceKey * QueryExecutor>
+          Busy: HashSet<WorkspaceKey> }
 
     /// Bounded LRU tables of retained compilations and per-bundle import facts; Capacity 0
     /// disables retention and gating. Stores maps a request's store configuration key to the
@@ -114,7 +119,7 @@ module internal LibraryCompilationMemo =
           Workspaces =
             { Capacity = 0
               Entries = LinkedList()
-              Busy = HashSet(StringComparer.Ordinal) } }
+              Busy = HashSet() } }
 
     let defaultCapacity = 64
 
@@ -604,19 +609,25 @@ module internal LibraryCompilationMemo =
 
     /// The workspaces this context retains, most recently used first (for tests).
     let retainedWorkspaces memo =
-        lock memo.Lock (fun () -> memo.Workspaces.Entries |> Seq.map fst |> Seq.toList)
+        lock memo.Lock (fun () -> memo.Workspaces.Entries |> Seq.map (fst >> _.Identity) |> Seq.toList)
 
     /// The executor of one request of a workspace and its completion. With retention on, the
     /// workspace's retained executor (or a new retained one) starts the request; `complete true`
     /// (a request that completed, with or without source diagnostics) keeps only the products it
     /// reached and makes the workspace most recently used, evicting the least recently used one
     /// beyond the capacity; `complete false` (cancellation, capacity, a compiler or infrastructure
-    /// failure) drops the workspace's executor. A workspace already serving a request, and every
+    /// failure) drops the workspace's executor. The second completion argument explicitly names
+    /// a root physical-cache hit: it preserves the last semantic generation as well as this
+    /// request's reached products, without accumulating previous cache-served snapshots (R110).
+    /// A workspace already serving a request, and every
     /// request with retention off, gets a request executor and keeps nothing. The key names the
     /// workspace and every executor input (limits, measurement); ruling R74 keeps the limits in
     /// it, so a product is replayed only under the limits it was captured with.
     let workspaceQueries memo (workspace: string) (limits: QueryLimits) measure =
-        let key = String.Join("|", [ workspace; sprintf "%A" limits; string measure ])
+        let key =
+            { Identity = workspace
+              Limits = limits
+              Measure = measure }
 
         let retained =
             lock memo.Lock (fun () ->
@@ -635,17 +646,17 @@ module internal LibraryCompilationMemo =
                     ))
 
         match retained with
-        | None -> QueryExecutor(limits, measure), ignore
+        | None -> QueryExecutor(limits, measure), (fun _ _ -> ())
         | Some queries ->
             queries.ResetStatistics()
             queries.BeginRequest()
 
-            let complete succeeded =
+            let complete succeeded physicalCacheHit =
                 lock memo.Lock (fun () ->
                     memo.Workspaces.Busy.Remove key |> ignore
 
                     if succeeded && memo.Workspaces.Capacity > 0 then
-                        queries.RetainCurrent()
+                        queries.RetainCurrent(preservePrevious = physicalCacheHit)
                         memo.Workspaces.Entries.AddFirst((key, queries)) |> ignore
 
                         while memo.Workspaces.Entries.Count > memo.Workspaces.Capacity do
