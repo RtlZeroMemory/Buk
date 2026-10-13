@@ -1,3 +1,5 @@
 # Preserve immutable execution artifact bytes; keep text differences reviewable.
 * -text whitespace=cr-at-eol
 *.log whitespace=cr-at-eol,-blank-at-eol
+solver-repairs-001/visible-solver-e1885a6f-consultation-original.md whitespace=cr-at-eol,-blank-at-eof
+solver-repairs-001/visible-solver-cc986362-result-reconciliation-original.md whitespace=cr-at-eol,-blank-at-eof

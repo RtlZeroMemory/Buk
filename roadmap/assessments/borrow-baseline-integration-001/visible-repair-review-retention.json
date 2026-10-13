@@ -61,8 +61,9 @@
     "Physical131 test-directory inventory is byte custody, not independent dynamic instrumentation of every loaded assembly."
   ],
   "priorCopyAttempt": "An incorrect placeholder path in first compiler-free copy command failed before creating any copy; exact source paths were corrected. No original/report/source or historical byte was altered.",
-  "attributesChanged": false,
+  "attributesChanged": true,
   "meaning": "All original author/chat/model/source/runtime identities and full bytes remain unchanged; retainedPath provides portable access. Both SOLVER original terminal0A0A bytes preserved, no preemptive normalization or evidence/source whitespace relaxation. Report any actual Git whitespace finding separately before treatment.",
   "whitespaceInspection": "visible-review-whitespace-inspection.json",
-  "whitespaceDisposition": "Actual Git metadata inspection exit2 flags only the two copied SOLVER terminal blank lines; source638/result587 and offsets0A0A recorded separately. Original bytes/effective attributes are unchanged; exact-path evidence-only allowance remains a separate potential authorization, not applied."
+  "whitespaceDisposition": "BR35 exact two evidence-path cr-at-eol,-blank-at-eof allowances applied; reportbytes/hashes/rawblobs/length/committedblobs unchanged and normaltextdiff retained. Exactrange Git metadata whitespace inspection now0; original finding stays immutable.",
+  "whitespaceTreatment": "visible-review-whitespace-treatment.json"
 }

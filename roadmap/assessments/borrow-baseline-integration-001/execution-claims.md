@@ -368,3 +368,11 @@ limits. Reports supply no final TierC/round/personal/benchmark/postPERF/S3/ready
 credit. Standard Git metadata whitespace inspection of the copied reports flags
 source638/result587 terminalblank0A0A; [exact finding](visible-review-whitespace-inspection.json)
 preserves original bytes and existing attributes without normalization/treatment.
+
+Root subsequently authorized BR35 only for those two exact immutable copied
+paths. [Treatment record](visible-review-whitespace-treatment.json) preserves
+the original finding,0A0A/hashes/lengths/raw/committed blobs and inherited-text
+policy. The existing evidence attribute owner adds onlycr-at-eol,-blank-at-eof
+for the two names, with no blank-at-eol/diff/binary/wildcard/source/docs change.
+Standard Git metadata diff from pre-report custodyfc9 now exits0. No compiler,
+harness check, test, format, heavy replay or new qualification was performed.

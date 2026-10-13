@@ -25,7 +25,9 @@ No same-original-author/broader measurement/TierC/personal/S3 credit is inferred
 Physical131-file custody is not independent dynamic assembly-load instrumentation.
 Observer firstSharedWrite/scheduling, finite-seed/runtime/source-free/global-reach
 limits remain explicit. [Actual copied-report Git whitespace](visible-review-whitespace-inspection.json)
-flags two retained originalEOF0A0A blank lines; no bytes/attributes are changed.
+flags two retained originalEOF0A0A blank lines. [BR35 exact evidence treatment](visible-review-whitespace-treatment.json)
+preserves their bytes and enables only those two EOF allowances; the exact
+introduced-report metadata diff passes, with no wildcard/source/docs waiver.
 
 The [SSR1–3/MSR5 grouped repair](solver-repairs-001.md) narrows the old T1.5/R9
 hash-completeness claim: original structural/named1,900 sensitivities remain

@@ -57,7 +57,10 @@ authenticated pipeline trace. The finite seeds are not fuzz/reference/soak
 qualification. Runtime/source-free/global-reach and the original open soundness
 limits remain. [Copied-report whitespace inspection](visible-review-whitespace-inspection.json)
 reports the two authentic SOLVER0A0A terminal blank lines; originals and
-attributes remain unchanged pending any separately authorized exact treatment.
+original finding remain unchanged. [BR35 exact treatment](visible-review-whitespace-treatment.json)
+adds only the two immutable evidence-file EOF allowances through the existing
+attribute owner; the introduced-report Git metadata diff now passes, with exact
+raw/committed bytes and normal text reviewability preserved. No harness ran.
 
 PERF landing/impact reconciliation, Oracle
 integration, authoritative measurements, final affected evidence, independent
