@@ -1,0 +1,38 @@
+# INT: Sprint 5 integration completion matrix
+
+Writer INT-g1; worktree `F:/Buk-worktrees/perf-parallel-001`, branch
+`slice/perf-parallel-001`, base `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`.
+The coordinator controls member clearance/order, the one full pre-check, final
+reviews, S3, GT5 and PR78. This matrix distinguishes current executed evidence
+from pending combined-tree obligations.
+
+| Item | Required contract and evidence | Disposition |
+| --- | --- | --- |
+| First cleared BUDGET merge | Exact coordinator MERGE; `--no-ff`; preserve reviewed source; report the exact rebase target | done: merge `9e1dd3f8b76c31df3b7d66932a3a6ec544fee1fb`, no conflicts, 331 reviewed hashes equal |
+| BUDGET combined qualification | Current integration build, private grants, API/config/emission/query/host/request/architecture, native/parity, corpus and exact numeric policy | done: zero build warnings/errors; grants (20); API (563), native/parity (1,579), corpus (4,819); strict work 5,344,379 / distinct 1,019,595; check (33 gates) passed |
+| Later member merges | Only exact cleared coordinator MERGE messages; resolve each shared owner once; repeat actual per-merge selections and record counts | dependency: FRONT5/MIR5/PARTS whole members not cleared |
+| Shared ownership and schemas | One worker/flight/recorder/query owner; union registrations/decisions; reconcile final identity/coordinate/native payload/work seams | open on combined tree |
+| Domain publication and capacity | Current serial/jobs1/2/8 source-error, cycle, first-crossing, dropped suffix, failure/cancellation and cleanup equivalence through actual phase owners | BUDGET foundation qualified; dependency on FRONT5/MIR5/PARTS adapters |
+| Jobs parity matrix | bsum, 50k and corpus, jobs1/2/8 × fresh/incremental; exact objects/executables/BKI/diagnostics/work/capacity | open after complete members |
+| Complete comparator | IncrementalParity and Scale; every full-field assertion and dependent edit/retry/revert sequence controlling | focused native/incremental proof passed; combined Scale/comparator open |
+| Production numeric work | Private fresh grants then strict policy; default exact5344379 unless an attributed removal ruling | first merge exact; repeat for changed combined production |
+| Native golden transition | S5-R4 CS-NATIVE2 only; exact old/new hashes and unchanged ABI/BKI/runtime/cleanup/work; one final combined recapture | open; no golden edits |
+| Metadata golden transition | S5-R23/R46 complete515-row field attribution; one final combined update; no omitted production fields or weaker assertions | open; original member failures remain controlling |
+| S3 tail pricing | Authentic original and current TRX composition, complete class/row census and setup costs | original55 tail rows preserved;30 incremental/22 body-reuse rows; current API/native/corpus summaries present |
+| S3 test partitioning | Independent groups in separate default classes, same owning helpers/all old assertions; retain both50k sequences | open under S5-R12/R64 |
+| S3 discovery and concurrency | Disjoint complete discovered row/group coverage; actual TRX interval overlap; same runner/framework/profile | open after partitioning |
+| Console snapshot | S5-R64 BuildRequest process snapshot; actual host parent; no phase reads/key inputs; safe hidden default on unavailable API | open; approved owner and field, no implementation yet |
+| Console execution proof | Capturedtrue/false; actual redirected/associated/detached/host/child behavior; no popup; exact streams/environment/error/cancellation/native neighbors | open with console repair |
+| Full diagnostics | Final combined tree versus sprint base, exact complete diagnostics and attributed decided deltas only | open |
+| T5.6 owner documents | Incremental compilation, LLVM backend, query engine, architecture and architecture ledger reflect actual supported end state | open after source settlement |
+| Sprint report and decisions | Integration record, README/gate table, every member matrix, coordinator decisions, approved decision-log rows and ledgers | first merge record current; final consolidation open |
+| Priced remainders | Evidence-backed REPAIR/NEW disposition and follow-up slice for each short carry; no wrong-code deferral | dependency on member outcomes and coordinator rulings |
+| Roadmap/current context | Actual delivered scope, landed-through PR78 wording only at final owner-merge candidate | open |
+| Final INT checkpoint | `check`, branch push, current identity and READY on settled complete tree | first-merge check passed; record commit/push follows final frozen-record check; final READY open |
+| One full pre-check | Only PRECHECK GO; exact shadow-assert `test -Affected -AllowFullSuite` through heavy wrapper, uncapped/no extra inner environment | not authorized; not run |
+| Final review support | Fix only assigned findings with owning regression/focused checks; exact frozen identity and records | open; coordinator owns final reviewers |
+| S3 and GT5 | Coordinator grants/validate outside wrapper on idle candidate; authentic receipt and quiet N5 gate | coordinator-owned; not run |
+
+Current evidence details and exact TRX directories live in the
+[integration record](../integration-record.md). Timing prices on the shared machine
+are indicative; passing focused counts are not full-suite, S3 or gate clearance.
