@@ -271,11 +271,16 @@ type BorrowBaselineContractTests() =
 
         match field with
         | "message" -> first["message"] <- JsonValue.Create("deliberate drift")
-        | "range" -> first["range"]["start"] <- JsonValue.Create(99999)
+        | "range" ->
+            let range = first["range"]
+            range["start"] <- JsonValue.Create(99999)
         | "related" -> first["related"].AsArray().Add(JsonNode.Parse("{\"start\":99999,\"length\":1}"))
         | "notes" -> first["notes"].AsArray().Add(JsonValue.Create("deliberate advice drift"))
         | "severity" -> first["severity"] <- JsonValue.Create("warning")
-        | "label" -> first["related"][0]["label"] <- JsonValue.Create("deliberate label drift")
+        | "label" ->
+            let related = first["related"].AsArray()
+            let note = related[0]
+            note["label"] <- JsonValue.Create("deliberate label drift")
         | "order" ->
             Assert.True(diagnostics.Count > 1)
             let value = diagnostics[0]
