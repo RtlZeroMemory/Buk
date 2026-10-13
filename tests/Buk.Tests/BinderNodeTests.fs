@@ -428,6 +428,7 @@ type BinderNodeTests() =
     [<InlineData("constpressure")>]
     [<InlineData("typeadopt")>]
     [<InlineData("failmerge")>]
+    [<InlineData("failpenultimate")>]
     member _.``private worker bodies merge to the serial bind at every job count``(scenario: string) =
         // T5.2 fork/merge behavioral proof: bodies bind privately on worker forks at
         // width and merge canonically; the result (module fingerprint, diagnostics, and
@@ -464,7 +465,11 @@ type BinderNodeTests() =
                     (Helpers.semanticContext ())
                     tree
 
-            StructuralFingerprint.ofValue result, charged
+            StructuralFingerprint.ofValue result,
+            charged,
+            (match result with
+             | Ok _ -> true
+             | Error _ -> false)
 
         let source =
             match scenario with
@@ -502,9 +507,10 @@ type BinderNodeTests() =
                 // Two bodies each adopt the same new type application: the adoption's
                 // attached demand/request writes are consequences of that creation, so
                 // the second body's copies must not replay into the first's entries.
-                "struct Box[T] { Value: T; } "
-                + "func First(): i32 { let b = Box[i32] { Value: 20 }; return b.Value; } "
-                + "func Second(): i32 { let b = Box[i32] { Value: 22 }; return b.Value; } "
+                // (CrateX, not Box: Box is a reserved builtin name, SEM041.)
+                "struct CrateX[T] { Value: T; } "
+                + "func First(): i32 { let b = CrateX[i32] { Value: 20 }; return b.Value; } "
+                + "func Second(): i32 { let b = CrateX[i32] { Value: 22 }; return b.Value; } "
                 + "export func Main(): i32 { return First() + Second(); }"
             | "constpressure" ->
                 // Many bodies demand the same constant extents through deep nested
@@ -529,9 +535,28 @@ type BinderNodeTests() =
                 + "func Bad(): i32 { let values: [i32; Count] = [20; Count]; return Missing(values[0]); } "
                 + "func Second(): i32 { let values: [i32; Count] = [20; Count]; return values[0] + First(); } "
                 + "export func Main(): i32 { return Second() + 1; }"
+            | "failpenultimate" ->
+                // The failure sits in the second-to-last body: only Main follows it, and
+                // Main demands the same shared extent creation, so a merge admitted after
+                // the failure would replay into the failed body's unregistered entries.
+                "const Count: usize = 2; "
+                + "func First(): i32 { let values: [i32; Count] = [20; Count]; return values[0]; } "
+                + "func Second(): i32 { return First() + 1; } "
+                + "func Bad(): i32 { let values: [i32; Count] = [20; Count]; return Missing(values[0]); } "
+                + "export func Main(): i32 { let values: [i32; Count] = [20; Count]; return values[0] + Second(); }"
             | _ -> invalidOp "unknown merge scenario"
 
         let serial = bindJobs 1 source
+        let _, _, serialOk = serial
+
+        // Only the failure scenarios bind to diagnostics; an Ok scenario that quietly
+        // became an error bind would compare equal at every width for the wrong reason.
+        let expectOk =
+            scenario <> "failure"
+            && scenario <> "failmerge"
+            && scenario <> "failpenultimate"
+
+        Assert.Equal(expectOk, serialOk)
 
         for jobs in [ 2; 8 ] do
             Assert.Equal(serial, bindJobs jobs source)
@@ -647,6 +672,272 @@ type BinderNodeTests() =
             )
 
             bindWith jobs System.Threading.CancellationToken.None |> Helpers.get |> ignore
+
+    // RF-3 (REVFRONT-r1): cancellation that lands while bodies are binding, not before:
+    // a shared check counter cancels the token from inside worker checks (width) or the
+    // canonical check (serial), and from inside the first canonical merge replay. The
+    // bind aborts as OperationCanceledException at every width, and a retry at the same
+    // width binds the serial result (no fork or worker-budget state stays poisoned).
+    [<Fact>]
+    member _.``mid-bind cancellation aborts at width and a retry at width binds clean``() =
+        let source = overlay
+
+        let bindWith (execution: BodyExecutionInputs) =
+            Binding.bindPackageModuleWithWork
+                None
+                execution
+                "Buk.Std.Kernel"
+                None
+                None
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                (Helpers.semanticContext ())
+                (Helpers.parse ((prefix + source).Replace("module Main;", "module Std.Kernel;")))
+
+        let plain (jobs: int) : BodyExecutionInputs =
+            { Workers = WorkerBudget.shared
+              Jobs = jobs
+              Cancellation = System.Threading.CancellationToken.None
+              CheckWork = ignore
+              WorkerWork =
+                BodyExecutionInputs.workerWork "inference-work" 1000000 System.Threading.CancellationToken.None
+              ReplayWork = ignore }
+
+        let serial = StructuralFingerprint.ofValue (bindWith (plain 1))
+
+        // Cancellation from the checks themselves: counting worker checks at width (so
+        // the token lands during the parallel body phase) and canonical checks serially.
+        for jobs in [ 1; 2; 8 ] do
+            use cancelling = new System.Threading.CancellationTokenSource()
+            let mutable checks = 0
+
+            let counted () =
+                if System.Threading.Interlocked.Increment(&checks) = 32 then
+                    cancelling.Cancel()
+
+            let execution: BodyExecutionInputs =
+                { Workers = WorkerBudget.shared
+                  Jobs = jobs
+                  Cancellation = cancelling.Token
+                  CheckWork =
+                    fun () ->
+                        if jobs = 1 then
+                            counted ()
+
+                        cancelling.Token.ThrowIfCancellationRequested()
+                  WorkerWork =
+                    fun () ->
+                        let capture =
+                            BodyExecutionInputs.workerWork "inference-work" 1000000 cancelling.Token ()
+
+                        { Check =
+                            fun () ->
+                                counted ()
+                                capture.Check()
+                          Charges = capture.Charges }
+                  ReplayWork = fun _ -> cancelling.Token.ThrowIfCancellationRequested() }
+
+            let failure = Record.Exception(fun () -> bindWith execution |> ignore)
+
+            Assert.True(
+                failure :? System.OperationCanceledException,
+                $"jobs {jobs} raised {failure} after {checks} checks instead of mid-bind cancellation"
+            )
+
+            Assert.Equal(serial, StructuralFingerprint.ofValue (bindWith (plain jobs)))
+
+        // Cancellation from the first canonical merge replay, at width only.
+        for jobs in [ 2; 8 ] do
+            use cancelling = new System.Threading.CancellationTokenSource()
+
+            let execution: BodyExecutionInputs =
+                { Workers = WorkerBudget.shared
+                  Jobs = jobs
+                  Cancellation = cancelling.Token
+                  CheckWork = fun () -> cancelling.Token.ThrowIfCancellationRequested()
+                  WorkerWork = BodyExecutionInputs.workerWork "inference-work" 1000000 cancelling.Token
+                  ReplayWork =
+                    fun _ ->
+                        cancelling.Cancel()
+                        cancelling.Token.ThrowIfCancellationRequested() }
+
+            let failure = Record.Exception(fun () -> bindWith execution |> ignore)
+
+            Assert.True(
+                failure :? System.OperationCanceledException,
+                $"jobs {jobs} merge cancellation raised {failure} instead of cancellation"
+            )
+
+            Assert.Equal(serial, StructuralFingerprint.ofValue (bindWith (plain jobs)))
+
+    // RF-3 (REVFRONT-r1): the retained path's capacity crossing at a failed body. After
+    // Bad fails, merges stop (and Heavy's own worker attempt is incomplete against the
+    // same limit), so Heavy binds fresh inside its Body evaluation and the executor's
+    // QueryError.Capacity re-raises as the stage-work capacity outcome, at the same
+    // cumulative unit and with the same bodies committed at every width.
+    [<Fact>]
+    member _.``retained capacity crosses inside the fresh bind after a failed body at every width``() =
+        let heavy =
+            [ 0..23 ]
+            |> List.map (fun _ -> "Use([[[[big; Count]; Count]; Count]; Count])")
+            |> String.concat " + "
+
+        let source =
+            "const Count: usize = 1; func Use[T](value: T): i32 { return 42; } "
+            + "func OkA(): i32 { return 1; } "
+            + "func Bad(): i32 { return Missing(1); } "
+            + "func OkB(): i32 { return 2; } "
+            + $"func Heavy(): i32 {{ let big: i64 = 1; return {heavy}; }} "
+            + "export func Main(): i32 { return OkA() + OkB() + Heavy(); }"
+
+        // One fresh retained executor per bind: a capacity outcome must not leak a
+        // latched failure or a cached Body outcome into the next width.
+        let bindRetained (jobs: int) (maximum: int64) =
+            let queries = QueryExecutor(QueryLimits.defaults, true, true)
+            queries.BeginRequest()
+            let mutable count = 0L
+            let committed = ResizeArray<string * int64>()
+
+            let chargeOne () =
+                count <- count + 1L
+
+                if count > maximum then
+                    QueryWork.raiseCapacity
+                        { Key = "BinderNodeTests"
+                          Limit = "inference-work"
+                          Maximum = int maximum
+                          Observed = count }
+
+            let execution: BodyExecutionInputs =
+                { Workers = WorkerBudget.shared
+                  Jobs = jobs
+                  Cancellation = System.Threading.CancellationToken.None
+                  CheckWork = chargeOne
+                  WorkerWork =
+                    BodyExecutionInputs.workerWork
+                        "inference-work"
+                        (int maximum)
+                        System.Threading.CancellationToken.None
+                  ReplayWork =
+                    fun charges ->
+                        for charge in charges do
+                            for _ in 1L .. charge.Amount do
+                                chargeOne () }
+
+            let reuse: BodyReuseInputs =
+                { Queries = queries
+                  Cancellation = System.Threading.CancellationToken.None
+                  Package = "Buk.Std.Kernel"
+                  Environment = "retained-capacity-failed-body" }
+
+            let result =
+                Record.Exception(fun () ->
+                    Binding.bindPackageModuleObservingWithWork
+                        (fun _ product -> committed.Add(product.Header.Name, count))
+                        (Some reuse)
+                        execution
+                        "Buk.Std.Kernel"
+                        (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                        (Helpers.semanticContext ())
+                        (Helpers.parse ((prefix + source).Replace("module Main;", "module Std.Kernel;")))
+                    |> ignore)
+
+            queries.Release()
+            result, count, List.ofSeq committed
+
+        // Calibrate from the serial retained bind: cumulative work through OkB (Bad's
+        // failed bind included, Heavy not yet bound) and Heavy's own segment, so the
+        // limit lands inside Heavy's fresh bind and below its own worker work (its
+        // worker attempt is incomplete against the same limit).
+        let uncapped, _, committedUncapped = bindRetained 1 1000000L
+        Assert.Null uncapped
+
+        Assert.Equal<string list>([ "Use"; "OkA"; "OkB"; "Heavy"; "Main" ], committedUncapped |> List.map fst)
+
+        let through name =
+            committedUncapped |> List.find (fun (candidate, _) -> candidate = name) |> snd
+
+        let heavyOwn = through "Heavy" - through "OkB"
+
+        let throughOkB = through "OkB"
+
+        Assert.True(
+            heavyOwn > 24L && heavyOwn / 2L > throughOkB,
+            $"Heavy segment {heavyOwn} does not dominate the prefix {throughOkB}: {committedUncapped}"
+        )
+
+        let maximum = throughOkB + heavyOwn / 2L
+
+        for jobs in [ 1; 2; 8 ] do
+            let failure, count, committed = bindRetained jobs maximum
+
+            Assert.True(
+                not (isNull failure) && QueryWork.isCapacityExceeded failure,
+                $"jobs {jobs} raised {failure} at {count} instead of the capacity outcome"
+            )
+
+            Assert.Equal(maximum + 1L, count)
+            Assert.Equal<string list>([ "Use"; "OkA"; "OkB" ], committed |> List.map fst)
+
+    // RF-3 (REVFRONT-r1): a refused (not failed) worker merge binds fresh through the
+    // canonical owner, and its canonical writes are therefore present for the next
+    // body's merge: Cross is refused (its crossing facts are unreplayable) after
+    // creating the CrateX[i32] application Later also demands; Later still merges.
+    [<Fact>]
+    member _.``a refused merge binds fresh and the next body merges over its canonical writes``() =
+        let source =
+            "@must_drop @no_suspend struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { } } "
+            + "struct CrateX[T] { Value: T; } "
+            + "func Consume(take value: Resource): i32 { use held = take value; return held.Value; } "
+            + "func Add(value: i32): i32 suspends [noalloc, no_panic, no_trap] { return value; } "
+            + "func Cross(take held: Resource): i32 { let b = CrateX[i32] { Value: 20 }; let step = await Add(b.Value); return step + Consume(take held); } "
+            + "func Later(): i32 { let b = CrateX[i32] { Value: 22 }; return b.Value; } "
+            + "export func Main(): i32 { return Later() + Cross(Resource { Value: 40 }); }"
+
+        let bindJobs (jobs: int) =
+            let mutable charged = 0L
+            let mutable merges = 0
+
+            let execution: BodyExecutionInputs =
+                { Workers = WorkerBudget.shared
+                  Jobs = jobs
+                  Cancellation = System.Threading.CancellationToken.None
+                  CheckWork = fun () -> charged <- charged + 1L
+                  WorkerWork =
+                    BodyExecutionInputs.workerWork "inference-work" 1000000 System.Threading.CancellationToken.None
+                  ReplayWork =
+                    fun charges ->
+                        merges <- merges + 1
+
+                        for charge in charges do
+                            charged <- charged + charge.Amount }
+
+            let result =
+                Binding.bindPackageModuleWithWork
+                    None
+                    execution
+                    "Buk.Std.Kernel"
+                    None
+                    None
+                    (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                    (Helpers.semanticContext ())
+                    (Helpers.parse ((prefix + source).Replace("module Main;", "module Std.Kernel;")))
+
+            StructuralFingerprint.ofValue result, charged, merges
+
+        let serialFingerprint, serialCharged, _ = bindJobs 1
+
+        // Every body of the program (the cleanup function included), from the serial
+        // bind's committed products: all but Cross must merge.
+        let _, balanceErrors, trajectory, _ = bindBalances 1 source
+        Assert.True(List.isEmpty balanceErrors, $"serial refused-merge bind failed: {balanceErrors}")
+        Assert.Contains("Cross", trajectory |> List.map fst)
+
+        for jobs in [ 2; 8 ] do
+            let fingerprint, charged, merges = bindJobs jobs
+            Assert.Equal((serialFingerprint, serialCharged), (fingerprint, charged))
+
+            // Cross alone is refused and binds fresh; every other body merges.
+            Assert.Equal(trajectory.Length - 1, merges)
 
     // RF-1 oracle (R87, REVFRONT-r1): the canonical constant-budget balance after each
     // committed body, the result fingerprint and the diagnostics are the serial bind's at
