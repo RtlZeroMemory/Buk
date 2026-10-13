@@ -36,7 +36,7 @@ note).
 
 ## Scope
 
-1. **Whole-corpus parity oracle** (owner: test infrastructure + 
+1. **Whole-corpus parity oracle** (owner: test infrastructure +
    `SourceFreeCompilation` route): every corpus library-shaped case is
    compiled from source and from `.bki`-only; verdicts and diagnostic IDs
    must agree. Runs in S3 sample or nightly per cost, with the full run
