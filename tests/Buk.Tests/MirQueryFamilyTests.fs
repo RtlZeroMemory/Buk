@@ -127,8 +127,9 @@ module internal MirFamilyRun =
     let compile queries policy source = compileWithHir id queries policy source
 
     /// One request that compiles `source` to CodegenReady through `chain` (MirPhaseChain) under
-    /// `policy`: the admitted body or its rejection, the request's work, and every family count.
-    let ready (queries: QueryExecutor) policy chain (source: string) =
+    /// `policy` at job width `jobs`: the admitted body or its rejection, the request's work, and
+    /// every family count.
+    let readyWithJobs jobs (queries: QueryExecutor) policy chain (source: string) =
         let bound = freshBound source
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
@@ -150,6 +151,7 @@ module internal MirFamilyRun =
 
         let counted =
             { work with
+                Jobs = jobs
                 Families =
                     { new IMirFamilies with
                         member _.Retained = work.Families.Retained
@@ -182,6 +184,9 @@ module internal MirFamilyRun =
             )
 
         body, queries.Statistics().RequestWork, count
+
+    let ready (queries: QueryExecutor) policy chain (source: string) =
+        readyWithJobs 1 queries policy chain source
 
     /// The edited program compiled on an executor that first compiled the original (reused), and
     /// on a fresh executor (clean).
@@ -875,6 +880,85 @@ entry = \"src/main.buk\"
 
         for jobs in [ 2; 8 ] do
             Assert.Equal(expected, run jobs)
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``the primitive stages rewrite a suspending defer body identically at every job width``() =
+        // T5.3: primitive's per-function stages (disjoint validation, defer expansion, reclaim
+        // insertion) dispatch as canonical waves with per-task cleanup/copy queries while
+        // MirAsync.primitive stays on the caller. A body holding suspending functions and
+        // defer-bearing functions must reach CodegenReady with the same body and work at
+        // jobs 1, 2 and 8.
+        let source =
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } func PauseAgain(waiter: erased Waiter): i32 { let live = 2; return live + await waiter.Wait(); } func WithDefer(value: i32): i32 { var offset = value + 1; defer { offset = 0; } return offset + 1; } func WithDeferAgain(value: i32): i32 { var offset = value + 2; defer { offset = 0; } if offset > 40 { return offset; } return offset - 1; } func Plain(value: i32): i32 { return value * 2; } export func Main(): i32 { return WithDefer(20) + WithDeferAgain(19) - Plain(1); }"
+
+        let run jobs =
+            let body, work, _ =
+                MirFamilyRun.readyWithJobs jobs (QueryExecutor()) Production MirPhaseChain.ready source
+
+            Pipeline.value (Helpers.get body), work
+
+        let expectedBody, expectedWork = run 1
+        Assert.True(expectedBody.Functions.Length >= 6)
+        Assert.True(Map.tryFind "mir-work" expectedWork |> Option.exists (fun value -> value > 0L))
+
+        for jobs in [ 2; 8 ] do
+            let body, work = run jobs
+            Assert.Equal<UncheckedMir>(expectedBody, body)
+            Assert.Equal<Map<string, int64>>(expectedWork, work)
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``isolated contract components batch speculatively and dependent reads stay exact at every job width``() =
+        // T5.3: consecutive reusable components solve speculatively over one frozen snapshot;
+        // a component whose recorded reads a predecessor's final row replaced is discarded
+        // (its charges never replayed) and re-solved serially. Independent leaves validate,
+        // dependent callers either validate in a later batch or fall back; the admitted body
+        // and work are the serial ones at jobs 1, 2 and 8.
+        let source =
+            "module Main; func LeafA(text: StringView): StringView { return text; } func LeafB(text: StringView): StringView { return text; } func LeafC(text: StringView): StringView { return text; } func CallerA(text: StringView): StringView { return LeafA(text); } func CallerB(text: StringView): StringView { return LeafB(text); } export func Main(): i32 { let a = CallerA(\"abc\"); let b = CallerB(a); let c = LeafC(b); _ = c; return 42; }"
+
+        let run jobs =
+            let body, work, count =
+                MirFamilyRun.readyWithJobs jobs (QueryExecutor()) Production MirPhaseChain.ready source
+
+            Pipeline.value (Helpers.get body), work, count "contracts-precomputed"
+
+        let expectedBody, expectedWork, expectedPrecomputed = run 1
+        Assert.Equal(0L, expectedPrecomputed)
+
+        for jobs in [ 2; 8 ] do
+            let body, work, precomputed = run jobs
+            Assert.Equal<UncheckedMir>(expectedBody, body)
+            Assert.Equal<Map<string, int64>>(expectedWork, work)
+            Assert.True(precomputed >= 1L, $"no speculative contract batch was consumed at jobs {jobs}")
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``application templates and forwarded conformances stay out of speculative contract batches``() =
+        // The batch subset excludes components with applications (their passes reach the
+        // shared substitution catalog) and whole bodies with a forwarded conformance (its
+        // derivation between components changes later reads). Both stay exact at every width
+        // with no precompute consumed for the excluded work.
+        let application =
+            "module Main; func Keep[T](take value: T): T { let kept = value; return kept; } export func Main(): i32 { return Keep(41) + 1; }"
+
+        // The forwarded program is corpus/run/borrow-fix-g2b1/nongeneric-forwarded-owned-next
+        // (a conformance whose ItemRelation is .Forwarded) plus two plain functions.
+        let forwarded =
+            "module Main; union Option[T] { None, Some(T) } view struct TestView { Value: i32; } interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { Current: TestView; Tag: i32; func Next(change self): Option[TestView] { return Option[TestView].Some(TestView { Value: 42 }); } } conform Cursor to Iterator { type Item = TestView; relation ItemRelation = .Forwarded; } func Extra(value: i32): i32 { return value + 1; } func ExtraAgain(value: i32): i32 { return value + 2; } export func Main(): i32 { var c = Cursor { Current: TestView { Value: 42 }, Tag: 1 }; let picked = match c.Next() { .None => 1, .Some(v) => v.Value, }; return picked + Extra(0) + ExtraAgain(0); }"
+
+        for source in [ application; forwarded ] do
+            let run jobs =
+                let body, work, count =
+                    MirFamilyRun.readyWithJobs jobs (QueryExecutor()) Production MirPhaseChain.ready source
+
+                Pipeline.value (Helpers.get body), work, count "contracts-precomputed"
+
+            let expectedBody, expectedWork, _ = run 1
+
+            for jobs in [ 2; 8 ] do
+                let body, work, precomputed = run jobs
+                Assert.Equal<UncheckedMir>(expectedBody, body)
+                Assert.Equal<Map<string, int64>>(expectedWork, work)
+                Assert.Equal(0L, precomputed)
 
 
     [<Fact; Trait("Category", "MirFamily")>]

@@ -467,7 +467,7 @@ module internal MirAdmission =
         transition work (fun recorder ->
             MirWork.segment recorder (ProgramWork "primitive") (fun () ->
                 work.Check()
-                MirTransforms.primitiveWithWork work.Check builtins body)
+                MirTransforms.primitiveWithWork work builtins body)
             |> Result.mapError InvariantViolation
             |> Result.bind (fun (primitive, origins) ->
                 // Source points are keyed by the Specialized layout; MirAsync moved the

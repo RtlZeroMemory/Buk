@@ -362,7 +362,7 @@ module internal AwaitFacts =
                     |> Result.bind (
                         fst
                         >> fst
-                        >> MirTransforms.primitiveWithWork ignore builtins
+                        >> MirTransforms.primitiveWithWork (MirWork.unmetered ignore ignore) builtins
                         >> Result.mapError string
                     )
 

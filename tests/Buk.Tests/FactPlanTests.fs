@@ -150,7 +150,7 @@ module internal PrimitiveOrigins =
                     | Ok raw -> raw
                     | Error problem -> failwithf "%s: %s" path problem
 
-            match MirTransforms.primitiveWithWork ignore builtins raw with
+            match MirTransforms.primitiveWithWork (MirWork.unmetered ignore ignore) builtins raw with
             | Error problem -> failwithf "%s: %s" path problem
             | Ok(primitive, origins) ->
                 let origin =
@@ -364,7 +364,7 @@ module internal PlanEquality =
                     | Ok body -> body
                     | Error problem -> failwithf "%s: %s" path problem
 
-            match MirTransforms.primitiveWithWork ignore builtins specialized with
+            match MirTransforms.primitiveWithWork (MirWork.unmetered ignore ignore) builtins specialized with
             | Error problem -> failwithf "%s: %s" path problem
             | Ok(primitive, origins) ->
                 let origins =

@@ -72,9 +72,9 @@ parallel MIR, whole-member READY or publication clearance.
 | SUB.2 | Deterministic publication of substitution-generated applications, callables, tuples and structural types | open | Canonical replay reproduces catalogs and current-context IDs; hit/miss/access work exact |
 | SUB.3 | Preserve R95 Refuse/Propagate/Scope until content-keyed replay proves total | open | No premature removal of transience; failure/cancellation never retained |
 | PAR.0 | Rebase once onto the coordinator-specified integration commit containing BUDGET | dependency(BUDGET corrected cycle protocol/review) | S5-R32 supersedes R7 naked-root Demand after the reproduced job-dependent cycle diagnostic. Capture returns unfinished work, all captures drain, affected closure resolves canonically through the same registry and Query owner with fresh private factories/complete receipts. No reviewed integration commit or rebase authorization supplied |
-| PAR.1 | T5.3: contract SCC topological waves at `MirSummaryScheduler.produceWithBudgetAndWork` | open | One immutable wave input; canonical output/catalog/conformance merge; Jacobi/pass-budget outcomes identical |
-| PAR.2 | Production verification per function at `MirVerification.verifyScopedWithStructures` | open | Worker-local read logs, substitution state and borrow/crossing scratch; shared program work once |
-| PAR.3 | Specialize, primitive and codegen-ready per function under existing typed transitions and `MirPhaseChain` | open | Registry and phase admissions remain the sole scheduling/transition owners |
+| PAR.1 | T5.3: contract SCC topological waves at `MirSummaryScheduler.produceWithBudgetAndWork` | implemented-unverified (isolated-component speculative batches; jobs matrix open) | One `solve` over a `SolveEnv`: consecutive `reusable` components with no forwarded conformance solve speculatively over one caller-frozen snapshot (private rows/copy-query recovery, refusing substitute), each outcome's `ContractReads` validate by reference against merged current + current slots/conformances before its charges replay inside the caller `contractsProduct`; any mismatch discards (charges never replayed) and re-solves serially. Jobs 1/2/8 body+work facts incl. application-template and forwarded-conformance exclusions pass in the audited 401/401 selection (TRX `450de82ec91048978ff443953542a6f9`). Non-reusable components keep the serial schedule |
+| PAR.2 | Production verification per function at `MirVerification.verifyScopedWithStructures` | open (design proposal written; coordinator ruling pending) | Worker-local read logs, substitution state and borrow/crossing scratch; shared program work once |
+| PAR.3 | Specialize, primitive and codegen-ready per function under existing typed transitions and `MirPhaseChain` | implemented-unverified (primitive + codegen-ready waves; specialize audited serial) | `MirTransforms.primitiveWithWork` runs its disjoint-validation, defer-expansion and reclaim stages as three `mapCanonical` waves (serial stage order and barrier preserved, per-task cleanup/copy queries, `MirAsync.primitive` caller-serial); codegen-ready waves landed in stage 1. `prepareSpecializationWithWork` stays serial by trace: one selections list and one constant-failure list in function order plus `MirAsync.prepareSpecialization` whole-program fixpoint under one cumulative budget. Jobs 1/2/8 suspending/defer fact passes (TRX `450de82e`) |
 | PAR.4 | Instantiation worklist over stable application keys at `MirTransforms`/`MirMaterialization` | open | New requests sorted/merged per round; no data-dependent recursive demands |
 | PAR.5 | Canonical GR1/SEM080 growth-chain decision, including a crossing within a wave | open | Same chosen application, chain, diagnostic, work and first crossing for every jobs value |
 | PAR.6 | Task-local work capture outside QueryExecutor; work/counters/products merge canonically | open | QueryExecutor stays single-threaded; capacity decided by canonical trace replay |
@@ -171,6 +171,25 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
   substitution/Context/ConstantBudget/Crossing/BorrowReads effects and contract-scheduler
   application/conformance effects are recorded in the g1 handoff with next steps. No
   whole-member READY, speedup or jobs-matrix (bsum/50k/corpus) claim.
+- MUSE-MIR g4 (S5-R91, same worktree): audited the inherited uncommitted 8-file diff
+  (+491/-112 over `1b5e63a5`, diff hash `1db59413`) hunk by hunk against R74 and the g1
+  handoff designs; kept every hunk, no repair needed. TRX selection identity re-derived
+  from the files: `1c03aab6` (399/401) and `e6053b07` (401/401) hold the identical 401
+  test names in the identical classes; the only outcome differences are the two failures
+  the later diff state fixes (the speculative-batches fixture's SEM100, corrected to the
+  actual forwarded-conformance corpus program, and the FactProducerGate size ceiling,
+  met by the `solveStates` extraction and the `specializeFunction` allowlist rename).
+  Independent rerun on the exact inherited diff (heavy Slots 1, same filter): 401/401,
+  0 skipped, TRX `450de82ec91048978ff443953542a6f9`; format clean. Content: contract
+  isolated-component speculative batches (PAR.1), primitive per-function waves (PAR.3),
+  `MirWorkSpeculation` charge capture without replay, three jobs 1/2/8 facts. Audit notes:
+  `contracts-precomputed`/`contracts-speculative-discarded` are deliberate job-width
+  statistics counters (semantic evaluation/elision/shared counters stay exact); any
+  speculative failure discards and re-solves serially; per-function fresh cleanup queries
+  also run at jobs 1 (pure uncharged answers, wall cost only). Verification dispatch
+  (PAR.2) and instantiation canonical rounds (PAR.4/PAR.5) remain OPEN pending the
+  coordinator rulings requested in [mir5-t53-designs.md](mir5-t53-designs.md); no
+  whole-member READY, speedup or full jobs-matrix claim.
 
 
 - MIR5-g7 took sole ownership at clean18bf8a56, with shared catalog source

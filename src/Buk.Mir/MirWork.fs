@@ -235,7 +235,7 @@ module MirWork =
     // The narrowed work one worker receives: charges record into its own recorder under the
     // request's exact limits, captures and replays stay inside that recorder, and the executor
     // families refuse (products are published only on the caller, ruling S5-R74).
-    let private workerWork (work: MirWork) (recorder: QueryWorkRecorder) =
+    let internal workerWork (work: MirWork) (recorder: QueryWorkRecorder) =
         let record charges =
             for charge in charges do
                 recorder.Record(charge.Limit, charge.Maximum, charge.Amount, charge.Calls, charge.Distinct)
@@ -311,3 +311,35 @@ module MirWork =
                   match result with
                   | Ok value -> yield value
                   | Error failure -> failure.Throw() ]
+
+/// One speculative task's outcome and the charges it recorded, not yet replayed.
+type MirWorkSpeculation<'T> =
+    { Outcome: Choice<'T, ExceptionDispatchInfo>
+      Charges: WorkCharge list }
+
+[<RequireQualifiedAccess>]
+module MirWorkSpeculation =
+    /// Runs `task` over `inputs` like `MirWork.mapCanonical` but replays nothing: each outcome
+    /// (a value or its captured failure) travels with its recorded charges. The caller validates
+    /// each outcome against the serial state it would have read, replays an accepted outcome's
+    /// charges through `work.Traces.Replay` in canonical input order, and discards a rejected
+    /// outcome's charges before recomputing it serially, so accepted work is charged exactly
+    /// once and discarded speculation is never charged (T5.3 contract batches).
+    let map (work: MirWork) (inputs: 'T list) (task: MirWork -> 'T -> 'U) : MirWorkSpeculation<'U> list =
+        let runOne input =
+            let recorder = QueryWorkRecorder()
+
+            let outcome =
+                try
+                    Choice1Of2(task (MirWork.workerWork work recorder) input)
+                with error ->
+                    Choice2Of2(ExceptionDispatchInfo.Capture error)
+
+            { Outcome = outcome
+              Charges = recorder.Take() }
+
+        if work.Jobs <= 1 || inputs.Length < 2 then
+            inputs |> List.map runOne
+        else
+            work.Workers.Map(work.Jobs, work.Cancellation, Array.ofList inputs, runOne)
+            |> List.ofArray
