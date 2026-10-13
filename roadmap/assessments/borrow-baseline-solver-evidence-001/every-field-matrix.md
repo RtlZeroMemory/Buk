@@ -15,10 +15,11 @@ derived from this bounded contract test.
 
 SSR1 found a default formatter limit in the original baseline hash: 18 of 118
 LiveLoans rows were omitted. The full structural comparisons and named semantic
-assertions remain valid. The integration's counted atomic encoder and tail/
-boundary regressions are authored but unexecuted; the replacement dedicated
-golden is uncaptured. [Golden provenance](golden-provenance.md) retains the old
-hash scope and the separately required capture/replay delta.
+assertions remain valid. The integration's counted atomic encoder now has an
+actual L10-002 capture1/1 checking100 seeds/1900 semantic sensitivities on its
+true source A2. The tail/boundary/truncation regressions and ordinary copied-
+fixture replay remain pending. [Golden provenance](golden-provenance.md) retains
+the old hash scope and authentic old/new100-key delta with separate A2/B2 tuples.
 
 | Field cleared | Named semantic delta |
 | --- | --- |

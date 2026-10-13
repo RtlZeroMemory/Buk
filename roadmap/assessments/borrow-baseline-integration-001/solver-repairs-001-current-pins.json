@@ -1,5 +1,5 @@
 {
-  "phase": "L10 first build failed/released; compiler-free three string assertion types repaired; fresh format/build/capture/replay/check pending",
+  "phase": "L10-002 capture1 passed on actualA2; authentic dedicated fixture copied for distinct ordinaryB2; replay21/check pending",
   "repairBaseCommit": "6a73883570f8940d000dc5e8a94ea34450456c9f",
   "repairBaseTree": "efd8ff3ed377f53bf13232b4a642268f8c28d908",
   "sourceChanges": [
@@ -120,5 +120,19 @@
     "captureFactPrediction": 1,
     "ordinaryPrediction": 21,
     "executed": false
+  },
+  "dedicatedGoldenDelta": {
+    "sourceCommit": "258f7b1d40ca08f4df380023de741c42d88e293a",
+    "tree": "358dc8c2dfe273b755060bbe4aa3241d7aed0a79",
+    "encoderSourceSha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e",
+    "path": "tests/fixtures/perf-parity/borrow-baseline-live.json",
+    "oldSha256": "2cc6aa1e5e29e526e4e59c16cbca9591de6604c916410bc1acb9c2da661f5fd3",
+    "currentSha256": "c25dd866eaba156debdf8de520337dabd2376e8762be5358b8a9528d8ee738fd",
+    "authenticCapture": "1/1/0/0,100seedkeys,1900semantic sensitivities",
+    "changedHashes": 100,
+    "copy": "Exact captured raw bytes, aftercaptureprocessended andflagunset",
+    "sourceFilePinsChanged": [],
+    "oldGoldensAndConsumerEvidence": "Original dedicated archived bytes/historic t3-7/t4-4 and original member goldens/tuples remain historical unchanged",
+    "ordinaryReplay": "unexecuted"
   }
 }

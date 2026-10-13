@@ -295,3 +295,23 @@ change. Only the current DenseParity file/method hashes refresh. The [L10-002
 request](solver-repairs-001-l10-002-request.md) preserves the original failed
 attempt and requests only still-unexecuted capture1/ordinary21/guarded check
 under a fresh GO; no heavy command ran after RELEASE.
+
+## L10-002 actual capture, ordinary replay pending
+
+[Capture packet](solver-repairs-001-l10-002-capture.json) binds true clean source
+A2 258f7b1d40ca08f4df380023de741c42d88e293a/tree358dc8c2dfe273b755060bbe4aa3241d7aed0a79.
+Supported format changed zero bytes; the ordinary build automatically restored
+the full output set with0 warnings/errors after the previous partial failure.
+Actual capture1/1/0/0 unconditionally checked100 seed keys/1900 named semantic
+sensitivities. All100 hashes changed from the old encoder; original2cc6aa1e and
+authentic captured c25dd866 bytes are retained separately, with the complete
+delta and encoder source SHA ded9a501. Historical t3-7/t4-4 stay unchanged.
+
+The existing test prepared R2R reuse4/crossgen7/client reuse before dotnet test.
+Its full old/new38-file CLI bundles/catalogues are separate from stable131
+loaded images/436 source inputs and the passing raw-contract Fact. No whole CLI
+stability or numerical baseline is inferred from equal principal hashes.26
+raw capture-stage files retain whole logs/TRX/count-owner result/preposts/used
+scripts and goldens, with sourceA2 never repinned to the upcoming B2. The exact
+new fixture is copied only after capture ends and its flag is removed. Ordinary
+21 and guarded check have not yet run; no final/S3/readiness clearance follows.

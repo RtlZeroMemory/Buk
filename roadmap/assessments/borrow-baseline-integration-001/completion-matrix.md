@@ -29,6 +29,14 @@ operands and one current source/method pin refresh. [L10-002](solver-repairs-001
 awaits a fresh GO for the same unexecuted acceptance sequence; no failed result
 or original artifact is changed into clearance.
 
+L10-002 was subsequently granted. Actual capture1/1/0/0 at sourceA2
+258f7b1d/358dc8c2 checks100 seeds/1900 sensitivities, after zero-delta format and
+successful restored build. [Whole capture evidence](solver-repairs-001-l10-002-capture.json)
+retains26 raw files, all100 old/new hashes, stable loaded images/inputs and the
+separate CLI preparation transition. Exact c25dd866 fixture bytes are copied
+for a distinct B2; ordinary21/check remain pending. Original golden descriptors,
+failed artifacts and old tuples remain historical unchanged.
+
 ## Parent tasks
 
 | Task | Owning mechanism / present evidence | Disposition / required combined acceptance |

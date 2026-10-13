@@ -1,0 +1,49 @@
+{
+  "phase": "source A2 and partial physical outputs before build; not a complete loaded tuple",
+  "source": {
+    "phase": "L10-002 clean source A2; supported format PASS/unchanged",
+    "sourceCommit": "258f7b1d40ca08f4df380023de741c42d88e293a",
+    "tree": "358dc8c2dfe273b755060bbe4aa3241d7aed0a79",
+    "utc": "2026-10-13T22:52:35.0366516+00:00",
+    "source": [
+      {
+        "path": "tests/Buk.Tests/DenseParityTests.fs",
+        "sha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e"
+      },
+      {
+        "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+        "sha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b"
+      },
+      {
+        "path": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
+        "sha256": "3863fd4fed22f2289f5ca8d14e43e0cfc1e5db25df9183a127c6608df5ccf5cf"
+      }
+    ],
+    "newSourceCommitNeeded": false,
+    "formatExit": 0,
+    "completePreBuildImagesAvailable": false,
+    "meaning": "Formatter changed no source bytes, so prepared committed258f7b1d is the actual clean capture source A2. No old partial output is called a complete image."
+  },
+  "partialFiles": [
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/.msCoverageSourceRootsMapping_Buk.Tests",
+      "sha256": "fbd7fb85c89a573ebe4df2c414274ea87d40dec02d2178ffc24237dc445f74cb",
+      "bytes": 3316
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.deps.json",
+      "sha256": "27177135b8c782a57d26860f8e6ee186c44d7abf2a98eea25125bb63531bb8e2",
+      "bytes": 5021
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.deps.json",
+      "sha256": "4aac6a9f9491a4445ca0bd04cf253d488a8b5af57ffc12d6cfd35d0c28b64b84",
+      "bytes": 2396
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.deps.json",
+      "sha256": "466e7d5323f635797e138c4075bc799701cdbc2e46ef7c447bebd5c0d62e291c",
+      "bytes": 2017
+    }
+  ]
+}

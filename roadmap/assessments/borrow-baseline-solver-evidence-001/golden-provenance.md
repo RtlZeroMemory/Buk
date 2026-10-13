@@ -22,7 +22,7 @@ The ordinary committed-fixture replay at c019911a (exact tree/images in
 evidence/focus-before.json) passed the 100 seeds, 1,900 sensitivities and
 historical fixtures; that replay is the qualifying provisional evidence.
 
-## SSR1 completeness correction, uncaptured
+## SSR1 completeness correction
 
 The [original source consultation](../borrow-baseline-integration-001/evidence/solver-repairs-001/solver-source-a269bfef-consultation-original.md)
 found that the new baseline's nested whole-list `%A` encoder omits the last 18
@@ -38,8 +38,16 @@ encoding outside the solver-budget handler. Authored regressions cover
 scalar, and truncating nested errors. No solver input, verdict or historical
 t3-7/t4-4 formatter changes. All 19 semantic sensitivities remain required.
 
-The replacement dedicated golden is **uncaptured**. The tracked old golden
-remains SHA2cc6aa1e; its hashes cannot qualify the replacement encoder. A separate
-coordinator GO must authorize a real local capture, original/new delta retention
-and ordinary replay with capture unset. New source/tree/image/encoder/fixture
-provenance will be recorded from that run, without repinning any old execution.
+At b87a9d705 the replacement was uncaptured. Under the later L10-002 GO, the
+[actual capture](../borrow-baseline-integration-001/solver-repairs-001-l10-002-capture.json)
+passed1/1/0/0 on source A2 258f7b1d40ca08f4df380023de741c42d88e293a/tree
+358dc8c2dfe273b755060bbe4aa3241d7aed0a79, checking100 seeds/1900 semantic
+sensitivities. The encoder source SHA256 is
+`ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e`.
+All100 hashes changed from the historical encoder. The authentic raw fixture,
+SHA256 `c25dd866eaba156debdf8de520337dabd2376e8762be5358b8a9528d8ee738fd`,
+was copied after the capture process ended and its flag was unset, for a distinct
+ordinary replay source B2. The original2cc6aa1e golden/algorithm/member descriptors
+remain historical and archived, with unchanged tuples. Historical t3-7/t4-4 are
+unchanged. Ordinary9 DenseParity rows, including tail/truncation negatives, remain
+pending; captured hashes alone are not ordinary replay clearance.
