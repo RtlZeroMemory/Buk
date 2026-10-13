@@ -29,5 +29,8 @@ retain the whole authentic evidence and qualification limits.
 The exact frozen [CONTRACT member](../borrow-baseline-contracts-001/README.md)
 has also merged separately. Its original before-images, route-specific image
 pins, raw failures, truth inputs and historical receipt archives remain intact.
-The recorded I2 interaction selection awaits a root host lease; no combined
-diagnostic/truth qualification or proposed-decision ratification is inferred.
+Under root lease I2, the ordinary build and actual40/40 interaction passed.
+[I2 portable results](i2-results.json) retain twelve qualified before/after
+request captures and unchanged tracked before-images. Both host leases are
+released. Final diagnostic/truth qualification, canonical publication and
+proposed-decision ratification remain pending.

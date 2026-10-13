@@ -1,0 +1,8 @@
+[package]
+name = "corpus"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+[dependencies]
+std_kernel = { path = "../../../../lib/Std.Kernel" }
+std_runtime = { path = "../../../../lib/Std.Runtime" }

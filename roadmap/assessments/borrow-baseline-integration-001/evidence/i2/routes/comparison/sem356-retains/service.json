@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "operation": "check",
+  "sourceFingerprint": "2685e8c206fb636e76571baa1089efa3673e23fffcffa236309e96db9638b838",
+  "diagnostics": [
+    {
+      "id": "SEM356",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 510,
+        "length": 63
+      },
+      "message": "\u0027Keep\u0027 does not refine its contract: it retains the receiver \u0027self\u0027, \u0027s\u0027 beyond the retention permitted by the contract",
+      "related": [
+        {
+          "start": 395,
+          "length": 41
+        },
+        {
+          "start": 510,
+          "length": 63
+        }
+      ],
+      "notes": [
+        "stop retaining that input, or state the retention into the receiver or Change input on the contract"
+      ]
+    }
+  ],
+  "facts": [],
+  "fixes": [],
+  "tests": []
+}

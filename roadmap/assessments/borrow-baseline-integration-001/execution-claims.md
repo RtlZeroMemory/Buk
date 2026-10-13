@@ -38,3 +38,28 @@ review attestation. Final evidenceClaims must be rebuilt from actual final
 S3 results for any subsequent canonical truth changes. Post-performance
 baseline, final affected checks, independent review, S3 and readiness remain
 pending.
+
+## I2 combined CONTRACT interaction
+
+I2 executed at source commit `654cec7b685df1b019c53a562a70fd961446237b`, actual
+tree `55a491f3a1c44eb7ddeae967e56a2068263316e7`. [I2 results](i2-results.json)
+bind the actual forty passing TRX rows and 175 byte-preserved artifacts. The
+ordinary build passed with zero warnings/errors. Global source/images/driver/
+Production policy and 77 inputs matched before/after; checked before-images
+remain unchanged and both parity capture flags remain absent.
+
+| Supported claim | Exact current evidence / limit |
+| --- | --- |
+| Nine tracked diagnostic before-images compare across human, CLI JSON and service routes | Nine comparisons passed; complete reports/cascades/labels/advice and current DTO label loss retained. No explicit recapture test ran; this does not replace the original deterministic capture tuples. |
+| Drift and complete-package input guards execute | Seven named mutation negatives plus one complete-input identity test passed. |
+| Every C28 row and supplemental full-route negative capture executes | Nine rows passed: six native 42, two SEM202, one earlier SEM123. Twelve whole per-request captures include both formerly unexecuted supplemental SEM202 routes. Every request pins the exact executable source/tree and stable loaded IL/selected CLI host/test/driver/Production tuple. Unsafe loop-backedge reach remains unresolved behind SEM123. |
+| T1.9 researched native/source evidence still holds provisionally | Four truth rows passed (three native 42, one runtime-index SEM168 source rejection), three authentic historical receipt/TRX integrity rows and seven CallableIdentity rows passed. No canonical capability/nextGoal/lane change follows automatically. |
+
+The actual counts are 9 comparison + 7 drift + 1 input + 9 C28 + 3 receipt +
+4 truth + 7 callable = 40, with zero failed/skipped and zero explicit recapture
+rows. Native claims are Windows under ordinary storage policy, before ORACLE
+integration. I2 does not clear the independent CENSUS replay result, C05/C20,
+C33, Join(a), MIR051 or final post-performance qualification. BR27's pending
+sole count-owner extraction retains the strict publication adapter; it has not
+merged here and needs dedicated final harness review. The harness truth-claim
+mapping remains empty because I2 adds no capability state/evidence ID.

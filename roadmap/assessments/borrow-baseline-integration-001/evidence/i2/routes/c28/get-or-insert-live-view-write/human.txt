@@ -1,0 +1,7 @@
+src\main.buk:15:5: SEM202 [borrow] 'slot' is changed here while 'found', which borrows from it, is still live
+ 15 |     slot[0] = 7;
+    |     ^^^^^^^^^^^^
+  note: src\main.buk:14:5: 'slot' is borrowed here
+  note: src\main.buk:16:12: 'found' is used later here
+  note: src\main.buk:13:5: 'slot' is declared here
+  note: 'found' holds an exclusive borrow of 'slot'; end that use of 'found' before 'slot' is changed

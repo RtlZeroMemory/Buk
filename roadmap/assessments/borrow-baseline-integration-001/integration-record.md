@@ -30,7 +30,7 @@ execution. No later rebuilt binary supplies a missing historical image tuple.
 | 1 SOLVER | `a269bfef0f9746bfd4e259628bbfe70f8805d3e8` | `0e5fbf48f151f52f5ed3b90a7523b93c6b44aee4` | `c7492db382988fee81b27b00af3b7eeb887b428e`; parents `4ed844647356000f0019ff97749812846bc46d55` and `a269bfef0f9746bfd4e259628bbfe70f8805d3e8`; actual tree `7240efa3eee5fef8edd7a359760c0b86c7afcb3d` | separate no-ff; no textual conflict; I1 build PASS and interaction 146/146 at exact later source/tree below |
 | CENSUS | not authorized | not authorized | none | active member; preserve sole schema |
 | ORACLE | not authorized | not authorized | none | active member; shared consumer patch joins here |
-| 2 CONTRACT | `d0b2e141231c18b0fdc8edccee3cf815d8473ea4` | `6588ac7aab43030e73bbd6fd26036d55383b96f4` | `779edd869e328689d82a9f848bef9621469a77a5`; parents `ec9b107e06ccebdf6ea8a75fe80f266b05bb4109` and `d0b2e141231c18b0fdc8edccee3cf815d8473ea4`; actual tree `4e0bf20cca7e2464922eabf7e48c301a41324deb` | separate no-ff; no textual conflict; I2 interaction awaits root lease |
+| 2 CONTRACT | `d0b2e141231c18b0fdc8edccee3cf815d8473ea4` | `6588ac7aab43030e73bbd6fd26036d55383b96f4` | `779edd869e328689d82a9f848bef9621469a77a5`; parents `ec9b107e06ccebdf6ea8a75fe80f266b05bb4109` and `d0b2e141231c18b0fdc8edccee3cf815d8473ea4`; actual tree `4e0bf20cca7e2464922eabf7e48c301a41324deb` | separate no-ff; no textual conflict; I2 build PASS and actual 40/40 interaction at exact later source/tree below |
 | MEASUREMENTS | not authorized | not authorized | none | active member; BR24 local SOLVER no-ff dependency |
 
 No further merge is authorized. After each merge, a root lease authorizes build
@@ -54,6 +54,7 @@ remain frozen; corrections belong to this integration branch.
 | INT11 | CENSUS collection versus replay qualification | BR25 permits a passing complete collection while independent replay remains failed. Consume the raw classes/counts, open/suspected rows and exact original tuples; outer passing TRX is never replay/soundness clearance. Preserve both old failed runs and unadjudicated Join(a)/p-let oracle debt. |
 | INT12 | CONTRACT shared registration and immutable inputs | No textual conflict. Retain Contract's compile entry immediately after CorpusTests and Solver's entry immediately after DenseParity, each once, with both narrow affinities. Preserve all Contract before-images, fixtures, archives and failed attempts unchanged. Its gzip binary attribute is scoped to actual compressed historical archives. |
 | INT13 | CENSUS provenance admission | BR26 requires optional-field/raw-case honesty and authentic TRX/count binding at CENSUS's sole consumer owner. Do not convert an outer collection pass to replay success or invent native/source image qualification. CENSUS is not READY or authorized to merge. |
+| INT14 | Shared strict TRX gate | BR27 authorizes CENSUS's minimal `Read-TestRunEvidence` extraction at the existing harness count owner. `Read-TestEvidence` must remain the strict all-pass publication adapter with unchanged summary/error/aborted/timeout/foreign-assembly/receipt checks and output shape. Original assembly provenance is historical, not today's image. No second parser/runner/CLI; final Tier-C review needs a dedicated harness surface. This member has not merged. |
 
 ## Evidence and impact ledger
 
@@ -151,27 +152,52 @@ Draft IDs are not published/reserved decision IDs. No proposal was ratified or
 public semantic change made. INT will reconcile canonical owners before any
 authorized proposed-row/member-link publication.
 
-I2 requests ordinary build, then this complete bounded positive selection:
+Root granted I2 after L8 explicitly released the host. I2 executed ordinary
+build and this complete bounded positive selection at clean source commit
+`654cec7b685df1b019c53a562a70fd961446237b`, actual tree
+`55a491f3a1c44eb7ddeae967e56a2068263316e7`:
 
 ```powershell
 pwsh ./tools/buk.ps1 build
 pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt|FullyQualifiedName~truth repair native shapes|Category=CallableIdentity"
 ```
 
-Source inspection predicts 40 rows: nine checked before-images, seven drift
+The build exited zero with zero warnings/errors; ordinary automatic full
+initialization was selected, without `-Full`. Actual counted TRX is **40/40
+passed**, zero failed/skipped: nine checked before-images, seven drift
 mutations, one complete-input identity, nine C28 probes, three historical
-receipt tests, four truth native shapes and seven CallableIdentity tests. This
-is a selection plan, not an actual count. It excludes nine explicit recapture
-rows. All nine C28 rows are included, so the two supplemental SEM202 full-route
-captures newly added to that method will execute; the SEM123 backedge source
-remains an earlier-binding rejection, not unsafe-borrow reachability proof.
+receipt tests, four truth shapes and seven CallableIdentity tests. No explicit
+recapture row executed. All nine C28 rows ran; both supplemental SEM202
+full-route captures are now actual, alongside the SEM123 backedge capture.
+The earlier-binding SEM123 remains a limitation, not unsafe-borrow reachability
+proof. C28 retains six native 42 outcomes and two SEM202 plus one SEM123 source
+rejections. The four truth rows comprise three native 42 shapes and one
+runtime-index SEM168 source rejection.
 
-The existing capture owner reads `BUK_BASELINE_SOURCE_COMMIT` and
-`BUK_BASELINE_SOURCE_TREE`; set them to the actual clean executable commit/tree
-for I2, retaining its per-request loaded-IL/selected-CLI-host before/after image
-records. Global snapshots supplement those route-specific pins. Keep both
-parity capture flags unset and compare all tracked before-images without
-regenerating. Preserve complete native/CLI/service results and actual counted
-TRX. This is provisional Windows interaction under the current ordinary
-storage policy; ORACLE has not merged. L8 currently holds the host, so no I2
-build/test or subsequent member merge is authorized yet.
+The existing capture owner read `BUK_BASELINE_SOURCE_COMMIT` and
+`BUK_BASELINE_SOURCE_TREE` set to that exact executable tuple. Global source,
+128 output-image hashes and 77 input hashes matched before/after, including all
+checked diagnostic files. Both parity capture flags were absent and the actual
+policy was Production. No checked before-image was regenerated.
+
+[I2 results](i2-results.json) retain whole authentic TRX/log, before/after global
+tuples and twelve complete request captures (nine comparisons plus three C28
+source negatives) with raw stdout/stderr, exits, complete human/CLI JSON/service
+reports, staged package inputs and per-request identities. All twelve actual
+loaded-IL/selected-CLI-host/test/driver/Production tuples were qualified to the
+exact source/tree and matched before/after. Copied bytes were checked against
+their originals. Test assembly hash was
+`250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21`;
+loaded compiler IL `25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15`,
+selected CLI compiler `4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba`
+and actual CLI host `0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7`.
+Driver remained `ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1`.
+Whole TRX SHA-256 is
+`b3920cb448487258f4b5ab1479833954dfb6a30b58460e0364299cc09dcbf602`.
+
+I2 was explicitly released when heavy processes ended. This is provisional
+Windows interaction under ordinary storage policy; ORACLE has not merged.
+Original CONTRACT consumer/claims hashes remain unchanged. No final check,
+full test suite, review, S3, benchmark/time gate or subsequent member merge
+was included. Passing assertions do not clear CENSUS's independent failed
+replay or open/suspected soundness obligations.

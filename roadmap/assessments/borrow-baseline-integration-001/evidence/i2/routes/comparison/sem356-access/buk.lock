@@ -1,0 +1,28 @@
+{
+  "schema": "buk.lock.v3",
+  "target": "x86_64-pc-windows-msvc",
+  "profile": "release",
+  "toolchain": "dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "root": "corpus",
+  "packages": [
+    {
+      "name": "corpus",
+      "version": "0.0.0",
+      "manifest": "buk.toml",
+      "manifestHash": "2ea07886a00f2f46c78771c2e0e13546f656a301872ca1116462ef3b20c237ce",
+      "sourceHash": "660eb0868dfe5faf07f5869385e2f98d78a79c92d9e92a93af85818d9b908ee2",
+      "sources": [
+        {
+          "path": "src/main.buk",
+          "hash": "de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02b55c491152ba1f"
+        }
+      ],
+      "identity": "49f8bfd1d620f568810544f083bf91e5da7cd0dc33822c58e200eb8ab0e563c6",
+      "dependencies": [],
+      "nativeInputs": [],
+      "nativeResources": [],
+      "nativeOrder": [],
+      "runtime": []
+    }
+  ]
+}

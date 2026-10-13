@@ -1,0 +1,8 @@
+src\main.buk:13:9: SEM202 [borrow] 'parent' is changed here while 'child', which borrows from it, is still live
+ 13 |         parent[0] = 7;
+    |         ^^^^^^^^^^^^^^
+  note: src\main.buk:12:9: 'parent' is borrowed here
+  note: src\main.buk:14:9: 'child' is used later here
+  note: src\main.buk:9:5: 'parent' is declared here
+  note: src\main.buk:8:5: 'slot' holds the storage 'child' borrows
+  note: 'child' holds an exclusive borrow of 'parent'; end that use of 'child' before 'parent' is changed

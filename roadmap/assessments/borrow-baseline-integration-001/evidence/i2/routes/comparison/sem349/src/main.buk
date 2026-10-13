@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM349 @ 10:58
+// Two errors: both generic bodies keep the Span parameter across their awaits. The inner
+// application is reported first at SemanticGeneric; before PERF-VERIFY-001 the Specialized
+// check reported the outer await first (SEM349 @ 11:58; VC1 multi-error allowance, R18, R63).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Inner[C, T](runtime: Runtime[C], s: Span[T]): i32 { await runtime.Yield(); return i32.Truncate(s.Count()); }
+func Outer[C, T](runtime: Runtime[C], s: Span[T]): i32 { return await Inner(runtime, s); }
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32
+{
+    var list = List[u32].Create(4) catch { _ => panic, };
+    list.AddReserved(7);
+    return (await Outer(runtime, list.AsSpan())) + 41;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, in: storage), in: storage) catch { _ => 0, };
+}
