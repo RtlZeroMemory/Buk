@@ -1,0 +1,1 @@
+{"accesses":44,"carriers":8,"conflicts":0,"disjointLoans":0,"edges":84,"loanKills":16,"loanUses":8,"loans":8,"maximumLiveLoans":8,"name":"loans-disjoint-8","phase":"SemanticGeneric","points":106,"requestedViews":8,"sameAuthority":0,"scheduled":true,"sourceRoots":8,"sourceSha256":"b38d94c80b75a8e6ec8199b98d2c02d56cac49fd42dbca07c6dbeb8fcae98705","worklistOperations":3086}

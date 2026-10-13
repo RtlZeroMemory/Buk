@@ -47,7 +47,9 @@ param(
     [switch] $ViaHost,          # scale: measure the client against a warmed compile host (plan §6 M3)
     [switch] $Trace,            # measure/scale: diagnostic profiles only, never speed ratios
     [string] $BaselineCompiler, # scale: historical compiler, interleaved with the verified candidate
-    [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology', 'borrow')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateRange(0, 1024)] [int[]] $LoanCounts,     # scale borrow: requested view results (default 8,32,64)
+    [ValidateRange(1, 128)] [int[]] $SummaryMembers, # scale borrow: ring/chain declarations (default 2,8,32)
     [ValidateRange(1, 1000000)] [int[]] $PathologyStatements,   # scale pathology: let statements per function and shape (default 8000)
     [switch] $PathologyGrowth,  # scale pathology: counts 1000/2000/4000/8000 and growth exponents
     [string] $Trx,              # trx-summary: the xUnit TRX to summarize
@@ -108,7 +110,7 @@ $script:CommandHelp = @(
     @{ group = 'maintenance'; command = 'restore'; text = 'Restore tools and packages; without -Locked lock files may change.'; example = 'restore [-Locked]' }
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Harness self-tests (-WithCompiler adds real-compiler fixtures).'; example = 'harness-test [-WithCompiler]' }
     @{ group = 'tools'; command = 'measure'; text = 'Time one compiler invocation; -Mode session -Requests also records fresh-request operation latency in a retained session.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>] | measure -Mode session -Requests -Manifest <buk.toml> -Output <sample.json>' }
-    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; a private Std.Kernel edit under bsum and its first build with prepared Std (std); pathology fixtures: repeat-4096 plus chained and independent let-statement functions, with growth exponents (pathology); supplementary generated Buk/Rust scaling and edited retained sessions. Rows run the image client `bukc` one-shot (BUK_HOST=0; bsum also direct bukc-host, informative) or, with -ViaHost, against a warmed compile host. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology] [-ViaHost] [-Sizes 1000,5000] [-PathologyStatements 1000,8000 | -PathologyGrowth] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
+    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; private Std.Kernel edit and prepared Std (std); chained/independent/generic statement growth (pathology); shared-view loan widths and genuine summary rings with controls (borrow). Borrow/pathology are cold one-shot only; measure -Trace supplies separate diagnostic traces. Supplementary generated Buk/Rust scaling and retained sessions; private caches and optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology,borrow] [-ViaHost] [-Sizes 1000,5000] [-PathologyStatements 1000,8000 | -PathologyGrowth] [-LoanCounts 8,32,64] [-SummaryMembers 2,8,32] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
     @{ group = 'tools'; command = 'trx-summary'; text = 'Summarize an xUnit TRX: wall, test-seconds, concurrency per minute, classes, corpus by mode (plan §6 M4).'; example = 'trx-summary -Trx <run.trx> -Output <summary.json>' }
     @{ group = 'tools'; command = 'numeric-policy'; text = 'Numeric-policy report for lib (-Strict), or -Check an existing report.'; example = 'numeric-policy [-Strict] [-Output <report.json>] | numeric-policy -Check -Output <report.json>' }
     @{ group = 'tools'; command = 'linux-test'; text = 'Build and test a committed copy of the candidate in the pinned Linux container.'; example = 'linux-test -Slice native' }
@@ -1428,7 +1430,7 @@ function Invoke-Measure {
             Add-HarnessCommand $measurementCommand.executable $measurementCommand.arguments
             & $measurementCommand.executable @($measurementCommand.arguments) | Out-Host
             $exitCode = $LASTEXITCODE
-            if ($exitCode -eq 0) { Assert-BukMeasurementTrace $measurementCommand }
+            Assert-BukMeasurementTrace $measurementCommand
         }
         else { $exitCode = Invoke-BukCompiler $arguments -RequireCurrentBuild -AllowFailure }
     }
@@ -1456,6 +1458,8 @@ function Invoke-Scale {
     $parameters = @{ Bukc = (Get-BukClientPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits; OrdinaryBuilds = $OrdinaryBuilds; ViaHost = $ViaHost }
     if ($PathologyStatements) { $parameters.PathologyStatements = $PathologyStatements }
     if ($PathologyGrowth) { $parameters.PathologyGrowth = $true }
+    if ($PSBoundParameters.ContainsKey('LoanCounts')) { $parameters.LoanCounts = $LoanCounts }
+    if ($PSBoundParameters.ContainsKey('SummaryMembers')) { $parameters.SummaryMembers = $SummaryMembers }
     if ($BaselineCompiler) { $parameters.BaselineCompiler = [IO.Path]::GetFullPath($BaselineCompiler, $script:RepositoryRoot) }
     if ($Optimization) { $parameters.Optimization = $Optimization }
     $parameters.BaselineOptimization = $BaselineOptimization

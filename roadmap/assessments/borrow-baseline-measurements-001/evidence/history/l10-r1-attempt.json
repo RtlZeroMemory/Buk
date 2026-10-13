@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "buk.borrow-measurement-attempt.v1",
+  "name": "L10-R1",
+  "state": "failed-source-admission",
+  "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=BorrowBaselineMeasurement|FullyQualifiedName~SummaryProductionTests'",
+  "sourceCommit": "243f6f42c0791a2eae2c1b7172ee6496dc2583b3",
+  "sourceTree": "a409ffffd020a06caf6973c92b9cb31abe2973cb",
+  "imageSnapshotsStable": true,
+  "result": {
+    "total": 53,
+    "passed": 29,
+    "failed": 24,
+    "notExecuted": 0
+  },
+  "cause": "All 24 affected rows fail SEM041 on reserved fixture type View before loan or summary-SCC qualification.",
+  "files": [
+    {
+      "path": "history/focus-l10-r1.trx",
+      "sha256": "85cffcc33ce72031cb9f0e705ffa05de16bfd845376f4d13b664679a8b73d270",
+      "bytes": 165060
+    },
+    {
+      "path": "history/l10-r1-build.log",
+      "sha256": "777fad98058aa6cbb2d191709cce06efa1af0662820fc1e0ac2d51e514730356",
+      "bytes": 3490
+    },
+    {
+      "path": "history/l10-r1-focus-after.json",
+      "sha256": "5046af4d967bf584cde8cc47049a659947138278621753df2432dbbb3061c494",
+      "bytes": 17007
+    },
+    {
+      "path": "history/l10-r1-focus-before.json",
+      "sha256": "5046af4d967bf584cde8cc47049a659947138278621753df2432dbbb3061c494",
+      "bytes": 17007
+    },
+    {
+      "path": "history/l10-r1-focus.log",
+      "sha256": "6a1a811b756999d0c18b64df5403559b41d7fc0afe2f0dd333f5768c67022063",
+      "bytes": 41481
+    },
+    {
+      "path": "history/l10-r1-format.log",
+      "sha256": "d324e6a5156bc0350daf63558e9082bb983a3f517a800183de39fdfd6d1a652a",
+      "bytes": 680
+    },
+    {
+      "path": "history/l10-r1-image-preparation.log",
+      "sha256": "0218c1934d9049b769cec769da89e92e74741cc5a2b70798280907376c5b6ad0",
+      "bytes": 833
+    }
+  ]
+}

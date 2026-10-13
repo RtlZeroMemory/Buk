@@ -34,6 +34,11 @@ preserve that authorization and the post-performance final qualification gate.
 
 ## Tasks
 
+Provisional T1.2/T1.6 implementation and the measurement-method contract live in
+the linked [MEASUREMENTS member](BORROW-BASELINE-MEASUREMENTS-001.md). Its draft
+contains pending numbers; final gate freeze remains the combined integration's
+post-performance obligation.
+
 ### T1.1 One all-row census ledger
 
 - **WHERE.** A checked JSON ledger under
