@@ -5,8 +5,14 @@ Sole integration ownership transferred at clean handoff
 The [handoff](developer-handoff-234ebd34.md) retains its partial, unexecuted state.
 The [original retention manifest](solver-repair-original-retention.json) binds
 seven unchanged originals before any current evidence correction. This grouped
-repair remains compiler-free and provisional, with no build, format, tests,
-golden capture, benchmark, final review or S3 clearance.
+repair was compiler-free at b87a9d705 and remains provisional. The first L10
+execution is now [FAILED/released](solver-repairs-001-first-results.json): format
+passed on source A f748b849/fef0a680, then the ordinary test-project build failed
+three FS0041 string assertion overloads. Capture, replay and check never ran.
+Twenty-three raw artifacts preserve the attempt before repair, including the
+used capture script and four explicitly partial physical outputs. Missing
+bukc-host.dll prevented a complete post-build image tuple. No benchmark,
+final review or S3 clearance follows.
 
 | Finding / owner | Authored repair | Required execution or review |
 | --- | --- | --- |

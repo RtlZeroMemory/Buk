@@ -266,3 +266,25 @@ candidate from21 predicted ordinary rows and a guarded check. Explicit root GO,
 actual candidate/source/image identities, counted TRX and authentic raw retention
 are required before any executed claim. Original failed runs and all final
 post-PERF/Oracle/numerical/review/S3/readiness obligations remain unchanged.
+
+## L10 actual first attempt, FAILED and RELEASED
+
+[Actual failed packet](solver-repairs-001-first-results.json) preserves clean
+formatted source A f748b8493a3a9fd08c17205bdff9ab2709438dc1/tree
+fef0a6800951fcee27f0737602070a9129741134. Supported format passed and changed
+only the three authored F# files; current source/method pins refreshed without
+changing contracts or the source-counted selection. Ordinary incremental
+test-project build failed three FS0041 Assert.NotEqual string/sequence overload
+ambiguities, at DenseParity561/562/609, zero warnings. No capture Fact, ordinary
+test row, golden delta or check ran, and no missing TRX is treated as evidence.
+
+The exact used daed8914 metadata capture itself failed after build because
+bukc-host.dll was absent. An explicit inventory retains four partial physical
+files and127 missing prior outputs; it establishes no loaded-image tuple.
+Source/436 input hashes and all38 selected CLI files/catalogue stayed stable.
+All owned processes ended, scoped inventory zero, explicit RELEASE at
+2026-10-13T22:32:47.6544268Z. Twenty-three unchanged raw copied artifacts retain
+full format/build logs, snapshots/pins, before/partial-after inventories,
+the used capture script and partial files. Every old execution/golden remains
+unchanged. The proposed minimal repair is three explicit string generic type
+arguments at the assertion owner; a new heavy GO is required for retry.

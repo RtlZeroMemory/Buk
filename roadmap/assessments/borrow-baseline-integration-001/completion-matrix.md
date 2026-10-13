@@ -18,6 +18,12 @@ MSR5 clarifies preparation versus actual capture use. Current pins describe the
 new source only. [Bounded capture/replay request](solver-repairs-001-request.md)
 awaits coordinator GO; none of these changes has new check/focus clearance.
 
+L10 was granted and [failed its first ordinary build](solver-repairs-001-first-results.json)
+after supported format at source A f748b849/treefef0a680. Three FS0041 string
+assertion overloads need explicit types. All capture/replay/check acceptance
+remains pending;23 raw artifacts and zero-process RELEASE are retained before
+repair. A partial four-file output inventory is not compiler/test image proof.
+
 ## Parent tasks
 
 | Task | Owning mechanism / present evidence | Disposition / required combined acceptance |

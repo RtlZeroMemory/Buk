@@ -1,10 +1,19 @@
-# SSR1–3 bounded execution request, awaiting GO
+# SSR1–3 original bounded execution request
 
 This requests a new serialized coordinator lease. No command below has run.
 [Authored repairs](solver-repairs-001.md) and [original retention](solver-repair-original-retention.json)
 are compiler-free. The original dedicated golden remains SHA2cc6aa1e; a new
 baseline cannot pass ordinary replay until an authentic capture is admitted.
 MSR5 is metadata-only and requests no repeated measurement/harness execution.
+
+The preceding description records the authored b87a9d705 request. Root later
+granted L10. Its [first actual attempt](solver-repairs-001-first-results.json)
+passed format and failed the ordinary build on three FS0041 Assert.NotEqual
+string overloads at source A f748b849/treefef0a680. It explicitly RELEASED with
+zero scoped owned processes. Capture, ordinary21 and guarded check remain
+unexecuted, and the dedicated replacement golden remains uncaptured. The
+original request/GO and failed source tuple stay retained. A repair and fresh
+heavy GO are required before resuming the unexecuted phases.
 
 ## Source boundary and capture
 

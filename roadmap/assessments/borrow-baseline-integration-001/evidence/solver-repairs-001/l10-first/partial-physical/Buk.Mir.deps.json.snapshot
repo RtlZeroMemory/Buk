@@ -1,0 +1,88 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0/win-x64",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {},
+    ".NETCoreApp,Version=v10.0/win-x64": {
+      "Buk.Mir/1.0.0": {
+        "dependencies": {
+          "Buk.Semantics": "1.0.0"
+        },
+        "runtime": {
+          "Buk.Mir.dll": {}
+        }
+      },
+      "Buk.Base/1.0.0": {
+        "runtime": {
+          "Buk.Base.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "Buk.Project/1.0.0": {
+        "dependencies": {
+          "Buk.SourceSyntax": "1.0.0"
+        },
+        "runtime": {
+          "Buk.Project.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "Buk.Semantics/1.0.0": {
+        "dependencies": {
+          "Buk.Project": "1.0.0"
+        },
+        "runtime": {
+          "Buk.Semantics.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "Buk.SourceSyntax/1.0.0": {
+        "dependencies": {
+          "Buk.Base": "1.0.0"
+        },
+        "runtime": {
+          "Buk.SourceSyntax.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "Buk.Mir/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Buk.Base/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Buk.Project/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Buk.Semantics/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Buk.SourceSyntax/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}
