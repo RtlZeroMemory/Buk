@@ -578,11 +578,21 @@ type SummaryProductionTests() =
       Trait("Category", "BorrowBaselineMeasurement")>]
     member _.``measurement summary counters distinguish real SCCs from call chains``(shape: string, count: int) =
         let root = Helpers.repositoryRoot System.AppContext.BaseDirectory
-        let path = System.IO.Path.Combine(root, "tests", "fixtures", "borrow-baseline-measurements", $"{shape}-{count}.buk")
+
+        let path =
+            System.IO.Path.Combine(root, "tests", "fixtures", "borrow-baseline-measurements", $"{shape}-{count}.buk")
+
         let builtins, hir = verified (System.IO.File.ReadAllText path)
-        let produced = MirLowering.lower builtins hir |> MirSummaryScheduler.produceWithWork ignore builtins
+
+        let produced =
+            MirLowering.lower builtins hir
+            |> MirSummaryScheduler.produceWithWork ignore builtins
+
         let counts = Map.ofList produced.Counts
-        let recursive = counts |> Map.filter (fun name _ -> name.StartsWith("summary-recursive-component-size-"))
+
+        let recursive =
+            counts
+            |> Map.filter (fun name _ -> name.StartsWith("summary-recursive-component-size-"))
 
         if shape = "summary-ring" then
             Assert.Equal(1L, recursive[$"summary-recursive-component-size-{count}"])
@@ -590,7 +600,12 @@ type SummaryProductionTests() =
         else
             Assert.Empty recursive
             Assert.Equal(int64 (count + 1), counts["summary-component-size-1"])
-            Assert.False(counts |> Map.exists (fun name _ -> name.StartsWith("summary-component-size-") && name <> "summary-component-size-1"))
+
+            Assert.False(
+                counts
+                |> Map.exists (fun name _ ->
+                    name.StartsWith("summary-component-size-") && name <> "summary-component-size-1")
+            )
 
         Assert.True(counts["summary-inference-passes"] > 0L)
         Assert.True(counts["summary-inference-evaluations"] >= int64 count)

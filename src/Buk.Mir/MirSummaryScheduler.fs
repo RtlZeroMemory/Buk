@@ -444,6 +444,7 @@ module internal MirSummaryScheduler =
         inferred
         =
         let mutable evaluations = 0L
+
         let updates =
             inferred
             |> List.choose (fun id ->
@@ -451,6 +452,7 @@ module internal MirSummaryScheduler =
                 | true, read when readsHold read slots conformances functions -> None
                 | _ ->
                     evaluations <- evaluations + 1L
+
                     let result, read =
                         inferRecorded checkWork program slots functions conformances (Map.find id originals)
 
@@ -1479,9 +1481,11 @@ module internal MirSummaryScheduler =
     // contract inference; exhaustion fails the request closed (never an empty fact).
     let internal produceWithBudgetAndWork (work: MirWork) passBudget builtins (body: UncheckedMir) : ProducedContracts =
         let mutable inferenceWork = 0L
+
         let checkWork () =
             work.Check()
             inferenceWork <- inferenceWork + 1L
+
         let families = work.Families
         let program = relationProgram builtins body
 
@@ -1808,6 +1812,7 @@ module internal MirSummaryScheduler =
                 inferencePasses <- inferencePasses + 1L
                 let functions = functionsNow ()
                 let slots = slotsNow ()
+
                 let updates, evaluations =
                     componentPass checkWork program slots functions conformances originals latest reads inferred
 
@@ -1931,8 +1936,13 @@ module internal MirSummaryScheduler =
             // Count the scheduler's actual components, including singleton self cycles.
             // A call chain contributes singletons; it never contributes one large SCC.
             let size = members.Length
+
             let increment (counts: Dictionary<int, int64>) =
-                let previous = match counts.TryGetValue size with | true, value -> value | _ -> 0L
+                let previous =
+                    match counts.TryGetValue size with
+                    | true, value -> value
+                    | _ -> 0L
+
                 counts[size] <- previous + 1L
 
             increment componentSizes
