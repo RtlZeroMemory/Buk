@@ -52,6 +52,20 @@ See [validation identities and artifacts](evidence/validation.json) for the
 separate attempts and final check outcome. Public evidence is retained with
 assessment-local `-text` attributes; committed blobs preserve its exact bytes.
 
+The first check at `48d197b637c7f8239b9759073b20f7e0c0272761`, tree
+`93d435702c97a26053f699dc6d3bf5af5d52309d`, passed 32/33 architecture-gate tests;
+the added counter bookkeeping grew nested `solve` to 62 lines, above its
+60-line limit. The sole existing component-pass call and counter updates moved
+to `inferPass`, preserving evaluation order and work charges; `solve` is now
+54 lines. No allowlist or verifier changed. At
+`bb83a7749a594770432a84027187f355a0fba934`, tree
+`e8caea6d18f1641b8cc523a2eb7b32531081e0d7`, the incremental build and supported
+R2R preparation passed, the changed producer's summary selection passed 37/37,
+and check passed with 33/33 architecture-gate tests and zero skipped. Both runs
+retain 77 stable pre/post artifacts. The unchanged loan and harness surfaces
+were not repeated for this F# counter refactor. The final evidence-only commit
+does not relabel earlier observations as executions of its newer Git tuple.
+
 The original checkpoint's only executed preparation was compiler-free source generation: PowerShell's
 AST selected the existing `Get-BorrowWorkloadSource` definition, which wrote
 23 LF/UTF-8 fixture pins and one write-conflict twin. No compiler was invoked.

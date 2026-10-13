@@ -1,6 +1,6 @@
 {
   "schemaVersion": "buk.borrow-measurement-validation.v1",
-  "status": "provisional member qualification; check pending",
+  "status": "provisional member focus/tool/check qualification passed; final measurements and numeric gates pending",
   "focusRuns": [
     {
       "sourceCommit": "243f6f42c0791a2eae2c1b7172ee6496dc2583b3",
@@ -25,6 +25,20 @@
       "selection": "Category=BorrowBaselineMeasurement",
       "snapshotsStable": true,
       "artifacts": 77
+    },
+    {
+      "sourceCommit": "bb83a7749a594770432a84027187f355a0fba934",
+      "sourceTree": "e8caea6d18f1641b8cc523a2eb7b32531081e0d7",
+      "selection": "FullyQualifiedName~SummaryProductionTests",
+      "trx": "history/summary-l10-r4.trx",
+      "log": "history/l10-summary-r4.log",
+      "total": 37,
+      "passed": 37,
+      "failed": 0,
+      "notExecuted": 0,
+      "snapshotsStable": true,
+      "artifacts": 77,
+      "basis": "Changed summary producer: all eight SCC cases and sibling production contracts repeated; loan surface unchanged"
     }
   ],
   "harnessRuns": [
@@ -49,7 +63,7 @@
     }
   ],
   "check": {
-    "state": "pending owning SCC-counter refactor retry",
+    "state": "passed",
     "attempts": [
       {
         "sourceCommit": "48d197b637c7f8239b9759073b20f7e0c0272761",
@@ -63,6 +77,21 @@
         "notExecuted": 0,
         "cause": "FactProducerGateTests: nested solve grew to 62 lines above 60-line limit; unchanged contract gate",
         "resolution": "Extract sole counted componentPass invocation to inferPass, preserving order/charges/updates; solve is 54 lines"
+      },
+      {
+        "sourceCommit": "bb83a7749a594770432a84027187f355a0fba934",
+        "sourceTree": "e8caea6d18f1641b8cc523a2eb7b32531081e0d7",
+        "command": "pwsh ./tools/buk.ps1 check",
+        "log": "history/l10-check-r4.log",
+        "trx": "history/check-l10-r4.trx",
+        "exitCode": 0,
+        "total": 33,
+        "passed": 33,
+        "failed": 0,
+        "notExecuted": 0,
+        "snapshotsStable": true,
+        "artifacts": 77,
+        "scope": "Truth, format, reuse build, architecture, 33 architecture-gate tests, 10 locks, scalars and diff-check; not full suite/test-Affected"
       }
     ]
   },
@@ -70,5 +99,335 @@
     "No combined 53/53 repaired-tuple claim",
     "No native workload execution or time/memory measurement",
     "No numeric gate freeze or actual repository S3/publication"
+  ],
+  "buildPreparation": [
+    {
+      "sourceCommit": "243f6f42c0791a2eae2c1b7172ee6496dc2583b3",
+      "sourceTree": "a409ffffd020a06caf6973c92b9cb31abe2973cb",
+      "ordinaryBuild": "normal harness fresh-worktree full selection; no explicit -Full",
+      "imagePreparation": "supported build -UserCompiler; 11 crossgen assemblies and NativeAOT client publication",
+      "log": "history/l10-r1-image-preparation.log"
+    },
+    {
+      "sourceCommit": "bb83a7749a594770432a84027187f355a0fba934",
+      "sourceTree": "e8caea6d18f1641b8cc523a2eb7b32531081e0d7",
+      "ordinaryBuild": "incremental; 0 errors and warnings",
+      "imagePreparation": "supported build -UserCompiler; 11 crossgen assemblies and client reuse",
+      "log": "history/l10-image-preparation-r4.log",
+      "selectedR2RDirectory": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b",
+      "loadedTestIlDirectory": "tests/Buk.Tests/bin/Release/net10.0/win-x64"
+    }
+  ],
+  "files": [
+    {
+      "path": ".gitattributes",
+      "sha256": "5210dc5c5da6671ed94566164cd1772fce5b27b310be32a5a258c626d99357a7",
+      "bytes": 70
+    },
+    {
+      "path": "history/check-l10-r3.trx",
+      "sha256": "a5a508a7b88a85c1791902ca8f0cf74422a9f2fd2bfb4076f8c85adc1318cdb7",
+      "bytes": 53335
+    },
+    {
+      "path": "history/check-l10-r4.trx",
+      "sha256": "c09979d4bd383d7b925040b31255d25583ecdb9442232076e6e81edad53499ca",
+      "bytes": 51307
+    },
+    {
+      "path": "history/focus-l10-r1.trx",
+      "sha256": "85cffcc33ce72031cb9f0e705ffa05de16bfd845376f4d13b664679a8b73d270",
+      "bytes": 165060
+    },
+    {
+      "path": "history/focus-l10-r2.trx",
+      "sha256": "0e7bdbb84541893d41dda6e62a402db9dc27de06641fa8ae7b4cda9e1591c231",
+      "bytes": 39784
+    },
+    {
+      "path": "history/l10-build-r4.log",
+      "sha256": "5ecf89075216ead6164245ffb66d14472dfafbf9c161fa28b709dbf3bca6ca24",
+      "bytes": 2017
+    },
+    {
+      "path": "history/l10-check-after-r4.json",
+      "sha256": "107151ab0ad2410c0abec62e48668164d0344e4f64bb45e69992c30db0b8cff6",
+      "bytes": 17318
+    },
+    {
+      "path": "history/l10-check-before-r4.json",
+      "sha256": "107151ab0ad2410c0abec62e48668164d0344e4f64bb45e69992c30db0b8cff6",
+      "bytes": 17318
+    },
+    {
+      "path": "history/l10-check-r4.log",
+      "sha256": "04a182407f183d00c10e6bb04ef7524d2b56c579935d27f124e18aa706ab8525",
+      "bytes": 2877
+    },
+    {
+      "path": "history/l10-image-preparation-r4.log",
+      "sha256": "0cdccebbe5d1185d93f02b53218e55346798f568819b47a56e0b038b5d923370",
+      "bytes": 612
+    },
+    {
+      "path": "history/l10-r1-attempt.json",
+      "sha256": "361540aa49e3e6bed2c27627568deca3b4ed2bd7163d4387b7ca7eaab7b6e930",
+      "bytes": 1825
+    },
+    {
+      "path": "history/l10-r1-build.log",
+      "sha256": "777fad98058aa6cbb2d191709cce06efa1af0662820fc1e0ac2d51e514730356",
+      "bytes": 3490
+    },
+    {
+      "path": "history/l10-r1-focus-after.json",
+      "sha256": "5046af4d967bf584cde8cc47049a659947138278621753df2432dbbb3061c494",
+      "bytes": 17007
+    },
+    {
+      "path": "history/l10-r1-focus-before.json",
+      "sha256": "5046af4d967bf584cde8cc47049a659947138278621753df2432dbbb3061c494",
+      "bytes": 17007
+    },
+    {
+      "path": "history/l10-r1-focus.log",
+      "sha256": "6a1a811b756999d0c18b64df5403559b41d7fc0afe2f0dd333f5768c67022063",
+      "bytes": 41481
+    },
+    {
+      "path": "history/l10-r1-format.log",
+      "sha256": "d324e6a5156bc0350daf63558e9082bb983a3f517a800183de39fdfd6d1a652a",
+      "bytes": 680
+    },
+    {
+      "path": "history/l10-r1-image-preparation.log",
+      "sha256": "0218c1934d9049b769cec769da89e92e74741cc5a2b70798280907376c5b6ad0",
+      "bytes": 833
+    },
+    {
+      "path": "history/l10-r2-build.log",
+      "sha256": "c1c5e3e20badf02efd69d17c9075d995099784229fba506ea46456250281fee7",
+      "bytes": 13
+    },
+    {
+      "path": "history/l10-r2-focus-after.json",
+      "sha256": "ca695572db4945949014ff0afa107def99e3e50c883c02bd7e3fd64becdb6548",
+      "bytes": 17362
+    },
+    {
+      "path": "history/l10-r2-focus-before.json",
+      "sha256": "ca695572db4945949014ff0afa107def99e3e50c883c02bd7e3fd64becdb6548",
+      "bytes": 17362
+    },
+    {
+      "path": "history/l10-r2-focus.log",
+      "sha256": "50d042771605204115438549bfd170e95de3ce5b612aa5af19c544d2dc250932",
+      "bytes": 787
+    },
+    {
+      "path": "history/l10-r2-format.log",
+      "sha256": "fc42f3938f5b7b70e81746c0d8dfcc84099ede96035ac506210297122bc9b175",
+      "bytes": 682
+    },
+    {
+      "path": "history/l10-r2-harness-test-failed.log",
+      "sha256": "8fbfc09bde3ca91998b7dcd5e6a0d26686ed927590347a8757d1e62206e86b10",
+      "bytes": 2063
+    },
+    {
+      "path": "history/l10-r3-check-after-images.json",
+      "sha256": "5170f1c4821c9b7e8f66bf053fc9f0fe925de6127ea5cea671262c13da0cb82c",
+      "bytes": 11163
+    },
+    {
+      "path": "history/l10-r3-check-failed.log",
+      "sha256": "3f4cda0a9736de7702b6f83e224b8faa7d35f947fccd60ff3006432cd8de2392",
+      "bytes": 2152
+    },
+    {
+      "path": "history/l10-r3-format.log",
+      "sha256": "344cce9e9909c4d8f7af1b9d1823989fdf31cdabaebbf068e5b35ec3b28e918d",
+      "bytes": 682
+    },
+    {
+      "path": "history/l10-r3-harness-test.log",
+      "sha256": "66309237d36265d4d2b57d817af00df39336e5c962bf4b1b1c38d758e92eb55d",
+      "bytes": 44968
+    },
+    {
+      "path": "history/l10-r4-format.log",
+      "sha256": "b022b8c38d7a0a613c8bbc747de6885c50ed183641b99e965ce902943dd2e6e8",
+      "bytes": 680
+    },
+    {
+      "path": "history/l10-summary-after-r4.json",
+      "sha256": "8b7a97f67dc9b9d53cd656305bd94a47a43fd877b72cd0f49e857787956e9b0a",
+      "bytes": 17369
+    },
+    {
+      "path": "history/l10-summary-before-r4.json",
+      "sha256": "8b7a97f67dc9b9d53cd656305bd94a47a43fd877b72cd0f49e857787956e9b0a",
+      "bytes": 17369
+    },
+    {
+      "path": "history/l10-summary-r4.log",
+      "sha256": "36262d0e146fb323d7f28082abf5d21028035df6821b6467dde57cb6ec294c08",
+      "bytes": 786
+    },
+    {
+      "path": "history/summary-l10-r4.trx",
+      "sha256": "4fd9458dfa9214746e3196cee95b7528df1dccf57eae53ac4f54dd9f2a0d20e3",
+      "bytes": 57445
+    },
+    {
+      "path": "workload-facts/loans-disjoint-0.json",
+      "sha256": "1991c1972779bc89ec6828f991c22418c5c4da6b69560355f93dee206a703037",
+      "bytes": 369
+    },
+    {
+      "path": "workload-facts/loans-disjoint-0.txt",
+      "sha256": "786ebd3de51ed6b7f2f63c0c1152f7e419485d34e756905fd2ee072cb177fe54",
+      "bytes": 1814
+    },
+    {
+      "path": "workload-facts/loans-disjoint-1.json",
+      "sha256": "d9f622ca177469802b0ec6aa2c040d5800d05d79e9dcc1bbcf2f373547185a5e",
+      "bytes": 368
+    },
+    {
+      "path": "workload-facts/loans-disjoint-1.txt",
+      "sha256": "2a63ce3906d5b5b8a4f92332bdac6a243deda05072e8998664a618995c3af64d",
+      "bytes": 3062
+    },
+    {
+      "path": "workload-facts/loans-disjoint-32.json",
+      "sha256": "2d586b6205fa7238d0f617f8dfd44e509f39c01c535de9c5e3b784a41f24cf40",
+      "bytes": 383
+    },
+    {
+      "path": "workload-facts/loans-disjoint-32.txt",
+      "sha256": "15227933a46532d02e7678b8fe5c2d5bd0c0d7d7503e526769ed96d363317400",
+      "bytes": 140155
+    },
+    {
+      "path": "workload-facts/loans-disjoint-64.json",
+      "sha256": "06e513f4241da9f6f2e8985b6c7c29ea7cfe7b073f229e95180b8504cd9029d6",
+      "bytes": 385
+    },
+    {
+      "path": "workload-facts/loans-disjoint-64.txt",
+      "sha256": "a186827692c5d25870df78123e47471b52ca971971fdc8e963d89f1c2e89575d",
+      "bytes": 484989
+    },
+    {
+      "path": "workload-facts/loans-disjoint-8.json",
+      "sha256": "d759146cca7f2f63a6e1e5f8cc28b230b21bbf9d89c9eeb0394bc15aca5c75bd",
+      "bytes": 373
+    },
+    {
+      "path": "workload-facts/loans-disjoint-8.txt",
+      "sha256": "3036bccab37c00fa20b85987558352ef06d5e9c863a457ec310b08662a291f1e",
+      "bytes": 17054
+    },
+    {
+      "path": "workload-facts/loans-live-0.json",
+      "sha256": "6d4bc7c7a172dd4835e5e5e5516887a8bc5cd756d3b33dd85edd21316ca87d2b",
+      "bytes": 365
+    },
+    {
+      "path": "workload-facts/loans-live-0.txt",
+      "sha256": "69250d939766a7910199ae5d58d8299c70dcbb8888ccdb8b27473da49a4bf268",
+      "bytes": 1886
+    },
+    {
+      "path": "workload-facts/loans-live-1.json",
+      "sha256": "1c299b752894b2790426189321801db175934a2732b46b8ce4e76ab3709c178a",
+      "bytes": 364
+    },
+    {
+      "path": "workload-facts/loans-live-1.txt",
+      "sha256": "2a63ce3906d5b5b8a4f92332bdac6a243deda05072e8998664a618995c3af64d",
+      "bytes": 3062
+    },
+    {
+      "path": "workload-facts/loans-live-32.json",
+      "sha256": "3bb33532438e0b2743831e42485990ef41a07b5faf6a6af4593a0fc3da52aa49",
+      "bytes": 378
+    },
+    {
+      "path": "workload-facts/loans-live-32.txt",
+      "sha256": "ebf405a43b49d88d3f35c09cbee312def56cc27f592d6d5a5226d20e3b562ac7",
+      "bytes": 112951
+    },
+    {
+      "path": "workload-facts/loans-live-64.json",
+      "sha256": "8f05b7dda40080083e17db53637342e39a2230264ec28281189e533103d7bbb5",
+      "bytes": 380
+    },
+    {
+      "path": "workload-facts/loans-live-64.txt",
+      "sha256": "c63de825b835b7eee201411749aefd269d6247cdb9b1e8b359bfd67fe55df0c9",
+      "bytes": 379021
+    },
+    {
+      "path": "workload-facts/loans-live-8.json",
+      "sha256": "2f407d1af07ad98b913cf43f753f465366d91cb905c7ab47fe8400b4f2c4f72c",
+      "bytes": 368
+    },
+    {
+      "path": "workload-facts/loans-live-8.txt",
+      "sha256": "56cbbd0c72a0f140245d483c187d076c812f969bfbee2b27f672b394ea5de4da",
+      "bytes": 15228
+    },
+    {
+      "path": "workload-facts/loans-sequential-0.json",
+      "sha256": "c6b5dfbf1eb8d0e15305ee6fbb5cbd815e2264579fbb0e81ecbee0ad29c1d010",
+      "bytes": 371
+    },
+    {
+      "path": "workload-facts/loans-sequential-0.txt",
+      "sha256": "69250d939766a7910199ae5d58d8299c70dcbb8888ccdb8b27473da49a4bf268",
+      "bytes": 1886
+    },
+    {
+      "path": "workload-facts/loans-sequential-1.json",
+      "sha256": "4b391811ade20da9e30ce9fe71edd708f100f87a84a683fceef04988bb8facd5",
+      "bytes": 370
+    },
+    {
+      "path": "workload-facts/loans-sequential-1.txt",
+      "sha256": "2a63ce3906d5b5b8a4f92332bdac6a243deda05072e8998664a618995c3af64d",
+      "bytes": 3062
+    },
+    {
+      "path": "workload-facts/loans-sequential-32.json",
+      "sha256": "282929c9c9a2ababacec41885e3c44dbec783b67ee8371c79eef8a8ed6b3aaca",
+      "bytes": 383
+    },
+    {
+      "path": "workload-facts/loans-sequential-32.txt",
+      "sha256": "bbd5bbf2c55939473081bab7a6803c201ad43dcedc8803c5950bfc05dcf707b9",
+      "bytes": 40868
+    },
+    {
+      "path": "workload-facts/loans-sequential-64.json",
+      "sha256": "2fbebda7ec8a0adde2f1493c01c94b0fab40be79bb3f1a7e4a8cbb63fbb646cd",
+      "bytes": 384
+    },
+    {
+      "path": "workload-facts/loans-sequential-64.txt",
+      "sha256": "25df7f803d6daecd892d38757c766fa1aebe705d325ba5d28e7a8ed78d3e6de6",
+      "bytes": 80329
+    },
+    {
+      "path": "workload-facts/loans-sequential-8.json",
+      "sha256": "8917f3582f17dd091750db2dd32da9978e8090172cef5423a41ca07fa25db4d4",
+      "bytes": 374
+    },
+    {
+      "path": "workload-facts/loans-sequential-8.txt",
+      "sha256": "b44cd6f7ce027545696422653ec037034e02dbbad627ab8b63d539f57a715cb4",
+      "bytes": 11369
+    }
   ]
 }

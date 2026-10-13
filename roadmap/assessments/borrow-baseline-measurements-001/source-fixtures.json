@@ -545,6 +545,15 @@
     "harnessTree": "974120ada4c203a915c0b75054bdfb811eba0e45",
     "evidence": "evidence/validation.json",
     "nativeMeasurement": "pending post-PERF INT",
-    "numericGates": "pending post-PERF INT/review"
+    "numericGates": "pending post-PERF INT/review",
+    "summaryCounterDelta": {
+      "sourceCommit": "bb83a7749a594770432a84027187f355a0fba934",
+      "sourceTree": "e8caea6d18f1641b8cc523a2eb7b32531081e0d7",
+      "total": 37,
+      "passed": 37,
+      "failed": 0,
+      "notExecuted": 0,
+      "evidence": "evidence/history/summary-l10-r4.trx"
+    }
   }
 }

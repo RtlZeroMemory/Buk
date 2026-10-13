@@ -1,0 +1,46 @@
+BUILD incremental
+  Buk.Mir -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\src\Buk.Mir\bin\Release\net10.0\win-x64\Buk.Mir.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:16.31
+TIMING dotnet build (project src/Buk.Mir/Buk.Mir.fsproj): 16.7s, exit 0
+BUILD project src/Buk.Mir/Buk.Mir.fsproj; reference changed: True
+  Buk.Codegen -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\src\Buk.Codegen\bin\Release\net10.0\win-x64\Buk.Codegen.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.52
+TIMING dotnet build (project src/Buk.Codegen/Buk.Codegen.fsproj): 4.9s, exit 0
+BUILD project src/Buk.Codegen/Buk.Codegen.fsproj; reference changed: True
+  Buk.Backend.Llvm -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\src\Buk.Backend.Llvm\bin\Release\net10.0\win-x64\Buk.Backend.Llvm.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.22
+TIMING dotnet build (project src/Buk.Backend.Llvm/Buk.Backend.Llvm.fsproj): 5.6s, exit 0
+BUILD project src/Buk.Backend.Llvm/Buk.Backend.Llvm.fsproj; reference changed: True
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\src\Buk.Compiler\bin\Release\net10.0\win-x64\bukc-host.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:07.77
+TIMING dotnet build (project src/Buk.Compiler/Buk.Compiler.fsproj): 8.1s, exit 0
+BUILD project src/Buk.Compiler/Buk.Compiler.fsproj; reference changed: True
+  Buk.Tests -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:30.59
+TIMING dotnet build (project tests/Buk.Tests/Buk.Tests.fsproj): 31s, exit 0
+BUILD project tests/Buk.Tests/Buk.Tests.fsproj; reference changed: True

@@ -1,0 +1,7 @@
+BUILD reuse
+  R2R reuse 0; crossgen 11
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\.buk\compiler\c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b\
+TIMING dotnet publish (ReadyToRun publish): 5.2s, exit 0
+client reuse (zero ILC)
+R2R published: 11 crossgen assemblies in 5.2s
+USER COMPILER C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\.buk\compiler\c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b\bukc-host.exe
