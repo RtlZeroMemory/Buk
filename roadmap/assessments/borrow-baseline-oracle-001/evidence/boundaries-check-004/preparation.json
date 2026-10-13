@@ -1,0 +1,72 @@
+{
+  "status": "IMPLEMENTED waiting separate L9f3 check-only GO",
+  "sourceCommit": "c35ca0eb40e9d3e26b44714b365f3bd7416e2fb0",
+  "actualTree": "60afa573fe3fc4d59818242a51452271db0593ec",
+  "worktreeStatus": [],
+  "sourceDelta": "Oracle retained assessment bytes/docs and exactsinglepath BR22 patch whitespace attributes only; no compiler/test/Std/tools/config or other execution input changes",
+  "attribute": "boundaries-build-003-001/implementation.patch whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof",
+  "unchangedRawPatchSha256": "e924be80e39b6ce90ef06123e7e415ed672a3bfc1797cbe69341d50b21da53c2",
+  "executedLexical": {
+    "sourceCommit": "be5a7650f1bc109a9cee0b86b046eb8264556005",
+    "actualTree": "5f46e6dea5ccbf1c98b2e8801e785921ef290f88",
+    "rows": "3/3/0/0",
+    "nativeObservations": 6,
+    "orderedObjects": 18,
+    "indexSha256": "17f95f59abbd16fba2a8255dd596620a16744a862926600e4d026c938dee780b",
+    "byteIndexSha256": "fb4cbbfe365c50c314a1226be52a7b1d01328f5b4a51da8d9c42a53e603b3d2a",
+    "runtimeReplayed": false
+  },
+  "carriedLogical": {
+    "sourceCommit": "dc67a3374d429ed02a71482d58489ebe4f4d8be8",
+    "actualTree": "980e19b1402502e8545722a082c471504d0e1b15",
+    "rows": 3,
+    "nativeObservations": 5,
+    "orderedObjects": 15,
+    "indexSha256": "a8b6ceaf5a90cb1cce9fb9c2d21ee749846d9dedf45f6f36157842cbdcb55ca6"
+  },
+  "priorFailedCheck": "be5 actualexit1 after33/33/tenlocks; authenticcheck.json5e1601d5+rawlog immutable, no checkclearance",
+  "unchangedImagePreflight": {
+    "compiler": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "test": "55ad8f3edb7348aa0ec192a4e330744888cfb906172f4cb86216f12ea3559074",
+    "driver": "e22a7741c1586ded12e9c0038ae385a56117495c226c46019fd67cbc74e923b0",
+    "runtimeImages": 32,
+    "nativeAssets": 24,
+    "all8CompilerTestDriverPolicyImagesToolsHarnessGroupsMatchExecuted": true,
+    "preflightExecuted": "file/Git metadata only; no before/after check files or heavy commands"
+  },
+  "wholeAudit": {
+    "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/retention-audit-003/index.json",
+    "actualAuditedCommit": "4648178baf422bd651f472f767f186278663fea0",
+    "actualAuditedTree": "d95477bad200933cab902a35f3ec20cf033b99bb",
+    "packets": 29,
+    "references": 2212,
+    "uniqueAndMatched": 2182,
+    "failures": 0,
+    "ownPackagingFiles": 3
+  },
+  "files": [
+    {
+      "path": ".buk/oracle/boundaries-check-004/run-check.ps1",
+      "sha256": "0a54c4f0e2bdbad23b17f9e2167f03af0c3451ae8fdfaa5afe2d1657cdbbb0bc"
+    },
+    {
+      "path": ".buk/oracle/boundaries-check-004/retain.ps1",
+      "sha256": "aeebcfedacf43fc8df5aa3632c825672034654a5516f97b529c7941281de7f65"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/.gitattributes",
+      "sha256": "2a625c715ee344682a9cbb0b0b6418d44a3035642745487e8a06bc42ba93834d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/retention-audit-003/index.json",
+      "sha256": "7763811527dc0a3215414827093675b6288838243a3b0c753d50e12819677867"
+    }
+  ],
+  "privatePowerShellParsers": "both2 AST parses0errors",
+  "commandSequence": [
+    "pwsh -NoProfile -File .buk/oracle/boundaries-check-004/run-check.ps1; only buk.ps1 check, no format/build command/native replay",
+    "record actualnewsource/tree/images/driver/tools prepost+source equivalence+original18objects6exes beforeafter",
+    "explicit RELEASE after all heavy ended; authenticfreshcheck retention/exactcommittedblobs; same independent Oracle reviewer reconciliation"
+  ],
+  "restriction": "No heavy until separate root GO; no native passing replay/all6current tuple/fullsuite/Full/cap/benchmark/S3/H08image/main/finalclearance. All oldattempts/hashes remain immutable, reviewable text."
+}
