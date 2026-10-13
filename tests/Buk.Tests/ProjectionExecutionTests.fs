@@ -2920,16 +2920,48 @@ export func Snapshot[T](ignored: T): i32
 
                 let anchorObject = Path.Combine(root, "anchor.obj")
 
+                // The anchor provider is a distinct unit: re-emitting the
+                // consumer unit as a library would define every consumer
+                // symbol a second time under external cross-partition linkage.
+                // A minimal unrelated library unit provides only the anchor
+                // (in its support partition) plus its own unrelated function.
+                let anchorContext = SemanticContext.create ()
+
+                let anchorBound =
+                    Text.admit
+                        (SourceFileId.create 907)
+                        (Encoding.UTF8.GetBytes "module Anchor.Core; export func AnchorValue(): i32 { return 0; }")
+                    |> ProjectionFixture.get
+                    |> Parser.parse
+                    |> Binding.bindModule anchorContext
+                    |> ProjectionFixture.get
+
+                let anchorHir =
+                    Hir.lower { Module = anchorBound; Main = None }
+                    |> Hir.verifyLibrary (SemanticContext.builtins anchorContext)
+                    |> ProjectionFixture.get
+
+                let anchorMir =
+                    anchorHir
+                    |> Pipeline.lower (SemanticContext.builtins anchorContext)
+                    |> Pipeline.instantiate
+                    |> Result.bind Pipeline.specialize
+                    |> Result.bind Pipeline.primitive
+                    |> Result.bind Pipeline.codegenReady
+                    |> ProjectionFixture.get
+
                 let anchorArtifact =
-                    Backend.emitLibraryObjectWithAsyncAbiAnchors
-                        Buk.Base.WorkerBudget.shared
-                        1
-                        None
-                        System.Threading.CancellationToken.None
-                        Map.empty
-                        input.Targets.Head.AsyncAbiAnchors.Head
-                        []
-                        compiled.Abi
+                    Abi.plan host anchorMir
+                    |> Result.bind (
+                        Backend.emitLibraryObjectWithAsyncAbiAnchors
+                            Buk.Base.WorkerBudget.shared
+                            1
+                            None
+                            System.Threading.CancellationToken.None
+                            Map.empty
+                            input.Targets.Head.AsyncAbiAnchors.Head
+                            []
+                    )
                     |> ProjectionFixture.get
 
                 let anchorObjects = NativeSupport.writeObjects anchorObject anchorArtifact.Objects
