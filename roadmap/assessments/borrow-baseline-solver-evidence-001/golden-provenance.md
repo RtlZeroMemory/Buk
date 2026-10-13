@@ -49,5 +49,8 @@ SHA256 `c25dd866eaba156debdf8de520337dabd2376e8762be5358b8a9528d8ee738fd`,
 was copied after the capture process ended and its flag was unset, for a distinct
 ordinary replay source B2. The original2cc6aa1e golden/algorithm/member descriptors
 remain historical and archived, with unchanged tuples. Historical t3-7/t4-4 are
-unchanged. Ordinary9 DenseParity rows, including tail/truncation negatives, remain
-pending; captured hashes alone are not ordinary replay clearance.
+unchanged. [Actual ordinary replay](../borrow-baseline-integration-001/solver-repairs-001-l10-002-results.json)
+then passed all nine DenseParity rows, including tail/truncation negatives, with
+both capture flags absent at B2 e1885a6fb/treee723e7ec. Guarded check passed33/33
+plus ten locks. Source/image/input stability and whole TRX are retained; no
+post-performance/final review/S3 clearance follows from this bounded replay.

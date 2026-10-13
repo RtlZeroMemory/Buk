@@ -1,5 +1,5 @@
 {
-  "phase": "L10-002 capture1 passed on actualA2; authentic dedicated fixture copied for distinct ordinaryB2; replay21/check pending",
+  "phase": "L10-002 bounded capture1/ordinary21/check33+10locks PASS and RELEASED; same-reviewer/postPERF/final qualification pending",
   "repairBaseCommit": "6a73883570f8940d000dc5e8a94ea34450456c9f",
   "repairBaseTree": "efd8ff3ed377f53bf13232b4a642268f8c28d908",
   "sourceChanges": [
@@ -119,7 +119,9 @@
     "newTestRows": 0,
     "captureFactPrediction": 1,
     "ordinaryPrediction": 21,
-    "executed": false
+    "executed": true,
+    "executedOnCaptureSource": "258f7b1d40ca08f4df380023de741c42d88e293a",
+    "executedOnOrdinarySource": "e1885a6fb2cd98452d498a9584b1e01bd38412e9"
   },
   "dedicatedGoldenDelta": {
     "sourceCommit": "258f7b1d40ca08f4df380023de741c42d88e293a",
@@ -133,6 +135,15 @@
     "copy": "Exact captured raw bytes, aftercaptureprocessended andflagunset",
     "sourceFilePinsChanged": [],
     "oldGoldensAndConsumerEvidence": "Original dedicated archived bytes/historic t3-7/t4-4 and original member goldens/tuples remain historical unchanged",
-    "ordinaryReplay": "unexecuted"
+    "ordinaryReplay": "Actual21/21/0/0 at separate B2 includes9DenseParity rows, both captureflagsabsent"
+  },
+  "qualification": {
+    "results": "solver-repairs-001-l10-002-results.json",
+    "captureSourceCommit": "258f7b1d40ca08f4df380023de741c42d88e293a",
+    "captureSourceTree": "358dc8c2dfe273b755060bbe4aa3241d7aed0a79",
+    "ordinaryCheckSourceCommit": "e1885a6fb2cd98452d498a9584b1e01bd38412e9",
+    "ordinaryCheckSourceTree": "e723e7ecbbfba232b2e7e2d9b7a8fb36119cbd32",
+    "releaseUtc": "2026-10-13T23:11:07.1441260+00:00",
+    "scope": "Bounded provisional owning repairs only, no final affected/TierC/postPERF/S3/readyPR credit"
   }
 }

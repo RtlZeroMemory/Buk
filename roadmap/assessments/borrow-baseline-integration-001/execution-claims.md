@@ -315,3 +315,27 @@ raw capture-stage files retain whole logs/TRX/count-owner result/preposts/used
 scripts and goldens, with sourceA2 never repinned to the upcoming B2. The exact
 new fixture is copied only after capture ends and its flag is removed. Ordinary
 21 and guarded check have not yet run; no final/S3/readiness clearance follows.
+
+## L10-002 ordinary/check PASS and RELEASE
+
+[Actual result packet](solver-repairs-001-l10-002-results.json) retains true B2
+e1885a6fb2cd98452d498a9584b1e01bd38412e9/treee723e7ecbbfba232b2e7e2d9b7a8fb36119cbd32.
+Whole ordinary TRX SHA41b48326a24c5b5d5a8018d16869a34c4b49769a77a47e8016ce2a7dff47f59c
+counts21/21/0/0: Dense9, actual overlap1, result neighbors8, canonical ledger1,
+correction/member-census2 with28 mutations. Five raw fact erasures, admitted Run
+identity, Paranoid SemanticGeneric MIR061 and actual CodegenReady eight
+Semantic/borrow SEM202 diagnostics are exercised, with the whole519,936-byte
+phase output retained at SHAe304da24125af210a6a869299c14605beaa6a18ac5bb9fa7702edc0f521c9b25.
+Both capture flags were absent. No original historical interpretation is repinned.
+
+Guarded check whole TRX SHA820155f2922d819aad5c0353723ceadf94c1ff30de4796d49e514f1dca7f32e7
+counts33/33/0/0; truth, format, architecture, ten locks, scalars and diff all pass.
+All131 loaded images/436 inputs/source/PowerShell and the complete selected38-file
+CLI bundle are stable over ordinary/check. Capture's earlier CLI setup transition
+stays separate. After all owned processes ended, explicit RELEASE at
+2026-10-13T23:11:07.1441260Z reports scoped inventory0. An initial broad sample
+included a parallel read-only Git/hash reader; its authentic sample is retained,
+with no unrelated process stopped.23 final raw copies plus26 capture copies
+preserve all actual artifacts, alongside the unchanged old failure/originals.
+Same-reviewer metadata/source/result rechecks and every final post-PERF/Oracle/
+measurement/affected/TierC/personal/S3/readyPR requirement remain pending.

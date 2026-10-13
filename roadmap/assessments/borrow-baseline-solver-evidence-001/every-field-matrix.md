@@ -17,9 +17,11 @@ SSR1 found a default formatter limit in the original baseline hash: 18 of 118
 LiveLoans rows were omitted. The full structural comparisons and named semantic
 assertions remain valid. The integration's counted atomic encoder now has an
 actual L10-002 capture1/1 checking100 seeds/1900 semantic sensitivities on its
-true source A2. The tail/boundary/truncation regressions and ordinary copied-
-fixture replay remain pending. [Golden provenance](golden-provenance.md) retains
-the old hash scope and authentic old/new100-key delta with separate A2/B2 tuples.
+true source A2. The actual B2 ordinary replay also passed all nine DenseParity
+rows, including99/100/101/118 tails, every collection/field/scalar and nested
+truncation refusal, with both capture flags absent. [Golden provenance](golden-provenance.md)
+retains the old hash scope and authentic old/new100-key delta with separate
+A2/B2 tuples. Post-performance/final qualification remains pending.
 
 | Field cleared | Named semantic delta |
 | --- | --- |
