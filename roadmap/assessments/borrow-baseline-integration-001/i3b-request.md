@@ -1,7 +1,7 @@
 # I3b shared evidence-kind interaction request
 
-This is a compiler-free implemented repair awaiting root GO. L9b owns the
-host. No build, test, formatter, check or further member merge was run after
+This is a compiler-free implemented repair awaiting root GO. No heavy lease
+is granted. No build, test, formatter, check or further member merge was run after
 the first I3 RELEASE. The [first failed packet](i3-first-results.json) retains
 actual97/69/28/0 on executable09f727df/treeaf4afb and passing same-candidate
 compiler-free harness selftests with71 architecture rejection cases and one
