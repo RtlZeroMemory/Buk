@@ -119,64 +119,160 @@ module internal BorrowBaselineReplay =
         let field = BorrowBaselineLedger.field
         let items = BorrowBaselineLedger.items
         let problems = ResizeArray<string>()
-        let check condition problem = if not condition then problems.Add problem
+
+        let check condition problem =
+            if not condition then
+                problems.Add problem
+
         let records = items snapshot.["cases"]
         let expected = Set.ofList caseIds
         let actual = records |> List.map (field "id")
         check (actual.Length = 25 && Set.ofList actual = expected) "collection discovery loss or duplication"
         check (JsonNode.DeepEquals(identityBefore, identityAfter)) "collection execution identity drift"
         check (JsonNode.DeepEquals(before.["cases"], after.["cases"])) "collection source/input/header drift"
+
         for projection, identity in [ before, identityBefore; after, identityAfter ] do
-            check (field "sourceCommit" projection = field "sourceCommit" identity && field "sourceTree" projection = field "tree" identity) "collection source identity drift"
-            check (field "compilerSha256" (projection.["executionIdentity"].["compiler"]) = field "compilerSha256" identity && field "sha256" (projection.["executionIdentity"].["engineBinary"]) = field "assemblySha256" identity) "collection loaded image drift"
-        let pins = items ledger.["cases"] |> List.map (fun pin -> field "id" pin, pin) |> Map.ofList
-        let inputs = items before.["cases"] |> List.map (fun input -> field "id" input, input) |> Map.ofList
+            check
+                (field "sourceCommit" projection = field "sourceCommit" identity
+                 && field "sourceTree" projection = field "tree" identity)
+                "collection source identity drift"
+
+            check
+                (field "compilerSha256" (projection.["executionIdentity"].["compiler"]) = field
+                    "compilerSha256"
+                    identity
+                 && field "sha256" (projection.["executionIdentity"].["engineBinary"]) = field "assemblySha256" identity)
+                "collection loaded image drift"
+
+        let pins =
+            items ledger.["cases"]
+            |> List.map (fun pin -> field "id" pin, pin)
+            |> Map.ofList
+
+        let inputs =
+            items before.["cases"]
+            |> List.map (fun input -> field "id" input, input)
+            |> Map.ofList
 
         for record in records do
             let id = field "id" record
-            check (items ledger.["rows"] |> List.exists (fun row -> BorrowBaselineLedger.strings row.["caseRefs"] |> List.contains id)) ("collection unlinked census obligation " + id)
+
+            check
+                (items ledger.["rows"]
+                 |> List.exists (fun row -> BorrowBaselineLedger.strings row.["caseRefs"] |> List.contains id))
+                ("collection unlinked census obligation " + id)
+
             match Map.tryFind id pins, Map.tryFind id inputs with
             | Some pin, Some input ->
-                check (field "inputSha256" record = field "inputSha256" input && field "inputSha256" input = field "inputSha256" pin) ("collection input drift " + id)
+                check
+                    (field "inputSha256" record = field "inputSha256" input
+                     && field "inputSha256" input = field "inputSha256" pin)
+                    ("collection input drift " + id)
+
                 check (field "sourceSha256" input = field "sourceSha256" pin) ("collection source drift " + id)
-                check (JsonNode.DeepEquals(input.["header"], pin.["header"]) && JsonNode.DeepEquals(record.["expected"], input.["header"].["verdict"])) ("collection oracle drift " + id)
-                check (isNull record.["knownFailure"] && isNull input.["header"].["knownFailure"]) ("collection forbidden mark " + id)
-                check (List.isEmpty (items (input.["header"].["problems"]))) ("collection forbidden mark or invalid header " + id)
+
+                check
+                    (JsonNode.DeepEquals(input.["header"], pin.["header"])
+                     && JsonNode.DeepEquals(record.["expected"], input.["header"].["verdict"]))
+                    ("collection oracle drift " + id)
+
+                check
+                    (isNull record.["knownFailure"] && isNull input.["header"].["knownFailure"])
+                    ("collection forbidden mark " + id)
+
+                check
+                    (List.isEmpty (items (input.["header"].["problems"])))
+                    ("collection forbidden mark or invalid header " + id)
             | _ -> problems.Add("collection unpinned input " + id)
 
-        for name in [ "compiler"; "engineBinary"; "libraryInputSha256"; "driverSources"; "runnerRevision"; "generatorRevision" ] do
-            check (JsonNode.DeepEquals(snapshot.[name], before.["executionIdentity"].[name])) ("collection matrix identity drift " + name)
+        for name in
+            [ "compiler"
+              "engineBinary"
+              "libraryInputSha256"
+              "driverSources"
+              "runnerRevision"
+              "generatorRevision" ] do
+            check
+                (JsonNode.DeepEquals(snapshot.[name], before.["executionIdentity"].[name]))
+                ("collection matrix identity drift " + name)
 
         let compared, comparison = BorrowBaselineLedger.judgeSnapshot snapshot directory
         check (compared = 0) ("collection canonical judge: " + comparison)
 
         List.ofSeq problems
 
-    let consumeCollection (ledger: JsonNode) (before: JsonNode) (after: JsonNode) (snapshot: JsonNode) (identityBefore: JsonNode) (identityAfter: JsonNode) (command: string) (resultCounts: JsonNode) (evidencePath: string) =
+    let consumeCollection
+        (ledger: JsonNode)
+        (before: JsonNode)
+        (after: JsonNode)
+        (snapshot: JsonNode)
+        (identityBefore: JsonNode)
+        (identityAfter: JsonNode)
+        (command: string)
+        (resultCounts: JsonNode)
+        (evidencePath: string)
+        =
         let field = BorrowBaselineLedger.field
         let items = BorrowBaselineLedger.items
         let records = items snapshot.["cases"]
-        let problems = ResizeArray<string>(validateCollection ledger before after snapshot identityBefore identityAfter (Helpers.testArtifactRoot "brc"))
-        let check condition problem = if not condition then problems.Add problem
+
+        let problems =
+            ResizeArray<string>(
+                validateCollection
+                    ledger
+                    before
+                    after
+                    snapshot
+                    identityBefore
+                    identityAfter
+                    (Helpers.testArtifactRoot "brc")
+            )
+
+        let check condition problem =
+            if not condition then
+                problems.Add problem
+
         let authentic = BorrowBaselineLedger.read evidencePath
         check (JsonNode.DeepEquals(snapshot.["cases"], authentic.["cases"])) "collection authentic record drift"
-        check (JsonNode.DeepEquals(identityBefore, authentic.["identityBefore"]) && JsonNode.DeepEquals(identityAfter, authentic.["identityAfter"])) "collection authentic identity drift"
+
+        check
+            (JsonNode.DeepEquals(identityBefore, authentic.["identityBefore"])
+             && JsonNode.DeepEquals(identityAfter, authentic.["identityAfter"]))
+            "collection authentic identity drift"
 
         if problems.Count = 0 then
             let runEvidencePath = "roadmap/assessments/borrow-baseline-001/replay-results.json"
-            let run = items ((BorrowBaselineLedger.read runEvidencePath).["runs"]) |> List.find (fun run -> field "evidencePath" run = evidencePath)
+
+            let run =
+                items ((BorrowBaselineLedger.read runEvidencePath).["runs"])
+                |> List.find (fun run -> field "evidencePath" run = evidencePath)
+
             let anchor = JsonObject()
             anchor.["id"] <- JsonValue.Create "test-only/bounded-source-collection-consumer"
-            for name in [ "sourceCommit"; "tree"; "compilerSha256"; "assemblySha256"; "driverSha256"; "verificationPolicy"; "route" ] do
+
+            for name in
+                [ "sourceCommit"
+                  "tree"
+                  "compilerSha256"
+                  "assemblySha256"
+                  "driverSha256"
+                  "verificationPolicy"
+                  "route" ] do
                 anchor.[name] <- identityBefore.[name].DeepClone()
+
             anchor.["command"] <- JsonValue.Create command
             anchor.["evidencePath"] <- JsonValue.Create evidencePath
-            anchor.["evidenceSha256"] <- JsonValue.Create(BorrowBaselineLedger.hash (Path.Combine(BorrowBaselineLedger.root, evidencePath)))
+
+            anchor.["evidenceSha256"] <-
+                JsonValue.Create(BorrowBaselineLedger.hash (Path.Combine(BorrowBaselineLedger.root, evidencePath)))
+
             anchor.["identityBefore"] <- identityBefore.DeepClone()
             anchor.["identityAfter"] <- identityAfter.DeepClone()
             anchor.["runId"] <- run.["id"].DeepClone()
             anchor.["runEvidencePath"] <- JsonValue.Create runEvidencePath
-            anchor.["runEvidenceSha256"] <- JsonValue.Create(BorrowBaselineLedger.hash (Path.Combine(BorrowBaselineLedger.root, runEvidencePath)))
+
+            anchor.["runEvidenceSha256"] <-
+                JsonValue.Create(BorrowBaselineLedger.hash (Path.Combine(BorrowBaselineLedger.root, runEvidencePath)))
             // Keep the actual original harness counts, including its failed native
             // Fact. A later passing consumer test cannot repin that execution.
             anchor.["resultCounts"] <- resultCounts.DeepClone()
@@ -184,14 +280,29 @@ module internal BorrowBaselineReplay =
 
             for row in items ledger.["rows"] do
                 let refs = BorrowBaselineLedger.strings row.["caseRefs"]
+
                 for record in records do
                     if List.contains (field "id" record) refs then
                         let observation = BorrowBaselineLedger.collectedObservationFacts record
                         observation.["phase"] <- JsonValue.Create "provisional"
                         observation.["anchorId"] <- anchor.["id"].DeepClone()
-                        for name in [ "sourceCommit"; "tree"; "compilerSha256"; "assemblySha256"; "driverSha256"; "verificationPolicy"; "route"; "command"; "evidencePath" ] do
+
+                        for name in
+                            [ "sourceCommit"
+                              "tree"
+                              "compilerSha256"
+                              "assemblySha256"
+                              "driverSha256"
+                              "verificationPolicy"
+                              "route"
+                              "command"
+                              "evidencePath" ] do
                             observation.[name] <- anchor.[name].DeepClone()
-                        observation.["classificationArgument"] <- JsonValue.Create "Exact collected oracle class; actual compiler phase and Join(a) summary/publication/path proof remain open. Emitted IDs come from retained diagnostics/failure text."
+
+                        observation.["classificationArgument"] <-
+                            JsonValue.Create
+                                "Exact collected oracle class; actual compiler phase and Join(a) summary/publication/path proof remain open. Emitted IDs come from retained diagnostics/failure text."
+
                         row.["observations"].AsArray().Add observation
 
             for problem in BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value do
@@ -201,9 +312,13 @@ module internal BorrowBaselineReplay =
 
     let retainedCollection () =
         let prefix = "roadmap/assessments/borrow-baseline-001/evidence/replay-path-repair/"
+
         let run =
-            BorrowBaselineLedger.items ((BorrowBaselineLedger.read "roadmap/assessments/borrow-baseline-001/replay-results.json").["runs"])
+            BorrowBaselineLedger.items (
+                (BorrowBaselineLedger.read "roadmap/assessments/borrow-baseline-001/replay-results.json").["runs"]
+            )
             |> List.find (fun run -> BorrowBaselineLedger.field "id" run = "replay-path-repair")
+
         BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath,
         BorrowBaselineLedger.read (prefix + "metadata-before.json"),
         BorrowBaselineLedger.read (prefix + "metadata-after.json"),
@@ -214,8 +329,12 @@ module internal BorrowBaselineReplay =
 type BorrowBaselineReplayConsumerTests() =
     let consume ledger before after snapshot (run: JsonNode) =
         BorrowBaselineReplay.consumeCollection
-            ledger before after snapshot
-            run.["identityBefore"] run.["identityAfter"]
+            ledger
+            before
+            after
+            snapshot
+            run.["identityBefore"]
+            run.["identityAfter"]
             (BorrowBaselineLedger.field "command" run)
             run.["resultCounts"]
             (BorrowBaselineLedger.field "evidencePath" run)
@@ -228,37 +347,71 @@ type BorrowBaselineReplayConsumerTests() =
         |> List.head
 
     let recountOpen (ledger: JsonNode) =
-        let openRows = BorrowBaselineLedger.items ledger.["rows"] |> List.filter (fun row -> BorrowBaselineLedger.field "status" row = "open" && BorrowBaselineLedger.field "state" row.["applicability"] <> "non-census")
-        let links = openRows |> List.collect (fun row -> BorrowBaselineLedger.strings row.["applicability"].["censusRefs"]) |> Set.ofList
+        let openRows =
+            BorrowBaselineLedger.items ledger.["rows"]
+            |> List.filter (fun row ->
+                BorrowBaselineLedger.field "status" row = "open"
+                && BorrowBaselineLedger.field "state" row.["applicability"] <> "non-census")
+
+        let links =
+            openRows
+            |> List.collect (fun row -> BorrowBaselineLedger.strings row.["applicability"].["censusRefs"])
+            |> Set.ofList
+
         ledger.["provisionalAccounting"].["applicableOpenSourceRows"] <- JsonValue.Create openRows.Length
         ledger.["provisionalAccounting"].["linkedOpenObligationIds"] <- JsonValue.Create links.Count
 
     [<Fact>]
     member _.``actual complete fault collection enters the ledger with failed replay rows still open``() =
-        let ledger, before, after, snapshot, run = BorrowBaselineReplay.retainedCollection ()
+        let ledger, before, after, snapshot, run =
+            BorrowBaselineReplay.retainedCollection ()
+
         Assert.Empty(consume ledger before after snapshot run)
         let records = BorrowBaselineLedger.items snapshot.["cases"]
         Assert.Equal(25, records.Length)
         Assert.Equal(16, BorrowBaselineReplay.verdictFailures records |> List.length)
         Assert.Equal("failed", BorrowBaselineReplay.replayResult records)
+
         let observations =
             [ for row in BorrowBaselineLedger.items ledger.["rows"] do
                   for observation in BorrowBaselineLedger.items row.["observations"] do
                       yield row, observation ]
+
         for actual in [ "wrong-code"; "internal-error" ] do
-            let failures = observations |> List.filter (fun (_, observation) -> BorrowBaselineLedger.field "oracleClass" observation = actual)
+            let failures =
+                observations
+                |> List.filter (fun (_, observation) -> BorrowBaselineLedger.field "oracleClass" observation = actual)
+
             Assert.NotEmpty failures
-            Assert.Equal(7, failures |> List.map (fun (_, observation) -> BorrowBaselineLedger.field "caseId" observation) |> Set.ofList |> Set.count)
+
+            Assert.Equal(
+                7,
+                failures
+                |> List.map (fun (_, observation) -> BorrowBaselineLedger.field "caseId" observation)
+                |> Set.ofList
+                |> Set.count
+            )
+
             for row, observation in failures do
                 Assert.Equal("open", BorrowBaselineLedger.field "status" row)
                 Assert.Equal("failed", BorrowBaselineLedger.field "replayResult" observation)
-        let failedRow, _ = observations |> List.find (fun (_, observation) -> BorrowBaselineLedger.field "oracleClass" observation = "wrong-code")
+
+        let failedRow, _ =
+            observations
+            |> List.find (fun (_, observation) -> BorrowBaselineLedger.field "oracleClass" observation = "wrong-code")
+
         failedRow.["status"] <- JsonValue.Create "adjudicated"
-        Assert.Contains(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value, fun problem -> problem.StartsWith("failed replay closure ", StringComparison.Ordinal))
+
+        Assert.Contains(
+            BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value,
+            fun problem -> problem.StartsWith("failed replay closure ", StringComparison.Ordinal)
+        )
 
     [<Fact>]
     member _.``raw failed cases stay open with absent optional tags and accept programme ejection``() =
-        let ledger, before, after, snapshot, run = BorrowBaselineReplay.retainedCollection ()
+        let ledger, before, after, snapshot, run =
+            BorrowBaselineReplay.retainedCollection ()
+
         Assert.Empty(consume ledger before after snapshot run)
         let row, observation = failedObservation ledger "wrong-code"
         observation.AsObject().Remove "oracleClass" |> ignore
@@ -266,7 +419,11 @@ type BorrowBaselineReplayConsumerTests() =
         Assert.Empty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
         row.["status"] <- JsonValue.Create "ejected"
         row.["partition"] <- JsonValue.Create "programme-owned"
-        row.["reentry"] <- JsonValue.Create "Still open: return with owning-summary/publication/every-failure-path evidence and reviewed unsafe twins."
+
+        row.["reentry"] <-
+            JsonValue.Create
+                "Still open: return with owning-summary/publication/every-failure-path evidence and reviewed unsafe twins."
+
         recountOpen ledger
         Assert.NotEmpty(BorrowBaselineLedger.items row.["openGaps"])
         Assert.Empty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
@@ -280,19 +437,37 @@ type BorrowBaselineReplayConsumerTests() =
     [<InlineData("exit-swapped", "observation raw exitCode ")>]
     [<InlineData("diagnostics-dropped", "observation raw diagnosticIds ")>]
     [<InlineData("run-pin-deleted", "collection anchored evidence ")>]
-    member _.``consumed raw evidence refuses altered facts counts and failed case closure``(fault: string, expected: string) =
-        let ledger, before, after, snapshot, run = BorrowBaselineReplay.retainedCollection ()
+    member _.``consumed raw evidence refuses altered facts counts and failed case closure``
+        (fault: string, expected: string)
+        =
+        let ledger, before, after, snapshot, run =
+            BorrowBaselineReplay.retainedCollection ()
+
         Assert.Empty(consume ledger before after snapshot run)
-        let row, observation = failedObservation ledger (if fault = "diagnostics-dropped" then "internal-error" else "wrong-code")
-        let anchor = BorrowBaselineLedger.items ledger.["evidenceAnchors"] |> List.find (fun anchor -> BorrowBaselineLedger.field "id" anchor = BorrowBaselineLedger.field "anchorId" observation)
+
+        let row, observation =
+            failedObservation
+                ledger
+                (if fault = "diagnostics-dropped" then
+                     "internal-error"
+                 else
+                     "wrong-code")
+
+        let anchor =
+            BorrowBaselineLedger.items ledger.["evidenceAnchors"]
+            |> List.find (fun anchor ->
+                BorrowBaselineLedger.field "id" anchor = BorrowBaselineLedger.field "anchorId" observation)
+
         let originalEvidence = BorrowBaselineLedger.field "evidenceSha256" anchor
+
         match fault with
         | "replay-passed" -> observation.["replayResult"] <- JsonValue.Create "passed"
         | "replay-deleted" ->
             observation.AsObject().Remove "replayResult" |> ignore
             observation.AsObject().Remove "oracleClass" |> ignore
         | "class-swapped" -> observation.["oracleClass"] <- JsonValue.Create "ok"
-        | "counts-substituted" -> anchor.["resultCounts"] <- JsonNode.Parse("""{"attempted":1,"passed":1,"failed":0,"skipped":0}""")
+        | "counts-substituted" ->
+            anchor.["resultCounts"] <- JsonNode.Parse("""{"attempted":1,"passed":1,"failed":0,"skipped":0}""")
         | "outcome-swapped" -> observation.["outcome"] <- JsonValue.Create "rejected"
         | "exit-swapped" -> observation.["exitCode"] <- JsonValue.Create 0
         | "diagnostics-dropped" -> observation.["diagnosticIds"] <- JsonArray()
@@ -302,7 +477,10 @@ type BorrowBaselineReplayConsumerTests() =
         // also remain. Merely obtaining some unrelated validation error is insufficient.
         row.["status"] <- JsonValue.Create "adjudicated"
         recountOpen ledger
-        let failures = BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
+
+        let failures =
+            BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
+
         Assert.Contains(failures, fun problem -> problem.StartsWith(expected, StringComparison.Ordinal))
         Assert.Contains(failures, fun problem -> problem.StartsWith("failed replay closure ", StringComparison.Ordinal))
         Assert.Equal(originalEvidence, BorrowBaselineLedger.field "evidenceSha256" anchor)
@@ -310,16 +488,25 @@ type BorrowBaselineReplayConsumerTests() =
     [<Fact>]
     member _.``original failed harness counts are measured without entering the strict publication gate``() =
         let _, _, _, snapshot, run = BorrowBaselineReplay.retainedCollection ()
-        let artifact = BorrowBaselineLedger.items run.["artifacts"] |> List.find (fun artifact -> (BorrowBaselineLedger.field "path" artifact).EndsWith("/tests.trx", StringComparison.Ordinal))
-        let trx = Path.Combine(BorrowBaselineLedger.root, BorrowBaselineLedger.field "path" artifact)
+
+        let artifact =
+            BorrowBaselineLedger.items run.["artifacts"]
+            |> List.find (fun artifact ->
+                (BorrowBaselineLedger.field "path" artifact).EndsWith("/tests.trx", StringComparison.Ordinal))
+
+        let trx =
+            Path.Combine(BorrowBaselineLedger.root, BorrowBaselineLedger.field "path" artifact)
+
         Assert.Equal(BorrowBaselineLedger.field "sha256" artifact, BorrowBaselineLedger.hash trx)
         let assembly = BorrowBaselineLedger.field "path" snapshot.["engineBinary"]
+
         match BorrowBaselineLedger.readHarnessRun trx assembly false with
         | Ok actual ->
             Assert.Equal(1, actual.["executed"].GetValue<int>())
             Assert.Equal(0, actual.["passed"].GetValue<int>())
             Assert.Equal(1, actual.["failed"].GetValue<int>())
         | Error error -> Assert.Fail error
+
         match BorrowBaselineLedger.readHarnessRun trx assembly true with
         | Ok _ -> Assert.Fail "failed historical TRX entered strict publication evidence"
         | Error error -> Assert.Contains("incomplete or failed", error)
@@ -331,19 +518,33 @@ type BorrowBaselineReplayConsumerTests() =
     [<InlineData("identity", "collection execution identity drift")>]
     [<InlineData("input", "collection input drift")>]
     [<InlineData("mark", "collection forbidden mark")>]
-    member _.``actual collection refuses loss class drift identity drift and forbidden marks``(fault: string, expected: string) =
-        let ledger, before, after, snapshot, run = BorrowBaselineReplay.retainedCollection ()
+    member _.``actual collection refuses loss class drift identity drift and forbidden marks``
+        (fault: string, expected: string)
+        =
+        let ledger, before, after, snapshot, run =
+            BorrowBaselineReplay.retainedCollection ()
+
         let originalAnchors = ledger.["evidenceAnchors"].DeepClone()
         let records = snapshot.["cases"].AsArray()
+
         match fault with
         | "dropped" -> records.RemoveAt 0
         | "duplicated" -> records.Add(records.[0].DeepClone())
         | "altered-class" -> records.[0].["class"] <- JsonValue.Create "ok"
         | "identity" -> run.["identityAfter"].["compilerSha256"] <- JsonValue.Create(String.replicate 64 "0")
         | "input" -> records.[0].["inputSha256"] <- JsonValue.Create(String.replicate 64 "0")
-        | "mark" -> records.[0].["knownFailure"] <- JsonNode.Parse("{\"class\":\"wrong-code\",\"id\":\"SEM174\",\"reason\":\"test-only forbidden mark injection\"}")
+        | "mark" ->
+            records.[0].["knownFailure"] <-
+                JsonNode.Parse(
+                    "{\"class\":\"wrong-code\",\"id\":\"SEM174\",\"reason\":\"test-only forbidden mark injection\"}"
+                )
         | _ -> invalidArg "fault" fault
-        Assert.Contains(consume ledger before after snapshot run, fun problem -> problem.StartsWith(expected, StringComparison.Ordinal))
+
+        Assert.Contains(
+            consume ledger before after snapshot run,
+            fun problem -> problem.StartsWith(expected, StringComparison.Ordinal)
+        )
+
         Assert.True(JsonNode.DeepEquals(originalAnchors, ledger.["evidenceAnchors"]))
 
 [<Trait("Category", "BorrowBaselineReplay")>]
@@ -459,13 +660,31 @@ type BorrowBaselineReplayTests(output: ITestOutputHelper) =
                 BorrowBaselineLedger.items snapshot.["cases"]
 
         let census = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
+
         let problems =
             ResizeArray<string>(
-                if isNull snapshot then [ "snapshot owner wrote no snapshot" ]
-                else BorrowBaselineReplay.validateCollection census before after snapshot identityBefore identityAfter artifacts)
-        if exit <> 0 then problems.Add("snapshot owner exited " + string exit + ": " + log)
-        if BorrowBaselineLedger.field "assemblySha256" identityBefore <> BorrowBaselineLedger.hash (typeof<BorrowBaselineLedgerTests>.Assembly.Location) then
+                if isNull snapshot then
+                    [ "snapshot owner wrote no snapshot" ]
+                else
+                    BorrowBaselineReplay.validateCollection
+                        census
+                        before
+                        after
+                        snapshot
+                        identityBefore
+                        identityAfter
+                        artifacts
+            )
+
+        if exit <> 0 then
+            problems.Add("snapshot owner exited " + string exit + ": " + log)
+
+        if
+            BorrowBaselineLedger.field "assemblySha256" identityBefore
+            <> BorrowBaselineLedger.hash (typeof<BorrowBaselineLedgerTests>.Assembly.Location)
+        then
             problems.Add "matrix engine differs from loaded test assembly"
+
         for record in records do
             output.WriteLine(record.ToJsonString())
 
