@@ -1,0 +1,19 @@
+# Borrow baseline integration assessment
+
+This is the provisional integration record for
+[BORROW-BASELINE-INTEGRATION-001](../../slices/BORROW-BASELINE-INTEGRATION-001.md),
+which preserves [BORROW-BASELINE-001](../../slices/BORROW-BASELINE-001.md)'s
+T1.1–T1.10 contract. Owner BR8 permits implementation on fetched provisional
+main while final baseline, measurements, independent review, S3 and readiness
+wait for verified PERF-PARALLEL-001 landing and impact reconciliation.
+
+The [integration record](integration-record.md) owns exact commit/tree and
+merge provenance, semantic owner decisions and evidence references.
+The [journal](journal.md) preserves meaningful events and lease boundaries.
+The [completion matrix](completion-matrix.md) keeps every parent task and all
+38 assigned sub-items visible. No final acceptance, numeric gate freeze,
+capability promotion, lane advance or ready PR is claimed here.
+
+Authentic member artifacts stay at their original assessment paths and keep
+their original execution tuples. Combined-source observations get new tuples;
+they do not replace or retroactively repin historical execution.

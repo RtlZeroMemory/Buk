@@ -1,0 +1,97 @@
+# Sprint 1 integration completion matrix
+
+This matrix retains every T1.1–T1.10 requirement and all 38 assigned preparation
+sub-items (CP01–CP09, R1–R13, CM01–CM16). Owner BR8 authorizes provisional
+implementation at base commit `f542889c50698bcf42873b74bb2dd5ba39918eeb`, actual
+tree `c01502c169d941a9742deec307f39015dfa36c8f`. Implementation and retained
+member execution do not establish authoritative post-performance acceptance.
+No item is ejected, no wrong-code acceptance is deferred, and T1.1–T1.4 remain
+mandatory foundations.
+
+## Parent tasks
+
+| Task | Owning mechanism / present evidence | Disposition / required combined acceptance |
+| --- | --- | --- |
+| T1.1 | CENSUS schema; INT joins exact member evidence | dependency(CENSUS, ORACLE, SOLVER, CONTRACT, PERF-PARALLEL-001): all source rows, C04/C05, C33 c1/c3, Join(a), all C34/MIR061/new ICEs; live pins/marks/stubs; arguments/twins; partitions/shrinkage/open/source and obligation counts; stale-ledger negatives. |
+| T1.2 | MEASUREMENTS workloads; INT freeze | dependency(MEASUREMENTS, ORACLE, PERF-PARALLEL-001): every workload/fuzz/oracle row; exact sizes/command/tree, N/median/spread, numeric time/memory/soak/detection budgets or reviewed inapplicability. No frozen numbers. |
+| T1.3 | CENSUS Read-CaseHeader policy | dependency(CENSUS): retain original policy evidence; counted negative tests for wrong-code and internal-error bans on combined tree, current README/marks and check. |
+| T1.4 | ORACLE LlvmStorage lifecycle and one request; INT shared consumers | dependency(ORACLE, MEASUREMENTS, PERF-PARALLEL-001): heap/free/canaries, moving resize, scratch and regions/every exit, one cache/physical policy, every corpus/matrix run, three paired caught controls, c1/c3, authentic suite overhead. |
+| T1.5 | SOLVER frozen exact `a269bfef`; not yet integrated at initial boundary | dependency(SOLVER merge interaction, PERF-PARALLEL-001): live nineteen-field sensitivity, all access kinds, historical fixtures and dedicated golden delta; preserve eight dead fields; re-anchor actual producers and final qualification. |
+| T1.6 | MEASUREMENTS existing scale/measure | dependency(MEASUREMENTS, PERF-PARALLEL-001): all workload command/tree/N/median/spread and actual memory; 92s phase attribution/refutation, or explicitly incomplete outcome permitted by parent T1.6. |
+| T1.7 | CONTRACT snapshots/probes | dependency(CONTRACT, PERF-PARALLEL-001): deterministic pinned text/CLI JSON/service DTO for SEM202/349/351/354/356/410; get-or-insert and conditional-reborrow accept/reject classifications. |
+| T1.8 | SOLVER raw probes and actual phase experiments | dependency(SOLVER merge interaction, CENSUS join, PERF-PARALLEL-001): C04 exact throw, C05/C06/C07/C09 current raw contracts; C05 kill-at-write/divergent-kill and C20 classification; unsafe predicates remain unresolved; retain actual MIR051 sibling. |
+| T1.9 | CONTRACT research; INT canonical publication | dependency(CONTRACT evidence, final execution, PERF-PARALLEL-001): BA13 constant-index effect/case, EDGE-RECLAIM ledger, PR66/three members/later authentic receipts, EL1 identity and edge-sensitive point-liveness wording; lane/CONTEXT/nextGoal only at actual completion. |
+| T1.10 | CONTRACT inputs; INT publication | dependency(CONTRACT exact inputs): exactly three proposed Reclaimed/remainder/generic-Panic rows and member links with recommendation/options and explicit owner ratification; never auto-ratified. |
+
+## CENSUS/POLICY assigned sub-items
+
+| ID | Scope retained | Current disposition / remaining evidence |
+| --- | --- | --- |
+| CP01 | Exact baseline and performance impacts | provisional base verified; dependency(PERF-PARALLEL-001) for landed diff/review/assessment and authoritative base. |
+| CP02 | Checked all-row ledger, every historical source | dependency(CENSUS merge/join): keep original source rows and every genuine linked open obligation; source-only inventories are not acceptance counts. |
+| CP03 | Missing pins/reconstructed probes | dependency(CENSUS/ORACLE): C33 variants, eight Join(a), six Join(b), c/d and every absent original path stay visible; new reconstructions retain their own trees. |
+| CP04 | Historical diagnostic/source drift | dependency(CENSUS/CONTRACT): DIAG13, ra02b, FR15/16, f09/i13/rr26/rr23 retain source/successor/applicability facts and actual replay. |
+| CP05 | Safety arguments and unsafe twins | dependency(CENSUS/review): every missing argument/twin remains open; review may move to reasoned shrinkage. |
+| CP06 | One validator, negative mutations, registration | dependency(CENSUS/INT): exact L01–L17 and current owner tests, pin/stub/mark/open-count faults; ledger-specific narrowing affinity. |
+| CP07 | Forbidden mark policy, existing marks, README | dependency(CENSUS): both refused classes and M01–M11 counted negative coverage; no forbidden mark tolerance. |
+| CP08 | Separate source and obligation partition counts | dependency(CENSUS combined join/review): retain programme/residual/shrinkage/open and any ejected counts without suppressing real gaps. |
+| CP09 | Combined evidence and publication | dependency(final affected/check/review/S3): exact portable claims/receipts; no member S3 or inferred clearance. |
+
+## RUNTIME/SOLVER assigned sub-items
+
+| ID | Scope retained | Current disposition / remaining evidence |
+| --- | --- | --- |
+| R1 | Allocate/free/resize sole native owner | dependency(ORACLE): actual poison/quarantine/canary/moving-resize evidence; no allocator copy. |
+| R2 | Scratch reservation and every exit | dependency(ORACLE): lexical end, re-entry, StorageDead, return/fail/Panic/Trap and cleanup paths retain lifetime proof. |
+| R3 | Mandatory regions | dependency(ORACLE/review): no landed Arena owner is not region clearance; actual same-owner region reservation/end proof or explicit incomplete acceptance. |
+| R4 | Immutable request, normal/oracle/control images and cache | dependency(ORACLE/INT): all captured dependencies/CodegenIdentity/object anchors/ordered hashes and mixed-mode refusal; one environment reader. |
+| R5 | Three paired negative controls | dependency(ORACLE): historical CALL-ACCESS callable application-only delta, raw free/read, read-through scratch escape; authentic without/with outcomes. |
+| R6 | Complete O01–O25 oracle matrix | dependency(ORACLE): heap, resize, regions, abrupt exits, mode/cache wiring and overhead; no suite-time inference from focus wall time. |
+| R7 | c1/c3 and C33 | dependency(ORACLE/CENSUS): original/reconstructed provenance and actual oracle output; C33 remains contract-unsound regardless of non-detection. |
+| R8 | Nineteen live solver fields / eight FN4-dead fields | dependency(SOLVER merge interaction): exact frozen member evidence retained; all nine access kinds/twelve loan kinds and complete facts re-anchor after performance. |
+| R9 | Sensitivity / dedicated golden / historic fixtures | dependency(SOLVER merge interaction): 100×19 semantic and complete-hash deltas, scalar-policy perturbation and SyntheticPoints; retain original fixture bytes. |
+| R10 | C04/C05/C06/C07/C09 raw contracts | dependency(SOLVER merge interaction): exact theory variants, source hashes and controls; C04 throw and C09 work/shape are not runtime/time-gate claims. |
+| R11 | C05 production lowering experiment | dependency(SOLVER interaction/CENSUS): finite admitted candidates have live carriers; full unsafe kill-at-write/divergent predicate remains unresolved. |
+| R12 | C20 place-cleanup and sibling routes | dependency(SOLVER interaction/CENSUS): produced field/local/defer plans; live-child and source-free/generic/runtime unsafe predicates remain unresolved; actual MIR051 separately retained. |
+| R13 | Performance producer/consumer overlap | dependency(PERF-PARALLEL-001): byte-unchanged solver does not prove reachable-input parity; recheck actual cleanup, partition/object-set, producer/cache facts. |
+
+## CONTRACT/MEASUREMENTS assigned sub-items
+
+| ID | Scope retained | Current disposition / remaining evidence |
+| --- | --- | --- |
+| CM01 | Workload sizes/commands and real loan/SCC shape | dependency(MEASUREMENTS): consume sole SOLVER input owner through BR24; actual production counts and manifests, no producer copy. |
+| CM02 | N/median/spread/CPU/memory methodology | dependency(MEASUREMENTS, PERF-PARALLEL-001): actual telemetry, client/pathology/host peak interpretation; missing telemetry cannot become zero. |
+| CM03 | Three fuzz-target soak/detection budgets | dependency(MEASUREMENTS/review): target-specific methods/control reasons; no fuzz generator or nonexistent command invented. |
+| CM04 | Oracle suite ceiling and verdict pairing | dependency(ORACLE, MEASUREMENTS, combined tree): authentic normal/oracle paired suite and three controls, serial timing. |
+| CM05 | Historical 92s chain/refusal | dependency(MEASUREMENTS, PERF-PARALLEL-001): exact historical/current identities, phase attribution/refutation; permitted incomplete classification stays explicit. |
+| CM06 | Six diagnostic families × three routes | dependency(CONTRACT): current rendered text/CLI JSON/service DTO, deterministic captures and exact source/image pins. |
+| CM07 | C28 probes and unsafe twins | dependency(CONTRACT): valid get-or-insert/conditional-reborrow fixtures and actual classifications; invalid source does not classify intended program. |
+| CM08 | BA13 executed truth | dependency(CONTRACT/final evidence): rule/current case and exact authentic Passed rows; new evidenceClaims need final S3. |
+| CM09 | EDGE-RECLAIM truth | dependency(CONTRACT/final evidence): narrow stale blocker/two native rows; no overbroad support promotion. |
+| CM10 | MS003 PR66/member/receipt ancestry | dependency(CONTRACT exact packet): three later authentic receipt/TRX archives, failed own S3 retained, missing original TRX explicit; historical evidence is not current admission. |
+| CM11 | Completed EL1 and point-liveness wording | dependency(CONTRACT/INT): cite owning executed evidence; no path-correlation or extra precision claim. |
+| CM12 | Reclaimed schema disposition proposal | dependency(CONTRACT/INT): one proposed recommendation/options row/member link, explicit owner ratification required. |
+| CM13 | Partial-move remainder-reclaim proposal | dependency(CONTRACT/INT): one proposed narrow remainder rule/member link, explicit owner ratification required. |
+| CM14 | Generic-Panic design-gate proposal | dependency(CONTRACT/INT): reconcile BF-G3 signature permission/member drift; one proposed row/member link, no semantic amendment or ratification. |
+| CM15 | Performance impact reconciliation | dependency(PERF-PARALLEL-001): inspect actual landed owner/schema/phase/native/cache/host/test changes and refresh impacted claims/pins. |
+| CM16 | Independent reviewer personal executions | dependency(final review): three real Tier-C surfaces; each personal safety-row proof and bounded benchmark, serial host leases, same-reviewer delta rechecks. |
+
+## Integration-only obligations
+
+| Item | Current disposition / acceptance boundary |
+| --- | --- |
+| Linked tracked integration spec/record/journal/matrix | prepared at clean base before first authorized member merge; commit and actual tree recorded in subsequent event. |
+| Exact frozen member merges and original provenance | SOLVER alone authorized; all others dependency(root exact READY/freeze). Each separate no-ff, no rewritten member history. |
+| Build and counted interaction after each merge | dependency(root host GO): no further member merge until completed; preserve qualifying source/image tuple before/after. |
+| Shared project/affinity/architecture/inventory reconciliation | INT owner; adopt sole member owners, inspect actual combined changes; no duplicate mechanism or fabricated primitive. |
+| Census evidence join and source/method/hash reconciliation | dependency(CENSUS merge): retain original observations, map settled sourceCommit/identityBefore/After without repinning; current combined pins distinct. |
+| ORACLE shared consumer seam | dependency(ORACLE exact patch/merge): adopt captured request in corpus/matrix and prepared/source-free reuse. |
+| Performance landing and clean main refresh | dependency(root verified landing authorization): final numbers/reviews/S3/readiness wait. |
+| Canonical truth/public decision/member-link bookkeeping | INT owner; evidence-backed repairs and exactly three proposed rows, no lane/nextGoal promotion before completion. |
+| Final affected pre-check and corpus/matrix/dogfood/numeric/platform/check | dependency(settled combined post-performance candidate and leases): one authorized full pre-check only if narrowing impossible. |
+| Tier-C reviews, authentic claims/grants/S3/ready PR | dependency(complete foundations and exact candidate): absent; no self-review or receipt fabrication; root must direct PR creation/attachment. |
+
+Any proposed deferral needs its own existing-mechanism REPAIR versus NEW
+mechanism verdict, exact owner/missing fact/trigger/Std impact and evidence.
+No such deferral is made by this matrix. Later member matrices are joined by
+exact row references without dropping failures, open gaps or source identities.

@@ -20,6 +20,11 @@ Freeze, on the post-performance tree, the machine-readable measurements every
 later sprint is judged against, and give the test oracles the eyes they lack.
 Change no compiler verdict.
 
+Owner BR8 permits provisional implementation before the performance prerequisite
+lands. The [integration specification](BORROW-BASELINE-INTEGRATION-001.md) and
+its [all-item matrix](../assessments/borrow-baseline-integration-001/completion-matrix.md)
+preserve that authorization and the post-performance final qualification gate.
+
 ## Milestones
 
 - **M1 (ledger and gates):** T1.1–T1.3.
