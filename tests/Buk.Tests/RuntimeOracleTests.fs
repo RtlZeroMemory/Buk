@@ -100,7 +100,11 @@ type RuntimeOracleTests() =
         let after = images ()
         let afterObjects = objects ()
         let executableHashAfter = digest (File.ReadAllBytes executable)
-        let identityStable = before = after && beforeObjects = afterObjects && executableHash = executableHashAfter
+
+        let identityStable =
+            before = after
+            && beforeObjects = afterObjects
+            && executableHash = executableHashAfter
 
         let verificationPolicy =
             BuildRequest.verification (request mode)
@@ -185,7 +189,8 @@ type RuntimeOracleTests() =
             )
 
             match result with
-            | Ok _ -> raise (AggregateException("native link observation failed after a successful build", observerFailures))
+            | Ok _ ->
+                raise (AggregateException("native link observation failed after a successful build", observerFailures))
             | Error _ -> ()
 
         result
@@ -382,12 +387,7 @@ type RuntimeOracleTests() =
             let output = Path.Combine(root, "out")
 
             captureLink output (fun () ->
-                Service.buildWithOptionsFor
-                    (request mode)
-                    { Inspect = true }
-                    "baseline"
-                    manifest
-                    output)
+                Service.buildWithOptionsFor (request mode) { Inspect = true } "baseline" manifest output)
             |> Helpers.get
 
         let objects = sourceObjects artifact
@@ -399,12 +399,18 @@ type RuntimeOracleTests() =
             (objects |> List.filter (fun path -> path <> AbsolutePath.normalize nativeObject))
             artifact.ExecutablePath
             directory
+
         File.WriteAllText(Path.Combine(directory, "emitted.ll"), artifact.RawLlvmText.Value |> Helpers.get)
         File.Copy(Path.Combine(root, "src/main.buk"), Path.Combine(directory, "main.executed.buk"))
         File.Copy(Path.Combine(root, "probe.c"), Path.Combine(directory, "probe.c"))
         File.Copy(manifest, Path.Combine(directory, "buk.toml"))
         File.Copy(Path.Combine(root, "native-c-command.json"), Path.Combine(directory, "native-c-command.json"))
-        File.Copy(Path.Combine(root, "native-archive-command.json"), Path.Combine(directory, "native-archive-command.json"))
+
+        File.Copy(
+            Path.Combine(root, "native-archive-command.json"),
+            Path.Combine(directory, "native-archive-command.json")
+        )
+
         artifact, objects
 
     let observedScratch mode source =
@@ -458,12 +464,9 @@ type RuntimeOracleTests() =
                             raise (InvalidOperationException "observer callback sentinel"))
                     (fun () ->
                         try
-                            NativeBuild.withLinkObserver
-                                (output nestedRoot)
-                                (retain nested)
-                                (fun () ->
-                                    nestedResult.Value <- Some(compile nestedRoot)
-                                    raise (InvalidOperationException "nested scope sentinel"))
+                            NativeBuild.withLinkObserver (output nestedRoot) (retain nested) (fun () ->
+                                nestedResult.Value <- Some(compile nestedRoot)
+                                raise (InvalidOperationException "nested scope sentinel"))
                             |> ignore
                         with failure ->
                             nestedException.Value <- Some failure
@@ -487,7 +490,11 @@ type RuntimeOracleTests() =
                 {| sourceCommit = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMIT"
                    tree = Environment.GetEnvironmentVariable "BUK_ORACLE_TREE"
                    anchorId = Environment.GetEnvironmentVariable "BUK_ORACLE_ANCHOR"
-                   verificationPolicy = request "none" |> BuildRequest.verification |> Helpers.get |> VerificationPolicy.name
+                   verificationPolicy =
+                    request "none"
+                    |> BuildRequest.verification
+                    |> Helpers.get
+                    |> VerificationPolicy.name
                    instrumentation = "none"
                    route = "source"
                    command = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMAND"
@@ -547,12 +554,12 @@ type RuntimeOracleTests() =
 
         let results =
             [ for mode, case, artifact in
-                [ "none", "O24-mode-normal", normal
-                  "poison-quarantine-v1", "O24-mode-oracle", oracle
-                  "poison-quarantine-v1", "O24-mode-warm", warm
-                  "none", "O24-mode-again", again ] do
-                assertMode mode artifact
-                yield observeSource mode case source artifact ]
+                  [ "none", "O24-mode-normal", normal
+                    "poison-quarantine-v1", "O24-mode-oracle", oracle
+                    "poison-quarantine-v1", "O24-mode-warm", warm
+                    "none", "O24-mode-again", again ] do
+                  assertMode mode artifact
+                  yield observeSource mode case source artifact ]
 
         for result in results do
             Assert.Equal(42, result)
@@ -1123,12 +1130,22 @@ type RuntimeOracleTests() =
                                   anchorId = Environment.GetEnvironmentVariable "BUK_ORACLE_ANCHOR"
                                   instrumentation = mode
                                   verificationPolicy =
-                                    request mode |> BuildRequest.verification |> Helpers.get |> VerificationPolicy.name
+                                   request mode
+                                   |> BuildRequest.verification
+                                   |> Helpers.get
+                                   |> VerificationPolicy.name
                                   route = "source"
                                   inputSha256 = digest (File.ReadAllBytes(Path.Combine(root, "src/main.buk")))
-                                  compilerSha256 = digest (Encoding.UTF8.GetBytes(CompilerBuildIdentity.currentPhysicalImage ()))
-                                  assemblySha256 = digest (File.ReadAllBytes typeof<RuntimeOracleTests>.Assembly.Location)
-                                  driverSha256 = digest (File.ReadAllBytes(Path.Combine(repository, "tests/Buk.Tests/RuntimeOracleTests.fs")))
+                                  compilerSha256 =
+                                   digest (Encoding.UTF8.GetBytes(CompilerBuildIdentity.currentPhysicalImage ()))
+                                  assemblySha256 =
+                                   digest (File.ReadAllBytes typeof<RuntimeOracleTests>.Assembly.Location)
+                                  driverSha256 =
+                                   digest (
+                                       File.ReadAllBytes(
+                                           Path.Combine(repository, "tests/Buk.Tests/RuntimeOracleTests.fs")
+                                       )
+                                   )
                                   outcome = outcome
                                   diagnosticIds = diagnostics |> List.map _.Id
                                   diagnostics = diagnostics |> List.map Diagnostics.render

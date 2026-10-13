@@ -274,7 +274,11 @@ module internal NativeSupport =
                    arguments = Seq.toList start.ArgumentList
                    exitCode = compiler.ExitCode
                    stderr = errors
-                   objectSha256 = if File.Exists nativeObject then Some(hash nativeObject) else None |},
+                   objectSha256 =
+                    if File.Exists nativeObject then
+                        Some(hash nativeObject)
+                    else
+                        None |},
                 JsonSerializerOptions(WriteIndented = true)
             )
         )
@@ -308,7 +312,11 @@ module internal NativeSupport =
                    arguments = Seq.toList archiveStart.ArgumentList
                    exitCode = archiver.ExitCode
                    stderr = archiveError
-                   archiveSha256 = if File.Exists nativeArchive then Some(hash nativeArchive) else None |},
+                   archiveSha256 =
+                    if File.Exists nativeArchive then
+                        Some(hash nativeArchive)
+                    else
+                        None |},
                 JsonSerializerOptions(WriteIndented = true)
             )
         )
