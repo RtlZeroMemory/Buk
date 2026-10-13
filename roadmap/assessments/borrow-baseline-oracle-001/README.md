@@ -217,6 +217,27 @@ eight-byte Shared address at offset0. No type ID is assumed. Actual output must
 match before the observer can run. L8b still requests exactly27 rows because the
 previously typed-passing scope fact's portable evidence producer is affected too.
 
+The [L8b first focus](evidence/L8-002/index.json) built incrementally with zero
+warnings/errors on formatted source `9443e26dd1f8bf2e64836ca781a9b2f515d3d87d`,
+actual tree `f7e574044195e16e0ec66d03b2e84808fe395a0d`. It counted exactly27 TRX
+rows:26 passed, one failed, none skipped; all thirteen method counts and identities
+matched. The four O09 faults each exited103 in both modes, and O11 null resize
+exited42 in both modes. All twenty identity rows and the affected scope fact passed.
+The authentic bundle retains52 native source-program observations and all110
+ordered object artifacts with matching recorded hashes and no missing/drifted
+bytes. Its six scope linker-event input copies remain link proof with no native
+program execution by that fact. Nested portable records contain their full fields.
+
+c1 source admitted and linked, but its pre-run witness expected the span pointer
+directly at the FFI call. Actual LLVM instead preserves the argument through
+`span_address -> store local_10 -> load_10 -> oracle_observe`. Its real materialized
+types are State208/Shared-control208, Resource209, List214 and Span225. Full source,
+C, LLVM, link records, diagnostics and TRX are retained; neither c1 native mode was
+launched. The fixture-specific witness must follow that connected existing
+argument-snapshot path. The authorized successor is only the one affected c1 fact;
+the26 passes stay on the L8-002 tuple, with no invented27/27 at a single source.
+Check remains pending until that coherent delta succeeds; H08 is still separate.
+
 Executed successful evidence includes raw free/read 42 versus221, native same-owner
 region/end 42 and ended creator221, region stale-write125 with the exact marker,
 clean expected125 without marker versus a stale-write125 collision, moving resize,
