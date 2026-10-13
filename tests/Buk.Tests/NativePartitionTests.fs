@@ -798,7 +798,8 @@ type NativePartitionTests() =
         let published = Set.difference afterEdit beforeEdit
 
         let publishedPartitions =
-            published |> Set.filter (fun name -> name.StartsWith("partition-", StringComparison.Ordinal))
+            published
+            |> Set.filter (fun name -> name.StartsWith("partition-", StringComparison.Ordinal))
 
         Assert.True(
             publishedPartitions.Count >= 1 && publishedPartitions.Count <= 2,
