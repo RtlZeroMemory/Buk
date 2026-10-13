@@ -23,6 +23,11 @@ each linked immutable packet.
 | [Originals-001](evidence/originals-001/index.json) | 34a0340258aa860b07947c6bf5c9935a1b6e1fdc / 06aed2ecbf10185bab15ec256209eb98f452f1fa | Exact2/2/0/0 original c1/c3 theory rows; four native observations/eight actual main/Kernel ordered object copies. Check33/33, ten current locks, stable source/image tuple. Existing observeSource captures genuine generated main/manifest/LLVM and plan/start/completion. Exits stay record-only. |
 | [Original byte witness](evidence/originals-byte-witness-001/index.json) | Originals-001 executed tuple above | Compiler-free copies of four already-recorded executables and32 matching loaded runtime images. No new execution or new tuple. |
 | [Boundaries-001](evidence/boundaries-001/index.json) | dc67a3374d429ed02a71482d58489ebe4f4d8be8 / 980e19b1402502e8545722a082c471504d0e1b15 | Exact6/5/1/0, stable source/image. Nine authentic native observations/27 ordered objects, separate nine-executable/32-image byte witness. Fallthrough/break and all three logical-count rows passed. Continue stopped at SEM329 before native; check not attempted. |
+| [Boundaries-002](evidence/boundaries-002/index.json) | e11353d42f743c624065a8cf403283e7be810aa1 / 42cd5ae216d25be7e7e5d1c38547f25c5cf24a1e | Exact1/0/1/0, stable; scoped-view continue also SEM329, no native or check.32 loaded images and compiled C probe retained separately. |
+| [Helper build failure](evidence/boundaries-build-003-001/index.json) | 126e894becf658c4ab0c9d500a0e0c35e55af881 / 8af9efb67f2eff23346fce5fce533410fdf83a13 | Format passed; host F# FS0041 before any Buk focus/TRX/native/check. Exact driver/logs/raw patch retained. |
+| [Boundaries-003](evidence/boundaries-003/index.json) | be5a7650f1bc109a9cee0b86b046eb8264556005 / 5f46e6dea5ccbf1c98b2e8801e785921ef290f88 | Exact3/3/0/0, six stable native observations/18 ordered objects; all lexical live42 then ordinary42/oracle221 phase pairs, actual helper/Run activation witnesses. First check33/33/ten locks then failed authentic raw-patch whitespace; no clearance from that failed check. |
+| [Fresh check-only004](evidence/boundaries-check-004/index.json) | c35ca0eb40e9d3e26b44714b365f3bd7416e2fb0 / 60afa573fe3fc4d59818242a51452271db0593ec | Check33/33/0/0, ten locks/all gates; every compiler/test/Std/tools/config input/image and24 original native assets unchanged. Zero native replay; lexical3 stays be5, logical3 stays dc67. |
+| [Whole audit003](evidence/retention-audit-003/index.json) | audited4648178baf422bd651f472f767f186278663fea0 / d95477bad200933cab902a35f3ec20cf033b99bb | Compiler-free29packets/2212references/2182unique declared files, exact working/raw Git blobs with0missing/drift. Own3 packaging files and subsequent freshcheck9 are verified separately, total2194 before later docs/report retention. |
 
 O20/O21's metadata REPAIR passed on the exact Originals-001 tuple. The original
 c1 ordinary42/non-detection, c3 ordinaryC0000005 and both oracle125 plus exact
@@ -38,6 +43,11 @@ and working-byte hashes. Scoped retention records preserve the exact
 [four H08-window-001 additions](evidence/H08-git-retention-002/index.json) omitted
 by the existing `artifacts/` ignore rule. The first audit's genuine failure stays
 immutable; no old execution/index bytes were replaced or repinned.
+
+The [verbatim preliminary source reports](evidence/source-consultations-001/index.json)
+retain all three original consultations, including historical open findings and
+the carrier source trace/OSR2 dc67 reconciliation. They supply no final Tier C,
+S3 or publication clearance; actual native/check reconciliation is separate.
 
 Current status remains IMPLEMENTED after independent consultation confirmed two
 runtime-test adequacy gaps: the final-exit Scratch rows do not yet isolate

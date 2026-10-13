@@ -1,0 +1,28 @@
+{
+  "phase": "preliminary read-only consultation",
+  "status": "verbatim-original-reports-retained",
+  "reviewer": "/root/oracle_source_review",
+  "reportedSourceTuples": [
+    "34a03402/06aed2ec",
+    "dc67a337/980e19b1",
+    "prepared74c28de1/b8523921;formatted126e894b/8af9efb6"
+  ],
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/source-consultations-001/oracle-source-34a03402-consultation-original.md",
+      "sha256": "1f421fbadbefc727745f4f691a959796c78367a0f0adcb1663313e736819dbce"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/source-consultations-001/oracle-source-dc67a337-delta-consultation-original.md",
+      "sha256": "8273fa86ef440bc93a8d831ade6e1f204468b0a3139152ed42cea8ef3b4cd02b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/source-consultations-001/oracle-source-126e894b-carrier-delta-consultation-original.md",
+      "sha256": "edf70ea83c0926f9255e81cbd8d1052cda1d33e869a428be01ac678d92bcaeec"
+    }
+  ],
+  "newExecution": false,
+  "finalTierCReview": false,
+  "s3Clearance": false,
+  "qualification": "Original reports copied byte-for-byte from root execution metadata, including findings/open conditions and their exact historical evidence scope. No report rewriting, final-review credit, runtime reanchor or publication clearance. Later actual native/check reconciliation remains separate."
+}
