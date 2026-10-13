@@ -57,6 +57,10 @@ module internal ConsumerBinding =
         ImportedGenericHir.complete prepared program (Hir.lower program)
         |> Result.map _.Hir
 
+    let lowerHirWithReuse inputs builtins prepared (program: ExecutableProgram) =
+        ImportedGenericHir.complete prepared program (Hir.lowerWithReuse inputs builtins program)
+        |> Result.map _.Hir
+
     /// Pairs imported templates with their resolved keys when publishing a consumer.
     let projectionBound (imports: BindingImports) (bound: BoundModule) =
         { bound with
@@ -628,9 +632,13 @@ type internal CompilationDriver
             |> Result.bind (fun program ->
                 measure route.Spans.HirLower (fun () ->
                     match product.Imports with
-                    | LeafImports -> Ok(Hir.lower program)
+                    | LeafImports -> Ok(Hir.lowerWithReuse (bodyReuse product) (builtinsOf product) program)
                     | ConsumerImports consumer ->
-                        ConsumerBinding.lowerHir consumer.Prepared program
+                        ConsumerBinding.lowerHirWithReuse
+                            (bodyReuse product)
+                            (builtinsOf product)
+                            consumer.Prepared
+                            program
                         |> Result.mapError (function
                             | ImportedCompletionDiagnostics diagnostics ->
                                 if route.Localized then

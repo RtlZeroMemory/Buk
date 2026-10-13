@@ -1204,6 +1204,8 @@ module HirPrimitiveAuthority =
 
 type HirProgram =
     { Context: SemanticContext
+      // Only known source owners are represented; missing metadata refuses retained replay.
+      SourceCoordinates: Map<FunctionId, BodyReuse.Coordinates>
       ModuleName: string
       // The package segment of source stable keys (BoundModule.IdentityPackage); native symbols
       // hash it as the package key.
@@ -1218,6 +1220,8 @@ type HirProgram =
       // Interface keys (FunctionKeys.programInterfaceKeys): type keys over associated constants
       // read them when MIR keys generic instances.
       StableInterfaceKeys: Map<InterfaceId, string>
+      // Complete source/generated/slot/import declaration keys, owned by FunctionKeys.
+      StableFunctionKeys: Map<FunctionId, FunctionKey>
       // The declaring module of each named type: a source type's module record (MD1), an imported
       // type's `<package>/<module>` from the key its import resolved. Names are unique per module.
       TypeModules: Map<TypeId, string>

@@ -964,7 +964,7 @@ module TypeNormalization =
 
             while pending.Count > 0 && run.ConstantBudget.Remaining >= 0 do
                 let id = pending.Pop()
-                run.ConstantBudget.Remaining <- run.ConstantBudget.Remaining - 1
+                Meta.visitConstantWork run.ConstantBudget
 
                 if visited.Add id then
                     match SemanticTypeCatalog.tryParameter catalog id with

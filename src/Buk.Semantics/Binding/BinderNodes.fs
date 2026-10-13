@@ -213,20 +213,24 @@ module internal BinderNodes =
 
         sliceSince errors first
 
-    /// Node `Body(declaration key)`: one ordinary body bound against the declaration layer in
-    /// its own body frame. The frame journals nothing (phase 1 binds serially and commits every
-    /// body); it records the touch sequence and fails closed on an unkeyed allocation (BND002)
-    /// and on an overlay identity the product names but its touch closure does not claim (BND003).
-    let body (moduleState: BodyBinding.ModuleState) bindInitializer (header: FunctionHeader) =
+    /// Node `Body(declaration key)`: one ordinary body bound against the declaration layer.
+    /// Retained products and the explicit re-commit observer capture its touch sequence;
+    /// ordinary requests need neither replay metadata nor its BND002/BND003 claim walks.
+    /// Speculative store journals remain independent of this commit-only capture.
+    let body capture (moduleState: BodyBinding.ModuleState) bindInitializer (header: FunctionHeader) =
         let state = moduleState.Declaration
         let before = state.Context
-        state.Layers.BeginBody()
+
+        if capture then
+            state.Layers.BeginBody()
 
         let bound =
             try
                 runPrepared (BodyBinding.prepareFunction moduleState bindInitializer) header
             with _ ->
-                state.Layers.AbandonBody()
+                if capture then
+                    state.Layers.AbandonBody()
+
                 reraise ()
 
         match bound with
@@ -238,7 +242,11 @@ module internal BinderNodes =
                   Function = function'
                   Thunks = thunks
                   Context = next
-                  Touches = state.Layers.EndBody(before, after)
+                  Touches =
+                    if capture then
+                        state.Layers.EndBody(before, after)
+                    else
+                        [||]
                   Before = before
                   After = after }
 
@@ -250,10 +258,14 @@ module internal BinderNodes =
 
             Ok product
         | Ok(ConstantInitializerBinding _, _, _) ->
-            state.Layers.AbandonBody()
+            if capture then
+                state.Layers.AbandonBody()
+
             invalidOp "function binding returned a constant initializer"
         | Error problems ->
-            state.Layers.AbandonBody()
+            if capture then
+                state.Layers.AbandonBody()
+
             Error problems
 
     /// Commits one body product: its function or template, its thunks and its identities.
@@ -492,9 +504,9 @@ module internal BinderNodes =
             Created: HashSet<OverlayEntry>
             /// The declaration-layer objects the product holds by reference, by function identity.
             Declared: Dictionary<obj, FunctionId>
-            /// The package constant-evaluation budget the bind spent: a replay needs that much left
-            /// (a fresh bind with less would fail) and spends it.
-            ConstantSpend: int
+            /// Actual ordered constant visits/spends on the original module budget. Current
+            /// refuses an exhausted trace; replay charges through that same budget owner.
+            ConstantWork: ConstantWorkReceipt
             Refused: string option
         }
 
@@ -638,6 +650,7 @@ module internal BinderNodes =
         (spans: BodyReuse.Spans)
         (own: (int * int) option)
         (product: BodyProduct)
+        (constantWork: ConstantWorkReceipt)
         =
         let frontier = state.Layers.Frontier.Value
         let mutable refused = state.Layers.Unreplayable
@@ -707,7 +720,7 @@ module internal BinderNodes =
               Spelled = spelled
               Created = HashSet(copies.Values, HashIdentity.Reference)
               Declared = declared
-              ConstantSpend = 0
+              ConstantWork = constantWork
               Refused = refused })
 
     /// Registers the shared entries a freshly bound product created in the commit target, so a
@@ -931,7 +944,9 @@ module internal BinderNodes =
                         Some "after-failure"
                     elif kept.Refused.IsSome then
                         kept.Refused
-                    elif (ConstantBinding.budget state.ConstantState).Remaining < kept.ConstantSpend then
+                    elif
+                        not (Meta.constantWorkCurrent (ConstantBinding.budget state.ConstantState) kept.ConstantWork)
+                    then
                         Some "constant budget"
                     elif not (sharingHolds frame.Target kept) then
                         Some "sharing"
@@ -949,13 +964,13 @@ module internal BinderNodes =
             frame.Target.Cursor <- state.Context
 
             let budget = ConstantBinding.budget state.ConstantState
-            let remaining = budget.Remaining
 
-            match body moduleState bindInitializer header with
+            let result, constantWork =
+                Meta.captureConstantWork budget (fun () -> body true moduleState bindInitializer header)
+
+            match result with
             | Ok product ->
-                let kept =
-                    { keep state frame.Declared frame.Spans own product with
-                        ConstantSpend = remaining - budget.Remaining }
+                let kept = keep state frame.Declared frame.Spans own product constantWork
 
                 registerCreated frame.Target kept
                 frame.Target.Cursor <- state.Context
@@ -982,7 +997,7 @@ module internal BinderNodes =
         | Ok(KeptBody kept) when not bound ->
             frame.Inputs.Queries.Count "bodies-replayed"
 
-            if not (Meta.trySpendConstantWork (ConstantBinding.budget state.ConstantState) kept.ConstantSpend) then
+            if not (Meta.tryReplayConstantWork (ConstantBinding.budget state.ConstantState) kept.ConstantWork) then
                 invalidOp "BND007 a replayed body's constant budget was checked current"
 
             Ok(replay state frame.Declared frame.Target frame.Spans own header kept)
@@ -1003,7 +1018,7 @@ module internal BinderNodes =
         (moduleState: BodyBinding.ModuleState)
         bindInitializer
         (reuse: BodyReuseInputs option)
-        (observe: DeclarationCompletion.State -> BodyProduct -> unit)
+        (observe: (DeclarationCompletion.State -> BodyProduct -> unit) option)
         (synthesized: Set<FunctionId>)
         (bodies: BoundBodies)
         =
@@ -1023,13 +1038,13 @@ module internal BinderNodes =
                     |> not))
             |> Seq.toList
 
-        match reuse with
+        match reuse |> Option.filter (fun inputs -> inputs.Queries.Retained) with
         | None ->
             for header in headers do
-                match body moduleState bindInitializer header with
+                match body observe.IsSome moduleState bindInitializer header with
                 | Ok product ->
                     commit state bodies product
-                    observe state product
+                    observe |> Option.iter (fun observer -> observer state product)
                 | Error problems -> errors.AddRange problems
         | Some inputs ->
             let lexemes = BodyReuse.lexemes state.Tree
@@ -1058,7 +1073,7 @@ module internal BinderNodes =
                     match demandBody moduleState bindInitializer frame replayable keyed with
                     | Ok product ->
                         commit state bodies product
-                        observe state product
+                        observe |> Option.iter (fun observer -> observer state product)
                     | Error problems ->
                         replayable <- false
                         errors.AddRange problems

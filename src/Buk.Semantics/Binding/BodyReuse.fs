@@ -15,7 +15,8 @@
 // identical); a position inside another body has no stable coordinate and refuses reuse. The
 // layer fingerprint is a hash of every lexeme outside the ordinary bodies at its layer
 // coordinate, the member files and the binding environment the driver names (imports,
-// authority, route), so equal fingerprints mean equal declaration inputs.
+// authority, route), so equal fingerprints mean equal declaration inputs. The coordinate-only
+// API is public for the HIR/MIR product boundary; binder key construction stays internal.
 namespace Buk.Semantics
 
 open System
@@ -36,7 +37,7 @@ type BodyReuseInputs =
       Environment: string }
 
 [<RequireQualifiedAccess>]
-module internal BodyReuse =
+module BodyReuse =
     let private rangeOf =
         function
         | Trivia(_, _, range) -> range
@@ -55,7 +56,7 @@ module internal BodyReuse =
         | Token _ -> "t"
 
     /// The package's lexemes in position order.
-    let lexemes (tree: SyntaxTree) =
+    let internal lexemes (tree: SyntaxTree) =
         let values = tree.Lexemes
 
         let sorted =
@@ -87,7 +88,7 @@ module internal BodyReuse =
 
     /// The braces of a function body in package space, `[open, close end)`, when the function's
     /// source ends with its body; a generated or declaration-only function has none.
-    let span (lexemes: Lexeme array) (syntax: FunctionSyntax) =
+    let internal span (lexemes: Lexeme array) (syntax: FunctionSyntax) =
         let finish = syntax.Range.Start + syntax.Range.Length
 
         let rec closing index =
@@ -124,6 +125,30 @@ module internal BodyReuse =
           Ends: int array
           Prefix: int array
           LayerStarts: int array }
+
+    /// One explicitly known source body and its package's existing coordinate table.
+    type Coordinates =
+        { Spans: Spans
+          Own: (int * int) option }
+
+    /// Applications inherit their explicit template's source owner. Declaration identities
+    /// never follow application aliases; unequal owners of one identity refuse coordinates.
+    let withApplications (applications: seq<FunctionId * FunctionId>) (coordinates: Map<FunctionId, Coordinates>) =
+        let mutable mapped = coordinates
+        let mutable refused = Set.empty
+
+        for identity, template in applications do
+            match Map.tryFind template coordinates with
+            | Some coordinate when not (refused.Contains identity) ->
+                match Map.tryFind identity mapped with
+                | None -> mapped <- Map.add identity coordinate mapped
+                | Some previous when previous = coordinate -> ()
+                | Some _ ->
+                    mapped <- Map.remove identity mapped
+                    refused <- Set.add identity refused
+            | _ -> ()
+
+        mapped
 
     /// The spans of the given bodies; a span overlapping an earlier one is dropped (its body
     /// keeps no relative positions).
@@ -166,6 +191,39 @@ module internal BodyReuse =
         let index = countAtMost spans.Starts start - 1
         index >= 0 && spans.Starts[index] = start && spans.Ends[index] = finish
 
+    /// The existing source/generated/application coordinate producer, shared by HIR lowering
+    /// and retained bound capture. Empty one-shot source tables do no preparation.
+    let coordinates (bound: BoundModule) =
+        let sources = bound.Modules.SourceBodies
+
+        if sources.IsEmpty then
+            Map.empty
+        else
+            let spans = sources |> Map.values |> spans
+
+            let declared =
+                sources
+                |> Map.toSeq
+                |> Seq.choose (fun (identity, own) ->
+                    if holds spans own then
+                        Some(identity, { Spans = spans; Own = Some own })
+                    else
+                        None)
+                |> Map.ofSeq
+
+            let generated =
+                bound.Modules.GeneratedFunctions
+                |> Map.fold
+                    (fun known identity origin ->
+                        match Map.tryFind origin.Declaration declared with
+                        | Some coordinate -> Map.add identity coordinate known
+                        | None -> known)
+                    declared
+
+            bound.FunctionApplications
+            |> Seq.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+            |> fun applications -> withApplications applications generated
+
     /// Encodes a position: relative to the body's own span (>= 0), else in layer coordinates
     /// (< 0); None for a position inside another body.
     let encode (spans: Spans) (own: (int * int) option) position =
@@ -199,7 +257,7 @@ module internal BodyReuse =
 
     /// The declaration layer's fingerprint: every lexeme outside the ordinary bodies at its
     /// layer coordinate, the member files and the binding environment.
-    let layerFingerprint (lexemes: Lexeme array) (tree: SyntaxTree) (spans: Spans) (environment: string) =
+    let internal layerFingerprint (lexemes: Lexeme array) (tree: SyntaxTree) (spans: Spans) (environment: string) =
         use hash = IncrementalHash.CreateHash HashAlgorithmName.SHA256
         append hash "buk.body-layer.v1"
         append hash environment
@@ -229,7 +287,7 @@ module internal BodyReuse =
         digest hash
 
     /// The hash of one body's text: its lexemes with their positions relative to the body.
-    let bodyHash (lexemes: Lexeme array) (start, finish) =
+    let internal bodyHash (lexemes: Lexeme array) (start, finish) =
         use hash = IncrementalHash.CreateHash HashAlgorithmName.SHA256
         append hash "buk.body-text.v1"
         let mutable index = lastBefore lexemes start + 1
@@ -245,7 +303,7 @@ module internal BodyReuse =
 
     /// The `Body` family key (rulings R93/R121): `Body:<declaration stable key>@<input hash>`, the
     /// input hash covering the body text and the declaration layer.
-    let key (stableKey: string) (body: string) (layer: string) =
+    let internal key (stableKey: string) (body: string) (layer: string) =
         use hash = IncrementalHash.CreateHash HashAlgorithmName.SHA256
         append hash body
         append hash layer

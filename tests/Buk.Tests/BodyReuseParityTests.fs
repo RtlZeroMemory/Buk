@@ -178,6 +178,113 @@ module internal BodyReuseParity =
 type BodyReuseParityTests() =
 
     [<Fact>]
+    member _.``one shot source coordinates stay empty with identical retained outputs work and admission``() =
+        let pin =
+            BodyReuseParity.package
+                "source-coordinate-modes"
+                [ "src/main.buk",
+                  "module Main; func Keep[T](take value: T): T { return value; } export func Main(): i32 { return Keep(42); }" ]
+
+        let context name capacity : IncrementalParity.Context =
+            let memo = Buk.Compiler.LibraryCompilationMemo.create 64
+            Buk.Compiler.LibraryCompilationMemo.retainWorkspaces memo capacity
+
+            { Memo = memo
+              Store = Path.Combine(pin.Root, name, "store") }
+
+        let shot = context "shot" 0
+        let retained = context "retained" 4
+
+        let observe context label =
+            IncrementalParity.observe pin context (Path.Combine(pin.Root, label, "out"))
+
+        let ordinary, ordinaryQueries = observe shot "shot"
+        let fresh, freshQueries = observe retained "retained"
+        let reused, _ = observe retained "retained"
+        Assert.Empty(IncrementalParity.differences ordinary fresh)
+        Assert.Empty(IncrementalParity.differences fresh reused)
+
+        Assert.DoesNotContain(
+            (ordinaryQueries |> Option.get).Records(),
+            fun row -> row.Key.StartsWith("Body:", StringComparison.Ordinal)
+        )
+
+        Assert.Contains(
+            (freshQueries |> Option.get).Records(),
+            fun row -> row.Key.StartsWith("Body:", StringComparison.Ordinal)
+        )
+
+        let raw retained =
+            let request =
+                { Buk.Compiler.BuildRequest.ofProcess () with
+                    UserStore = false }
+
+            let snapshot, _ =
+                Buk.Codegen.Abi.loaderProfile "baseline"
+                |> Result.mapError Buk.Compiler.InfrastructureFailure
+                |> Result.bind (Buk.Compiler.CompilationHost.loadWorkspace request QueryLimits.defaults pin.Manifest)
+                |> Helpers.get
+
+            let queries = QueryExecutor(measure = true, retained = retained)
+            queries.BeginRequest()
+            let memo = Buk.Compiler.LibraryCompilationMemo.create 0
+
+            let session =
+                Buk.Compiler.PackageCompilation.sessionFromSnapshot memo request queries snapshot
+                |> Helpers.get
+
+            let bound = session.BindModule() |> Helpers.get
+            let hir = session.HirBody() |> Helpers.get
+
+            if retained then
+                Assert.NotEmpty bound.Modules.SourceBodies
+                Assert.NotEmpty hir.SourceCoordinates
+            else
+                Assert.Empty bound.Modules.SourceBodies
+                Assert.Empty hir.SourceCoordinates
+
+                Assert.DoesNotContain(
+                    queries.Records(),
+                    fun row -> row.Key.StartsWith("Body:", StringComparison.Ordinal)
+                )
+
+            let builtins = SemanticContext.builtins bound.Context
+            Hir.verify builtins hir |> Helpers.get |> ignore
+
+            let hostile =
+                { hir with
+                    Bodies =
+                        hir.Bodies
+                        |> List.map (fun body ->
+                            { body with
+                                Pure = true
+                                NoAlloc = false }) }
+
+            let rejection =
+                match Hir.verify builtins hostile with
+                | Error problem -> problem
+                | Ok _ -> failwith "inconsistent effect claims were admitted"
+
+            let projection = session.PublicProjection() |> Helpers.get
+            let path = Path.Combine(pin.Root, if retained then "retained.bki" else "shot.bki")
+
+            Projection.emit (Buk.Compiler.CompilationHost.projectionSigner ()) path projection
+            |> Helpers.get
+            |> ignore
+
+            let bytes = File.ReadAllBytes path
+            let work = queries.Statistics().RequestWork
+            queries.Release()
+            rejection, bytes, work
+
+        let shotRejection, shotBytes, shotWork = raw false
+        let retainedRejection, retainedBytes, retainedWork = raw true
+        Assert.Equal(shotRejection, retainedRejection)
+        Assert.Equal<byte>(shotBytes, retainedBytes)
+        Assert.Equal<Map<string, int64>>(shotWork, retainedWork)
+
+
+    [<Fact>]
     member _.``same-named module and type bodies keep canonical prefixes and native parity through insertion and reorder``
         ()
         =

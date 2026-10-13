@@ -8,6 +8,7 @@ namespace Buk.Tests
 
 open System
 open System.IO
+open System.Threading
 open Buk.Base
 open Buk.Mir
 open Buk.Project
@@ -17,6 +18,373 @@ open Xunit
 
 [<Trait("Slice", "syntax")>]
 type BindingHirTests() =
+    let coordinateProgram text =
+        let context = Helpers.semanticContext ()
+        let queries = QueryExecutor(measure = true, retained = true)
+        queries.BeginRequest()
+
+        let reuse: BodyReuseInputs =
+            { Queries = queries
+              Cancellation = CancellationToken.None
+              Package = "buk.source"
+              Environment = "coordinate-fixture" }
+
+        let program =
+            Binding.bindPackageModuleWithWork
+                (Some reuse)
+                ignore
+                "buk.source"
+                None
+                None
+                None
+                context
+                (Helpers.parse text)
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+
+        queries.Release()
+        program
+
+    [<Theory; Trait("Category", "HIR")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``HIR lowering shares final unsafe reasons across ordinary template and generated bodies`` retained =
+        let text =
+            "module Main; unsafe func Value(): i32 { return 42; } "
+            + "func First(): i32 { unsafe \"first reason\" { return Value(); } } "
+            + "func Second(): i32 { unsafe \"second reason\" { let action: unsafe scoped func(): i32 = Value; return action(); } } "
+            + "func Generic[T](value: T): i32 { unsafe \"template reason\" { return Value(); } } "
+            + "func Closed(): i32 { let action: scoped func(): i32 = || { unsafe \"generated reason\" { return Value(); } }; return action(); } "
+            + "export func Main(): i32 { return First() + Second() + Generic(0) + Closed() - 126; }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            if retained then
+                coordinateProgram text
+            else
+                Helpers.parse text
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+
+        let hir = Hir.lower program
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let bodies = hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body)
+        let sites = bodies |> List.collect _.UnsafeCalls
+
+        for reason in [ "first reason"; "second reason"; "template reason"; "generated reason" ] do
+            Assert.Contains(sites, fun site -> site.Reason = reason)
+
+        let value = hir.Bodies |> List.find (fun body -> body.Name = "Value")
+
+        for site in sites do
+            match site.Target with
+            | HirUnsafeFunction target -> Assert.Equal(value.FunctionId, target)
+            | HirUnsafeCallable _ -> Assert.Equal("second reason", site.Reason)
+
+            let operation =
+                program.Module.UnsafeOperations
+                |> List.filter (fun operation -> operation.Category = UnsafeCall && operation.Origin = site.Origin)
+                |> List.last
+
+            Assert.Equal(operation.Reason, site.Reason)
+
+        let first = sites |> List.find (fun site -> site.Reason = "first reason")
+
+        let repeated =
+            program.Module.UnsafeOperations
+            |> List.find (fun operation -> operation.Category = UnsafeCall && operation.Origin = first.Origin)
+
+        let changed =
+            Hir.lower
+                { program with
+                    Module =
+                        { program.Module with
+                            UnsafeOperations =
+                                program.Module.UnsafeOperations @ [ { repeated with Reason = "last reason" } ] } }
+
+        let changedSites =
+            changed.Bodies @ (changed.FunctionTemplates |> List.map _.Body)
+            |> List.collect _.UnsafeCalls
+
+        Assert.Equal<HirUnsafeCallSite list>(
+            sites
+            |> List.map (fun site ->
+                if site.Origin = first.Origin then
+                    { site with Reason = "last reason" }
+                else
+                    site),
+            changedSites
+        )
+
+        let missing =
+            Hir.lower
+                { program with
+                    Module =
+                        { program.Module with
+                            UnsafeOperations = [] } }
+
+        match Hir.verify builtins missing with
+        | Error problem -> Assert.StartsWith("HIR080", problem)
+        | Ok _ -> Assert.Fail("unsafe calls were admitted without their final source evidence")
+
+    [<Theory; Trait("Category", "HIR")>]
+    [<InlineData("", false)>]
+    [<InlineData("func Earlier(): i32 { return 0; } ", false)>]
+    [<InlineData("func Earlier(): i32 { var value: i32 = 0; defer { value = 1; } let callback: func(): i32 = || 0; return callback(); } ",
+                 false)>]
+    [<InlineData("", true)>]
+    member _.``relocating an application preserves declaration and template source coordinates``
+        (prefix: string, nested: bool)
+        =
+        let program =
+            coordinateProgram (
+                "module Main; "
+                + prefix
+                + "func Keep[T](take value: T): T { return value; } "
+                + (if nested then
+                       "func Outer[T](take value: T): T { return Keep(take value); } export func Main(): i32 { return Outer(42); }"
+                   else
+                       "export func Main(): i32 { return Keep(42); }")
+            )
+
+        let hir = Hir.lower program
+        let main = hir.MainFunctionId |> Option.get
+
+        let target =
+            (hir.Bodies |> List.find (fun body -> body.FunctionId = main)).Statements
+            |> List.pick (function
+                | HirReturn(_, { Kind = HirCall(target, _, _, _) }, _) -> Some target
+                | _ -> None)
+
+        let application =
+            hir.FunctionApplications
+            |> List.find (fun application -> application.FunctionId = target)
+
+        let mainCoordinates = hir.SourceCoordinates[main]
+        let templateCoordinates = hir.SourceCoordinates[application.TemplateFunctionId]
+        Assert.NotEqual(mainCoordinates.Own, templateCoordinates.Own)
+
+        let rewrite =
+            function
+            | HirReturn(local, value, origin) ->
+                match value.Kind with
+                | HirCall(target, failure, edge, arguments) when target = application.FunctionId ->
+                    HirReturn(
+                        local,
+                        { value with
+                            Kind = HirCall(main, failure, edge, arguments) },
+                        origin
+                    )
+                | _ -> invalidOp "fixture's Main return is not the application call"
+            | _ -> invalidOp "fixture's Main has an unexpected statement"
+
+        let colliding =
+            { hir with
+                FunctionApplications =
+                    hir.FunctionApplications
+                    |> List.map (fun candidate ->
+                        if candidate.FunctionId = application.FunctionId then
+                            { candidate with FunctionId = main }
+                        else
+                            candidate)
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = main then
+                            { body with
+                                Statements = List.map rewrite body.Statements }
+                        else
+                            body) }
+
+        let contracts: ImportedContractSet =
+            { Contracts = []
+              TypeApplications = []
+              FixedArrays = []
+              Conformances = []
+              Relations = []
+              Generics = []
+              GenericAuthorities = []
+              CanonicalDisjointFunctionKeys = Set.empty
+              Names = ImportedNameSelection.empty }
+
+        let prepared =
+            ImportedDeclarations.prepare (ImportedTypeCatalog.prepare [] contracts Set.empty) contracts []
+            |> Helpers.get
+            |> ImportedGenericHir.prepare
+
+        let completed =
+            ImportedGenericHir.complete prepared program colliding |> Helpers.get |> _.Hir
+
+        let selected (completed: HirProgram) =
+            completed.FunctionApplications
+            |> List.find (fun candidate ->
+                candidate.TemplateFunctionId = application.TemplateFunctionId
+                && candidate.Arguments = application.Arguments)
+
+        let relocated = selected completed
+        Assert.NotEqual(main, relocated.FunctionId)
+        Assert.True(completed.SourceCoordinates.ContainsKey main, "relocation lost the declaration's source owner")
+        Assert.Equal(mainCoordinates, completed.SourceCoordinates[main])
+        Assert.Equal(templateCoordinates, completed.SourceCoordinates[relocated.TemplateFunctionId])
+        Assert.Equal(templateCoordinates, completed.SourceCoordinates[relocated.FunctionId])
+        let fresh = ImportedGenericHir.complete prepared program hir |> Helpers.get |> _.Hir
+        Assert.Equal(fresh.SourceCoordinates[main], completed.SourceCoordinates[main])
+
+        Assert.Equal(
+            fresh.SourceCoordinates[(selected fresh).FunctionId],
+            completed.SourceCoordinates[relocated.FunctionId]
+        )
+
+        for body in hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body) do
+            Assert.Equal(
+                Map.tryFind body.FunctionId hir.SourceCoordinates,
+                Map.tryFind body.FunctionId completed.SourceCoordinates
+            )
+
+        Hir.verify (SemanticContext.builtins program.Module.Context) completed
+        |> Helpers.get
+        |> ignore
+
+        for candidate in completed.FunctionApplications do
+            Assert.Equal(
+                Map.tryFind candidate.TemplateFunctionId hir.SourceCoordinates,
+                Map.tryFind candidate.FunctionId completed.SourceCoordinates
+            )
+
+        let unavailable =
+            { colliding with
+                SourceCoordinates = Map.remove application.TemplateFunctionId colliding.SourceCoordinates }
+            |> ImportedGenericHir.complete prepared program
+            |> Helpers.get
+            |> _.Hir
+
+        Assert.Equal(mainCoordinates, unavailable.SourceCoordinates[main])
+        Assert.False(unavailable.SourceCoordinates.ContainsKey application.TemplateFunctionId)
+        Assert.False(unavailable.SourceCoordinates.ContainsKey (selected unavailable).FunctionId)
+
+        Hir.verify (SemanticContext.builtins program.Module.Context) unavailable
+        |> Helpers.get
+        |> ignore
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``source coordinates follow moved bodies and refuse positions in another body``() =
+        let lower early =
+            coordinateProgram (
+                "module Main; func Early(): i32 { "
+                + early
+                + " } export func Main(): i32 { return 42; }"
+            )
+            |> Hir.lower
+
+        let before = lower "return 0;"
+        let after = lower "let unused: i32 = 0; return 1;"
+
+        let coordinate name (hir: HirProgram) =
+            let body = hir.Bodies |> List.find (fun body -> body.Name = name)
+            Map.find body.FunctionId hir.SourceCoordinates
+
+        let oldMain = coordinate "Main" before
+        let newMain = coordinate "Main" after
+        let oldStart, _ = oldMain.Own.Value
+        let newStart, _ = newMain.Own.Value
+        Assert.True(newStart > oldStart)
+
+        let encoded =
+            BodyReuse.encode oldMain.Spans oldMain.Own (oldStart + 3) |> Option.get
+
+        Assert.Equal(newStart + 3, BodyReuse.decode newMain.Spans newMain.Own encoded)
+        let otherStart, _ = (coordinate "Early" before).Own.Value
+        Assert.True((BodyReuse.encode oldMain.Spans oldMain.Own (otherStart + 1)).IsNone)
+        let header = BodyReuse.encode oldMain.Spans oldMain.Own 0 |> Option.get
+        Assert.Equal(0, BodyReuse.decode newMain.Spans newMain.Own header)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``closure and defer coordinates use their recorded declaration owner``() =
+        let program =
+            coordinateProgram
+                "module Main; export func Main(): i32 { var value: i32 = 0; defer { value = 1; } let callback: func(): i32 = || 42; return callback(); }"
+
+        let hir = Hir.lower program
+        let origins = program.Module.Modules.GeneratedFunctions
+        Assert.NotEmpty origins
+
+        Assert.Contains(
+            origins.Values,
+            fun origin ->
+                origin.Steps
+                |> List.exists (function
+                    | ClosureStep _ -> true
+                    | DeferStep _ -> false)
+        )
+
+        Assert.Contains(
+            origins.Values,
+            fun origin ->
+                origin.Steps
+                |> List.exists (function
+                    | DeferStep _ -> true
+                    | ClosureStep _ -> false)
+        )
+
+        for KeyValue(identity, origin) in origins do
+            let owner = Map.find origin.Declaration hir.SourceCoordinates
+            let generated = Map.find identity hir.SourceCoordinates
+            Assert.Equal(owner.Own, generated.Own)
+            Assert.Same(owner.Spans, generated.Spans)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``source coordinates never infer missing or header-affecting origins from ranges``() =
+        let program =
+            coordinateProgram
+                "module Main; func Header(): i32 fails { return 0; } export func Main(): i32 { return 42; }"
+
+        let hir = Hir.lower program
+        let header = hir.Bodies |> List.find (fun body -> body.Name = "Header")
+        Assert.False(hir.SourceCoordinates.ContainsKey header.FunctionId)
+
+        let unknown =
+            { program with
+                Module =
+                    { program.Module with
+                        Modules =
+                            { program.Module.Modules with
+                                SourceBodies = Map.empty } } }
+            |> Hir.lower
+
+        Assert.NotEmpty unknown.Bodies
+        Assert.Empty unknown.SourceCoordinates
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``canonical coordinate collisions refuse unequal source owners``() =
+        let spans = BodyReuse.spans [ 10, 20; 30, 40 ]
+        let first: BodyReuse.Coordinates = { Spans = spans; Own = Some(10, 20) }
+        let second: BodyReuse.Coordinates = { Spans = spans; Own = Some(30, 40) }
+        let a, b, c = FunctionId.create 1, FunctionId.create 2, FunctionId.create 3
+
+        let equal =
+            Map.ofList [ a, first; b, first ] |> BodyReuse.withApplications [ c, a; c, b ]
+
+        Assert.Equal(3, equal.Count)
+        Assert.Equal(first, equal[c])
+
+        let unequal =
+            Map.ofList [ a, first; b, second ] |> BodyReuse.withApplications [ c, a; c, b ]
+
+        Assert.False(unequal.ContainsKey c)
+        Assert.Equal(first, unequal[a])
+        Assert.Equal(second, unequal[b])
+
+        let unknown = FunctionId.create 4
+
+        let unavailable =
+            Map.ofList [ a, first ] |> BodyReuse.withApplications [ c, unknown; unknown, c ]
+
+        Assert.Equal(1, unavailable.Count)
+        Assert.Equal(first, unavailable[a])
+
     [<Fact; Trait("Category", "HIR")>]
     member _.``forged alternatives reject binding identities modes types and arity``() =
         let program =

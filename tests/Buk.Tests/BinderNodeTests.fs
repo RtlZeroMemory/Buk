@@ -17,6 +17,80 @@ open Buk.Semantics
 open Xunit
 
 [<Trait("Slice", "semantics"); Trait("Category", "BinderNodes")>]
+type FrozenImportStoreTests() =
+    [<Theory>]
+    [<InlineData("set")>]
+    [<InlineData("add")>]
+    [<InlineData("offer")>]
+    [<InlineData("remove")>]
+    [<InlineData("clear")>]
+    member _.``frozen import maps isolate declaration writes rollback and replay``(operation: string) =
+        let origin = LayerMap<int, string>(LayerScope())
+        origin.Add(1, "one")
+        origin.Add(2, "two")
+        let bottom = origin.Share()
+        let leftScope = LayerScope()
+        let left = LayerMap(leftScope, bottom)
+        let right = LayerMap(LayerScope(), bottom)
+        Assert.Same(left.Keys, right.Keys)
+
+        let mutate (map: LayerMap<int, string>) =
+            match operation with
+            | "set" -> map[1] <- "changed"
+            | "add" -> map.Add(3, "three")
+            | "offer" -> map.Offer(3, "three")
+            | "remove" -> map.Remove 1 |> ignore
+            | "clear" -> map.Clear()
+            | _ -> invalidOp "unknown map operation"
+
+        let entries (map: LayerMap<int, string>) =
+            map |> Seq.map (fun pair -> pair.Key, pair.Value) |> Seq.toArray
+
+        let initial = entries right
+        leftScope.Speculate(fun () -> mutate left)
+        Assert.Equal<(int * string) array>(initial, entries left)
+        Assert.Equal<(int * string) array>(initial, entries right)
+        let oracle = LayerMap<int, string>(LayerScope())
+        oracle.Add(1, "one")
+        oracle.Add(2, "two")
+        mutate oracle
+        mutate left
+        Assert.Equal<(int * string) array>(entries oracle, entries left)
+        Assert.NotSame(left.Keys, right.Keys)
+        Assert.Equal<(int * string) array>(initial, entries right)
+
+        origin[1] <- "producer changed"
+        Assert.Equal("one", right[1])
+        let replay = LayerMap(LayerScope(), bottom)
+        (replay :> ILayerStore).Replay(MapSet(RootStore 0, box 2, box "replayed"), id)
+        Assert.Equal("replayed", replay[2])
+        Assert.Equal("two", right[2])
+
+    [<Fact>]
+    member _.``frozen import lists isolate append replacement clear rollback and replay``() =
+        let origin = LayerList<int>(LayerScope(), [ 1; 2 ])
+        let bottom = origin.Share()
+        let scope = LayerScope()
+        let left = LayerList(scope, bottom)
+        let right = LayerList(LayerScope(), bottom)
+
+        scope.Speculate(fun () ->
+            left.Add 3
+            left.AddRange [ 4; 5 ]
+            left[0] <- 9
+            left.Clear())
+
+        Assert.Equal<int array>([| 1; 2 |], left.ToArray())
+        left.Add 3
+        left[0] <- 9
+        Assert.Equal<int array>([| 9; 2; 3 |], left.ToArray())
+        Assert.Equal<int array>([| 1; 2 |], right.ToArray())
+        origin.Clear()
+        (left :> ILayerStore).Replay(ListAdd(RootStore 0, box 4), id)
+        Assert.Equal<int array>([| 9; 2; 3; 4 |], left.ToArray())
+        Assert.Equal<int array>([| 1; 2 |], right.ToArray())
+
+[<Trait("Slice", "semantics"); Trait("Category", "BinderNodes")>]
 type BinderNodeTests() =
     let prefix =
         "module Main; export union Never {} export union Result[T,E] { Ok(T), Err(E) } enum ReadError { Missing } "
@@ -164,6 +238,176 @@ type BinderNodeTests() =
         + "func H(code: i32): i32 fails ReadError { let pair: (i64, bool) = Pair(code); return try Apply(code, |item| try ReadA(item + code)); } "
         + "func K(code: i32): i32 fails ReadError { let first: (i64, bool) = Pair(code); return try Apply(first.1, |flag| try ReadA(code)); } "
         + "export func Main(): i32 { return H(-1) catch { error: ReadError => K(1) catch { again: ReadError => 42, }, }; }"
+
+    [<Theory>]
+    [<InlineData("overlay")>]
+    [<InlineData("inference")>]
+    [<InlineData("constant")>]
+    [<InlineData("failure")>]
+    member _.``ordinary binding equals the complete captured body oracle``(scenario: string) =
+        let source =
+            match scenario with
+            | "overlay" -> overlay
+            | "inference" ->
+                readA
+                + "func Apply(take callback: (func (i32): i32 fails ReadError), value: i32): i32 fails ReadError { return try callback(value); } "
+                + "func H(code: i32): i32 fails { return try Apply(|item| try ReadA(item + code), code); } "
+                + "export func Main(): i32 { return H(-1) catch { error: ReadError => 42, }; }"
+            | "constant" ->
+                "const Count: usize = 2; func Keep[T](take value: T): T { return value; } "
+                + "export func Main(): i32 { let values = [Keep(20); Count]; return values[0] + 2; }"
+            | "failure" ->
+                "func Bad(): i32 { let pair = (1, true); return Missing(pair.0); } "
+                + "export func Main(): i32 { return Bad(); }"
+            | _ -> invalidOp "unknown recording scenario"
+
+        let tree =
+            Helpers.parse ((prefix + source).Replace("module Main;", "module Std.Kernel;"))
+
+        let authority = Helpers.canonicalStdAuthority "Buk.Std.Kernel"
+        let products = ResizeArray<BinderNodes.BodyProduct>()
+
+        let observed =
+            Binding.bindPackageModuleObserving
+                (fun _ product -> products.Add product)
+                None
+                "Buk.Std.Kernel"
+                authority
+                (Helpers.semanticContext ())
+                tree
+
+        let ordinary =
+            Binding.bindPackageModule "Buk.Std.Kernel" None None authority (Helpers.semanticContext ()) tree
+
+        Assert.Equal(StructuralFingerprint.ofValue observed, StructuralFingerprint.ofValue ordinary)
+
+        if scenario = "failure" then
+            match ordinary with
+            | Error problems -> Assert.Contains(problems, fun problem -> problem.Message.Contains "Missing")
+            | Ok _ -> failwith "missing callee was admitted"
+        else
+            observed |> Helpers.get |> ignore
+            Assert.NotEmpty products
+
+            if scenario = "overlay" || scenario = "inference" then
+                Assert.Contains(products, fun product -> not (Array.isEmpty product.Touches))
+
+    [<Fact>]
+    member _.``nonretained reuse inputs retain observer capture without body queries``() =
+        let queries = QueryExecutor(measure = true, retained = false)
+        queries.BeginRequest()
+
+        let reuse: BodyReuseInputs =
+            { Queries = queries
+              Cancellation = System.Threading.CancellationToken.None
+              Package = "Buk.Std.Kernel"
+              Environment = "nonretained-body-recording" }
+
+        let products = ResizeArray<BinderNodes.BodyProduct>()
+
+        let tree =
+            Helpers.parse ((prefix + overlay).Replace("module Main;", "module Std.Kernel;"))
+
+        let authority = Helpers.canonicalStdAuthority "Buk.Std.Kernel"
+
+        let observed =
+            Binding.bindPackageModuleObserving
+                (fun _ product -> products.Add product)
+                (Some reuse)
+                "Buk.Std.Kernel"
+                authority
+                (Helpers.semanticContext ())
+                tree
+            |> Helpers.get
+
+        let ordinary =
+            Binding.bindPackageModule "Buk.Std.Kernel" None None authority (Helpers.semanticContext ()) tree
+            |> Helpers.get
+
+        Assert.Equal(StructuralFingerprint.ofValue observed, StructuralFingerprint.ofValue ordinary)
+        Assert.Empty(queries.Records())
+        Assert.Empty(queries.Counters())
+        Assert.Contains(products, fun product -> not (Array.isEmpty product.Touches))
+        queries.Release()
+
+    [<Fact>]
+    member _.``ordinary binding avoids the measured replay capture allocation``() =
+        let bodyCount = 128
+
+        let functions =
+            [ 0 .. bodyCount - 1 ]
+            |> List.map (fun index ->
+                $"func Value{index}(code: i32): i32 {{ let pair = (code, code < 0); return pair.0; }}")
+            |> String.concat " "
+
+        let tree =
+            Helpers.parse (
+                (prefix + functions + "export func Main(): i32 { return Value0(42); }")
+                    .Replace("module Main;", "module Std.Kernel;")
+            )
+
+        let authority = Helpers.canonicalStdAuthority "Buk.Std.Kernel"
+
+        let bind captured =
+            let context = Helpers.semanticContext ()
+            let before = GC.GetAllocatedBytesForCurrentThread()
+            let timer = System.Diagnostics.Stopwatch.StartNew()
+
+            let bound =
+                if captured then
+                    Binding.bindPackageModuleObserving (fun _ _ -> ()) None "Buk.Std.Kernel" authority context tree
+                else
+                    Binding.bindPackageModule "Buk.Std.Kernel" None None authority context tree
+
+            timer.Stop()
+            let bytes = GC.GetAllocatedBytesForCurrentThread() - before
+            bound |> Helpers.get, bytes, timer.Elapsed.TotalMilliseconds
+
+        bind true |> ignore
+        bind false |> ignore
+        let samples = ResizeArray<_>()
+
+        for round in 1..5 do
+            let mutable expected = None
+
+            for captured in (if round % 2 = 0 then [ false; true ] else [ true; false ]) do
+                let bound, bytes, milliseconds = bind captured
+                let fingerprint = StructuralFingerprint.ofValue bound
+
+                match expected with
+                | None -> expected <- Some fingerprint
+                | Some expected -> Assert.Equal(expected, fingerprint)
+
+                samples.Add
+                    {| round = round
+                       captured = captured
+                       bytes = bytes
+                       milliseconds = milliseconds |}
+
+        let median captured =
+            samples
+            |> Seq.filter (fun row -> row.captured = captured)
+            |> Seq.map _.bytes
+            |> Seq.sort
+            |> Seq.item 2
+
+        let saved = median true - median false
+
+        let path =
+            Path.Combine(Helpers.testArtifactRoot "body-recording-allocations", "samples.json")
+
+        File.WriteAllText(
+            path,
+            System.Text.Json.JsonSerializer.Serialize(
+                {| bodyCount = bodyCount + 1
+                   capturedMedianBytes = median true
+                   ordinaryMedianBytes = median false
+                   savedBytes = saved
+                   samples = samples.ToArray() |}
+            )
+        )
+
+        Assert.True(saved > 1024L, $"replay recording saved only {saved} bytes over {bodyCount + 1} bodies")
 
 
     // Regression (GENERIC-FAILS-HEADER-ORDER-001, PERF-IDENTITY-001 FRONT §6.2, R63): a generic

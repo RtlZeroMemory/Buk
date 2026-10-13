@@ -1,0 +1,161 @@
+# PERF-PARALLEL-001 member FRONT5: completion matrix
+
+FRONT5-g8 is the sole writer of `slice/perf-parallel-001-front5` in
+`F:/Buk-worktrees/perf-parallel-001-front5`, based at
+`2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. Tier C; surface: binder,
+body products and replay, host retention, parallel binding.
+
+Phase A, 12 October 2026 (Asia/Tbilisi): source and historical evidence read;
+no implementation, build, test or measurement executed at that checkpoint. Every
+obligation began open. The [design note](front5-design.md) names the owners and seams.
+The binding scope is [T5.2/T5.8](../../../slices/PERF-PARALLEL-001.md), the
+coordinator's FRONT5 packet and S5-R1. GO received with binding S5-R1–S5-R9;
+the one BUDGET integration rebase completed in generation 7 onto the coordinator's
+exact `9e1dd3f8` target. S5-R10 assigns common identity
+leaves to MIR5; S5-R13 separates native schema (PARTS), retention (FRONT5) and
+work receipts (MIR5). S5-R14 orders generation-1 rotation after baseline pricing.
+Generation 2 implements the [whole-closure import checkpoint](front5-imports.md).
+S5-R17 settles PARTS's immutable native schema; S5-R19 requires native context
+samples; S5-R21 assigns the next minimal source-coordinate transport to FRONT5.
+S5-R24 repairs its declaration/application domain maintenance before MIR5 copy;
+S5-R25 assigns the sole typed HIR walker to MIR5 while FRONT5 retains admission.
+S5-R29/S5-R31 gate source descriptors at the existing retained binding boundary
+and preserve full-field fresh metadata comparisons in a newly empty retained
+executor. The [R125 census](front5-retention-census.md) attributes the miss to
+physical object bytes. Generation 4 consumes S5-R28's exact shared walker;
+S5-R32 changes the shared flight contract before any parallel work/rebase.
+S5-R39 assigns the shared stable-reference catalog to MIR5; FRONT5 consumes
+the exact coordinated resolver and keeps HIR scheduling/admission ownership.
+S5-R41 approves its concrete opaque catalog/capture/recommit API, with exact
+clean source consumption still pending. S5-R40 replaces synchronous flights
+with explicit iterative tasks; compiler use still waits for reviewed BUDGET
+integration. S5-R42 ends generation 4 at the proved walker/N=5 price checkpoint,
+before the complete per-body HIR read/effect/admission mechanism.
+Generation 5 implements S5-R45's [retained-only recording checkpoint](front5-recording.md).
+S5-R48's declaration observations and S5-R54's reference fingerprint remain
+part of the still-unconsumed shared catalog contract. S5-R55 ends generation 5
+after its frozen recording/BKI/numeric/check proof; no next HIR mechanism starts.
+Generation 6 completes [final unsafe preparation](front5-hir-preparation.md),
+then consumes S5-R57's settled function-key transport and S5-R58's
+[qualified shared catalog](front5-hir-catalog.md). S5-R58 ends generation 6 at
+that bounded source/proof checkpoint, before the whole H1-H4 mechanism.
+Generation 7 implements S5-R66's [final-bound raw lowering products](front5-hir-lowering.md),
+with complete current output and actual unsafe reads. Per-body verifier reads,
+effects and opaque admission remain open. The coordinator orders a clean proof
+checkpoint, the exact one BUDGET rebase and rotation before that whole mechanism.
+
+Generation 8 consumes only S5-R70's approved common metadata source. The
+[local checkpoint](front5-hir-catalog.md#generation-8-common-metadata-checkpoint)
+preserves two broader aborted runs; it is implemented-unverified despite the
+37-row focus, fresh private numeric policy and 34-row check passing. S5-R72
+orders rotation here and prioritizes primary T5.2 next, with the same fresh eager
+full HIR verification afterward. The import bottom layer is already consumed;
+worker snapshots, original binder constant/completion effects and canonical
+capture/merge remain T5.2 work. D3 stays REPAIR and open. S5-R73-S5-R77 authorize
+other owners' work; no further source is copied here.
+
+Generation 9 qualifies S5-R78's [original constant-work owner](front5-constant-work.md)
+as an active T5.2 prerequisite facet: sealed original budget, all sibling charge
+sites, ordered retained Body receipts and preflight refusal before mutation.
+Final owning proof is 667/667 plus private Production numeric policy and check
+34/34. Both introduced allocation failures are preserved and repaired at that
+same owner. The coordinator orders rotation before the remaining complete
+declaration snapshot/effects/initializer/flight/merge/dispatcher mechanism;
+primary T5.2 and the unchanged full HIR verifier remain the successor's task.
+
+Dispositions after GO: `implemented-unverified`, `done`, `measured-short`,
+`killed`, `skipped-ruling`, `dependency`, `integration-only`, `out-of-scope`.
+Every final disposition must cite executed evidence or its controlling ruling;
+a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining cost.
+
+| ID | Obligation | Kind | Disposition | Evidence / next proof |
+| --- | --- | --- | --- | --- |
+| S1 | S5-R8 coordinate seam published early for MIR5 | done | Public `BodyReuse.Spans`, `spans`/`holds` and unchanged `encode`/`decode`; own-body descriptor is the existing `(int * int) option`. Binder lexeme/key/fingerprint helpers stay internal. Focused positions row 1/1; TRX `a50723b439164c40a125a08eb9b7b422`; Release build 0 warnings/errors, format pass |
+| B0 | Generation-1 parent prices before any import/binder/HIR/retention mechanism change | done (baseline only) | [Baseline record](front5-baseline.md); CLI and ViaHost N=1 indicative on `6defc961`, private stores and heavy wrapper; no A/B gain or gate claim |
+| B1 | Frozen generation-4 prices before retained HIR/dependency products | evidence | done (candidate prices only) | [N=5 record](front5-pre-hir-prices.md); 55 valid measured rows / 110 complete runtime oracles, private stores/current grants/ordinary host/heavy wrapper; no interleaved gain or cold gate claim |
+| I1 | Frozen complete-closure import product keyed by ordered admitted closure, cohort, target, compiler and root authority | NEW | done (checkpoint) | Existing bounded single-flight role; ordered selection includes authenticated keys; final focus 12/12 and broader 5,320/5,320; current residual bsum/50k import 29.8879/85.3369 ms, N=1; [scope/evidence](front5-imports.md) |
+| I2 | Actual import → declaration → body bottom-layer wiring, with no dormant API or replacement route | NEW | done (structural stores) | `BindingImports.TypeLayer` is consumed; 13 maps and 2 lists share immutable lower backing and detach on first write; mutation/rollback/replay and fresh parity probes pass; derived normalization/completion remains request-local |
+| I3 | Fresh admission/authority and observed work precede reuse; consumer handles and cancellation are never retained | test | done (checkpoint) | Current overlay/wire precedes lookup, fresh capsule handles and observed sections proven; compiler/root/selection key and shifted-frontier refusal probes; broader retained authority negatives; work/numeric exact |
+| I4 | Import product publication and lifetime boundaries | test | done (checkpoint) | Final 12/12 includes failure/cancel/recovery, concurrent first use, capacity-4 eviction, shifted refusal/revert; broader native/generic/corpus oracles pass |
+| S2 | S5-R21/R24/R29/R31 source-coordinate descriptor transported to HIR for MIR5 | REPAIR | done (guarded minimal seam) | [Exact regions/proof](front5-coordinate-seam.md); R24 before 0/1, repaired 10/10, final guarded 23/23, zero skips; retained declaration/generated owners and actual template applications, unknown/conflict refusal, one-shot empty maps/no Body records with native/BKI/diagnostic/work/admission parity; all 13 BodyReplay facts preserve full-field fresh assertions. Check 33/33. MIR5 owns matching MIR transport/classification |
+| H0 | S5-R28 exact shared raw HIR walker and R10 semantic leaf consumption | REPAIR | done (raw translation foundation) | [Exact copy record](front5-hir-walker.md); focus 67/67 and frozen owning neighbors 133/133, no skips; exact source/class comparison, Release zero warnings/errors, format and checkpoint check 33/33 pass. No production walker invocation, retained HIR product or admission change yet |
+| H0a | S5-R57 complete HIR function-key transport prerequisite | REPAIR | done (shared prerequisite) | [Exact transport](front5-hir-catalog.md) from `004413da`; actual imported declaration owners, conflict refusal and declaration/application domains. Frozen 211/211 before catalog; current owning neighbors 377/377, no skips, including 20 Std key-parity rows and the order-conflict regression |
+| H0b | S5-R58 shared immutable stable-reference catalog, declared roles and sole coordinate producer | NEW | done (raw shared boundary) | [Exact source/proof](front5-hir-catalog.md) from `18bf8a56`; all 19 catalog facts and 7 walker facts, complete references/fingerprints, shifted/fresh/deep/concurrent/refusal proof. Focus 55/55 and current neighbors 377/377, no skips. No actual phase read/effect/current/product/admission integration |
+| H0c | S5-R70 common typed metadata/callable/opaque Copy-bound transport | REPAIR | implemented-unverified | [Exact checkpoint](front5-hir-catalog.md#generation-8-common-metadata-checkpoint): four production blobs and transport gate match `2dc470d7`; all five adapted cases/assertions preserved. Focus 37/37, private Production numeric 5,344,379 and check 34/34 pass. Broader runs aborted after 20-minute inactivity (305 and 302 completed passes); neither is qualification. Wait cause remains open; no new production CopyBounds.map caller or constructor exemption |
+| H1 | Per-body HIR lowering and verification retained with Body dependencies and exact identity/range translation | REPAIR | open | Current 50k edit lower/verify 413.3789/807.0401 ms and 296,741,632/791,673,328 allocated bytes, N=5 candidate indication; raw shared catalog consumed under R58. Preserve verifier-only checked construction, final-fact timing and complete actual helper reads/effects/current |
+| H1a | S5-R66 final-bound raw lowering product/current owner | REPAIR | done (raw lowering checkpoint) | [Exact contract/evidence](front5-hir-lowering.md); owning 549/549 plus final 15/15 actual body facts, no skips. Complete normalized input/output/reference meaning and actual positive/absent unsafe reads, current before replay, final Bound declaration scope, shifted owners/ranges, generic/generated/implicit/cleanup proof and one-shot empty maps/zero query work. No per-body verification/admission or timing gain |
+| H2 | Program-level HIR preparation/checks run once; post-binding facts remain inputs of body admission | REPAIR | open | R8 settles final-fact timing; unsafe preparation facet H2a is complete. Program/global checks and shared admission budgets remain at their current sole owner until the whole H1-H4 mechanism qualifies |
+| H2a | Final unsafe-reason table prepared once by the existing lowering owner | REPAIR | done (preparation facet) | [Preparation proof](front5-hir-preparation.md); one program table, unchanged ordered body walker and last-site reason precedence. Focus 2/2, frozen HIR/replay/unsafe neighbors 137/137, no skips; missing source evidence rejects HIR080. No retained product, read collector, witness or isolated timing claim |
+| H3 | HIR identity/range and dependency matrix | test | open | Shifted re-commit; earlier/later edits; callee contracts/effects; unsafe sites; imported/generic/closure/thunk neighbors; fresh oracle |
+| H4 | HIR negative and failed-publication boundaries | test | open | Hostile verifier cases; unsupported translation refuses; cancellation/failure cannot publish checked products |
+| F1 | Positive and negative name/member lookup answers recorded by stable identity × product kind | REPAIR | open | Trace read APIs and producers before removing complete-layer validity |
+| F2 | Candidate buckets, constants, selected generic bodies and header answers recorded | REPAIR | open | Conformance membership, constant value and generic-body edit scripts |
+| F3 | Header edit binds its actual dependents; unchanged bodies survive shifted declaration identities/ranges | acceptance | open | Parent bsum ViaHost private edit binds all 45, lowers 82, verifies 125 (72 transient); signature/lookup cause not isolated; header fixture/insertion/reorder still pending |
+| F4 | Lookup shadowing/absence and signature fan-out negative/boundary matrix | test | open | Added/removed name/member/conformance, overload candidates, failure signatures, imported neighbors and reverts |
+| F5 | Total frozen-layer identity translation and fail-closed replay | test | open | Existing `FunctionKeys`, `BoundRewrite`, `ValueRewrite`, `BodyReuse.encode/decode`; unmapped/unsupported inputs recompute and count |
+| R1 | Attribute R125 retained bytes on the original real 50k/50-cycle workload | REPAIR | done (attribution only) | [Original 50-cycle census](front5-retention-census.md): all runtime/work oracles pass; physical byte arrays explain 99.632209% of 110,415,016 bytes growth; query/admission root counts fixed, ordered release corroborates ownership |
+| R2 | Repair physical-product retention representation/ownership with capacities 64 products and 4 workspaces | REPAIR | open | Preserve physical-hit policy, authority, admission, exact arrays/work, parent backing and cleanup |
+| R3 | Heap plateau: peak cycles 11–50 ≤ 1.05 × cycle-10 compacted heap | acceptance | open (miss reproduced) | Current original 50-cycle run: 350,259,496 -> 460,674,512 bytes, +31.523775%; physical representation repair/recheck still required |
+| R4 | Physical-product eviction beyond capacity and workspace LRU eviction | test | open | More than 64 products / 4 workspaces; retained count, exact rematerialization, parent lifetime |
+| R5 | Cancellation, capacity, compilation failure and infrastructure failure release failed backing | test | open | Partial work remains observable; retry/revert succeeds; no cached failed product |
+| P0 | One coordinator-ordered rebase onto the BUDGET integration commit | dependency | done | Exact reviewed target `9e1dd3f8`, no conflicts; `0d94274c` becomes `56b55b09`. [Post-rebase evidence](front5-hir-lowering.md): 267/267, fresh private grants/strict Production numeric unchanged, check 33/33. One session factory fixture migrated with every assertion preserved. No second rebase or T5.2 proof |
+| P1 | Every ordinary Body uses the one budgeted scheduler, worker-local overlay state and provisional IDs | REPAIR | open | `ordinaryBodies` replaces serial-only scheduling; one body binder/commit route at every jobs value |
+| P2 | Work captured outside QueryExecutor; only canonical merge mutates the request executor | REPAIR | open | Settle exact shared capture/merge API with coordinator and MIR5 |
+| P2a | S5-R78 original constant-budget capture/current/replay owner and absent optional one-shot recording | REPAIR | done (active prerequisite facet) | [Exact proof](front5-constant-work.md): final 667/667, including all 20 focused receipt/real-body cases and both unchanged allocation assertions; private Production 5,344,379 and check 34/34. All 16 visit/spend sites use one sealed original owner. No private worker snapshot, dispatcher or complete module/query-effect merge yet |
+| P3 | Canonical body/touch commit, stable keys and DS1 diagnostic order | REPAIR | open | Reuse `replayCommit`; preserve dense allocation, local/cleanup cursor interleaving and request order |
+| P4 | First work-capacity crossing and diagnostic prefix equal serial | test | open | Limit crossed inside a middle body; exact key/limit/maximum/observed/partial work; post-crossing diagnostics dropped |
+| P5 | Re-entrant single-flight demand runs on waiting worker without fixed-pool deadlock | test | open | Nested success, cycle, cancellation and failure; demand-depth/work accounting unchanged |
+| P6 | Per-worker `HirCallSummaryOracle` or synchronized memo owner | test | open | Never share today's unsynchronized oracle; concurrent call-summary neighbors |
+| P7 | Jobs 1, 2, 8: bsum fresh/incremental bytes, diagnostics, work and capacity identical | test | open | Existing incremental comparator; executed classes/TRX and route counters |
+| P8 | Jobs 1, 2, 8: 50k fresh/incremental parity and one private edit binds 1 body | test / acceptance | open | Parent ViaHost edit already binds 1/replays 4,215 of 4,216 demands; new jobs matrix and capacity/runtime proof still pending |
+| P9 | Jobs 1, 2, 8: corpus parity | test | open | Whole corpus per required route; complete diagnostics and common-case comparison |
+| P10 | Deep body/demand chains and retention closure use iterative traversal | test | open | Existing 3,000-body and 12,000-node tests; new scheduler deep-demand neighbor |
+| P11 | 50k cold parse-through-HIR-verify ≤ 1.5 seconds at jobs 8 | acceptance | open | Task indication plus integration's quiet gate; no affinity mask |
+| L1 | Reprice/remove unnecessary touch/copy/claim work, preserving totality and R115 plan publication | REPAIR | open (retained remainder) | S5-R45 one-shot recording facet is done below. Retained capture/replay remains exact and unchanged; current 50k bind/replay 1,742.5816 ms / 1,251,413,592 bytes is the generation-4 price, not a post-R45 measurement |
+| L1a | S5-R45: ordinary production skips replay frames; explicit observing oracles and retained products keep full capture | REPAIR | done (checkpoint) | [Recording proof](front5-recording.md): 61/61 focus, frozen 7,326/7,326 including whole corpus, restored 25/25; full bound-result/native/BKI/work/admission oracles. N=5 capture attribution saves 58,944 bytes / 129 bodies; ordinary bsum bind saves 193,016 bytes, no wall improvement shown |
+| L2 | One-shot builds record no retained Body/HIR/import product keys/logs/fingerprints | test | open | Distinguish required transient worker merge data from cross-request retention machinery |
+| G1 | Generic Handle sharing refusal: shifted re-commit oracle before translator extension | REPAIR | open | Existing 3-demand/2-bind/1-replay fixture, total map and exact fresh parity; otherwise priced |
+| O1 | Investigate one-shot parse/bind/HIR overhead after PR77 MIR-family fix | REPAIR | open (remaining owners) | S5-R45 removes one-shot touch-frame/entry/EndBody claim-closure capture through the same binder. Parse/HIR and residual retained recording remain open; actual A/B shows allocation savings but no end-to-end speedup |
+| O2 | Reprice remaining PATH binder/HIR work and allocation | REPAIR | open | Original affected pathology fixtures; no solver/budget/output changes |
+| E1 | Whole corpus; semantics, projection and binder suites | evidence | open | Focused harness selections, count executed TRX results |
+| E2 | QueryTests; BodyReplay/BodyReuse; HostRetention | evidence | open | Existing owning suites and new negative/boundary cases |
+| E3 | Category=IncrementalParity including Scale with reuse active | evidence | open | Existing comparator, same complete QueryLimits on fresh/retained routes |
+| E4 | Category=PerfParity; Slice=architecture; FactProducerGate | evidence | open | No parity golden recapture without a ruling |
+| E5 | Full diagnostics against base: zero unexplained changes/missing/extra cases | evidence | open | Frozen input/candidate comparison, complete outcome documents |
+| E6 | Strict numeric policy unchanged: Production mirWork 5,344,379 | evidence | open | Private stores; grants after rebuild; actual result before claim |
+| E7 | M5 pathology fixtures do not regress at their affected binder/HIR phases | evidence | open | Parent/candidate measurements through the heavy wrapper |
+| E8 | Indicative interleaved host A/B and allocations; N ≥ 5 for timing conclusions | evidence | open (A/B) | Parent CLI/ViaHost N=1 and current candidate host N=5 prices completed; no interleaved A/B or gain conclusion; phaseSplitExact=false |
+| E9 | `pwsh ./tools/buk.ps1 check` passes on frozen member candidate | evidence | open (whole member) | R28 foundation checkpoint passes, including 33/33 architecture rows; final member candidate still pending. Own worktree only; no full suite/S3/member PR |
+| K1 | Any job-count-dependent result stops T5.2 | stop condition | open | Preserve failing run; report owning invariant before further parallel changes |
+| K2 | Two failed approaches to an exact carry stop that task and price its remainder | stop condition | open | Keep hypotheses/results; wrong-code acceptance requires repair, never deferral |
+| A1 | Integration cold/edit gates: 50k ≤ 8 s / ≤ 1 s; bsum edit ≤ 0.3 s / unchanged ≤ 30 ms | integration acceptance | open | Member front-end indication contributes; coordinator owns combined gate |
+| A2 | Integration S3 ≤ 16 min and full jobs × fresh/incremental/native parity | integration acceptance | open | INT/coordinator own S3 composition and native partitions; member evidence is not S3 clearance |
+| Z1 | READY: every row disposed with evidence, branch pushed, tree identity and changed paths reported | completion | open | Freeze after READY; same independent reviewer rechecks confirmed fixes |
+
+S5-R35 ended generation 3 at the guarded seam/census checkpoint. Generation 4
+consumes the shared walker before implementing HIR products. No full-member, golden,
+parallel/jobs, retained-heap repair, S3 or BUDGET integration clearance is claimed.
+Generation 4 rotates under S5-R42 after the green N=5 records/check checkpoint;
+every unresolved matrix item above remains open, not deferred or cleared.
+Generation 5 rotates under S5-R55 after the R45/BKI/numeric/check checkpoint.
+Generation 6 rotates under S5-R58 after its raw shared-catalog consumption.
+Generation 7 rotates after S5-R66's raw-lowering proof and the coordinator's
+exact reviewed BUDGET rebase; that checkpoint does not complete H1-H4.
+Generation 8 rotates under S5-R72 at the unqualified R70 checkpoint. Both
+broader aborts remain controlling, with no infrastructure or clearance label.
+Generation 9 rotates after S5-R78's qualified original constant-work facet,
+preserving the remaining actual snapshot/cumulative-effect/initializer ownership
+trace. No second BUDGET rebase, wait adapter or peer WIP source copy was performed.
+T5.2 is the successor's next whole task; its outputs still pass the unchanged
+full HIR verifier. This reorder neither defers nor reclassifies D3, fine reads
+or the required R125 repair. Historical N=5 prices below remain pre-product
+prices, not a post-R66/R70 residual or speedup.
+The complete HIR read/effect/admission mechanism, fine reads, R125 and T5.2
+remain open. Current compiler-image raw BKI proof uses the same private key and
+full-byte comparison; the A/B signed-container differences are fully attributed,
+preserved and do not authorize any field/hash exclusion or golden recapture.
+
+Historical prices are provenance, not new results: complete import preparation
+36.3800 ms (50k) / 37.0536 ms (bsum); 50k HIR lower/verify 331.9244/637.0297 ms,
+N=5 indicative. R125: cycle-10 heap 346,345,760 bytes, later peak 457,331,968,
+remainder 110,986,208 bytes (+32.044916%). These need fresh attribution after GO.

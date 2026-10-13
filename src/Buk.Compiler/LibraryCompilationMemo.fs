@@ -27,7 +27,9 @@
 // Its role `import-facts` retains the per-bundle import facts (SourceFreeCompilationHost.BundleImportFacts)
 // and selection indexes (SourceFreeDependencies.BundleSelectionIndex) of exact admissions for later
 // consumers in this process. Products, import facts and selection indexes are separate tables of the
-// one SingleFlightLru mechanism under the memo's capacity and bypass policy.
+// one SingleFlightLru mechanism under the memo's capacity and bypass policy. Its separate Layers
+// table retains whole-closure immutable semantic preparations and frozen type-store backing;
+// current admission, overlay, wire/handle reads and root authority still precede that lookup.
 namespace Buk.Compiler
 
 open System
@@ -99,6 +101,7 @@ module internal LibraryCompilationMemo =
               Products: SingleFlightLru.Table<LibraryArtifact>
               Facts: SingleFlightLru.Table<SourceFreeCompilationHost.BundleImportFacts>
               Indexes: SingleFlightLru.Table<SourceFreeDependencies.BundleSelectionIndex>
+              Layers: SingleFlightLru.Table<SourceFreeCompilationHost.ConsumerImportLayer>
               Admissions: ImportAdmission.Cache
               Wires: SourceFreeDependencies.WireMemo
               Stores: Dictionary<string, LibraryArtifactStore.Store>
@@ -113,6 +116,7 @@ module internal LibraryCompilationMemo =
           Products = SingleFlightLru.create capacity
           Facts = SingleFlightLru.create capacity
           Indexes = SingleFlightLru.create capacity
+          Layers = SingleFlightLru.create capacity
           Admissions = ImportAdmission.createCache capacity (int64 QueryLimits.defaults.MaxImportedBytes)
           Wires = SourceFreeDependencies.createWireMemo (int64 QueryLimits.defaults.MaxImportedBytes) 32768 1048576
           Stores = Dictionary<string, LibraryArtifactStore.Store>(StringComparer.Ordinal)
@@ -311,7 +315,8 @@ module internal LibraryCompilationMemo =
         else
             { Wires = Some memo.Wires
               Facts = Some memo.Facts
-              Indexes = Some memo.Indexes }
+              Indexes = Some memo.Indexes
+              Layers = Some memo.Layers }
 
     // Compiles under a work capture and publishes the verified product to the store, if any.
     // A publication failure is recorded and never fails the build that produced the product.

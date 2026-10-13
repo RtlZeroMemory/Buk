@@ -368,6 +368,367 @@ type ImportFactsTests() =
                 Assert.Equal<_ list>(expected.Compilation.Contracts, actual.Compilation.Contracts)
                 Assert.Equal(1L, ImportFactsFixture.indexHits queries)
                 Assert.Equal(0L, ImportFactsFixture.indexMisses queries)))
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``whole import layers share prepared declarations after current loads and isolate each binding``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let admitted = ImportFactsFixture.admit path
+            let table = SingleFlightLru.create 4
+
+            let reuse =
+                { SourceFreeCompilationHost.noImportReuse with
+                    Layers = Some table }
+
+            let prepare reuse =
+                let dependency = ImportFactsFixture.consumer admitted
+                let queries = ImportFactsFixture.queries ()
+
+                let prepared =
+                    SourceFreeCompilationHost.prepareConsumerImports
+                        (WorkerBudget.create 1 1)
+                        reuse
+                        CancellationToken.None
+                        queries
+                        (ImportFactsFixture.host ())
+                        (None, None, None)
+                        ([ [ ProjectionFixture.map; ProjectionFixture.cell ], dependency ], ImportedNameSelection.empty)
+                    |> Helpers.get
+
+                prepared, dependency, queries
+
+            let fresh, freshDependency, _ = prepare SourceFreeCompilationHost.noImportReuse
+            let cold, coldDependency, coldQueries = prepare reuse
+            let warm, warmDependency, warmQueries = prepare reuse
+            Assert.Same(cold.Prepared, warm.Prepared)
+            Assert.NotSame(fresh.Prepared, warm.Prepared)
+            Assert.Equal(1L, ImportFactsFixture.calls coldQueries "import-layer-miss")
+            Assert.Equal(1L, ImportFactsFixture.calls warmQueries "import-layer-hit")
+            Assert.Equal(1, SingleFlightLru.count table)
+
+            Assert.Equal<string list>(
+                ImportFactsFixture.sections freshDependency,
+                ImportFactsFixture.sections coldDependency
+            )
+
+            Assert.Equal<string list>(
+                ImportFactsFixture.sections freshDependency,
+                ImportFactsFixture.sections warmDependency
+            )
+
+            Assert.Equal(fresh.Selection, warm.Selection)
+
+            Assert.Equal<Map<string, int64>>(
+                coldQueries.Statistics().RequestWork,
+                warmQueries.Statistics().RequestWork
+            )
+
+            Assert.NotSame(cold.Compilation.GenericAuthorities.Head, warm.Compilation.GenericAuthorities.Head)
+
+            let tree =
+                Parser.parse (Helpers.source "module Main; export func Main(): i32 { return 42; }")
+
+            let bound prepared shared =
+                let imports = ImportedGenericHir.imports prepared
+
+                let imports =
+                    if shared then
+                        imports
+                    else
+                        { imports with TypeLayer = None }
+
+                let queries = QueryExecutor(retained = true)
+                queries.BeginRequest()
+
+                let reuse: BodyReuseInputs =
+                    { Queries = queries
+                      Cancellation = CancellationToken.None
+                      Package = "consumer"
+                      Environment = "coordinate-imports" }
+
+                let result =
+                    Binding.bindModuleWithImportsWithWork
+                        (Some reuse)
+                        ignore
+                        imports
+                        "consumer"
+                        None
+                        None
+                        None
+                        (ImportedGenericHir.context prepared)
+                        tree
+                    |> Helpers.get
+
+                queries.Release()
+                result
+
+            let bind prepared shared =
+                bound prepared shared |> StructuralFingerprint.ofValue
+
+            let expected = bind fresh.Prepared false
+            Assert.Equal(expected, bind cold.Prepared true)
+            Assert.Equal(expected, bind warm.Prepared true)
+            Assert.Equal(expected, bind cold.Prepared true)
+
+            let program: ExecutableProgram =
+                { Module = bound warm.Prepared true
+                  Main = None }
+
+            let completed =
+                ImportedGenericHir.complete warm.Prepared program (Hir.lower program)
+                |> Helpers.get
+
+            Assert.NotEmpty completed.Hir.SourceCoordinates
+            Assert.NotEmpty completed.Hir.ImportedFunctionTemplateBodyIds
+
+            for identity in completed.Hir.ImportedFunctionTemplateBodyIds do
+                Assert.False(completed.Hir.SourceCoordinates.ContainsKey identity))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``whole import layer keys isolate closure selection root authority and admission``() =
+        ProjectionFixture.withBundle (fun root path ->
+            let variant = Path.Combine(root, "layer-variant.bki")
+            ImportFactsFixture.emitVariant variant
+            let admitted = ImportFactsFixture.admit path
+            let other = ImportFactsFixture.admit variant
+            let table = SingleFlightLru.create 4
+
+            let reuse =
+                { SourceFreeCompilationHost.noImportReuse with
+                    Layers = Some table }
+
+            let run admitted required canonical names =
+                let dependency = ImportFactsFixture.consumer admitted
+
+                let queries = ImportFactsFixture.queries ()
+
+                let result =
+                    SourceFreeCompilationHost.prepareConsumerImports
+                        (WorkerBudget.create 1 1)
+                        reuse
+                        CancellationToken.None
+                        queries
+                        (ImportFactsFixture.host ())
+                        (None, None, canonical)
+                        ([ required, dependency ], names)
+                    |> Helpers.get
+
+                result, queries
+
+            let names = ImportedNameSelection.empty
+            let required = [ ProjectionFixture.map; ProjectionFixture.cell ]
+            let original, _ = run admitted required None names
+            let warm, queries = run admitted required None names
+            Assert.Same(original.Prepared, warm.Prepared)
+            Assert.Equal(1L, ImportFactsFixture.calls queries "import-layer-hit")
+
+            let canonical =
+                Ffi.grantCanonicalStd true "consumer" (Set.singleton "Never") "receipt"
+                |> Option.get
+
+            for admission, keys, authority, selected in
+                [ other, required, None, names
+                  admitted, [ ProjectionFixture.map ], None, names
+                  admitted, required, Some canonical, names
+                  admitted,
+                  required,
+                  None,
+                  { names with
+                      MemberDemand =
+                          { names.MemberDemand with
+                              Names = Set.singleton "Next" } } ] do
+                let changed, queries = run admission keys authority selected
+                Assert.NotSame(original.Prepared, changed.Prepared)
+                Assert.Equal(1L, ImportFactsFixture.calls queries "import-layer-miss")
+                Assert.Equal(0L, ImportFactsFixture.calls queries "import-layer-hit")
+                Assert.True(SingleFlightLru.count table <= 4)
+
+            let afterEviction, queries = run admitted required None names
+            Assert.NotSame(original.Prepared, afterEviction.Prepared)
+            Assert.Equal(1L, ImportFactsFixture.calls queries "import-layer-miss"))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``whole import layer key binds compiler selection and exact root scopes``() =
+        let key compiler authorities selection =
+            SourceFreeCompilationHost.importLayerKey compiler authorities selection
+
+        let empty = None, None, None
+        let original = key "compiler-a" empty "selection-a"
+        Assert.Equal(original, key "compiler-a" empty "selection-a")
+        Assert.NotEqual(original, key "compiler-b" empty "selection-a")
+        Assert.NotEqual(original, key "compiler-a" empty "selection-b")
+
+        let canonical =
+            Ffi.grantCanonicalStd true "consumer" (Set.singleton "Never") "receipt"
+            |> Option.get
+
+        Assert.NotEqual(original, key "compiler-a" (None, None, Some canonical) "selection-a")
+
+        let sameScope =
+            Ffi.grantCanonicalStd true "consumer" (Set.singleton "Never") "fresh receipt"
+            |> Option.get
+
+        Assert.Equal(
+            key "compiler-a" (None, None, Some canonical) "selection-a",
+            key "compiler-a" (None, None, Some sameScope) "selection-a"
+        )
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Concurrency")>]
+    member _.``concurrent whole import layers keep consumer handles independent and publish once``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let admitted = ImportFactsFixture.admit path
+            let table = SingleFlightLru.create 4
+
+            let reuse =
+                { SourceFreeCompilationHost.noImportReuse with
+                    Layers = Some table }
+
+            let results =
+                Array.init 8 (fun _ ->
+                    Tasks.Task.Run(fun () ->
+                        let dependency = ImportFactsFixture.consumer admitted
+                        let queries = ImportFactsFixture.queries ()
+
+                        let result =
+                            SourceFreeCompilationHost.prepareConsumerImports
+                                (WorkerBudget.create 1 1)
+                                reuse
+                                CancellationToken.None
+                                queries
+                                (ImportFactsFixture.host ())
+                                (None, None, None)
+                                ([ [ ProjectionFixture.map; ProjectionFixture.cell ], dependency ],
+                                 ImportedNameSelection.empty)
+                            |> Helpers.get
+
+                        result, dependency, queries))
+                |> Tasks.Task.WhenAll
+                |> fun pending -> pending.GetAwaiter().GetResult()
+
+            let first, dependency, _ = results[0]
+
+            for result, consumer, _ in results do
+                Assert.Same(first.Prepared, result.Prepared)
+                Assert.Equal<string list>(ImportFactsFixture.sections dependency, ImportFactsFixture.sections consumer)
+
+            Assert.Equal(
+                1L,
+                results
+                |> Array.sumBy (fun (_, _, queries) -> ImportFactsFixture.calls queries "import-layer-miss")
+            )
+
+            Assert.Equal(
+                7L,
+                results
+                |> Array.sumBy (fun (_, _, queries) -> ImportFactsFixture.calls queries "import-layer-hit")
+            )
+
+            Assert.Equal(1, SingleFlightLru.count table))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``current target cohort closure failure and cancellation cannot publish or serve an import layer``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let admitted = ImportFactsFixture.admit path
+            let table = SingleFlightLru.create 4
+
+            let reuse =
+                { SourceFreeCompilationHost.noImportReuse with
+                    Layers = Some table }
+
+            let run cancellation target cohort required =
+                let dependency =
+                    SourceFreeDependencies.rehydrateSourceFreeDependency
+                        (SemanticContext.create ())
+                        cohort
+                        (Projection.consume admitted)
+
+                let queries = ImportFactsFixture.queries ()
+
+                let result =
+                    SourceFreeCompilationHost.prepareConsumerImports
+                        (WorkerBudget.create 1 1)
+                        reuse
+                        cancellation
+                        queries
+                        target
+                        (None, None, None)
+                        ([ required, dependency ], ImportedNameSelection.empty)
+
+                result, queries
+
+            let target = ImportFactsFixture.host ()
+            let required = [ ProjectionFixture.map; ProjectionFixture.cell ]
+            let before, _ = run CancellationToken.None target ProjectionFixture.cohort required
+            let before = before |> Helpers.get
+
+            for rejectedTarget, cohort, keys in
+                [ ImportFactsFixture.otherTarget (), ProjectionFixture.cohort, required
+                  target, "unadmitted-cohort", required
+                  target, ProjectionFixture.cohort, [ StableKey.create "Test/Main/function/Missing" |> Helpers.get ] ] do
+                let result, queries = run CancellationToken.None rejectedTarget cohort keys
+                Assert.True(Result.isError result)
+                Assert.Equal(0L, ImportFactsFixture.calls queries "import-layer-hit")
+                Assert.Equal(0L, ImportFactsFixture.calls queries "import-layer-miss")
+                Assert.Equal(1, SingleFlightLru.count table)
+
+            use cancellation = new CancellationTokenSource()
+            cancellation.Cancel()
+
+            Assert.Throws<OperationCanceledException>(fun () ->
+                run cancellation.Token target ProjectionFixture.cohort required |> ignore)
+            |> ignore
+
+            Assert.Equal(1, SingleFlightLru.count table)
+
+            let recovered, queries =
+                run CancellationToken.None target ProjectionFixture.cohort required
+
+            Assert.Same(before.Prepared, (recovered |> Helpers.get).Prepared)
+            Assert.Equal(1L, ImportFactsFixture.calls queries "import-layer-hit"))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``shifted import catalogs refuse incompatible backing and preserve the fresh frontier``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let admitted = ImportFactsFixture.admit path
+            let table = SingleFlightLru.create 4
+
+            let reuse =
+                { SourceFreeCompilationHost.noImportReuse with
+                    Layers = Some table }
+
+            let run reuse shift =
+                let dependency =
+                    SourceFreeDependencies.rehydrateSourceFreeDependency
+                        (SemanticContext.create () |> SemanticContext.shifted shift)
+                        ProjectionFixture.cohort
+                        (Projection.consume admitted)
+
+                let queries = ImportFactsFixture.queries ()
+
+                let result =
+                    SourceFreeCompilationHost.prepareConsumerImports
+                        (WorkerBudget.create 1 1)
+                        reuse
+                        CancellationToken.None
+                        queries
+                        (ImportFactsFixture.host ())
+                        (None, None, None)
+                        ([ [ ProjectionFixture.map; ProjectionFixture.cell ], dependency ], ImportedNameSelection.empty)
+                    |> Helpers.get
+
+                result, queries
+
+            let original, _ = run reuse 0
+            let expected, _ = run SourceFreeCompilationHost.noImportReuse 1000
+            let shifted, queries = run reuse 1000
+            Assert.Equal(original.Selection, shifted.Selection)
+            Assert.Equal<Map<StableKey, TypeId>>(expected.Types, shifted.Types)
+            Assert.Equal(ImportedGenericHir.context expected.Prepared, ImportedGenericHir.context shifted.Prepared)
+            Assert.NotSame(original.Prepared, shifted.Prepared)
+            Assert.Equal(0L, ImportFactsFixture.calls queries "import-layer-hit")
+            Assert.Equal(1L, ImportFactsFixture.calls queries "import-layer-refusal")
+            Assert.Equal(1, SingleFlightLru.count table)
+            let reverted, queries = run reuse 0
+            Assert.Same(original.Prepared, reverted.Prepared)
+            Assert.Equal(1L, ImportFactsFixture.calls queries "import-layer-hit"))
 
     static member Dogfood: obj array seq =
         [ "dogfood/bsum"; "dogfood/Rift"; "dogfood/Weave" ]
@@ -543,6 +904,7 @@ type ImportFactsTests() =
                         CancellationToken.None
                         queries
                         target
+                        (None, None, None)
                         ([ required, dependency ], names)
                     |> Helpers.get
 
@@ -711,6 +1073,7 @@ type ImportFactsTests() =
                         CancellationToken.None
                         queries
                         target
+                        (None, None, None)
                         ([ [ ProjectionFixture.map; ProjectionFixture.cell ], dependency ], names)
                     |> Helpers.get
 

@@ -249,7 +249,8 @@ type internal TypeApplicationDraft =
     }
 
 type BindingImports =
-    { Types: SemanticTypeDefinition list
+    { TypeLayer: SemanticTypeCatalog.ImportLayer option
+      Types: SemanticTypeDefinition list
       TypeTemplates: SemanticTypeTemplate list
       TypeApplications: SemanticTypeApplication list
       TypeConstructors: SemanticTypeConstructor list
@@ -275,7 +276,8 @@ type BindingImports =
 [<RequireQualifiedAccess>]
 module BindingImports =
     let empty =
-        { Types = []
+        { TypeLayer = None
+          Types = []
           TypeTemplates = []
           TypeApplications = []
           TypeConstructors = []

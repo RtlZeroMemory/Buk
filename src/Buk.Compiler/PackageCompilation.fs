@@ -866,6 +866,7 @@ module internal PackageCompilation =
                                     work.Cancellation
                                     work.Queries
                                     snapshot.Target
+                                    (raw, trusted, canonical)
                                     imports
                         )
                         |> Result.mapError sourceFreeFailure)
@@ -1297,6 +1298,7 @@ module internal PackageCompilation =
                                 request.Cancellation
                                 queries
                                 snapshot.Target
+                                (FfiBindgen.authoritiesFor authorities snapshot)
                                 imports
                             |> Result.map (fun prepared -> authorities, prepared)
                             |> Result.mapError sourceFreeFailure)))

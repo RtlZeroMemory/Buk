@@ -28,7 +28,7 @@ module Binding =
     let derivationFixCandidates tree = (CompilerDerivation.expand tree).Fixes
 
     let private bindModuleCore
-        (observeBody: DeclarationCompletion.State -> BinderNodes.BodyProduct -> unit)
+        (observeBody: (DeclarationCompletion.State -> BinderNodes.BodyProduct -> unit) option)
         (reuse: BodyReuseInputs option)
         (checkInferenceWork: unit -> unit)
         (imports: BindingImports)
@@ -91,7 +91,8 @@ module Binding =
                 let errors = ResizeArray<Diagnostic>()
                 // The frames of this package binding over every layered binder store.
                 let layers = LayerScope()
-                // The bottom layer (R23, R49): the imports' frontier the declaration layer starts from.
+                // Imported identities define the bottom frontier. Prepared catalog stores below
+                // it share immutable backing; declaration writes detach through LayerTable.
                 layers.FreezeImports context
                 let canonicalFixCandidates = LayerList<CanonicalFixCandidate>(layers).Owned()
                 let patternCallChecks = LayerList<FunctionId * Diagnostic>(layers).Owned()
@@ -180,7 +181,10 @@ module Binding =
                 let applicationsById = DeclarationIndex.applicationsById sourceApplications
 
                 let typeCatalog =
-                    SemanticTypeCatalog.createIn layers importedTypes importedFixedArrays importedTypeConstructors
+                    match imports.TypeLayer with
+                    | Some bottom -> SemanticTypeCatalog.createFromImports layers bottom
+                    | None ->
+                        SemanticTypeCatalog.createIn layers importedTypes importedFixedArrays importedTypeConstructors
 
                 let normalization = TypeNormalization.createIn layers typeCatalog
 
@@ -1695,6 +1699,7 @@ module Binding =
                                           Aliases = Map.empty
                                           Constants = Map.empty
                                           GeneratedFunctions = Map.empty
+                                          SourceBodies = Map.empty
                                           ClosureEnvironments = Map.empty
                                           GenerativeSites = Map.empty }
                                       AuthenticatedTypes = authenticatedTypes
@@ -1922,6 +1927,21 @@ module Binding =
                                                 generatedFunctions
                                                 |> Seq.filter (fst >> published.Contains)
                                                 |> Map.ofSeq
+                                              SourceBodies =
+                                                match reuse with
+                                                | Some inputs when inputs.Queries.Retained ->
+                                                    let lexemes = BodyReuse.lexemes tree
+                                                    let generated = generatedFunctions |> Seq.map fst |> Set.ofSeq
+
+                                                    Seq.append headers syntheticHeaders
+                                                    |> Seq.filter (fun header ->
+                                                        header.Syntax.InferredFailure.IsNone
+                                                        && not (generated.Contains header.FunctionId))
+                                                    |> Seq.choose (fun header ->
+                                                        BodyReuse.span lexemes header.Syntax
+                                                        |> Option.map (fun span -> header.FunctionId, span))
+                                                    |> Map.ofSeq
+                                                | _ -> Map.empty
                                               ClosureEnvironments =
                                                 let published =
                                                     bound.Types @ (bound.TypeTemplates |> List.map _.Definition)
@@ -1958,13 +1978,11 @@ module Binding =
                                 else
                                     Error recursionDiagnostics
 
-    let private ignoreBody (_: DeclarationCompletion.State) (_: BinderNodes.BodyProduct) = ()
-
     /// The package binding route with an observer of each committed body product: the
     /// re-commit oracle's seam (R67 iii). The observer never changes the binding.
     let internal bindPackageModuleObserving observeBody reuse rawFfiPackage canonicalStdAuthority context tree =
         bindModuleCore
-            observeBody
+            (Some observeBody)
             reuse
             ignore
             BindingImports.empty
@@ -1976,14 +1994,14 @@ module Binding =
             tree
 
     let bindModule context tree =
-        bindModuleCore ignoreBody None ignore BindingImports.empty "" None None None context tree
+        bindModuleCore None None ignore BindingImports.empty "" None None None context tree
 
     let bindFfiModule package authority context tree =
-        bindModuleCore ignoreBody None ignore BindingImports.empty package (Some authority) None None context tree
+        bindModuleCore None None ignore BindingImports.empty package (Some authority) None None context tree
 
     let bindPackageModule rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree =
         bindModuleCore
-            ignoreBody
+            None
             None
             ignore
             BindingImports.empty
@@ -2004,7 +2022,7 @@ module Binding =
         tree
         =
         bindModuleCore
-            ignoreBody
+            None
             None
             ignore
             imports
@@ -2029,7 +2047,7 @@ module Binding =
         tree
         =
         bindModuleCore
-            ignoreBody
+            None
             reuse
             checkWork
             BindingImports.empty
@@ -2052,7 +2070,7 @@ module Binding =
         tree
         =
         bindModuleCore
-            ignoreBody
+            None
             reuse
             checkWork
             imports

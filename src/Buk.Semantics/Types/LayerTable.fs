@@ -14,7 +14,8 @@
 // identity is ever reused by a different entity, and a store left outside the journal can only
 // keep an unreachable entry. Sprint 5 implements the same frame contract with isolated
 // per-body layers merged through the same commit.
-// Each ordinary body binds in a commit-only body frame that records its touch sequence (R67):
+// Retained ordinary bodies and the explicit re-commit observer use a commit-only body frame
+// that records the touch sequence (R67). One-shot production binding opens no such frame:
 // in order, every keyed overlay entry the body creates and every one it reads past the frozen
 // declaration layer. An entry lists the identities it claims and the entries its creation
 // created or read, so a hit re-emits the whole entry. A body frame journals nothing; at its
@@ -24,6 +25,9 @@
 // or to the body: a replay re-applies an entry's writes only when it allocates the entry, and the
 // body's own writes always. Stores are found again by locator: a root store by its registration
 // ordinal, a store held in a map by its parent and key.
+// Prepared imports share frozen map/list backing. A declaration's first write detaches that
+// store; body frames then use its ordinary journal and write log. Only immutable imported
+// values are shared, and each consumer owns its scope, store wrappers and completion state.
 namespace Buk.Semantics
 
 open System.Collections
@@ -423,6 +427,12 @@ type LayerScope() =
         finally
             this.Discard()
 
+/// Immutable dictionary backing shared by import layers. The owning store freezes its table
+/// and detaches before its next write; callers cannot recover a mutable dictionary.
+type FrozenLayerMap<'K, 'V when 'K: equality> internal (table: Dictionary<'K, 'V>) =
+    member internal _.Table = table
+    member _.Count = table.Count
+
 /// A dictionary whose writes are journaled by its scope and logged by a logging body frame.
 type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K, 'V>, _registered: unit) =
     static let holdsStores = typeof<ILayerStore>.IsAssignableFrom typeof<'V>
@@ -430,6 +440,13 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
     let mutable locator = PendingStore
     let mutable owned = false
     let mutable journaled = true
+    let mutable table = table
+    let mutable shared = false
+
+    let writable () =
+        if shared then
+            table <- Dictionary<'K, 'V>(table, table.Comparer)
+            shared <- false
 
     let place (key: 'K) (value: 'V) =
         if holdsStores then
@@ -444,6 +461,16 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
     new(scope: LayerScope) = LayerMap<'K, 'V>(scope, Dictionary<'K, 'V>())
 
     new(scope: LayerScope, items: seq<KeyValuePair<'K, 'V>>) = LayerMap<'K, 'V>(scope, Dictionary<'K, 'V>(items))
+
+    new(scope: LayerScope, bottom: FrozenLayerMap<'K, 'V>) as this =
+        LayerMap<'K, 'V>(scope, bottom.Table)
+        then this.Share() |> ignore
+
+    /// Values must be immutable at the owning import boundary. Nested mutable stores require
+    /// their owner's independent reconstruction and must never be shared through this method.
+    member _.Share() =
+        shared <- true
+        FrozenLayerMap table
 
     /// Marks the map a body-owned output (see ILayerStore).
     member this.Owned() =
@@ -464,6 +491,7 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
     member _.TryGetValue(key, [<System.Runtime.InteropServices.Out>] value: byref<'V>) = table.TryGetValue(key, &value)
 
     member this.Add(key, value) =
+        writable ()
         table.Add(key, value)
         place key value
 
@@ -484,6 +512,7 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
     /// added and calls it only as the body being bound demands, so a replay re-offers it.
     member this.Offer(key: 'K, value: 'V) =
         if not (table.ContainsKey key) then
+            writable ()
             table.Add(key, value)
             place key value
 
@@ -496,6 +525,8 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
     member this.Item
         with get key = table[key]
         and set key value =
+            writable ()
+
             if journaled && scope.Journaling then
                 match table.TryGetValue key with
                 | true, previous -> scope.Record(fun () -> table[key] <- previous)
@@ -508,6 +539,8 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
                 scope.Wrote(this, MapSet(locator, box key, box value))
 
     member this.Clear() =
+        writable ()
+
         if journaled && scope.Journaling then
             let previous = Seq.toArray table
 
@@ -525,6 +558,7 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
     member this.Remove(key: 'K) =
         match table.TryGetValue key with
         | true, previous ->
+            writable ()
             table.Remove key |> ignore
 
             if journaled && scope.Journaling then
@@ -653,11 +687,22 @@ type LayerSet<'T when 'T: equality>(scope: LayerScope, table: HashSet<'T>, _regi
     interface IEnumerable with
         member _.GetEnumerator() = (table :> IEnumerable).GetEnumerator()
 
+/// Immutable list backing; sharing it gives a request its own list on the first write.
+type FrozenLayerList<'T> internal (items: ResizeArray<'T>) =
+    member internal _.Items = items
+
 /// An append-ordered list whose writes are journaled by its scope and logged by a logging body
 /// frame.
 type LayerList<'T>(scope: LayerScope, items: ResizeArray<'T>, _registered: unit) =
     let mutable locator = PendingStore
     let mutable owned = false
+    let mutable items = items
+    let mutable shared = false
+
+    let writable () =
+        if shared then
+            items <- ResizeArray<'T>(items)
+            shared <- false
 
     new(scope: LayerScope, items: ResizeArray<'T>) as this =
         LayerList<'T>(scope, items, ())
@@ -666,6 +711,15 @@ type LayerList<'T>(scope: LayerScope, items: ResizeArray<'T>, _registered: unit)
     new(scope: LayerScope) = LayerList<'T>(scope, ResizeArray<'T>())
 
     new(scope: LayerScope, initial: seq<'T>) = LayerList<'T>(scope, ResizeArray<'T>(initial))
+
+    new(scope: LayerScope, bottom: FrozenLayerList<'T>) as this =
+        LayerList<'T>(scope, bottom.Items)
+        then this.Share() |> ignore
+
+    /// Only immutable values may enter a shared import list.
+    member _.Share() =
+        shared <- true
+        FrozenLayerList items
 
     /// Marks the list a body-owned output (see ILayerStore).
     member this.Owned() =
@@ -677,6 +731,7 @@ type LayerList<'T>(scope: LayerScope, items: ResizeArray<'T>, _registered: unit)
     member this.Item
         with get index = items[index]
         and set index value =
+            writable ()
             let previous = items[index]
             items[index] <- value
 
@@ -687,6 +742,7 @@ type LayerList<'T>(scope: LayerScope, items: ResizeArray<'T>, _registered: unit)
                 scope.Wrote(this, ListSet(locator, index, box value))
 
     member this.Add value =
+        writable ()
         items.Add value
 
         if scope.Journaling then
@@ -696,6 +752,7 @@ type LayerList<'T>(scope: LayerScope, items: ResizeArray<'T>, _registered: unit)
             scope.Wrote(this, ListAdd(locator, box value))
 
     member this.AddRange(values: seq<'T>) =
+        writable ()
         let first = items.Count
         items.AddRange values
 
@@ -707,6 +764,8 @@ type LayerList<'T>(scope: LayerScope, items: ResizeArray<'T>, _registered: unit)
             scope.Wrote(this, ListAddRange(locator, added))
 
     member this.Clear() =
+        writable ()
+
         if scope.Journaling then
             let previous = items.ToArray()
             scope.Record(fun () -> items.AddRange previous)

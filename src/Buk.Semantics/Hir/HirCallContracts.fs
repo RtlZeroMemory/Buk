@@ -856,7 +856,7 @@ module internal HirCallContracts =
                 let mutable valid = value.Type = typeId && term.ValueType = typeId
 
                 while valid && pending.Count > 0 do
-                    budget.Remaining <- budget.Remaining - 1
+                    Meta.visitConstantWork budget
 
                     if budget.Remaining < 0 then
                         valid <- false
