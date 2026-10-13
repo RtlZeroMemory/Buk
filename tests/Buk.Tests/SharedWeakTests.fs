@@ -451,7 +451,8 @@ type SharedWeakTests() =
         Assert.Contains(
             "cmpxchg",
             Backend.render
-                Buk.Base.WorkerBudget.shared 1
+                Buk.Base.WorkerBudget.shared
+                1
                 System.Threading.CancellationToken.None
                 (Helpers.codegenReadyKernelFixture upgradeSource
                  |> Abi.plan Helpers.target

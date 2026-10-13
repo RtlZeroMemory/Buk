@@ -1177,6 +1177,7 @@ module internal LlvmModule =
                             if fresh then
                                 cache.Publish object
                     | None -> ()
+
                     let inspection =
                         if captureInspection then
                             let texts = results |> List.map (fun (_, inspection, _, _) -> Option.get inspection)
@@ -1201,7 +1202,18 @@ module internal LlvmModule =
         emitObjectWith workers jobs cache cancellation verifyEachPass false (Abi.value unit).CExports true None [] unit
 
     let emitObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required unit =
-        emitObjectWith workers jobs cache cancellation verifyEachPass false (Abi.value unit).CExports true None required unit
+        emitObjectWith
+            workers
+            jobs
+            cache
+            cancellation
+            verifyEachPass
+            false
+            (Abi.value unit).CExports
+            true
+            None
+            required
+            unit
 
     let emitLibraryObject workers jobs cache cancellation verifyEachPass functionSymbols unit =
         emitObjectWith
@@ -1228,7 +1240,18 @@ module internal LlvmModule =
         required
         unit
         =
-        emitObjectWith workers jobs cache cancellation verifyEachPass false functionSymbols false (Some provided) required unit
+        emitObjectWith
+            workers
+            jobs
+            cache
+            cancellation
+            verifyEachPass
+            false
+            functionSymbols
+            false
+            (Some provided)
+            required
+            unit
 
     // Explicit inspections use the same admitted emission and native lifetime.
     // Only managed strings and bytes survive the module, target machine and directory.
@@ -1236,7 +1259,18 @@ module internal LlvmModule =
         emitObjectWith workers jobs cache cancellation verifyEachPass true (Abi.value unit).CExports true None [] unit
 
     let emitInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required unit =
-        emitObjectWith workers jobs cache cancellation verifyEachPass true (Abi.value unit).CExports true None required unit
+        emitObjectWith
+            workers
+            jobs
+            cache
+            cancellation
+            verifyEachPass
+            true
+            (Abi.value unit).CExports
+            true
+            None
+            required
+            unit
 
     let emitInspectedLibraryObject workers jobs cache cancellation verifyEachPass functionSymbols unit =
         emitObjectWith
@@ -1263,4 +1297,15 @@ module internal LlvmModule =
         required
         unit
         =
-        emitObjectWith workers jobs cache cancellation verifyEachPass true functionSymbols false (Some provided) required unit
+        emitObjectWith
+            workers
+            jobs
+            cache
+            cancellation
+            verifyEachPass
+            true
+            functionSymbols
+            false
+            (Some provided)
+            required
+            unit

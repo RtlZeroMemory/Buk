@@ -1572,7 +1572,9 @@ export func Main(): i32 {
         Assert.NotEmpty(
             NativeObjects.entries
                 (Backend.emitInspectedObject
-                    Buk.Base.WorkerBudget.shared 1 None
+                    Buk.Base.WorkerBudget.shared
+                    1
+                    None
                     System.Threading.CancellationToken.None
                     codegen
                  |> Helpers.get)

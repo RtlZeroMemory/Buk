@@ -81,7 +81,13 @@ type NativeImageTests() =
 
         let unit = Abi.planVerified Helpers.target ready |> Helpers.get
 
-        Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None false unit
+        Backend.emitVerifiedObject
+            Buk.Base.WorkerBudget.shared
+            1
+            None
+            System.Threading.CancellationToken.None
+            false
+            unit
         |> Helpers.get
 
     // This child changes only its own mapped LLVM copy. Malformed initial inputs

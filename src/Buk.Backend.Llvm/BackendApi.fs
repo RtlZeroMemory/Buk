@@ -60,8 +60,25 @@ module Backend =
     let emitVerifiedObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required =
         LlvmModule.emitObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required
 
-    let emitVerifiedLibraryObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass symbols provided required =
-        LlvmModule.emitLibraryObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass symbols provided required
+    let emitVerifiedLibraryObjectWithAsyncAbiAnchors
+        workers
+        jobs
+        cache
+        cancellation
+        verifyEachPass
+        symbols
+        provided
+        required
+        =
+        LlvmModule.emitLibraryObjectWithAsyncAbiAnchors
+            workers
+            jobs
+            cache
+            cancellation
+            verifyEachPass
+            symbols
+            provided
+            required
 
     let private withVerified action (unit: CodegenUnit) =
         match Abi.admit unit with
@@ -88,14 +105,24 @@ module Backend =
 
     let emitLibraryObjectWithAsyncAbiAnchors workers jobs cache cancellation symbols provided required unit =
         withVerified
-            (LlvmModule.emitLibraryObjectWithAsyncAbiAnchors workers jobs cache cancellation false symbols provided required)
+            (LlvmModule.emitLibraryObjectWithAsyncAbiAnchors
+                workers
+                jobs
+                cache
+                cancellation
+                false
+                symbols
+                provided
+                required)
             unit
 
     let emitInspectedObject workers jobs cache cancellation unit =
         withVerified (LlvmModule.emitInspectedObject workers jobs cache cancellation false) unit
 
     let emitInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation required unit =
-        withVerified (LlvmModule.emitInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation false required) unit
+        withVerified
+            (LlvmModule.emitInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation false required)
+            unit
 
     let emitInspectedLibraryObject workers jobs cache cancellation symbols unit =
         withVerified (LlvmModule.emitInspectedLibraryObject workers jobs cache cancellation false symbols) unit

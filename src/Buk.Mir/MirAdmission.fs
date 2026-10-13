@@ -39,9 +39,12 @@ type private MirPhaseFacts =
       WorkTrace: MirWorkTrace }
 
 type MirBody<'phase> =
-    private
-    | MirBody of
-        BuiltinTypes * EventEffectAuthority * UncheckedMir * MirPhaseFacts * Lazy<ContentHash * Lazy<ContentHash>>
+    private | MirBody of
+        BuiltinTypes *
+        EventEffectAuthority *
+        UncheckedMir *
+        MirPhaseFacts *
+        Lazy<ContentHash * Lazy<ContentHash>>
 
 /// In Production, a VerifiedCodegenReady body was produced by admitted transforms from a verified
 /// SemanticGeneric body, with the functions Selectable at SemanticGeneric that resolved Suspending
@@ -84,7 +87,9 @@ module internal MirAdmission =
                FixedArrays = body.FixedArrays
                FunctionTemplates =
                 body.FunctionTemplates
-                |> List.map (fun template -> { template with Function = declaration template.Function })
+                |> List.map (fun template ->
+                    { template with
+                        Function = declaration template.Function })
                FunctionApplications = body.FunctionApplications
                ApplicationLocals = body.ApplicationLocals
                ImportedFunctionTemplateIds = body.ImportedFunctionTemplateIds

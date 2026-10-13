@@ -70,22 +70,25 @@ type WorkerEmissionTests() =
         let calls = [ for index in 0..99 -> $"F{index:D3}({index})" ] |> String.concat " + "
 
         let unit =
-            Helpers.codegenReadySource
-                ("module Main; "
-                 + String.concat " " declarations
-                 + $" export func Main(): i32 {{ return {calls}; }}")
+            Helpers.codegenReadySource (
+                "module Main; "
+                + String.concat " " declarations
+                + $" export func Main(): i32 {{ return {calls}; }}"
+            )
             |> Abi.planVerified Helpers.target
             |> Helpers.get
 
         let budget = WorkerBudget.create WorkerBudget.shared.Capacity 8
 
         let serial =
-            Backend.emitVerifiedObject budget 1 None CancellationToken.None false unit |> Helpers.get
+            Backend.emitVerifiedObject budget 1 None CancellationToken.None false unit
+            |> Helpers.get
 
         Assert.True(NativeObjects.entries serial.Objects |> List.length >= 3)
 
         let widened =
-            Backend.emitVerifiedObject budget jobs None CancellationToken.None false unit |> Helpers.get
+            Backend.emitVerifiedObject budget jobs None CancellationToken.None false unit
+            |> Helpers.get
 
         NativeSupport.assertObjects serial.Objects widened.Objects
         Assert.Equal(serial.CodegenIdentity, widened.CodegenIdentity)
@@ -100,7 +103,8 @@ type WorkerEmissionTests() =
             Backend.renderVerified budget 1 CancellationToken.None false unit |> Helpers.get
 
         let widenedText =
-            Backend.renderVerified budget jobs CancellationToken.None false unit |> Helpers.get
+            Backend.renderVerified budget jobs CancellationToken.None false unit
+            |> Helpers.get
 
         Assert.Equal(serialText, widenedText)
         Assert.Equal(0, budget.Active)
@@ -136,7 +140,8 @@ type WorkerEmissionTests() =
         cancellation.Cancel()
 
         Assert.ThrowsAny<OperationCanceledException>(fun () ->
-            Backend.emitVerifiedObject budget 8 None cancellation.Token false small |> ignore)
+            Backend.emitVerifiedObject budget 8 None cancellation.Token false small
+            |> ignore)
         |> ignore
 
         Assert.Equal(0, budget.Active)

@@ -159,7 +159,13 @@ type NativePartitionTests() =
         )
 
         let artifact =
-            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None false unit
+            Backend.emitVerifiedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                unit
             |> Helpers.get
 
         Assert.Equal<string list>(
@@ -190,8 +196,7 @@ type NativePartitionTests() =
     [<Fact; Trait("Category", "Native")>]
     member _.``one body edit changes at most two sliced partition identities and images``() =
         let functions editedIndex =
-            [ for index in 0..99 ->
-                  $"func F{index:D3}(): i32 {{ return {if index = editedIndex then 7 else 0}; }}" ]
+            [ for index in 0..99 -> $"func F{index:D3}(): i32 {{ return {if index = editedIndex then 7 else 0}; }}" ]
 
         let calls = [ for index in 0..99 -> $"F{index:D3}()" ] |> String.concat " + "
 
@@ -201,8 +206,7 @@ type NativePartitionTests() =
             let plan = EmissionPlan.create facts.CExports true None [] unit |> Helpers.get
 
             EmissionPlan.partitions plan
-            |> List.map (fun partition ->
-                EmissionPlan.partitionKey partition, EmissionPlan.codegenIdentity partition)
+            |> List.map (fun partition -> EmissionPlan.partitionKey partition, EmissionPlan.codegenIdentity partition)
             |> Map.ofList
 
         let baseline = identities (scalarProgram (functions -1) calls)
@@ -210,7 +214,9 @@ type NativePartitionTests() =
         Assert.Equal(3, baseline.Count)
 
         let changed =
-            baseline |> Map.filter (fun key identity -> edited[key] <> identity) |> Map.toList
+            baseline
+            |> Map.filter (fun key identity -> edited[key] <> identity)
+            |> Map.toList
 
         Assert.InRange(changed.Length, 1, 2)
 
@@ -268,8 +274,7 @@ type NativePartitionTests() =
             |> Helpers.get
 
         let functions editedIndex =
-            [ for index in 0..99 ->
-                  $"func F{index:D3}(): i32 {{ return {if index = editedIndex then 7 else 0}; }}" ]
+            [ for index in 0..99 -> $"func F{index:D3}(): i32 {{ return {if index = editedIndex then 7 else 0}; }}" ]
 
         let calls = [ for index in 0..99 -> $"F{index:D3}()" ] |> String.concat " + "
         let baseline = scalarProgram (functions -1) calls
@@ -348,7 +353,9 @@ type NativePartitionTests() =
 
             let artifact =
                 Backend.emitVerifiedObject
-                    Buk.Base.WorkerBudget.shared 1 None
+                    Buk.Base.WorkerBudget.shared
+                    1
+                    None
                     System.Threading.CancellationToken.None
                     false
                     unit
@@ -422,7 +429,9 @@ type NativePartitionTests() =
 
             let artifact =
                 Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
-                    Buk.Base.WorkerBudget.shared 1 None
+                    Buk.Base.WorkerBudget.shared
+                    1
+                    None
                     System.Threading.CancellationToken.None
                     false
                     Map.empty
@@ -493,7 +502,13 @@ type NativePartitionTests() =
             EmissionPlan.create (Abi.value unit).CExports true None [] unit |> Helpers.get
 
         let artifact =
-            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None false unit
+            Backend.emitVerifiedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                unit
             |> Helpers.get
 
         let drop =
@@ -540,7 +555,13 @@ type NativePartitionTests() =
 
         match
             accepted,
-            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None false unit
+            Backend.emitVerifiedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                unit
         with
         | true, Ok artifact ->
             let objects = NativeObjects.entries artifact.Objects
