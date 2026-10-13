@@ -157,3 +157,13 @@ subsequent documentation commit. Failed checks and original source attempts
 remain verbatim. Same independent source/result reconciliation is still required
 before any provisionalREADY/root freeze; final INT/performance/S3 dependencies
 remain separate.
+
+The same reviewer's original actual-result reconciliation is now retained
+verbatim at SHA2530496e07c1970859e9815ab74bca545b745a77d2793d28116896d1a475f6a1.
+It independently verified146 be5 runtime retention files and nine C35 check
+artifacts, resolving OSR1 bounded be5 and preserving OSR2 bounded dc67. Root
+accepts the local emitted same-owner T1.4 region scope; absent public Arena/
+reset/rewind remains NEW ARENA-001. The writer freezes at
+[local provisionalREADY](local-readiness.md), with final integration/post-performance/
+review/S3/publication dependencies explicit. All older preparation statements
+above describe their historical phase; no old failure or report is rewritten.
