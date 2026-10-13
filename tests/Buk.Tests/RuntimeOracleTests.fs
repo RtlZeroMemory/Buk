@@ -296,7 +296,10 @@ type RuntimeOracleTests() =
 
     let sourceWithNative mode linkName source native =
         let root = Helpers.tempKernelSourcePackage source
-        let nativeObject, _ = NativeSupport.compileWindowsProbe Helpers.target.Triple root native
+
+        let nativeObject, _ =
+            NativeSupport.compileWindowsProbe Helpers.target.Triple root native
+
         let manifest = Path.Combine(root, "buk.toml")
 
         File.AppendAllText(
@@ -307,7 +310,12 @@ type RuntimeOracleTests() =
         Service.grantResolvedAuthority manifest [ "test" ] |> Helpers.get |> ignore
 
         let artifact =
-            Service.buildWithOptionsFor (request mode) { Inspect = true } "baseline" manifest (Path.Combine(root, "out"))
+            Service.buildWithOptionsFor
+                (request mode)
+                { Inspect = true }
+                "baseline"
+                manifest
+                (Path.Combine(root, "out"))
             |> Helpers.get
 
         let objects = sourceObjects artifact
@@ -912,55 +920,55 @@ type RuntimeOracleTests() =
 
         let results =
             [ for mode in [ "none"; "poison-quarantine-v1" ] do
-                let artifact = build mode source
-                assertMode mode artifact
-                let directory = Path.GetDirectoryName artifact.ObjectPath
-                let objects = sourceObjects artifact
-                NativeSupport.recordRuntimeInstrumentation mode objects artifact.ExecutablePath directory
+                  let artifact = build mode source
+                  assertMode mode artifact
+                  let directory = Path.GetDirectoryName artifact.ObjectPath
+                  let objects = sourceObjects artifact
+                  NativeSupport.recordRuntimeInstrumentation mode objects artifact.ExecutablePath directory
 
-                let result =
-                    observe
-                        directory
-                        ("O20-O21-" + case)
-                        mode
-                        "source"
-                        source
-                        artifact.CodegenIdentity
-                        objects
-                        artifact.ExecutablePath
+                  let result =
+                      observe
+                          directory
+                          ("O20-O21-" + case)
+                          mode
+                          "source"
+                          source
+                          artifact.CodegenIdentity
+                          objects
+                          artifact.ExecutablePath
 
-                use record =
-                    JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
+                  use record =
+                      JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
 
-                let stderr = record.RootElement.GetProperty("stderr").GetString()
-                let marker = NativeSupport.hasRuntimeOracleViolation stderr
+                  let stderr = record.RootElement.GetProperty("stderr").GetString()
+                  let marker = NativeSupport.hasRuntimeOracleViolation stderr
 
-                let classification =
-                    if marker && result = 125 then
-                        "oracle-violation"
-                    elif not marker && result = 42 then
-                        "constant-return-non-detection"
-                    elif not marker && OperatingSystem.IsWindows() && result = -1073741819 then
-                        "observed-access-violation"
-                    else
-                        "unresolved"
+                  let classification =
+                      if marker && result = 125 then
+                          "oracle-violation"
+                      elif not marker && result = 42 then
+                          "constant-return-non-detection"
+                      elif not marker && OperatingSystem.IsWindows() && result = -1073741819 then
+                          "observed-access-violation"
+                      else
+                          "unresolved"
 
-                // Original probes are observations; the separate read-through control must be caught.
-                File.WriteAllText(
-                    Path.Combine(directory, "c33-classification.json"),
-                    JsonSerializer.Serialize(
-                        {| caseId = case
-                           instrumentation = mode
-                           exitCode = result
-                           stdout = record.RootElement.GetProperty("stdout").GetString()
-                           stderr = stderr
-                           classification = classification
-                           contractStatus = "C33 remains contract-unsound independently of detection" |},
-                        JsonSerializerOptions(WriteIndented = true)
-                    )
-                )
+                  // Original probes are observations; the separate read-through control must be caught.
+                  File.WriteAllText(
+                      Path.Combine(directory, "c33-classification.json"),
+                      JsonSerializer.Serialize(
+                          {| caseId = case
+                             instrumentation = mode
+                             exitCode = result
+                             stdout = record.RootElement.GetProperty("stdout").GetString()
+                             stderr = stderr
+                             classification = classification
+                             contractStatus = "C33 remains contract-unsound independently of detection" |},
+                          JsonSerializerOptions(WriteIndented = true)
+                      )
+                  )
 
-                yield result, stderr ]
+                  yield result, stderr ]
 
         // Complete both runs before checking marker coherence; no guessed exit is a golden.
         for result, stderr in results do
@@ -995,10 +1003,15 @@ type RuntimeOracleTests() =
                 use record =
                     JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
 
-                exit, record.RootElement.GetProperty("stdout").GetString(), record.RootElement.GetProperty("stderr").GetString()
+                exit,
+                record.RootElement.GetProperty("stdout").GetString(),
+                record.RootElement.GetProperty("stderr").GetString()
 
             let normalExit, normalOutput, normalError = run "none" ordinaryObjects ordinary
-            let oracleExit, oracleOutput, oracleError = run "poison-quarantine-v1" oracleObjects oracle
+
+            let oracleExit, oracleOutput, oracleError =
+                run "poison-quarantine-v1" oracleObjects oracle
+
             Assert.Equal(42, normalExit)
             Assert.False(NativeSupport.hasRuntimeOracleViolation normalError)
             Assert.Equal("00000028\n", normalOutput.Replace("\r\n", "\n"))
