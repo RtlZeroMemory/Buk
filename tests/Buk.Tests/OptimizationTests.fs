@@ -531,18 +531,10 @@ type OptimizationTests() =
                 |> Helpers.get
                 |> LinkPlan.value
 
-            let start =
-                ProcessStartInfo(
-                    plan.LinkerPath,
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                )
-
+            let start = ProcessStartInfo(plan.LinkerPath)
             plan.Arguments |> List.iter start.ArgumentList.Add
-            use link = Process.Start start
-            link.WaitForExit()
-            let output = link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd()
+            let link = ChildProcess.run (BuildRequest.ofProcess ()) start
+            let output = link.StandardOutput + link.StandardError
             Assert.True(link.ExitCode = 0, output)
             Assert.Equal(42, Helpers.run executable)
             Assert.Contains($"{profile}|", sourceFree.Artifact.CodegenIdentity)
