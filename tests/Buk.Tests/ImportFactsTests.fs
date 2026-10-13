@@ -24,6 +24,7 @@ open System.Security.Cryptography
 open System.Text
 open System.Text.Json
 open System.Threading
+open System.Threading.Tasks
 open Buk.Base
 open Buk.Compiler
 open Buk.Project
@@ -170,12 +171,87 @@ module internal ImportFactsFixture =
             (Projection.consume admitted)
 
     let overlay facts cancellation queries target dependency =
-        SourceFreeCompilationHost.dependencyOverlay facts cancellation queries target ([], dependency)
+        SourceFreeCompilationHost.dependencyOverlay
+            (WorkerBudget.create 1 1)
+            facts
+            cancellation
+            queries
+            target
+            ([], dependency)
 
     let sections (dependency: SourceFreeDependency) =
         Service.dependencyLoadedSections dependency
 
     let table () : SingleFlightLru.Table<SourceFreeCompilationHost.BundleImportFacts> = SingleFlightLru.create 4
+
+    // The controlled miss owns the real gate before requesting a permit; every caller uses its actual wait path.
+    let suspendedGate capacity value table key (request: WorkerBudget -> CancellationToken -> unit) =
+        let timeout = TimeSpan.FromSeconds 10.0
+        let workers = WorkerBudget.create 8 capacity
+        use ownerEntered = new ManualResetEventSlim(false)
+        use releaseOwner = new ManualResetEventSlim(false)
+        use callers = new CountdownEvent(capacity)
+        use stop = new CancellationTokenSource()
+        let mutable misses = 0
+        let mutable actions = 0
+        let mutable completed = false
+
+        let owner =
+            Task.Run(fun () ->
+                SingleFlightLru.obtain table CancellationToken.None (fun wait -> wait ()) key Ok (fun () ->
+                    Interlocked.Increment(&misses) |> ignore
+                    ownerEntered.Set()
+                    Assert.True(releaseOwner.Wait timeout)
+
+                    Ok(
+                        workers.Run(
+                            CancellationToken.None,
+                            fun () ->
+                                Interlocked.Increment(&actions) |> ignore
+                                value
+                        )
+                    )))
+
+        let waiters =
+            Array.init capacity (fun _ ->
+                Task.Run(fun () ->
+                    Assert.True(ownerEntered.Wait timeout)
+
+                    workers.Run(
+                        stop.Token,
+                        fun () ->
+                            callers.Signal() |> ignore
+                            request workers stop.Token
+                    )))
+
+        try
+            Assert.True(callers.Wait timeout)
+            Assert.True(SpinWait.SpinUntil((fun () -> workers.Active = 0), timeout))
+            releaseOwner.Set()
+            Assert.True(Task.WhenAll(waiters).Wait timeout)
+            Assert.True(owner.Wait timeout)
+            Assert.Equal(Ok value, owner.GetAwaiter().GetResult())
+            completed <- true
+        finally
+            releaseOwner.Set()
+
+            if not completed then
+                stop.Cancel()
+
+            Task.WhenAll(waiters).GetAwaiter().GetResult()
+            owner.GetAwaiter().GetResult() |> ignore
+
+        Assert.Equal(1, misses)
+        Assert.Equal(1, actions)
+        Assert.Equal(1, SingleFlightLru.count table)
+        Assert.Equal(0, workers.Active)
+        Assert.InRange(workers.Peak, 1, capacity)
+
+        Assert.Equal(
+            Ok value,
+            SingleFlightLru.obtain table CancellationToken.None (fun wait -> wait ()) key Ok (fun () ->
+                failwith "retry recomputed")
+        )
 
     // The fixture with different tooling text: different image bytes that still admit.
     let emitVariant path =
@@ -193,6 +269,105 @@ module internal ImportFactsFixture =
 [<Trait("Slice", "projection")>]
 [<Trait("Category", "ImportFacts")>]
 type ImportFactsTests() =
+
+    [<Theory; InlineData(1); InlineData(2); Trait("Category", "Concurrency")>]
+    member _.``actual import facts waits surrender their injected request budget``(capacity: int) =
+        ProjectionFixture.withBundle (fun _ path ->
+            let admitted = ImportFactsFixture.admit path
+            let target = ImportFactsFixture.host ()
+            let seed = ImportFactsFixture.table ()
+
+            let identity =
+                Projection.admittedIdentity (Projection.admission (Projection.consume admitted))
+                |> Option.get
+
+            let key =
+                SourceFreeCompilationHost.importFactsKey
+                    CompilerBuildIdentity.value.Value
+                    identity
+                    target.Triple
+                    ProjectionFixture.cohort
+
+            SourceFreeCompilationHost.dependencyOverlay
+                (WorkerBudget.create 1 1)
+                (Some seed)
+                CancellationToken.None
+                (ImportFactsFixture.queries ())
+                target
+                ([], ImportFactsFixture.consumer admitted)
+            |> Helpers.get
+            |> ignore
+
+            let value =
+                SingleFlightLru.obtain seed CancellationToken.None (fun wait -> wait ()) key Ok (fun () ->
+                    failwith "seed missing")
+                |> Helpers.get
+
+            let table = ImportFactsFixture.table ()
+
+            ImportFactsFixture.suspendedGate capacity value table key (fun workers token ->
+                let queries = ImportFactsFixture.queries ()
+
+                let actual =
+                    SourceFreeCompilationHost.dependencyOverlay
+                        workers
+                        (Some table)
+                        token
+                        queries
+                        target
+                        ([], ImportFactsFixture.consumer admitted)
+                    |> Helpers.get
+
+                Assert.Equal(value.Overlay, actual)
+                Assert.Equal(1L, ImportFactsFixture.hits queries)
+                Assert.Equal(0L, ImportFactsFixture.misses queries)))
+
+    [<Theory; InlineData(1); InlineData(2); Trait("Category", "Concurrency")>]
+    member _.``actual selection index waits carry and surrender their injected request budget``(capacity: int) =
+        ProjectionFixture.withBundle (fun _ path ->
+            let admitted = ImportFactsFixture.admit path
+            let target = ImportFactsFixture.host ()
+
+            let seed: SingleFlightLru.Table<SourceFreeDependencies.BundleSelectionIndex> =
+                SingleFlightLru.create 4
+
+            let identity =
+                Projection.admittedIdentity (Projection.admission (Projection.consume admitted))
+                |> Option.get
+
+            let key =
+                SourceFreeDependencies.selectionIndexKey CompilerBuildIdentity.value.Value identity
+
+            let prepare workers table token queries =
+                SourceFreeCompilationHost.prepareConsumerImports
+                    workers
+                    { SourceFreeCompilationHost.noImportReuse with
+                        Indexes = Some table }
+                    token
+                    queries
+                    target
+                    ([ [ ProjectionFixture.map; ProjectionFixture.cell ], ImportFactsFixture.consumer admitted ],
+                     ImportedNameSelection.empty)
+
+            let expected =
+                prepare (WorkerBudget.create 1 1) seed CancellationToken.None (ImportFactsFixture.queries ())
+                |> Helpers.get
+
+            let value =
+                SingleFlightLru.obtain seed CancellationToken.None (fun wait -> wait ()) key Ok (fun () ->
+                    failwith "seed missing")
+                |> Helpers.get
+
+            let table: SingleFlightLru.Table<SourceFreeDependencies.BundleSelectionIndex> =
+                SingleFlightLru.create 4
+
+            ImportFactsFixture.suspendedGate capacity value table key (fun workers token ->
+                let queries = ImportFactsFixture.queries ()
+                let actual = prepare workers table token queries |> Helpers.get
+                Assert.Equal(expected.Selection, actual.Selection)
+                Assert.Equal<_ list>(expected.Compilation.Contracts, actual.Compilation.Contracts)
+                Assert.Equal(1L, ImportFactsFixture.indexHits queries)
+                Assert.Equal(0L, ImportFactsFixture.indexMisses queries)))
 
     static member Dogfood: obj array seq =
         [ "dogfood/bsum"; "dogfood/Rift"; "dogfood/Weave" ]
@@ -363,6 +538,7 @@ type ImportFactsTests() =
 
                 let prepared =
                     SourceFreeCompilationHost.prepareConsumerImports
+                        (WorkerBudget.create 1 1)
                         reuse
                         CancellationToken.None
                         queries
@@ -530,6 +706,7 @@ type ImportFactsTests() =
 
                 let prepared =
                     SourceFreeCompilationHost.prepareConsumerImports
+                        (WorkerBudget.create 1 1)
                         reuse
                         CancellationToken.None
                         queries

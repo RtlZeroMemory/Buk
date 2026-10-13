@@ -16,6 +16,7 @@ type WorkerBudget =
     member Run: CancellationToken * (unit -> 'T) -> 'T
     member Map: int * CancellationToken * 'T array * ('T -> 'U) -> 'U array
     member Await: CancellationToken * Task<'T> -> 'T
+    member Await: CancellationToken * (unit -> 'T) -> 'T
     member SingleFlight: IComparer<'K> * ('K list -> 'T) -> WorkerSingleFlight<'K,'T>
 type WorkerSingleFlight<'K,'T> =
     member Capture: CancellationToken * 'K * (unit -> WorkerFlightTask<'K,'T>) -> WorkerFlightResult<'T>
@@ -32,8 +33,7 @@ request jobs limits batch width. Option wins over BUK_JOBS then default. CLI/hos
 in-process default 1 even with UserStore. Jobs enters no product/output identity.
 Acquire is synchronous/same-thread; nested scopes reuse permits, child tasks never inherit them.
 Map returns canonical slots, drains work and selects thrown errors in input order; nested Map
-runs inline. Await/joins surrender and restore permits before enclosing catch/finally resumes.
-
+runs inline. Both Await forms restore before catch/finally; sync has no post-acquisition cancel check.
 Capture/Resolve own iterative private frame stacks in the same request-local registry/graph.
 Advance(None) starts once; Advance(Some child) resumes once per consumed dependency, without
 callback replay or CLR depth. Demand issues a live owner/parent-generation single-use step;

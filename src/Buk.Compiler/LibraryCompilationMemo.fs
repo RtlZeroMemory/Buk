@@ -483,7 +483,11 @@ module internal LibraryCompilationMemo =
             SingleFlightLru.obtainWhere
                 memo.Products
                 work.Cancellation
-                (fun wait -> work.Queries.Measure((telemetry role "cache-wait"), wait))
+                (fun wait ->
+                    work.Queries.Measure(
+                        (telemetry role "cache-wait"),
+                        fun () -> work.Workers.Await(work.Cancellation, wait)
+                    ))
                 key
                 (fun artifact ->
                     work.Queries.Measure(

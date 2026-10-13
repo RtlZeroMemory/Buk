@@ -191,6 +191,7 @@ module internal SourceFreeCompilationHost =
     /// admission made by admit, and the consumer's handle replays the sections their computation
     /// observed. Otherwise they are computed on the consumer's own handle. Only a success is retained.
     let dependencyOverlay
+        (workers: WorkerBudget)
         (facts: SingleFlightLru.Table<BundleImportFacts> option)
         cancellation
         (queries: QueryExecutor)
@@ -211,7 +212,7 @@ module internal SourceFreeCompilationHost =
                     SingleFlightLru.obtain
                         table
                         cancellation
-                        (fun wait -> queries.Measure("import-facts-wait", wait))
+                        (fun wait -> queries.Measure("import-facts-wait", fun () -> workers.Await(cancellation, wait)))
                         (importFactsKey CompilerBuildIdentity.value.Value identity target.Triple dependency.Cohort)
                         (fun facts -> queries.Measure("import-facts-hit", fun () -> Ok facts))
                         (fun () -> queries.Measure("import-facts-miss", compute))
@@ -224,9 +225,9 @@ module internal SourceFreeCompilationHost =
                     Error problem
             | _ -> bundleOverlay target.Triple dependency.Cohort dependency.Bundle
 
-    let combinedOverlay facts cancellation queries target dependencies =
+    let combinedOverlay workers facts cancellation queries target dependencies =
         dependencies
-        |> List.map (dependencyOverlay facts cancellation queries target)
+        |> List.map (dependencyOverlay workers facts cancellation queries target)
         |> List.fold
             (fun state value ->
                 state
@@ -334,13 +335,20 @@ module internal SourceFreeCompilationHost =
     /// closure, verified, combined and prepared into binding imports once. Builds and the semantic
     /// services (`bukc facts`) share this preparation and ConsumerBinding, so both resolve a
     /// package's names through one route.
-    let prepareConsumerImports (reuse: ImportReuse) cancellation (queries: QueryExecutor) target (dependencies, names) =
+    let prepareConsumerImports
+        (workers: WorkerBudget)
+        (reuse: ImportReuse)
+        cancellation
+        (queries: QueryExecutor)
+        target
+        (dependencies, names)
+        =
         let projectedApplications =
             dependencies |> List.collect (snd >> _.Bundle >> Projection.typeApplications)
 
         queries.Measure(
             "import-overlay",
-            fun () -> combinedOverlay reuse.Facts cancellation queries target dependencies
+            fun () -> combinedOverlay workers reuse.Facts cancellation queries target dependencies
         )
         |> Result.mapError DependencyFailure
         |> Result.bind (fun targetOverlay ->
@@ -360,7 +368,7 @@ module internal SourceFreeCompilationHost =
             |> fun selected ->
                 prepareWireCompilation
                     reuse.Wires
-                    { Table = reuse.Indexes
+                    { Table = reuse.Indexes |> Option.map (fun table -> table, workers)
                       Cancellation = cancellation }
                     queries
                     (names: ImportedNameSelection).MemberDemand
@@ -550,7 +558,8 @@ module internal SourceFreeCompilationHost =
         |> Result.bind (fun imports ->
             work.Queries.Measure(
                 "sf-import-prepare",
-                fun () -> prepareConsumerImports noImportReuse work.Cancellation work.Queries target imports
+                fun () ->
+                    prepareConsumerImports work.Workers noImportReuse work.Cancellation work.Queries target imports
             ))
         |> Result.bind (fun consumer ->
             prepared.Value <- Some(Ok(DriverImportProduct.consumer None None None consumer))

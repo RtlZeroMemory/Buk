@@ -436,6 +436,7 @@ module internal NativeBuild =
                                         "sf-import-prepare",
                                         fun () ->
                                             prepareConsumerImports
+                                                driverWork.Workers
                                                 (LibraryCompilationMemo.importReuse libraries)
                                                 driverWork.Cancellation
                                                 driverWork.Queries

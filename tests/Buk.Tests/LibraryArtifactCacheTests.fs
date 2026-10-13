@@ -2172,6 +2172,177 @@ name = "{sdkName}"
 
         Assert.Equal(0L, calls "compile-consumer")
 
+    [<Theory;
+      InlineData(1, "success");
+      InlineData(2, "success");
+      InlineData(1, "failure");
+      InlineData(2, "failure");
+      InlineData(1, "cancel");
+      InlineData(2, "cancel");
+      Trait("Category", "Concurrency")>]
+    member _.``actual product memo waits surrender their injected budget and retry owner failure``
+        (capacity: int, outcome: string)
+        =
+        let timeout = TimeSpan.FromSeconds 10.0
+        let root = create ()
+        let target = Buk.Project.Target.admittedHost () |> Helpers.get
+
+        let app =
+            Buk.Project.Loader.load (manifest root) target "release" "cache-test-toolchain"
+            |> Helpers.get
+
+        let library = app.Dependencies |> List.exactlyOne |> snd
+        let budget = WorkerBudget.create 8 capacity
+        let memo = LibraryCompilationMemo.create 4
+        use ownerEntered = new ManualResetEventSlim(false)
+        use releaseOwner = new ManualResetEventSlim(false)
+        use callers = new CountdownEvent(capacity)
+        use ownerStop = new CancellationTokenSource()
+        use waiterStop = new CancellationTokenSource()
+        let failure = InvalidOperationException("product owner failed")
+
+        let product: LibraryCompilationMemo.LibraryProduct =
+            { Bundle = [| 1uy; 2uy |]
+              Object = [| 3uy |] }
+
+        let mutable compilations = 0
+        let mutable computations = 0
+        let mutable completed = false
+
+        let work token =
+            Helpers.compilationWork
+                { BuildRequest.ofProcess () with
+                    Workers = budget
+                    Cancellation = token
+                    UserStore = false }
+                QueryLimits.defaults
+
+        let ownerWork = work ownerStop.Token
+
+        let authorities =
+            FfiBindgen.captureAuthorities ownerWork.Request ownerWork.Queries.Limits app
+            |> Helpers.get
+
+        let key = LibraryCompilationMemo.key app ownerWork library authorities []
+
+        let assertProduct (artifact: LibraryCompilationMemo.LibraryArtifact) =
+            let bundlePath = Path.Combine(root, "observed.bki")
+            let objectPath = Path.Combine(root, "observed.obj")
+            LibraryCompilationMemo.materialize artifact bundlePath objectPath
+            Assert.Equal<byte array>(product.Bundle, File.ReadAllBytes bundlePath)
+            Assert.Equal<byte array>(product.Object, File.ReadAllBytes objectPath)
+
+        let obtain (work: CompilationHost.CompilationWork) compile =
+            work.Queries.Evaluate(
+                QueryKey.create "Library:lru-budget-test",
+                work.Cancellation,
+                (fun () ->
+                    LibraryCompilationMemo.obtain
+                        memo
+                        work
+                        ("fixture", target.Triple)
+                        key
+                        (fun bytes -> Ok bytes)
+                        compile),
+                fun _ -> ContentHash.ofString "lru-budget-test"
+            )
+            |> CompilerFailure.ofQueryResult
+
+        let compile () =
+            Interlocked.Increment(&compilations) |> ignore
+
+            Ok(
+                budget.Run(
+                    CancellationToken.None,
+                    fun () ->
+                        Interlocked.Increment(&computations) |> ignore
+                        product
+                )
+            )
+
+        let owner =
+            Task.Run(fun () ->
+                obtain ownerWork (fun () ->
+                    Interlocked.Increment(&compilations) |> ignore
+                    ownerEntered.Set()
+                    Assert.True(releaseOwner.Wait timeout)
+
+                    match outcome with
+                    | "failure" -> raise failure
+                    | "cancel" ->
+                        ownerStop.Cancel()
+                        ownerStop.Token.ThrowIfCancellationRequested()
+                        Error(InfrastructureFailure "unreachable")
+                    | _ ->
+                        Ok(
+                            budget.Run(
+                                ownerStop.Token,
+                                fun () ->
+                                    Interlocked.Increment(&computations) |> ignore
+                                    product
+                            )
+                        )))
+
+        let waiters =
+            Array.init capacity (fun _ ->
+                Task.Run(fun () ->
+                    Assert.True(ownerEntered.Wait timeout)
+                    let work = work waiterStop.Token
+
+                    budget.Run(
+                        waiterStop.Token,
+                        fun () ->
+                            callers.Signal() |> ignore
+                            obtain work compile |> Helpers.get
+                    )))
+
+        try
+            Assert.True(callers.Wait timeout)
+            Assert.True(SpinWait.SpinUntil((fun () -> budget.Active = 0), timeout))
+            releaseOwner.Set()
+            Assert.True(Task.WhenAll(waiters).Wait timeout)
+            Assert.True(SpinWait.SpinUntil((fun () -> owner.IsCompleted), timeout))
+
+            for waiter in waiters do
+                assertProduct (waiter.GetAwaiter().GetResult())
+
+            match outcome with
+            | "failure" ->
+                Assert.Same(
+                    failure,
+                    Assert.Throws<InvalidOperationException>(fun () -> owner.GetAwaiter().GetResult() |> ignore)
+                )
+            | "cancel" ->
+                match owner.GetAwaiter().GetResult() with
+                | Error CompilationCancelled -> Assert.True(ownerStop.IsCancellationRequested)
+                | _ -> failwith "the query owner must report the original request cancellation"
+            | _ -> owner.GetAwaiter().GetResult() |> Helpers.get |> assertProduct
+
+            completed <- true
+        finally
+            releaseOwner.Set()
+
+            if not completed then
+                waiterStop.Cancel()
+
+            Task.WhenAll(waiters).GetAwaiter().GetResult() |> ignore
+
+            try
+                owner.GetAwaiter().GetResult() |> ignore
+            with
+            | :? OperationCanceledException when outcome = "cancel" -> ()
+            | error when Object.ReferenceEquals(error, failure) -> ()
+
+        Assert.Equal((if outcome = "success" then 1 else 2), compilations)
+        Assert.Equal(1, computations)
+        Assert.Equal(1, LibraryCompilationMemo.count memo)
+        Assert.Equal(0, budget.Active)
+        Assert.InRange(budget.Peak, 1, capacity)
+
+        obtain (work CancellationToken.None) (fun () -> failwith "retry recomputed")
+        |> Helpers.get
+        |> assertProduct
+
     // PERF-VERIFY-001 review F4: a Shadow compilation that wrote records returns Production's
     // product but leaves no in-process entry and no stored entry, so a later Shadow request
     // compiles again and writes its records; a compilation without records is retained as usual.

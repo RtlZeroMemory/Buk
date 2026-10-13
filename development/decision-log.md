@@ -62,6 +62,17 @@ dependency waits surrender the waiter's permit and restore its scope before cont
 Evidence belongs to [T5.1](../roadmap/slices/PERF-PARALLEL-001.md#t51-one-process-wide-worker-budget)
 and the [BUDGET matrix](../roadmap/assessments/perf-parallel-001/members/budget.md).
 
+S5-R77 adds a synchronous `WorkerBudget.Await(cancellation, wait: unit -> T)` beside
+Task Await, through the same permit surrender and uncancelable restoration owner.
+Cancellation is checked before entry and by the wait itself; no post-wait check may
+skip cleanup of a resource the wait acquired. All physical product/facts/index LRU
+waits use the actual request Workers inside existing measurement. Source-free
+preparation passes that owner explicitly; retained selection inputs pair table and
+request budget, while computed inputs have no gate or budget. Process memo tables
+retain no request budget. Keys, capacities, work, authority and gate publication/
+cleanup remain with their existing owners. The BUDGET-DELTA member matrix records
+scoped runtime, neighbor and numeric qualification; fresh independent review remains pending.
+
 ## 2026-10-09: compiler performance plan (COMPILER-PERF-PLAN-001)
 
 Decided under the owner's delegation on 9 October 2026 for the accepted
