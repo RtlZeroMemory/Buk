@@ -1,7 +1,7 @@
 // O03 c1 twin observes the State payload through the escaped Resource claim.
 @link(oracle_observe) module Main;
-export extern unsafe func oracle_observe(value: i32): i32 [noalloc, no_panic, no_trap];
 import Std.Kernel.{Discharge, Iterator};
+export extern unsafe func oracle_observe(value: i32): i32 [noalloc, no_panic, no_trap];
 
 struct State { Value: i32; }
 
@@ -64,5 +64,9 @@ export func Main(in storage: Allocator): i32
 {
     let policy = ResourcePolicy.Active;
     use items = Run(policy: policy) catch { _ => trap, };
-    return match items.GetChecked(0) { .None => 0, .Some(item) => (unsafe "observe the actual escaped claim payload before normal cleanup" { oracle_observe(item.Get().State.Get().Value) }) + 2, };
+    let value = match items.GetChecked(0) { .None => 0, .Some(item) => item.State.Get().Value, };
+    unsafe "observe the actual escaped claim payload before normal cleanup"
+    {
+        return oracle_observe(value) + 2;
+    }
 }

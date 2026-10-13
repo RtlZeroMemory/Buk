@@ -21,6 +21,8 @@
 // (PERF-PRODUCTS-001 R53). One per-output store lock spans the object writes, the receipt check,
 // the link and the publication (R39). Admission, authority brackets and the physical compile
 // always precede the receipt check.
+// An internal, single-request observation scope snapshots immutable plan/launch facts for tests;
+// absent observers add no hashing or IO and never alter the ordinary plan or receipt route.
 // A root that fails to bind without authority it requested reports PRJ032 instead of the cascade.
 // Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess
 // and receive exactly the request's environment. Each entry has a request-taking `...For` form (Program,
@@ -30,6 +32,7 @@
 namespace Buk.Compiler
 
 open System
+open System.Collections.Concurrent
 open System.Collections.Frozen
 open System.Collections.Generic
 open System.Diagnostics
@@ -38,6 +41,7 @@ open System.IO.Compression
 open System.Security.Cryptography
 open System.Text
 open System.Text.Json
+open System.Threading
 open Buk.Backend.Llvm
 open Buk.Base
 open Buk.Codegen
@@ -45,6 +49,36 @@ open Buk.Mir
 open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
+
+type internal NativeLinkObjectObservation =
+    { PublishedPath: string
+      LinkedPath: string
+      PublishedSha256: string
+      LinkedSha256: string }
+
+type internal NativeLinkInputObservation =
+    { Dependency: string
+      Id: string
+      Kind: string
+      Path: string option
+      RecordedSha256: string
+      CurrentSha256: string option }
+
+type internal NativeLinkObservation =
+    { State: string
+      OutputPath: string
+      LinkedOutputPath: string
+      CodegenIdentity: string
+      Objects: NativeLinkObjectObservation list
+      NativeInputs: NativeLinkInputObservation list
+      NativeOrder: string list
+      Arguments: string list
+      LinkerPath: string
+      LinkerSha256: string
+      ExitCode: int option
+      StandardOutput: string option
+      StandardError: string option
+      ExecutableSha256: string option }
 
 
 module internal NativeBuild =
@@ -136,6 +170,43 @@ module internal NativeBuild =
     /// ("output-lock-contended" when the per-output lock is found held, "linked" between a link
     /// and its receipt publication), so a test can interleave two builds deterministically.
     let mutable internal linkHook: string -> string -> unit = fun _ _ -> ()
+
+    type private LinkObservationScope =
+        { OutputRoot: string
+          Claimed: int ref
+          Record: (unit -> NativeLinkObservation) -> unit }
+
+    let private linkObservationScope = AsyncLocal<LinkObservationScope option>()
+
+    /// One build to this absolute output root claims the scope. Nested and concurrent requests
+    /// to other outputs cannot inherit it; each request captures its observer once. Observer
+    /// failures return separately after the action, without changing or replacing its result
+    /// or exception. The caller can report those failures after a successful build.
+    let internal withLinkObserver outputRoot record action =
+        if not (Path.IsPathFullyQualified outputRoot) then
+            invalidArg (nameof outputRoot) "a link observation scope requires an absolute output root"
+
+        let failures = ConcurrentQueue<exn>()
+        let previous = linkObservationScope.Value
+
+        linkObservationScope.Value <-
+            Some
+                { OutputRoot = AbsolutePath.normalize outputRoot
+                  Claimed = ref 0
+                  Record =
+                    fun snapshot ->
+                        try
+                            record (snapshot ())
+                        with failure ->
+                            failures.Enqueue failure }
+
+        let result =
+            try
+                action ()
+            finally
+                linkObservationScope.Value <- previous
+
+        result, (failures.ToArray() |> Array.toList)
 
     let private nativeKindName =
         function
@@ -240,6 +311,64 @@ module internal NativeBuild =
         use stream = File.OpenRead path
         ContentHash.ofStream stream
 
+    // Project only immutable values. Arguments supply the actual object order; the plan's
+    // published/staged pairs and resolved ObjectFile inputs witness each argument's origin.
+    let private linkObservation state identity (published: LinkPlan) (linked: LinkPlan) start result =
+        let arguments, linker =
+            match start with
+            | Some (start: ProcessStartInfo) -> Seq.toList start.ArgumentList, start.FileName
+            | None -> linked.Arguments, linked.LinkerPath
+
+        let paths =
+            List.zip published.ObjectPaths linked.ObjectPaths
+            @ (published.NativeInputs
+               |> List.choose (fun input ->
+                   match input.Kind, input.Path with
+                   | ObjectFile, Some path ->
+                       let path = AbsolutePath.normalize path
+                       Some(path, path)
+                   | _ -> None))
+
+        let hash path = ContentHash.value (fileIdentity path)
+
+        let objects =
+            arguments
+            |> List.choose (fun argument ->
+                paths
+                |> List.tryFind (fun (_, linkedPath) -> String.Equals(argument, linkedPath, StringComparison.Ordinal))
+                |> Option.map (fun (publishedPath, linkedPath) ->
+                    { PublishedPath = publishedPath
+                      LinkedPath = linkedPath
+                      PublishedSha256 = hash publishedPath
+                      LinkedSha256 = hash linkedPath }))
+
+        { State = state
+          OutputPath = published.OutputPath
+          LinkedOutputPath = linked.OutputPath
+          CodegenIdentity = identity
+          Objects = objects
+          NativeInputs =
+            published.NativeInputs
+            |> List.map (fun input ->
+                { Dependency = input.Dependency
+                  Id = input.Id
+                  Kind = nativeKindName input.Kind
+                  Path = input.Path
+                  RecordedSha256 = ContentHash.value input.Identity
+                  CurrentSha256 = input.Path |> Option.map hash })
+          NativeOrder = published.NativeOrder |> List.map (sprintf "%A")
+          Arguments = arguments
+          LinkerPath = linker
+          LinkerSha256 = hash linker
+          ExitCode = result |> Option.map (fun (result: CapturedProcess) -> result.ExitCode)
+          StandardOutput = result |> Option.map _.StandardOutput
+          StandardError = result |> Option.map _.StandardError
+          ExecutableSha256 =
+            if (state = "completed" || state = "receipt-reused") && File.Exists linked.OutputPath then
+                Some(hash linked.OutputPath)
+            else
+                None }
+
     // True when `path` is a plain file whose SHA-256 is `expected`.
     let private fileHolds (path: string) (expected: ContentHash) =
         try
@@ -331,6 +460,7 @@ module internal NativeBuild =
         outputDirectory
         measure
         =
+        let observationScope = linkObservationScope.Value
         let started: QueryExecutor option ref = ref None
         // The request's executor: a compile host's retained executor of this workspace (T4.9), or a
         // request executor. Completion keeps the products a completed request reached.
@@ -367,6 +497,22 @@ module internal NativeBuild =
                     Loader.writeLock session.Snapshot |> ignore
 
                 let outputRoot = Path.GetFullPath(outputDirectory, session.Request.WorkingDirectory)
+
+                let observer =
+                    observationScope
+                    |> Option.bind (fun scope ->
+                        if
+                            BuildRequest.environmentComparer.Equals(scope.OutputRoot, outputRoot)
+                            && Interlocked.CompareExchange(&scope.Claimed.contents, 1, 0) = 0
+                        then
+                            Some scope.Record
+                        else
+                            None)
+
+                let recordLink state identity published linked start result =
+                    observer
+                    |> Option.iter (fun record ->
+                        record (fun () -> linkObservation state identity published linked start result))
 
                 let staging =
                     Path.Combine(
@@ -762,11 +908,13 @@ module internal NativeBuild =
                             |> Result.bind (fun stagedPlan ->
                                 let staged = LinkPlan.value stagedPlan
                                 let start = linkerStart linkRequest staged
+                                recordLink "launch" artifact.CodegenIdentity plan staged (Some start) None
 
                                 work.Queries.Measure(
                                     "link-execute",
                                     fun () ->
                                         let linked = ChildProcess.run linkRequest start
+                                        recordLink "completed" artifact.CodegenIdentity plan staged (Some start) (Some linked)
 
                                         if linked.ExitCode <> 0 then
                                             Error(
@@ -816,6 +964,7 @@ module internal NativeBuild =
                                         |> Result.mapError InfrastructureFailure
                                 ))
                             |> Result.bind (fun plan ->
+                                recordLink "plan" artifact.CodegenIdentity plan plan None None
                                 // Toolchain and SDK records outlive the link; objects', native
                                 // inputs' and payloads' end with it (PERF-PRODUCTS-001 R46).
                                 linkScope.Retain(
@@ -852,7 +1001,9 @@ module internal NativeBuild =
                                     | None -> None
 
                                 match receipt with
-                                | Some(store, key) when completedLink work store key outputRoot plan -> Ok()
+                                | Some(store, key) when completedLink work store key outputRoot plan ->
+                                    recordLink "receipt-reused" artifact.CodegenIdentity plan plan None None
+                                    Ok()
                                 | _ ->
                                     link plan
                                     |> Result.map (fun executable ->

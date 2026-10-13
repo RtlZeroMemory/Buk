@@ -246,6 +246,9 @@ module internal NativeSupport =
         let nativeObject = Path.Combine(directory, "probe.obj")
         File.WriteAllText(nativePath, native)
 
+        let hash path =
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes path)).ToLowerInvariant()
+
         let start =
             ProcessStartInfo(
                 Helpers.executableOnPath "clang.exe",
@@ -256,9 +259,27 @@ module internal NativeSupport =
         [ $"--target={triple}"; "-c"; nativePath; "-o"; nativeObject ]
         |> List.iter start.ArgumentList.Add
 
+        let compilerIdentity = hash start.FileName
         use compiler = Process.Start start
         let errors = compiler.StandardError.ReadToEnd()
         compiler.WaitForExit()
+        let compilerIdentityAfter = hash start.FileName
+
+        File.WriteAllText(
+            Path.Combine(directory, "native-c-command.json"),
+            JsonSerializer.Serialize(
+                {| tool = start.FileName
+                   toolSha256Before = compilerIdentity
+                   toolSha256After = compilerIdentityAfter
+                   arguments = Seq.toList start.ArgumentList
+                   exitCode = compiler.ExitCode
+                   stderr = errors
+                   objectSha256 = if File.Exists nativeObject then Some(hash nativeObject) else None |},
+                JsonSerializerOptions(WriteIndented = true)
+            )
+        )
+
+        Assert.Equal(compilerIdentity, compilerIdentityAfter)
         Assert.True(compiler.ExitCode = 0, errors)
         let nativeArchive = Path.Combine(directory, "probe.lib")
 
@@ -272,8 +293,26 @@ module internal NativeSupport =
         [ $"/out:{nativeArchive}"; nativeObject ]
         |> List.iter archiveStart.ArgumentList.Add
 
+        let archiveIdentity = hash archiveStart.FileName
         use archiver = Process.Start archiveStart
         let archiveError = archiver.StandardError.ReadToEnd()
         archiver.WaitForExit()
+        let archiveIdentityAfter = hash archiveStart.FileName
+
+        File.WriteAllText(
+            Path.Combine(directory, "native-archive-command.json"),
+            JsonSerializer.Serialize(
+                {| tool = archiveStart.FileName
+                   toolSha256Before = archiveIdentity
+                   toolSha256After = archiveIdentityAfter
+                   arguments = Seq.toList archiveStart.ArgumentList
+                   exitCode = archiver.ExitCode
+                   stderr = archiveError
+                   archiveSha256 = if File.Exists nativeArchive then Some(hash nativeArchive) else None |},
+                JsonSerializerOptions(WriteIndented = true)
+            )
+        )
+
+        Assert.Equal(archiveIdentity, archiveIdentityAfter)
         Assert.True(archiver.ExitCode = 0, archiveError)
         nativeObject, nativeArchive

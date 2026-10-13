@@ -2,7 +2,8 @@
 
 Member [BORROW-BASELINE-ORACLE-001](../../slices/BORROW-BASELINE-ORACLE-001.md)
 of BORROW-BASELINE-001. Base: `f542889c50698bcf42873b74bb2dd5ba39918eeb`.
-Current status: IMPLEMENTED, failed first focused run retained; no READY or final clearance.
+Current status: IMPLEMENTED, bounded attempts retained and L8 repair prepared;
+waiting for its host lease. No READY or final clearance.
 
 The production owner remains `src/Buk.Backend.Llvm/LlvmStorage.fs`. Oracle mode
 allocates a retained physical block with metadata outside usable bytes, two front
@@ -39,18 +40,27 @@ INT review must accept its bounded reservation/end proof. There is no Arena API
 implementation or source-run claim in this member.
 
 O09's provider/context injection is a REPAIR of missing test evidence against the
-existing captured-capability authentication invariant, not a NEW mechanism. Its
-producer experiment places the actual caller capability in a local fixed array,
-passes only its bounded mutable span pointer through ordinary
-`Reinterpret[C.Void]` to an audited native function, then calls ordinary
-`Box.Create(in: capabilities[0])`. The native function corrupts provider=0,
-context=0, a wrong-ABI table, or a valid-ABI table with no operation. It neither
-allocates nor redirects storage. LlvmStorage's existing
-`authenticatedAllocatorProvider` and `allocatorOperation` remain the owners.
-Source admission, actual indirect guard reach and paired trap outcomes are
-unresolved until execution; a missing fixture or a source assertion supplies no
-unproducible conclusion. Invalid nonzero context pointers retain their prior
-unsafe ABI behavior; this member does not create stronger authentication semantics.
+existing captured-capability authentication invariant. The rejected array recipe
+remains historical evidence below. Its prepared successor creates an ordinary
+`Shared[Cell]` with a one-byte fixed-array payload and passes that payload's existing
+`AsSpan().AsPointer().Reinterpret[C.Void]()` route to an audited native fixture.
+`AbiPlan` assigns the payload offset 32 after four i64 header words; `LlvmTypes`
+materializes those fields. Native code corrupts only the captured provider/context
+metadata: provider=0, context=0, wrong table ABI, or a table with no reclaim
+operation. `Shared.Release` reaches `LlvmCleanup.freeShared`, which loads the
+existing provider/context fields and calls LlvmStorage's `allocatorReclaim` through
+`authenticatedAllocatorProvider` and `allocatorOperation`. No Allocator is copied
+or moved and no storage algorithm is implemented in C. Source admission, actual
+guard reach and paired trap103 remain unexecuted obligations. Invalid nonzero
+context pointers retain their prior unsafe ABI behavior.
+
+The prepared O11 fixture obtains the same real captured System provider and calls
+its actual resize function with null backing, old size zero, new size eight and
+alignment one. `LlvmStorage.emitSystemAllocator` owns the missing-backing branch,
+allocation count and reclaim count. Native code writes/reads the successful
+allocation, reclaims it through that actual provider, and then ordinary Shared
+cleanup releases the control block. It requires paired42 with the existing root
+outstanding-balance check intact; no new outcome is claimed yet.
 
 The first L2 focus on source commit `2e4654327295546ace3440da150daae310ae5a6e`
 and actual tree `90bb53f74090a874e1ef92e976ea59cbba85cae5` counted 50 TRX rows:
@@ -78,8 +88,7 @@ they show. A marker with a different exit fails marker coherence. The separate
 c1 read-through control still requires its exact ordinary baseline and caught
 oracle outcome. C33 semantics are unchanged.
 
-L5 preparation is compiler-free and unexecuted. Its bounded selection has fourteen
-expected TRX rows: four repaired captured-capability fixtures, the repaired c1
+The accepted L5 selection had fourteen expected TRX rows: four repaired captured-capability fixtures, the repaired c1
 read-through control, both original c1/c3 observations, three payload/guard writes,
 one stale resize write, two duplicate/unknown retirements, and one region-end
 test. The last seven rows tighten historical exit-only assertions to the exact
@@ -119,6 +128,33 @@ observations do not clear C33 or replace the separately required controls.
 
 The distinct H08 faulty image and fresh normal-image restoration require a
 separate later lease; no complete-control or READY claim is made here.
+
+L8 is queued for exactly 27 rows: 26 affected acceptance rows and one new scoped
+observer regression. The acceptance selection is the four O09 fixtures, c1-read,
+one new O11 null-resize case, and twenty existing rows with missing or incomplete
+per-program object identities. The original thirteen gaps are request-mode1,
+Scratch exits9, outstanding-balance1, caller-owned1 and c1-safe1. A compiler-free
+audit found seven additional incomplete L2 records: alignment2, bounds/growth3,
+Shared/Weak closure1 and fatal-trap1. Each of those historical observations pinned
+only the root object while its retained private directory contains both root and
+dependency objects. Their original bytes/hashes are unchanged; current inventory
+does not retroactively establish before/after identities or actual link order.
+The coherent repair records both mode outcomes before exit assertions, actual
+executed source/LLVM/manifest bytes and mode anchors. NativeBuild now has an
+internal opt-in observation scope, captured once by one request to its explicit
+output root. It snapshots canonical plan order, real staged start arguments,
+published/staged object paths and hashes, resolved native inputs/order, linker
+identity, completion and receipt reuse as distinct facts. Object order comes from
+those actual arguments and canonical inputs. There is no public BuildArtifact
+field, alternate link route or directory-sort inference. Absent observers do no
+extra hashing/IO; callback/snapshot failures return separately after the action
+without replacing its result or exception. The scope restores in finally and
+uses the execution context plus a single-claim output binding to isolate nested
+and concurrent requests. The new fact constructs a genuine concurrent observed
+and unobserved sibling, a nested scope whose action throws, and a callback that
+fails before a real link which must still complete. It records link proof only,
+without claiming a native program cleanup outcome.
+No format, build, test or native execution has occurred for this preparation.
 
 Executed successful evidence includes raw free/read 42 versus221, native same-owner
 region/end 42 and ended creator221, region stale-write125 with the exact marker,
