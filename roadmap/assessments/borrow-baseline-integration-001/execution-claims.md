@@ -94,3 +94,18 @@ Native25/9/16 remains failed/open independently of collection success and outer
 harness1/0/1. C33, Join(a), SEM174/p-let debt, C05/C20 reach and MIR051 remain
 unchanged. The strict publication adapter needs dedicated independent TierC
 review; no member result or source-only join supplies S3 clearance.
+
+## First I3 failed interaction
+
+[First I3 portable evidence](i3-first-results.json) retains actual97 attempted,
+69 passed,28 failed and0 skipped on clean09f727df/treeaf4afb, full authentic
+TRX/log and all three full C28 negative captures. Source,128 loaded images,
+38 selected CLI images,402 pinned inputs and sole canonical compound-input
+metadata remained stable. Nine C28 and16 policy assertions passed on that
+exact source; the failed ledger/consumer boundary remains open. Existing
+compiler-free harness-test passed with71 architecture rejection cases and one
+reported Administrator symlink fixture skip. Root accepted explicit RELEASE.
+A coherent shared-kind/sole-join route repair and new ledger/consumer lease
+are required. This failed run is never projected to replay, soundness, review,
+S3 or sprint-completion clearance. Original38 historical observations and
+failed native25 raw records remain unchanged.

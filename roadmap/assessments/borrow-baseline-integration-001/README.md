@@ -44,5 +44,12 @@ The [combined join](census-join-provenance.json) preserves original records,
 raw artifacts and failed replay identities while adding named member inputs.
 The combined provisional source inventory is549 rows/279 cases/385 open/164
 non-census, distinct from frozen513/229/349/164 and actual replay counts.
-[I3](i3-request.md) is root-accepted queued/no GO; its97-row focus and existing
-harness selftests remain unexecuted. No subsequent member merge is authorized.
+[I3](i3-request.md)'s first authorized focus failed: actual97 attempted,
+69 passed and28 failed, zero skipped, at clean09f727df/treeaf4afb. The
+[whole first-run packet](i3-first-results.json) preserves stable source/images,
+402 inputs, authentic TRX/log and all three complete C28 negative captures.
+The compiler-free harness selftests passed with their reported Administrator
+symlink fixture skip. I3 is released. The shared evidence-kind consumer and
+eight missing joined reproduction commands require repair and a new leased
+ledger/consumer selection; no overall qualification or subsequent merge is
+authorized.

@@ -247,6 +247,43 @@ independent review remain post-PERF-PARALLEL-001.
 
 ## CENSUS merge and compiler-free combined join
 
+### First I3 failure and retained identity
+
+The [first I3 packet](i3-first-results.json) is authentic failed evidence, not
+clearance. Executable source was
+`09f727df62755db67308bcdec9c70d7324be0737`, actual tree
+`af4afb769b6e9d35f716f7c9a1dcf39ab3576281`; loaded IL compiler SHA-256
+`25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15`,
+test assembly `e222e0d9d73ca0041005dd51c403a6ed77fd6b7a721297b71467bcdaad9b0550`,
+driver `ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1`.
+Separate selected CLI compiler remained `4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba`,
+CLI host `0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7`.
+Actual Production, source-pin environment and both unset parity flags are
+retained with128 test images,38 CLI images and402 inputs before/after focus
+and after harness. Sole canonical metadata before/after is byte-identical.
+
+Ordinary `build -UserCompiler` passed after automatic required initialization;
+no `-Full`. Focus actual97 attempted/69 passed/28 failed/0 skipped, authentic
+TRX SHA-256 `798014bc28e0609b4080798d6a71811f1ff44683f5a34cf5c26fcbfe466710f8`.
+The generic anchor sibling is XML/TRX, while the collection consumer parses
+every payload as JSON before checking its replay schema. Eight joined SOLVER
+production test-method cases also have null reproduction commands: the join
+looked up observations by method-case key while the member used separate raw
+case keys. These are shared evidence-consumer and metadata-producer defects,
+without a compiler/verdict change. Root authorized a mandatory closed shared
+evidence-kind distinction with deletion/mismatch negatives and eight bounded
+method reproduction commands. Original member packets remain immutable.
+
+The same-candidate compiler-free `harness-test` passed, including71 architecture
+rejection cases and the existing reported Administrator symlink fixture skip.
+Its fixture receipts/publications are isolated selftest data, not INT receipts
+or publication. I3 was explicitly released after heavy processes ended. The
+71 copied public artifacts preserve whole TRX/log/identities and all three
+complete C28 negative captures; copied project manifests/locks are .snapshot
+files, retaining bytes/hashes/source tuples. Nine C28 and16 policy assertions
+passed on this exact tuple; the failed ledger/consumer selection stays open.
+No retry or next member merge is authorized until a new root GO.
+
 Root authorized only exact frozen CENSUS after I1/I2. INT verified its clean
 branch/object/tree and public L6c packet SHA-256
 `c11c832506a12dd5b3ac4648e2f91eceb51f27a932aeac3bbbc05227acff4c9e`.
