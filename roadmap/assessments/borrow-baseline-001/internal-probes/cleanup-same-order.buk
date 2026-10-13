@@ -1,0 +1,21 @@
+// expect-verdict: unsupported retained internal/stage obligation awaiting current replay
+// Transcribed from the owning stub; historical and current evidence stay separate.
+module Main;
+
+@must_drop struct Token { Value: i32; @cleanup func Close(take self) { return; } }
+
+func Consume(take first: Token, take second: Token)
+{
+    use x = take first;
+    use y = take second;
+}
+
+func Flag(): bool { return true; }
+
+export func Main(): i32
+{
+    use a = Token { Value: 40 };
+    use b = Token { Value: 2 };
+    if Flag() { Consume(take a, take b); } else { Consume(take a, take b); }
+    return 42;
+}

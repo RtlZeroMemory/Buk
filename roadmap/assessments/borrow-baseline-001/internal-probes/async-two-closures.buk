@@ -1,0 +1,30 @@
+// expect-verdict: unsupported retained internal/stage obligation awaiting current replay
+// deps: Std.Kernel, Std.Runtime
+// Transcribed from the owning stub; historical and current evidence stay separate.
+// PERF-IDENTITY-001 T4.5: locals are numbered per function, so the outer and inner Suspending
+// functions, the closures and the defer thunk share local numbers; a frame, capture or cleanup
+// table keyed by the local alone would mix them across the two awaits.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+type Work = func(): i32;
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Step[C](runtime: Runtime[C], weight: i32): i32
+{
+    var total = weight + 3;
+    let first: Work = [copy weight] || weight + 1;
+    defer { total = 0; }
+    await runtime.Yield();
+    let second: Work = [copy weight] || weight * 2;
+    await runtime.Yield();
+    return first() + second() + total;
+}
+func Outer[C](runtime: Runtime[C], weight: i32): i32
+{
+    let doubled = weight + weight;
+    let half = await Step(runtime, doubled - weight);
+    return half;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Outer(runtime, 6), in: storage) catch { _ => 0, };
+}

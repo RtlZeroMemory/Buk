@@ -1,0 +1,51 @@
+# BORROW-BASELINE-CENSUS-001: retained census and safe mark policy
+
+| Field | Value |
+| --- | --- |
+| Parent | [BORROW-BASELINE-001](BORROW-BASELINE-001.md), T1.1 and T1.3 |
+| Base | `f542889c50698bcf42873b74bb2dd5ba39918eeb` |
+| Tier | C |
+| Status | provisional implementation; final baseline depends on PERF-PARALLEL-001 |
+| Authority | Coordinator BR8–BR16; sole census/policy writer in this worktree |
+
+The member supplies one checked [census](../assessments/borrow-baseline-001/census.json),
+its [consumer contract](../assessments/borrow-baseline-001/census-contract.md),
+reconciliation tests and the two-class mark ban. It changes no compiler verdict.
+The [completion matrix](../assessments/borrow-baseline-001/completion-matrix.md)
+retains each local delivery and each unresolved acceptance obligation.
+
+The census retains all 445 preparation provenance links. Historical source
+categories remain distinct from current diagnoses. Genuine historical
+soundness/internal-error/false-rejection sources enter open candidate
+accounting; documentary debt and delegation records have an explicit
+non-census applicability reason. Independent baseline obligations include raw
+C04/C05, C05/C20 experiments, C33, all thirteen C34 members and DIAG-003 item13,
+all sixteen unavailable fallible Join paths and the plan's precision sources.
+Original bodies, corrected successors, test methods and reconstructed inputs
+remain distinct. A disappeared mark or missing historical file is no clearance.
+
+The matrix runner projects inputs through its existing discovery, header and
+hash owners without compiling. The ledger test reuses that projection and
+`Corpus.parse/headerFile`; it does not define another matrix grammar or checker.
+The test detects missing source rows, stubs and pins, changed hashes/oracles,
+unlinked applicability, unjustified shrinkage, unsound residual/ejection
+partitions, and stale execution identities. Ledger-only edits select the tests.
+
+`Read-CaseHeader` permits only false-rejection and wrong-diagnostic marks,
+each with an ordinary diagnostic ID and a reason. Actual wrong-code and
+internal-error classification, failure policy and historical snapshot support
+remain active. Compiler-free selftests cover refused classes, malformed and
+duplicate allowed marks, CRLF/LF, header boundaries, actual fault detection and
+stale-marker detection.
+
+Reconstructed internal and fallible probes live in the assessment, outside the
+live matrix sample, because Sprint 1 must record current invariant failures
+without converting them into tolerated live marks. Each reconstruction is
+identified independently of an unavailable historical body. Source-free and
+every-failure-edge adjudication remain explicit obligations. Confirmed inexact
+Join(a) publication invokes the accepted plan's priority/split rule before any
+verdict change. C33 remains contract-unsound after oracle non-detection.
+
+The provisional checkpoint requires compiled focused tests and `check` under
+coordinator host leases. Final re-anchoring, merged observations/counts,
+independent reviews, S3 and publication belong to post-performance integration.

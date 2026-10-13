@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported historical Join sibling reconstruction awaiting baseline adjudication
+// Reconstructed sibling; unavailable tk bodies are retained separately in the ledger.
+module Main;
+enum A { X }
+enum B { Y }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Keep[T](take p: T) { _ = p; return; }
+func Save[E](v: i32, take p: E): i32 fails A | E { if v == 0 { fail p; } let held = p; return try FA(v); }
+export func Main(): i32 { return Save(1, B.Y) catch { _ => 42, }; }

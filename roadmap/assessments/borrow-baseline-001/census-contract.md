@@ -1,0 +1,79 @@
+# Borrow baseline census contract
+
+`census.json` is the sole checked ledger. Schema `buk.borrow-baseline-census.v1`
+retains one `rows[]` entry per documentary/source obligation, even when several
+entries reference the same `cases[]` input. Repository IDs use forward slashes
+and ordinal spelling. The preparation's 445 provenance records remain verbatim
+in each row's `sourceRecord`; added claim/stub obligations have their own keys.
+
+Each row has `id`, `sourceKey`, `sourceRecord`, `censusKind`, `rowKind`,
+`caseRefs[]`, `historicalPins[]`, `contractArgument` (null or canonical `path`,
+`section`, `text`), `unsafeTwinRefs[]`, `partition`, `owner`, `mechanism`,
+`openGaps[]`, `status`, `observations[]` and `shrinkage` (null or review record).
+`applicability` distinguishes pending or linked census obligations from
+documentary non-census records, with explicit `censusRefs` and a reason.
+Historical WC/IE/FR and known-FR residual sources remain open candidates until
+current evidence supports their disposition. Counts distinguish source rows,
+candidate obligations and shared canonical inputs; historical classifications
+are never reported as current diagnoses.
+Partitions are `programme-owned`, `residual`, `shrinkage`, `unassigned`.
+Status is `open`, `adjudicated` or `ejected`; ejected rows retain their programme
+owner and re-entry condition. Open rows count in their partition. Mechanisms
+name `REPAIR`, `NEW` or `unresolved`, a rationale, trigger and Std impact.
+No unresolved mechanism becomes a final residual.
+
+Canonical cases have `id`, `kind`, `path`, `variant`, `inputSha256`, `sourceSha256`,
+`header` and `reproductionCommand`. The existing matrix discovery/header/hash
+owner projects matrix and standalone probe cases; `Corpus.parse/headerFile`
+owns corpus oracles. A test-method case instead names an exact existing method
+and source hash. `historicalPins` preserve unavailable private paths separately
+from reconstructed successor cases. Neither a pin nor a source assertion is
+executed evidence.
+
+Consumers (ORACLE/SOLVER/INT) supply a row's `observations[]` entry:
+
+```json
+{
+  "phase": "provisional",
+  "anchorId": "executed-evidence-anchor-id",
+  "caseId": "canonical-case-id",
+  "inputSha256": "64 lower-case hex",
+  "tree": "40 lower-case hex",
+  "compilerSha256": "64 lower-case hex",
+  "assemblySha256": "64 lower-case hex",
+  "driverSha256": "64 lower-case hex",
+  "verificationPolicy": "Production",
+  "route": "raw-contract|source|source-free|native",
+  "command": "exact harness command",
+  "outcome": "accepted|rejected|internal-error|throw|non-detection|producible|unproducible|unresolved",
+  "diagnosticIds": [],
+  "stage": null,
+  "exitCode": null,
+  "evidencePath": ".buk/...",
+  "classificationArgument": null
+}
+```
+
+Use `phase: post-performance` only after the coordinator re-anchors the final
+baseline. A production experiment's `unproducible` conclusion requires an
+affirmative `classificationArgument` naming producer/phase evidence. Actual
+internal errors require diagnostic IDs; verifier-tripwire and template-stage
+obligations retain null historical IDs with a reason. C33 remains
+contract-unsound after `non-detection`. C04 records today's throw. FALLIBLE
+Join(a) remains suspected until replay establishes every failure-path fact;
+a confirmed inexact disposition is reported before any compiler change.
+
+Observations bind their exact case input and compiler/assembly/driver identities.
+The top-level `evidenceAnchors[]` names each executed identity tuple and pins
+`evidencePath` with `evidenceSha256`; the validator compares every observation
+to its anchor and the existing evidence file. Initially no execution anchor
+exists. Missing anchors cannot certify an observation.
+Changed inputs cannot reuse evidence. `openGaps` are explicit acceptance debts,
+including missing pins, arguments, twins, execution and post-performance
+refresh. No mark, absent file or clean oracle run supplies clearance.
+
+The ledger tests re-derive documentary keys, live marks, stub membership, pin
+hashes and headers. They reject missing/duplicate records, stale inputs/oracles,
+unreviewed shrinkage and invalid partitions. Tests of injected mutations cover
+the negative and boundary matrix. Final baseline adjudication, reviews and S3
+remain with post-performance integration.
