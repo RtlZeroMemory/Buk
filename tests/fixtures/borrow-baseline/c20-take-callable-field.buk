@@ -1,0 +1,6 @@
+// C20 sibling producer: a taken callable field has a canonical place rollback action.
+module Main;
+type Work = func take(): i32 suspends;
+struct Holder { Work: Work; }
+func Run(take holder: Holder): i32 { return await holder.Work(); }
+export func Main(): i32 { return 42; }

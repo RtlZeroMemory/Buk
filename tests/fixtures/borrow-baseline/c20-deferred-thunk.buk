@@ -1,0 +1,10 @@
+// C20 control: a deferred thunk exposes its captured Change access at registration.
+module Main;
+struct Cell { Value: i32; }
+interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }
+func Run(waiter: erased Waiter, change target: Cell): i32
+{
+    defer { target.Value = 7; }
+    return await waiter.Wait();
+}
+export func Main(): i32 { return 42; }
