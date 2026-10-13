@@ -406,8 +406,14 @@ type internal CompilerSession
             | Error _ ->
                 // Keep the original demand/accounting envelope over semantic preparation,
                 // but neither retain nor replay a native artifact without image authority.
+                // This emit runs outside Evaluate, so it owns the same cancellation
+                // conversion the query path performs.
                 query "ObjectFileInput:Main@unqualified-native" this.VerifiedCodegenUnit EmissionPlan.inputFingerprint
-                |> Result.bind emit)
+                |> Result.bind (fun unit ->
+                    try
+                        emit unit
+                    with :? System.OperationCanceledException when cancellation.IsCancellationRequested ->
+                        Error CompilationCancelled))
 
     // The public projection pipeline over the package's prepared imports, with one projection
     // entry point: the interface itself, or the interface with its emitted symbol table.

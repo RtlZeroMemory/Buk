@@ -828,12 +828,28 @@ type NativeImageTests() =
 
                 use _ = restore
 
-                let caught = Record.Exception(fun () -> build memo "case-cache" |> ignore)
+                let outcome =
+                    NativeImageTests.ConsumerBuild(
+                        memo,
+                        NativeImageTests.ConsumerRequest(root, "case-cache", true, []),
+                        root
+                    )
 
                 printfn "SITES-%s:%s" mode (String.concat "," sites)
-                caught
+                sites, outcome
 
-            Assert.Same(failure, thrown)
+            // The build converts the observer's exception once into its
+            // ordinary infrastructure failure naming the exact exception, and
+            // the recorded single leaf-emit site proves no fresh rerun.
+            let thrownSites, thrownOutcome = thrown
+            Assert.Equal(1, thrownSites |> Seq.filter ((=) "leaf-emit") |> Seq.length)
+
+            match thrownOutcome with
+            | Error(InfrastructureFailure message, _) ->
+                Assert.StartsWith("CMP001 System.IO.IOException: consumer observer failure", message)
+                Assert.Contains("CompilerBuildIdentity.nativeCurrent", message)
+            | _ -> failwith "unexpected thrown build outcome"
+
             Assert.Equal(0, NativeImageTests.ConsumerEntries(root, "case-cache"))
             // The gate and scope released: the same memo builds cleanly after.
             let artifact, work = build memo "case-cache"
@@ -1100,6 +1116,10 @@ type NativeImageTests() =
                        Work = work.RequestWorkTotal "mir-work"
                        Emit = dispositions work "Emit:"
                        Executable = dispositions work "ExecutableCompilation:"
+                       Failed =
+                        work.Records()
+                        |> List.filter (fun row -> row.Disposition = CacheDisposition.FailedRun)
+                        |> List.length
                        BindHit = dispositions work "Bind:" |> List.contains CacheDisposition.Hit
                        Sites = List.ofSeq sites
                        Poisoned = poisoned () |}
@@ -1131,18 +1151,25 @@ type NativeImageTests() =
             Assert.Equal(oracleFirst.Hash, second.Hash)
             Assert.Equal(oracleFirst.Work, second.Work)
 
+            // Root binding runs on the per-build session executor, so the
+            // strict semantic-sibling Hit claim is carried by the library
+            // modes (same executor across demands). Here the physical
+            // refusal must leave the semantic Bind disposition and the
+            // failure count exactly as the unpoisoned oracle left them.
+            Assert.Equal(oracleSecond.BindHit, second.BindHit)
+            Assert.Equal(oracleSecond.Failed, second.Failed)
+            Assert.Equal(0, second.Failed)
+
             match mode with
             | "driver-publish" ->
                 Assert.Equal(expect 1 0, first.Poisoned)
                 Assert.Equal(expect 1L 2L, second.Emissions)
                 Assert.DoesNotContain(CacheDisposition.Hit, second.Emit)
-                Assert.True second.BindHit
             | "driver-current" ->
                 Assert.Equal(expect 1 0, first.Poisoned)
                 Assert.Equal(expect 1 0, second.Poisoned)
                 Assert.Equal(expect 1L 2L, second.Emissions)
                 Assert.DoesNotContain(CacheDisposition.Hit, second.Emit)
-                Assert.True second.BindHit
             | "executable-publish" ->
                 Assert.Equal(expect 1 0, first.Poisoned)
                 Assert.Equal(expect 0L 2L, second.Emissions)
@@ -1150,8 +1177,6 @@ type NativeImageTests() =
 
                 if qualified then
                     Assert.Contains(CacheDisposition.Hit, second.Emit)
-
-                Assert.True second.BindHit
             | _ ->
                 Assert.Equal(expect 1 0, second.Poisoned)
                 Assert.Equal(expect 0L 2L, second.Emissions)
@@ -1206,10 +1231,15 @@ type NativeImageTests() =
                     use _ = restore
                     let artifact = session.ObjectFile() |> Helpers.get
 
-                    let hits =
+                    // The physical ObjectFile product and the semantic
+                    // ObjectFileInput envelope are distinct queries: under
+                    // refusal only the envelope may hit.
+                    let hit prefix =
                         session.Queries.Records()
-                        |> List.filter (fun row -> row.Key.StartsWith("ObjectFile:", StringComparison.Ordinal))
+                        |> List.filter (fun row -> row.Key.StartsWith(prefix, StringComparison.Ordinal))
                         |> List.exists (fun row -> row.Disposition = CacheDisposition.Hit)
+
+                    let hits = hit "ObjectFile:", hit "ObjectFileInput:"
 
                     identityOf artifact, hits, List.ofSeq sites, poisoned ()
 
@@ -1220,7 +1250,8 @@ type NativeImageTests() =
 
             let oracleFirst, oracleSecond = demandTwice None None
             Assert.Equal(oracle, oracleFirst |> (fun (identity, _, _, _) -> identity))
-            Assert.Equal(qualified, oracleSecond |> (fun (_, hits, _, _) -> hits))
+            Assert.Equal(qualified, oracleSecond |> (fun (_, (physical, _), _, _) -> physical))
+            Assert.Equal(not qualified, oracleSecond |> (fun (_, (_, input), _, _) -> input))
 
             let poisonFirst, poisonSecond, firstFires, secondFires =
                 match mode with
@@ -1235,7 +1266,8 @@ type NativeImageTests() =
             printfn "SITES-%s-2:%s" mode (String.concat "," secondSites)
             Assert.Equal(oracle, firstIdentity)
             Assert.Equal(oracle, secondIdentity)
-            Assert.False secondHits
+            Assert.False(fst secondHits)
+            Assert.Equal(not qualified, snd secondHits)
             Assert.Equal(expect (if poisonFirst.IsSome then 1 else 0) (if firstFires then 1 else 0), firstPoisoned)
 
             Assert.Equal(expect (if poisonSecond.IsSome then 1 else 0) (if secondFires then 1 else 0), secondPoisoned)
@@ -1528,6 +1560,7 @@ type NativeImageTests() =
             | "throw" ->
                 match waiterOutcome with
                 | Error problem -> Assert.Same(failure, problem)
+                | Ok(Error(InfrastructureFailure message)) -> Assert.Contains("after-wait observer failure", message)
                 | Ok _ when not qualified -> ()
                 | Ok _ -> failwith "throwing after-wait observer was swallowed"
 
