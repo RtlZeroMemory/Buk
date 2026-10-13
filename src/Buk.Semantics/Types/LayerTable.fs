@@ -13,7 +13,10 @@
 // Identities a discarded frame allocated stay consumed: the cursor is not rewound, so no
 // identity is ever reused by a different entity, and a store left outside the journal can only
 // keep an unreachable entry. Sprint 5 implements the same frame contract with isolated
-// per-body layers merged through the same commit.
+// per-body layers merged through the same commit: `LayerScope.Fork` is that isolation
+// primitive (each registered store forked in registration order at the same locator,
+// detach-on-write, child stores rebound), so a worker's logged writes replay into the
+// canonical scope exactly as a kept body product's do.
 // Retained ordinary bodies and the explicit re-commit observer use a commit-only body frame
 // that records the touch sequence (R67). One-shot production binding opens no such frame:
 // in order, every keyed overlay entry the body creates and every one it reads past the frozen
@@ -93,12 +96,18 @@ type ILayerStore =
     /// The store held under `key` (a map of stores), when present.
     abstract Child: key: obj -> ILayerStore option
     abstract Replay: write: LayerWrite * translate: (obj -> obj) -> unit
+    /// A private counterpart of this store registered in `scope` (T5.2): it starts from this
+    /// store's current contents and detaches on its first write, so a worker binding against
+    /// the fork never writes the canonical store. Values are shared under the same law as
+    /// `Share`; an owner of mutable values clones them at its own fork boundary.
+    abstract ForkShell: scope: LayerScope -> ILayerStore
+    /// Replaces the child stores this store holds with their forked counterparts.
+    abstract RebindForks: forkOf: (ILayerStore -> ILayerStore) -> unit
 
 /// One keyed overlay entry: the identities it claims and the entries its creation created or
 /// read, in order, and (when the scope logs writes) the store writes its creation made. Its
 /// primary identity is its first claim.
-[<AllowNullLiteral>]
-type OverlayEntry(key: OverlayKey) =
+and [<AllowNullLiteral>] OverlayEntry(key: OverlayKey) =
     member _.Key = key
     member val Events = ResizeArray<OverlayEvent>()
 
@@ -110,8 +119,7 @@ and OverlayEvent =
 
 /// The frames of one package binding. Writes made while a speculative frame is open are
 /// journaled and undone when the frame is discarded; committed frames keep their writes.
-[<AllowNullLiteral>]
-type LayerScope() =
+and [<AllowNullLiteral>] LayerScope() =
     let frames = Stack<ResizeArray<unit -> unit>>()
     let entries = Dictionary<IdentityClaim, OverlayEntry>()
 
@@ -122,6 +130,7 @@ type LayerScope() =
     let touched = HashSet<OverlayEntry>(HashIdentity.Reference)
     let created = ResizeArray<OverlayEntry>()
     let stores = ResizeArray<ILayerStore>()
+    let forks = Dictionary<ILayerStore, ILayerStore>(HashIdentity.Reference)
     let mutable frontier: SemanticContext option = None
     let mutable importFrontier: SemanticContext option = None
     let mutable body: ResizeArray<OverlayEvent> = null
@@ -427,6 +436,70 @@ type LayerScope() =
         finally
             this.Discard()
 
+    /// Initializes a fresh scope as this scope's fork (see `Fork`): the same frontiers and
+    /// entry registries, and the canonical-to-private store map its owners rebuild from.
+    member internal _.InitializeFork
+        (
+            sourceFrontier: SemanticContext option,
+            sourceImports: SemanticContext option,
+            sourceLogWrites: bool,
+            map: Dictionary<ILayerStore, ILayerStore>,
+            sourceEntries: Dictionary<IdentityClaim, OverlayEntry>,
+            sourceDerived: Dictionary<string * IdentityClaim list, OverlayEntry>
+        ) =
+        frontier <- sourceFrontier
+        importFrontier <- sourceImports
+        logWrites <- sourceLogWrites
+
+        for KeyValue(store, shell) in map do
+            forks[store] <- shell
+
+        for KeyValue(claim, entry) in sourceEntries do
+            entries[claim] <- entry
+
+        for KeyValue(key, entry) in sourceDerived do
+            derived[key] <- entry
+
+    /// An isolated per-body layer over this scope's stores as they stand (T5.2): every
+    /// registered store is forked in registration order, so a logged write's root locator
+    /// names the same store in both scopes and the canonical merge can replay it. Child
+    /// stores are rebound to their forks. The fork is private scratch: it is discarded
+    /// after its body's commit, and this scope is not written while a fork is live.
+    member this.Fork() =
+        let forked = LayerScope()
+        let map = Dictionary<ILayerStore, ILayerStore>(HashIdentity.Reference)
+        let shells = ResizeArray<ILayerStore>()
+
+        for store in stores do
+            let shell = store.ForkShell forked
+            map[store] <- shell
+            shells.Add shell
+
+        let rec forkOf (store: ILayerStore) =
+            match map.TryGetValue store with
+            | true, shell -> shell
+            | _ ->
+                let shell = forked.Detached(fun () -> store.ForkShell forked)
+                map[store] <- shell
+                shell.RebindForks forkOf
+                shell
+
+        for shell in shells do
+            shell.RebindForks forkOf
+
+        forked.InitializeFork(frontier, importFrontier, logWrites, map, entries, derived)
+        forked
+
+    /// The private counterpart of a canonical store in this forked scope.
+    member _.ForkOf(store: ILayerStore) =
+        match forks.TryGetValue store with
+        | true, shell -> shell
+        | _ -> invalidOp "BND005 a forked scope does not hold a counterpart of this store"
+
+    /// The private counterpart of a canonical store, at its concrete store type.
+    member this.Forked<'Store when 'Store :> ILayerStore>(store: 'Store) : 'Store =
+        unbox<'Store> (box (this.ForkOf store))
+
 /// Immutable dictionary backing shared by import layers. The owning store freezes its table
 /// and detaches before its next write; callers cannot recover a mutable dictionary.
 type FrozenLayerMap<'K, 'V when 'K: equality> internal (table: Dictionary<'K, 'V>) =
@@ -471,6 +544,36 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
     member _.Share() =
         shared <- true
         FrozenLayerMap table
+
+    /// Marks this fork's backing shared with its canonical store: the first write detaches it.
+    member internal _.DetachOnWrite() = shared <- true
+
+    /// Carries the canonical store's output/journal flags onto its fork.
+    member internal _.AdoptForkFlags(sourceOwned: bool, sourceJournaled: bool) =
+        owned <- sourceOwned
+        journaled <- sourceJournaled
+
+    /// The private counterpart of this map in `newScope` (see ILayerStore.ForkShell). When
+    /// the map holds child stores, `RebindForks` replaces them before the fork is used.
+    member _.Fork(newScope: LayerScope) =
+        let copy = LayerMap<'K, 'V>(newScope, table)
+        copy.DetachOnWrite()
+        copy.AdoptForkFlags(owned, journaled)
+        copy
+
+    /// Replaces the child stores this fork holds with their own forks, at their child
+    /// locators under this fork (see ILayerStore.RebindForks).
+    member _.RebindForks(forkOf: ILayerStore -> ILayerStore) =
+        if holdsStores then
+            let rebound = Dictionary<'K, 'V>(table.Comparer)
+
+            for KeyValue(key, value) in table do
+                let child = forkOf (box value :?> ILayerStore)
+                child.Locator <- ChildStore(locator, box key)
+                rebound[key] <- unbox<'V> (box child)
+
+            table <- rebound
+            shared <- false
 
     /// Marks the map a body-owned output (see ILayerStore).
     member this.Owned() =
@@ -607,6 +710,9 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
                 mutation.Apply (box table[unbox<'K> (translate key)]) (translate value)
             | _ -> invalidOp $"BND005 a replayed write does not fit {(this :> ILayerStore).Describe}"
 
+        member this.ForkShell(newScope) = this.Fork newScope :> ILayerStore
+        member this.RebindForks forkOf = this.RebindForks forkOf
+
     interface IReadOnlyDictionary<'K, 'V> with
         member _.Count = table.Count
         member _.Keys = table.Keys
@@ -639,6 +745,16 @@ type LayerSet<'T when 'T: equality>(scope: LayerScope, table: HashSet<'T>, _regi
     member this.Owned() =
         owned <- true
         this
+
+    /// Carries the canonical store's output flag onto its fork.
+    member internal _.AdoptForkFlags(sourceOwned: bool) = owned <- sourceOwned
+
+    /// The private counterpart of this set in `newScope`: an eager copy of its members
+    /// (sets have no detach-on-write backing).
+    member _.Fork(newScope: LayerScope) =
+        let copy = LayerSet<'T>(newScope, HashSet<'T>(table, table.Comparer))
+        copy.AdoptForkFlags owned
+        copy
 
     member _.Count = table.Count
     member _.Contains value = table.Contains value
@@ -680,6 +796,9 @@ type LayerSet<'T when 'T: equality>(scope: LayerScope, table: HashSet<'T>, _regi
             | SetRemove(_, value) -> this.Remove(unbox<'T> (translate value)) |> ignore
             | _ -> invalidOp $"BND005 a replayed write does not fit {(this :> ILayerStore).Describe}"
 
+        member this.ForkShell(newScope) = this.Fork newScope :> ILayerStore
+        member _.RebindForks _ = ()
+
     interface IEnumerable<'T> with
         member _.GetEnumerator() =
             (table :> IEnumerable<_>).GetEnumerator()
@@ -720,6 +839,19 @@ type LayerList<'T>(scope: LayerScope, items: ResizeArray<'T>, _registered: unit)
     member _.Share() =
         shared <- true
         FrozenLayerList items
+
+    /// Marks this fork's backing shared with its canonical store: the first write detaches it.
+    member internal _.DetachOnWrite() = shared <- true
+
+    /// Carries the canonical store's output flag onto its fork.
+    member internal _.AdoptForkFlags(sourceOwned: bool) = owned <- sourceOwned
+
+    /// The private counterpart of this list in `newScope` (see ILayerStore.ForkShell).
+    member _.Fork(newScope: LayerScope) =
+        let copy = LayerList<'T>(newScope, items)
+        copy.DetachOnWrite()
+        copy.AdoptForkFlags owned
+        copy
 
     /// Marks the list a body-owned output (see ILayerStore).
     member this.Owned() =
@@ -794,6 +926,9 @@ type LayerList<'T>(scope: LayerScope, items: ResizeArray<'T>, _registered: unit)
             | ListSet(_, index, value) -> this[index] <- unbox<'T> (translate value)
             | ListClear _ -> this.Clear()
             | _ -> invalidOp $"BND005 a replayed write does not fit {(this :> ILayerStore).Describe}"
+
+        member this.ForkShell(newScope) = this.Fork newScope :> ILayerStore
+        member _.RebindForks _ = ()
 
     interface IReadOnlyList<'T> with
         member _.Count = items.Count

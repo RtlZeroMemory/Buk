@@ -90,6 +90,81 @@ type FrozenImportStoreTests() =
         Assert.Equal<int array>([| 9; 2; 3; 4 |], left.ToArray())
         Assert.Equal<int array>([| 1; 2 |], right.ToArray())
 
+    [<Fact>]
+    member _.``scope fork isolates map set and list writes at the same locators``() =
+        let scope = LayerScope()
+        let map = LayerMap<int, string>(scope)
+        map.Add(1, "one")
+        let set = LayerSet<int>(scope)
+        set.Add 7 |> ignore
+        let list = LayerList<int>(scope, [ 1; 2 ])
+        let fork = scope.Fork()
+        let forkMap = fork.Forked map
+        let forkSet = fork.Forked set
+        let forkList = fork.Forked list
+        Assert.Equal((map :> ILayerStore).Locator, (forkMap :> ILayerStore).Locator)
+        Assert.Equal((set :> ILayerStore).Locator, (forkSet :> ILayerStore).Locator)
+        Assert.Equal((list :> ILayerStore).Locator, (forkList :> ILayerStore).Locator)
+        Assert.Same(forkMap, fork.Resolve((map :> ILayerStore).Locator, id))
+        forkMap[1] <- "fork"
+        forkMap.Add(2, "two")
+        forkSet.Add 8 |> ignore
+        forkSet.Remove 7 |> ignore
+        forkList.Add 3
+        forkList[0] <- 9
+        Assert.Equal("one", map[1])
+        Assert.False(map.ContainsKey 2)
+        Assert.True(set.Contains 7)
+        Assert.False(set.Contains 8)
+        Assert.Equal<int array>([| 1; 2 |], list.ToArray())
+        Assert.Equal("fork", forkMap[1])
+        Assert.Equal("two", forkMap[2])
+        Assert.False(forkSet.Contains 7)
+        Assert.True(forkSet.Contains 8)
+        Assert.Equal<int array>([| 9; 2; 3 |], forkList.ToArray())
+
+    [<Fact>]
+    member _.``scope fork rebinds child stores under the forked parent``() =
+        let scope = LayerScope()
+        let parent = LayerMap<string, LayerList<int>>(scope)
+        let child = LayerList<int>(scope, [ 5 ])
+        parent.Add("a", child)
+        let fork = scope.Fork()
+        let forkParent = fork.Forked parent
+        let forkChild = forkParent["a"]
+        Assert.NotSame(child, forkChild)
+        Assert.Equal<int array>([| 5 |], forkChild.ToArray())
+        Assert.Equal((child :> ILayerStore).Locator, (forkChild :> ILayerStore).Locator)
+        Assert.Same(forkChild, fork.Resolve((forkChild :> ILayerStore).Locator, id))
+        forkChild.Add 6
+        Assert.Equal<int array>([| 5; 6 |], forkChild.ToArray())
+        Assert.Equal<int array>([| 5 |], child.ToArray())
+
+    [<Fact>]
+    member _.``logged fork writes replay into the canonical scope by locator``() =
+        let scope = LayerScope()
+        let map = LayerMap<int, string>(scope)
+        map.Add(1, "one")
+        let fork = scope.Fork()
+        let forkMap = fork.Forked map
+        fork.LogWrites <- true
+        fork.BeginBody()
+        forkMap.Add(2, "two")
+        forkMap[1] <- "changed"
+        let context = SemanticContext.create ()
+        let touches = fork.EndBody(context, context)
+        Assert.Equal("one", map[1])
+        Assert.False(map.ContainsKey 2)
+
+        for event in touches do
+            match event with
+            | Wrote(MapAdd(store, _, _) as write)
+            | Wrote(MapSet(store, _, _) as write) -> scope.Resolve(store, id).Replay(write, id)
+            | _ -> ()
+
+        Assert.Equal("changed", map[1])
+        Assert.Equal("two", map[2])
+
 [<Trait("Slice", "semantics"); Trait("Category", "BinderNodes")>]
 type BinderNodeTests() =
     let prefix =
