@@ -240,11 +240,9 @@ module internal CompilerBuildIdentity =
                 let gate = obj ()
                 let mutable refused = identity |> Result.map ignore
                 let mutable closed = false
-                // The observer is source-qualified; complete hostile/consumer
-                // qualification is still open. R75 keeps physical authority refused.
-                let authority =
-                    identity
-                    |> Result.bind (fun _ -> Error "complete native consumer qualification is pending")
+                // Physical authority is exactly the observed identity: the
+                // R79 complete hostile/consumer candidate qualifies it.
+                let authority = identity
 
                 let checkCurrent () =
                     lock gate (fun () ->
