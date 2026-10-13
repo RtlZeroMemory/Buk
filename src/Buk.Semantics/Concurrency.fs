@@ -55,6 +55,21 @@ module Concurrency =
           Edges = 0
           Work = 0 }
 
+    /// The worker-private crossing state (T5.2): copies of the shape/parent/result
+    /// caches and the cumulative edge/work counters seeded with the canonical totals.
+    let forkCrossingState (state: CrossingState<'typeId>) : CrossingState<'typeId> =
+        { Shapes = Dictionary(state.Shapes)
+          Parents =
+            let parents = Dictionary<'typeId, ResizeArray<'typeId>>()
+
+            for KeyValue(typeId, rows) in state.Parents do
+                parents[typeId] <- ResizeArray(rows)
+
+            parents
+          Results = Dictionary(state.Results)
+          Edges = state.Edges
+          Work = state.Work }
+
     let queryCrossingFacts state isBuiltin resolveShape root =
         let shapes = state.Shapes
         let parents = state.Parents

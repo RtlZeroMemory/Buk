@@ -109,6 +109,39 @@ module TypeNormalization =
 
     let create catalog = createIn (LayerScope()) catalog
 
+    /// The worker-private normalization state (T5.2): layered stores are their fork
+    /// counterparts, plain caches are copies seeded with the canonical contents, and the
+    /// Copy predicate is dropped — it closes over the canonical declaration state, so the
+    /// dispatcher registers the same producer rebound to the private state. A live
+    /// reconstruction's caches and cumulative work are copied with it.
+    let fork (scope: LayerScope) (catalog: SemanticTypeCatalog.Catalog) (state: State) : State =
+        { Catalog = catalog
+          Interfaces = Dictionary(state.Interfaces)
+          Slots = Dictionary(state.Slots)
+          Rules = scope.Forked state.Rules
+          AssociatedConstants = Dictionary(state.AssociatedConstants)
+          AssociatedConstantDefaults = Dictionary(state.AssociatedConstantDefaults)
+          ImportedRules = scope.Forked state.ImportedRules
+          DeclaredRules = scope.Forked state.DeclaredRules
+          RulesByInterface = scope.Forked state.RulesByInterface
+          RuleScope = scope
+          ActiveAssociated = HashSet(state.ActiveAssociated)
+          Reconstruction =
+            state.Reconstruction
+            |> Option.map (fun reconstruction ->
+                { Catalog = catalog
+                  Templates = reconstruction.Templates
+                  SymbolicTypes = reconstruction.SymbolicTypes
+                  ClosedFields = HashSet(reconstruction.ClosedFields)
+                  ConcreteTypes = Dictionary(reconstruction.ConcreteTypes)
+                  Products = ResizeArray(reconstruction.Products)
+                  ConcreteWork = reconstruction.ConcreteWork
+                  MatchWork = reconstruction.MatchWork })
+          AssociatedReady = state.AssociatedReady
+          FromInterfaceId = state.FromInterfaceId
+          NeverType = state.NeverType
+          CopyProof = None }
+
     // Represented applications carry exact field/case recipes. Their reconstruction
     // queries and work budgets live for this compilation, while the catalogue owns
     // each resulting representation. Open declaration substitution has no recipes.

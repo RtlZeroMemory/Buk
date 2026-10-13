@@ -137,6 +137,98 @@ module internal BinderNodes =
           Templates = ResizeArray()
           SyntheticHeaders = ResizeArray() }
 
+    /// The worker-private module over the current declaration layer (T5.2): every layered
+    /// store is its `LayerScope.Fork` counterpart at the same locator, every plain owner
+    /// is its owner's fork seeded with the canonical contents (constant depths, active
+    /// chains, containment and crossing caches and cumulative work included), mutable
+    /// drafts are cloned by their owners, and the initializer producer and the
+    /// normalization Copy predicate are the same producers rebound to the private module.
+    /// Diagnostics start empty and the allocation cursor starts at the canonical cursor;
+    /// the canonical merge owns both from there. A snapshot is taken only between nodes,
+    /// never inside an active constant schedule.
+    let forkModule (checkWork: unit -> unit) (moduleState: BodyBinding.ModuleState) =
+        let state = moduleState.Declaration
+
+        if state.ConstantScheduling then
+            invalidOp "BND008 a body snapshot cannot fork an active constant schedule"
+
+        let layers = state.Layers.Fork()
+        let catalog = SemanticTypeCatalog.fork layers state.TypeCatalog
+        let scope = ModuleScope.fork layers state.Scope
+
+        let declaration: DeclarationCompletion.State =
+            { state with
+                CheckInferenceWork = checkWork
+                Layers = layers
+                NormalizationSites =
+                    System.Collections.Generic.Stack<DeclarationCompletion.NormalizationSite>(
+                        state.NormalizationSites |> Seq.rev
+                    )
+                TypeApplicationOrigins = layers.Forked state.TypeApplicationOrigins
+                FunctionApplicationOrigins = layers.Forked state.FunctionApplicationOrigins
+                TypeGrowth = InstantiationGrowth.fork layers state.TypeGrowth
+                GrowingApplications = layers.Forked state.GrowingApplications
+                Scope = scope
+                Names = DeclarationIndex.forkNames scope state.Names
+                Errors = ResizeArray<Diagnostic>()
+                Headers = ResizeArray(state.Headers)
+                ConstantDeclarations = DeclarationIndex.forkConstantSources state.ConstantDeclarations
+                ConstantState = ConstantBinding.fork layers state.ConstantState
+                ConstantScheduling = false
+                ConstantPending = Stack()
+                ConstantQueued = HashSet()
+                ConstantWaiting = Dictionary()
+                SourceApplications = DeclarationIndex.forkApplications layers state.SourceApplications
+                SourceTemplates = DeclarationIndex.forkTemplates layers state.SourceTemplates
+                TypeCatalog = catalog
+                Normalization = TypeNormalization.fork layers catalog state.Normalization
+                TypeSyntax = TypeSyntaxBinding.fork layers state.TypeSyntax
+                FunctionApplications = FunctionApplications.fork layers state.FunctionApplications
+                ApplicationDefinitions = TypeDefinitions.forkApplications layers state.ApplicationDefinitions
+                TypeDefinitions = TypeDefinitions.fork layers state.TypeDefinitions
+                FunctionSignatures = FunctionSignatures.fork layers state.FunctionSignatures
+                ExternCompletions = FunctionSignatures.forkExtern layers state.ExternCompletions
+                TypeContainment = TypeDefinitions.forkContainment state.TypeContainment
+                CollectionCleanupHeaders = layers.Forked state.CollectionCleanupHeaders
+                CollectionCleanupFunctions = layers.Forked state.CollectionCleanupFunctions
+                OwnedConstantNames = HashSet(state.OwnedConstantNames)
+                FiniteScalarFunctions = layers.Forked state.FiniteScalarFunctions
+                SyntheticTypes = layers.Forked state.SyntheticTypes
+                InterfaceCompletions = InterfaceBinding.fork state.InterfaceCompletions
+                BoundaryContracts = DeclarationContracts.forkBoundaries layers state.BoundaryContracts
+                ConformanceDeclarations = ConformanceDeclarations.fork layers state.ConformanceDeclarations
+                CrossingState = Concurrency.forkCrossingState state.CrossingState }
+
+        let forked: BodyBinding.ModuleState =
+            { Declaration = declaration
+              CompletedCleanupHeaders = DeclarationContracts.forkCleanupIndex moduleState.CompletedCleanupHeaders
+              AuthenticatedProtocols = moduleState.AuthenticatedProtocols
+              OwnedConstantNames = declaration.OwnedConstantNames
+              CanonicalFixCandidates = layers.Forked moduleState.CanonicalFixCandidates
+              ClosureAuthorityFacts = layers.Forked moduleState.ClosureAuthorityFacts
+              ExpressionInferenceFacts = layers.Forked moduleState.ExpressionInferenceFacts
+              UnsafeOperations = layers.Forked moduleState.UnsafeOperations
+              PatternCallChecks = layers.Forked moduleState.PatternCallChecks
+              SyntheticTypeTemplates = layers.Forked moduleState.SyntheticTypeTemplates
+              SuspensionHolds = layers.Forked moduleState.SuspensionHolds
+              CancellationEdges = layers.Forked moduleState.CancellationEdges
+              GeneratedFunctions = layers.Forked moduleState.GeneratedFunctions
+              GeneratedEnvironments = layers.Forked moduleState.GeneratedEnvironments
+              GenerativeSites = layers.Forked moduleState.GenerativeSites }
+
+        // The same prepared initializer producer, rebound to the private module (the sole
+        // reverse edge from declaration completion into bodies), and the same structural
+        // Copy predicate over the private declaration state.
+        let rec bindInitializer (request: InitializerRequest) : InitializerBindingResult =
+            let run = BodyBinding.prepareInitializer forked bindInitializer request
+            run ()
+
+        TypeNormalization.registerCopyProof
+            declaration.Normalization
+            (DeclarationCompletion.isStructurallyCopy declaration bindInitializer)
+
+        forked, bindInitializer
+
     /// Node `HeaderBodyScc` (R44: one node over every private bare-`fails` body). Each round
     /// rebinds every inferred body under the current provisional contracts in a discarded
     /// frame; members only accumulate, so the rounds reach a fixed point for recursive and

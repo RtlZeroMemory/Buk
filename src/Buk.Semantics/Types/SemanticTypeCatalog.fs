@@ -342,6 +342,44 @@ module SemanticTypeCatalog =
 
     let createFromImports scope (ImportLayer create) = create scope
 
+    /// The worker-private catalog over the canonical catalog's forked stores (T5.2): every
+    /// store is its `LayerScope.Fork` counterpart in `scope`, so interning in the private
+    /// catalog logs the same writes at the same locators without touching the canonical one.
+    let fork (scope: LayerScope) (catalog: Catalog) : Catalog =
+        { Layers = scope
+          AssociatedConstantSignatures = scope.Forked catalog.AssociatedConstantSignatures
+          ConstantArgumentsById = scope.Forked catalog.ConstantArgumentsById
+          ConstantArgumentsByTerm = scope.Forked catalog.ConstantArgumentsByTerm
+          ForeignByShape = scope.Forked catalog.ForeignByShape
+          DefinitionsById = scope.Forked catalog.DefinitionsById
+          BorrowTypes = scope.Forked catalog.BorrowTypes
+          ArraysById = scope.Forked catalog.ArraysById
+          CallablesByShape = scope.Forked catalog.CallablesByShape
+          CallablesById = scope.Forked catalog.CallablesById
+          TuplesByShape = scope.Forked catalog.TuplesByShape
+          TuplesById = scope.Forked catalog.TuplesById
+          FailureSetsByShape = scope.Forked catalog.FailureSetsByShape
+          FailureSetsById = scope.Forked catalog.FailureSetsById
+          StableTypeKeys = scope.Forked catalog.StableTypeKeys
+          StableInterfaceKeys = scope.Forked catalog.StableInterfaceKeys
+          ArraysByShape = scope.Forked catalog.ArraysByShape
+          ConstructorsById = scope.Forked catalog.ConstructorsById
+          ConstructorsByShape = scope.Forked catalog.ConstructorsByShape
+          ApplicationsById = scope.Forked catalog.ApplicationsById
+          ApplicationsByShape = scope.Forked catalog.ApplicationsByShape
+          RepresentedApplications = scope.Forked catalog.RepresentedApplications
+          GeneratedApplications = scope.Forked catalog.GeneratedApplications
+          ParametersById = scope.Forked catalog.ParametersById
+          DeclaredTemplates = scope.Forked catalog.DeclaredTemplates
+          TemplateParameters = scope.Forked catalog.TemplateParameters
+          PendingCallables = scope.Forked catalog.PendingCallables
+          Foreign = scope.Forked catalog.Foreign
+          Callables = scope.Forked catalog.Callables
+          Tuples = scope.Forked catalog.Tuples
+          FailureSets = scope.Forked catalog.FailureSets
+          Arrays = scope.Forked catalog.Arrays
+          Constructors = scope.Forked catalog.Constructors }
+
     // These live read-only sequences preserve demand discovery. A body may intern
     // more types after its declaration input is prepared; freezing here loses them.
     let foreignDefinitions catalog = catalog.Foreign |> Seq.map id

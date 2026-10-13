@@ -77,6 +77,23 @@ module internal ConstantBinding =
             LayerMap(scope, Dictionary<ConformanceId * TypeId * string, Result<BoundExpression, Diagnostic>>()) },
         problems |> Seq.toList
 
+    /// The worker-private constant state (T5.2): layered value/failure/prepared stores are
+    /// their fork counterparts, the plain depth/active/frame bookkeeping is copied (the
+    /// cached depth `beginNamed` consumes is part of the snapshot), and the budget is the
+    /// private seeded fork whose receipt the canonical merge replays.
+    let fork (scope: LayerScope) (state: State) : State =
+        { Values = scope.Forked state.Values
+          Depths = Dictionary(state.Depths)
+          Failed = scope.Forked state.Failed
+          Active = HashSet(state.Active)
+          Frames = Dictionary(state.Frames)
+          Stack = ResizeArray(state.Stack)
+          Prepared = scope.Forked state.Prepared
+          ConformanceValues = scope.Forked state.ConformanceValues
+          Budget = Meta.forkConstantBudget state.Budget
+          AssociatedActive = HashSet(state.AssociatedActive)
+          AssociatedResults = scope.Forked state.AssociatedResults }
+
     // None requests source lookup. The driver must perform that indexed lookup
     // before enterNamed, so an unknown key retains its infrastructure failure.
     let beginNamed state tree (owner, name) range =

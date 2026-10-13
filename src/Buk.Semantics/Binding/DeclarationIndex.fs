@@ -383,6 +383,11 @@ module internal DeclarationIndex =
           AliasesByName: ModuleScope.View<TypeAliasHeader>
           ImportedAliasesByName: ModuleScope.View<SemanticTypeAlias> }
 
+    /// The worker-private name tables (T5.2): every view and header list is immutable
+    /// and shared; only the scope is replaced by its fork, the same forked scope the
+    /// private declaration state names.
+    let forkNames (scope: ModuleScope.Scope) (names: Names) : Names = { names with Scope = scope }
+
     /// The interfaces visible to a use at `range`.
     let interfacesAt (names: Names) range =
         ModuleScope.at names.Scope names.InterfacesByName range
@@ -722,6 +727,12 @@ module internal DeclarationIndex =
     let createConstantSources () =
         ConstantSources(Dictionary<ConstantOwner * string, ConstantSyntax>())
 
+    /// The worker-private constant sources (T5.2): a copy of the admitted declaration
+    /// table (its syntax values are immutable), so no private admission can write the
+    /// canonical table.
+    let forkConstantSources (ConstantSources declarations) =
+        ConstantSources(Dictionary<ConstantOwner * string, ConstantSyntax>(declarations))
+
     // Module constants are keyed by their declaring module; a constant that shares its module's
     // name with another declaration or an import of that module is ModuleScope's SEM370.
     let admitModuleConstants scope (ConstantSources declarations) (tree: SyntaxTree) =
@@ -844,6 +855,31 @@ module internal DeclarationIndex =
         { Rows = LayerList(scope, ResizeArray())
           ById = LayerMap(scope, Dictionary()) }
 
+    /// The worker-private application index (T5.2): the forked stores, with every draft
+    /// cloned once — a draft's mutable field/case mappings and request list are private
+    /// scratch, and both stores name the same clone per application as canonically.
+    /// Logged `MapMutated` writes remain how the merge replays a private mutation.
+    let forkApplications (scope: LayerScope) (state: ApplicationIndex) : ApplicationIndex =
+        let rows = scope.Forked state.Rows
+        let byId = scope.Forked state.ById
+        let clones = Dictionary<TypeId, TypeApplicationDraft>()
+
+        let clone (draft: TypeApplicationDraft) =
+            match clones.TryGetValue draft.TypeId with
+            | true, copy -> copy
+            | _ ->
+                let copy = { draft with Requests = draft.Requests }
+                clones[draft.TypeId] <- copy
+                copy
+
+        for index in 0 .. rows.Count - 1 do
+            rows[index] <- clone rows[index]
+
+        for key in Seq.toList byId.Keys do
+            byId[key] <- clone byId[key]
+
+        { Rows = rows; ById = byId }
+
     let applications (state: ApplicationIndex) =
         state.Rows :> IReadOnlyList<TypeApplicationDraft>
 
@@ -932,6 +968,12 @@ module internal DeclarationIndex =
 
         { Imported = imported
           ById = LayerMap(scope, byId) }
+
+    /// The worker-private template index (T5.2): the imported map is immutable and
+    /// shared; the combined lookup is its fork counterpart.
+    let forkTemplates (scope: LayerScope) (state: TemplateIndex) : TemplateIndex =
+        { Imported = state.Imported
+          ById = scope.Forked state.ById }
 
     let templatesById (state: TemplateIndex) =
         state.ById :> IReadOnlyDictionary<TypeId, TypeHeader>
