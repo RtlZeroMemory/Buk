@@ -1273,10 +1273,15 @@ module internal BinderNodes =
             // merge decides on this canonical caller, inside the same query evaluation,
             // so its replayed work charges this query's trace exactly as a fresh bind's
             // checks would. A refused task falls back to the same fresh owner below.
+            // After an earlier body failed, its partial writes are unregistered and a
+            // merge could replay into them, so the merge refuses with replay itself.
             let merged =
-                frame.Tasks
-                |> Map.tryFind header.FunctionId
-                |> Option.bind (mergeTask frame.Execution state frame.Declared frame.Target)
+                if replayable then
+                    frame.Tasks
+                    |> Map.tryFind header.FunctionId
+                    |> Option.bind (mergeTask frame.Execution state frame.Declared frame.Target)
+                else
+                    None
 
             let result, constantWork =
                 match merged with
@@ -1385,8 +1390,20 @@ module internal BinderNodes =
                 let layer = declaredLayer state
                 let tasks = privateTasks ()
 
+                // A failed body's partial canonical writes are unregistered, so no later
+                // worker product may merge (its private copies of those creations would
+                // replay into entries the target cannot name): it binds fresh, exactly
+                // as retained replay refuses after a failure.
+                let mutable failed = false
+
                 for header in headers do
-                    match tasks |> Map.find header.FunctionId |> mergeTask execution state layer target with
+                    let merged =
+                        if failed then
+                            None
+                        else
+                            tasks |> Map.find header.FunctionId |> mergeTask execution state layer target
+
+                    match merged with
                     | Some(product, _) -> commit state bodies product
                     | None ->
                         match body true moduleState bindInitializer header with
@@ -1394,7 +1411,9 @@ module internal BinderNodes =
                             commit state bodies product
                             registerFresh target (spellProduct state product)
                             target.Cursor <- state.Context
-                        | Error problems -> errors.AddRange problems
+                        | Error problems ->
+                            failed <- true
+                            errors.AddRange problems
             else
                 for header in headers do
                     match body observe.IsSome moduleState bindInitializer header with

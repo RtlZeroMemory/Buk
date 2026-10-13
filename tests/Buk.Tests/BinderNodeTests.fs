@@ -376,6 +376,7 @@ type BinderNodeTests() =
     [<InlineData("fanout")>]
     [<InlineData("constpressure")>]
     [<InlineData("typeadopt")>]
+    [<InlineData("failmerge")>]
     member _.``private worker bodies merge to the serial bind at every job count``(scenario: string) =
         // T5.2 fork/merge behavioral proof: bodies bind privately on worker forks at
         // width and merge canonically; the result (module fingerprint, diagnostics, and
@@ -468,6 +469,15 @@ type BinderNodeTests() =
                     "const Count: usize = 1; func Use[T](value: T): i32 { return 42; } "
                     + functions
                     + " export func Main(): i32 { return Body0() + Body23(); }"
+            | "failmerge" ->
+                // A body that fails after creating a shared constant extent leaves its
+                // partial canonical writes unregistered, exactly as in retained replay:
+                // no later worker product may merge (its private copy of that creation
+                // would replay into the failed body's entries), so it binds fresh.
+                "const Count: usize = 2; func First(): i32 { return 1; } "
+                + "func Bad(): i32 { let values: [i32; Count] = [20; Count]; return Missing(values[0]); } "
+                + "func Second(): i32 { let values: [i32; Count] = [20; Count]; return values[0] + First(); } "
+                + "export func Main(): i32 { return Second() + 1; }"
             | _ -> invalidOp "unknown merge scenario"
 
         let serial = bindJobs 1 source
