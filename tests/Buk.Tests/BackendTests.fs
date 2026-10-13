@@ -443,7 +443,11 @@ type BackendTests() =
         Assert.NotEmpty(NativeObjects.entries artifact.Objects)
         Assert.True(artifact.Inspection.IsNone)
         Assert.Equal(0, artifact.LlvmTextRenderCount)
-        let inspected = Backend.emitInspectedObject unit |> Helpers.get
+
+        let inspected =
+            Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None unit
+            |> Helpers.get
+
         Assert.Equal(2 * (NativeObjects.entries inspected.Objects).Length + 2, inspected.LlvmTextRenderCount)
         NativeSupport.assertObjects artifact.Objects inspected.Objects
         Assert.Contains("ret i32", inspected.Inspection.Value.LlvmText)

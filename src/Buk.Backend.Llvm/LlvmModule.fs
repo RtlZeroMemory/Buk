@@ -511,7 +511,7 @@ module internal LlvmModule =
         | :? EntryPointNotFoundException as problem -> Error $"LLVM006 native library: {problem}"
         | :? BadImageFormatException as problem -> Error $"LLVM006 native library: {problem}"
 
-    // This remains the existing gate until the coordinator's BUDGET prerequisite rebase.
+    // The plan holds the existing worker permit through every native context and inspection.
     // The partition owner returns failed prefixes to the one global admission merge.
     let private withPartition verifyEachPass needsTargetMachine captureInspection plan partition action =
         let facts = EmissionPlan.unit plan |> Abi.value
@@ -525,15 +525,14 @@ module internal LlvmModule =
               Operations = Dictionary<string, ResizeArray<CleanupWorkOperation>>(StringComparer.Ordinal) }
 
         let result =
-            lock nativeEmissionGate (fun () ->
-                withModuleCore
-                    verifyEachPass
-                    needsTargetMachine
-                    captureInspection
-                    plan
-                    partition
-                    cleanupState
-                    (action cleanupState))
+            withModuleCore
+                verifyEachPass
+                needsTargetMachine
+                captureInspection
+                plan
+                partition
+                cleanupState
+                (action cleanupState)
 
         result, LlvmState.cleanupReceipt cleanupState
 
@@ -587,29 +586,45 @@ module internal LlvmModule =
                     else
                         Error $"LLVM004 inspection verification: {problem}"))
 
-    let private runPlan functionSymbols emitStartup provided required unit emit merge =
-        EmissionPlan.create functionSymbols emitStartup provided required unit
-        |> Result.bind (fun plan ->
-            let results = ResizeArray<_>()
-            let receipts = ResizeArray<CleanupWorkReceipt>()
-            let mutable failure = None
+    let private runPlan
+        (workers: WorkerBudget)
+        cancellation
+        functionSymbols
+        emitStartup
+        provided
+        required
+        unit
+        emit
+        merge
+        =
+        workers.Run(
+            cancellation,
+            fun () ->
+                EmissionPlan.create functionSymbols emitStartup provided required unit
+                |> Result.bind (fun plan ->
+                    let results = ResizeArray<_>()
+                    let receipts = ResizeArray<CleanupWorkReceipt>()
+                    let mutable failure = None
 
-            for partition in EmissionPlan.partitions plan do
-                if failure.IsNone then
-                    let result, receipt = emit plan partition
-                    receipts.Add receipt
+                    for partition in EmissionPlan.partitions plan do
+                        if failure.IsNone then
+                            let result, receipt = emit plan partition
+                            receipts.Add receipt
 
-                    match EmissionPlan.checkCleanupWork (List.ofSeq receipts), result with
-                    | Error problem, _
-                    | Ok(), Error problem -> failure <- Some problem
-                    | Ok(), Ok result -> results.Add result
+                            match EmissionPlan.checkCleanupWork (List.ofSeq receipts), result with
+                            | Error problem, _
+                            | Ok(), Error problem -> failure <- Some problem
+                            | Ok(), Ok result -> results.Add result
 
-            match failure with
-            | Some problem -> Error problem
-            | None -> merge plan (List.ofSeq results))
+                    match failure with
+                    | Some problem -> Error problem
+                    | None -> merge plan (List.ofSeq results))
+        )
 
-    let private renderWith verifyEachPass functionSymbols emitStartup provided required unit =
+    let private renderWith workers cancellation verifyEachPass functionSymbols emitStartup provided required unit =
         runPlan
+            workers
+            cancellation
             functionSymbols
             emitStartup
             provided
@@ -619,14 +634,22 @@ module internal LlvmModule =
                 withPartition verifyEachPass false false plan partition (fun _ _ _ _ renderText _ -> Ok(renderText ())))
             (fun _ texts -> linkInspection texts)
 
-    let render verifyEachPass (unit: VerifiedCodegenUnit) =
-        renderWith verifyEachPass (Abi.value unit).CExports true None [] unit
+    let render workers cancellation verifyEachPass (unit: VerifiedCodegenUnit) =
+        renderWith workers cancellation verifyEachPass (Abi.value unit).CExports true None [] unit
 
-    let renderLibrary verifyEachPass functionSymbols unit =
-        renderWith verifyEachPass functionSymbols false (Some (Abi.value unit).Runtime.AsyncAbiSymbol) [] unit
+    let renderLibrary workers cancellation verifyEachPass functionSymbols unit =
+        renderWith
+            workers
+            cancellation
+            verifyEachPass
+            functionSymbols
+            false
+            (Some (Abi.value unit).Runtime.AsyncAbiSymbol)
+            []
+            unit
 
-    let renderWithAsyncAbiAnchors verifyEachPass required unit =
-        renderWith verifyEachPass (Abi.value unit).CExports true None required unit
+    let renderWithAsyncAbiAnchors workers cancellation verifyEachPass required unit =
+        renderWith workers cancellation verifyEachPass (Abi.value unit).CExports true None required unit
 
     // Emits the object into an LLVM memory buffer, copies it into managed bytes and disposes
     // the buffer; no native handle or temporary file escapes.
@@ -678,8 +701,20 @@ module internal LlvmModule =
             finally
                 LLVM.DisposeMemoryBuffer buffer
 
-    let private emitObjectWith verifyEachPass captureInspection functionSymbols emitStartup provided required unit =
+    let private emitObjectWith
+        workers
+        cancellation
+        verifyEachPass
+        captureInspection
+        functionSymbols
+        emitStartup
+        provided
+        required
+        unit
+        =
         runPlan
+            workers
+            cancellation
             functionSymbols
             emitStartup
             provided

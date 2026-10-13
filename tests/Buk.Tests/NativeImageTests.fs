@@ -43,7 +43,9 @@ type NativeImageTests() =
             |> Helpers.get
 
         let unit = Abi.planVerified Helpers.target ready |> Helpers.get
-        Backend.emitVerifiedObject false unit |> Helpers.get
+
+        Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None false unit
+        |> Helpers.get
 
     // This public method is called only by the isolated FSI child below. It is
     // deliberately not another discovered test or production initialization API.

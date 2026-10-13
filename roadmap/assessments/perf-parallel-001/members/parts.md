@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member PARTS completion matrix
 
-Single writer: PARTS-g5. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
+Single writer: PARTS-g6. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
 branch `slice/perf-parallel-001-parts`, base `2d5e2a3b`. Tier C surface: LLVM
 partitions, symbols, ABI and cleanup budget. Scope/order: T5.7, T5.4, T5.5.
 [Phase A design](parts-design.md). Controlling contracts: the
@@ -41,7 +41,7 @@ executed counts and raw reports. Timings are indicative on a shared machine.
 | P4.17 | Public ABI/.bki and runtime/cleanup preserved | open | Native execution, corpus, projection and cleanup assertions |
 | P4.18 | T5.4 acceptance | open | Complete parity matrix green |
 | P4.19 | Cross-partition behavior KILL | open | Report any inlining-dependent behavioral change; policy stays decided |
-| P5.1 | Rebase once onto reviewed BUDGET integration | open | Coordinator-ordered commit and exact WorkerBudget API |
+| P5.1 | Rebase once onto reviewed BUDGET integration | done | g6: exact9e1dd3f8/tree4b1d7073, ten commits replayed; worker/API/object-set migrations build, uncapped jobs1/2/8 and refusal proof35/35, exact resolver-lock architecture delta1/1, fresh strict numeric5344379. Final owning check recorded below; T5.5 remains open |
 | P5.2 | Partition emissions take process budget slots | open | Peak active count <= budget; jobs=1 same production route |
 | P5.3 | Context/module per partition, target machine per worker pooled | open | Disposal on success, error and cancellation; no global emission lock |
 | P5.4 | Fixed indexed results; first error in plan order | open | Deliberately inverted completion order, earlier failing partitions |
@@ -436,6 +436,78 @@ the irreducible Windows delay-loader observation approved by R62. No wrong-code
 acceptance is deferred: incomplete binding observations have no physical cache
 authority. Full binding/current hostile proof precedes sliced keys or T5.5;
 rebase still requires the coordinator's named reviewed BUDGET integration.
+
+## Generation 6 reviewed BUDGET rebase checkpoint
+
+The coordinator authorized exactly one clean-start rebase from40f37391/tree78a059a1
+onto reviewed first BUDGET integration9e1dd3f8b76c31df3b7d66932a3a6ec544fee1fb,
+tree4b1d70739db4128e2f8d7721b03cc96a7090d19a, parents9b1bb567/e7e674b1.
+Ten PARTS commits replayed to84891af4. Eight file-conflict occurrences at two
+stops involved seven unique paths; `.buk/parts/g6-rebase-range-diff.txt` preserves
+the replay comparison. No second rebase, peer merge or origin/main rebase ran.
+
+Conflict dispositions retain both owning mechanisms:
+
+- `decision-log.md`: retain BUDGET cycle/JOBS1 and PARTS partition/cleanup decisions.
+- `LlvmModule.fs`: retain PARTS ordered plan, receipts and native image owner;
+  replace the displaced emission lock with the existing WorkerBudget.Run permit
+  through the entire current serial plan and linked inspection. T5.5 Map/pooling
+  and sliced cache work remain open.
+- `CompilerSession.fs` at both stops: retain BUDGET request/jobs constructors and
+  worker arguments, plus PARTS ordered-object identity and native refusal scope.
+- `SemanticOperations.fs`: retain BUDGET's fallible session construction and
+  PARTS full ordered-object comparison through NativeObjects.identity.
+- `CompilationDriver.fs`: retain BUDGET parse/phase scheduling and worker
+  parameters, plus PARTS native status envelope and semantic preparation on refusal.
+- `BackendTests.fs`/`FfiTests.fs`: preserve assertions while combining worker
+  parameters with complete object-set consumers.
+
+The final owning migration also updates new PARTS fixtures and BUDGET's
+WorkerEmissionTests to the same backend API and complete ordered Objects.
+NativeSupport.assertObjects compares every partition key and byte array.
+The architecture assertion exempts only the exact R52 resolver initialization
+`lock gate` site, proves its lexical scope ends before target initialization,
+and scans ALL remaining text in ALL backend files for locks/Monitor/Semaphore.
+The initial broader prelude exemption was replaced after coordinator feedback.
+
+Build01 failed66 parameter-cascade errors; build02 failed9 remaining fixture
+errors; both raw logs are preserved. Build03 passed0warnings/errors. All tracked
+files stayed frozen through each harness/wrapper completion. Focus01 accepted
+35/35,0skip on the own Release/net10.0/win-x64/Buk.Tests.dll, TRX
+b0c24b4ad5a5423ca45afc53e727379c: NativePartitionTests25, NativeImageTests4,
+WorkerEmissionTests4 and LibraryArtifactCacheTests1, WorkerBudgetArchitectureTests1.
+The real jobs1/2/8 run used heavy.ps1 Slots1 with DOTNET_PROCESSOR_COUNT removed;
+it proves concurrent whole-program emission, not per-plan T5.5 parallel partitions.
+The four refusal modes still execute42 with equal cold/warm work, fresh2+2
+emissions, memo0/store0 and exact scope/failure/cancellation release.
+
+After the stronger full-rest architecture assertion, its separate final1/1,
+0skip delta passed, TRX220e45f198684272ac7dccedaa01ea32; only test source/assembly
+changed after the35 proof. Production sources are unchanged across these runs.
+Two initial positional trx-summary invocations were rejected; corrected -Trx
+commands produced the actual summaries and exact class census above.
+
+Fresh private g6-rebase-numeric stores/keys passed one grant round/20prepared
+packages, then strict Production39sources/0violations, compliant=true,
+mirWork5344379 and distinctMirWork5344379. BUK_VERIFY was absent. Report
+`.buk/parts/g6-rebase-numeric.json` SHA256
+1424a5a876cccc43a35da9388e6358d103f20e1b3147aa292e10975893f09385;
+raw `.buk/parts/g6-rebase-grants-numeric.log`, wrapper fully released.
+The increased distinct computation versus g4's1019595 remains the deliberate
+native-refusal cost; no physical-hit/performance-policy clearance is claimed.
+
+S5-R67 approves the concrete opaque NativeImageObservation API and exact
+callback lifetime, with the semantic action executing exactly once. Its full
+R62/R63 delay/binding/current and ALL physical-consumer/publication qualification
+is successor work. The conservative native guard remains intact, original
+14-mode4pass/10fail and focused default failure remain controlling, and original
+native goldens/defaults remain unchanged. This checkpoint is a REPAIR of the
+reviewed budget/API seam, not native identity, cache, T5.5 or whole-member READY.
+The coordinator orders rotation after current owning check/records and clean
+push, before that next complete mechanism. Check01 fully returned all cheap
+gates and33/33 architecture facts,0skip, TRX66c6758c6b0440aa91f376a6653109ae;
+raw `.buk/parts/g6-rebase-check-01.log`. Final record-only check02 follows this
+update; compiler/test source is unchanged from the accepted proofs above.
 
 ## Generation 1 rotation
 

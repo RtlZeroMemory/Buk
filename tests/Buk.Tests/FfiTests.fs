@@ -1562,7 +1562,16 @@ export func Main(): i32 {
         let foreign = Assert.Single codegen.Abi.ForeignFunctions
         Assert.Equal(Some "test", foreign.NativeDependency)
         Assert.Equal(CAbiDirect [ "integer" ], foreign.Return.Passing)
-        Assert.NotEmpty(NativeObjects.entries (Backend.emitInspectedObject codegen |> Helpers.get).Objects)
+
+        Assert.NotEmpty(
+            NativeObjects.entries
+                (Backend.emitInspectedObject
+                    Buk.Base.WorkerBudget.shared
+                    System.Threading.CancellationToken.None
+                    codegen
+                 |> Helpers.get)
+                    .Objects
+        )
 
     [<Fact>]
     member _.``Windows C layouts keep long wchar and size identities exact``() =

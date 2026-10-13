@@ -1290,7 +1290,8 @@ module internal SemanticOperations =
                                                 (fun () ->
                                                     control.ObjectFile()
                                                     |> Result.map (fun artifact ->
-                                                        freshBytes <- Some(NativeObjects.identity artifact.Objects)))
+                                                        freshBytes <-
+                                                            Some(NativeObjects.identity artifact.Objects)))
                                                 (record control))
                                         |> Result.bind (fun () ->
                                             measureRequest
@@ -1299,7 +1300,11 @@ module internal SemanticOperations =
                                                 (fun () ->
                                                     seeded.ObjectFile()
                                                     |> Result.bind (fun artifact ->
-                                                        if freshBytes = Some(NativeObjects.identity artifact.Objects) then
+                                                        if
+                                                            freshBytes = Some(
+                                                                NativeObjects.identity artifact.Objects
+                                                            )
+                                                        then
                                                             codegenIdentity <-
                                                                 ContentHash.value (
                                                                     NativeObjects.identity artifact.Objects

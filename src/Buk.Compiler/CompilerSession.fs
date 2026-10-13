@@ -378,7 +378,8 @@ type internal CompilerSession
             let emit unit =
                 this.VerifiesEachLlvmPass()
                 |> Result.bind (fun each ->
-                    Backend.emitVerifiedObject request.Workers cancellation each unit |> Result.mapError InfrastructureFailure)
+                    Backend.emitVerifiedObject request.Workers cancellation each unit
+                    |> Result.mapError InfrastructureFailure)
 
             match native with
             | Ok _ ->

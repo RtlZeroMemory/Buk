@@ -25,7 +25,9 @@ type NativePartitionTests() =
         |> Helpers.get
 
     let emitSource source =
-        prepareSource source |> Backend.emitVerifiedObject false |> Helpers.get
+        prepareSource source
+        |> Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None false
+        |> Helpers.get
 
     let scalarFunctions () =
         [ for index in 0..69 -> $"func F{index:D3}(): i32 {{ return {if index = 69 then 42 else 0}; }}" ]
@@ -156,7 +158,9 @@ type NativePartitionTests() =
             |> Result.isError
         )
 
-        let artifact = Backend.emitVerifiedObject false unit |> Helpers.get
+        let artifact =
+            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None false unit
+            |> Helpers.get
 
         Assert.Equal<string list>(
             objects |> List.map _.PartitionKey,
@@ -190,7 +194,14 @@ type NativePartitionTests() =
             let unit = prepareSource source
             let facts = Abi.value unit
             let plan = EmissionPlan.create facts.CExports true None [] unit |> Helpers.get
-            let artifact = Backend.emitVerifiedObject false unit |> Helpers.get
+
+            let artifact =
+                Backend.emitVerifiedObject
+                    Buk.Base.WorkerBudget.shared
+                    System.Threading.CancellationToken.None
+                    false
+                    unit
+                |> Helpers.get
 
             let tables =
                 NativeObjects.entries artifact.Objects
@@ -260,6 +271,8 @@ type NativePartitionTests() =
 
             let artifact =
                 Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
+                    Buk.Base.WorkerBudget.shared
+                    System.Threading.CancellationToken.None
                     false
                     Map.empty
                     provided
@@ -328,7 +341,9 @@ type NativePartitionTests() =
         let plan =
             EmissionPlan.create (Abi.value unit).CExports true None [] unit |> Helpers.get
 
-        let artifact = Backend.emitVerifiedObject false unit |> Helpers.get
+        let artifact =
+            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None false unit
+            |> Helpers.get
 
         let drop =
             EmissionPlan.orderedFunctions plan
@@ -372,7 +387,10 @@ type NativePartitionTests() =
                 + "func DropLast(take value: Last) { return; } export func Main(): i32 { return 42; }"
             )
 
-        match accepted, Backend.emitVerifiedObject false unit with
+        match
+            accepted,
+            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None false unit
+        with
         | true, Ok artifact ->
             let objects = NativeObjects.entries artifact.Objects
             Assert.Equal(3, objects.Length)

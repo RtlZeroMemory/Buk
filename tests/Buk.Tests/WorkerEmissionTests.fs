@@ -8,6 +8,7 @@ namespace Buk.Tests
 
 open System
 open System.IO
+open System.Text.RegularExpressions
 open System.Threading
 open Buk.Backend.Llvm
 open Buk.Base
@@ -32,7 +33,7 @@ type WorkerEmissionTests() =
         let emit unit =
             Backend.emitVerifiedObject budget CancellationToken.None false unit
             |> Helpers.get
-            |> _.ObjectBytes
+            |> _.Objects
 
         let serial = Array.map emit units
 
@@ -55,7 +56,7 @@ type WorkerEmissionTests() =
                 )
 
             for index in 0..15 do
-                Assert.Equal<byte>(serial[index], concurrent[index])
+                NativeSupport.assertObjects serial[index] concurrent[index]
 
             Assert.Equal(0, budget.Active)
 
@@ -84,7 +85,7 @@ type WorkerEmissionTests() =
             Backend.emitVerifiedObject budget CancellationToken.None false unit
             |> Helpers.get
 
-        Assert.NotEmpty artifact.ObjectBytes
+        Assert.NotEmpty(NativeObjects.entries artifact.Objects)
         Assert.Equal(0, budget.Active)
 
 [<Trait("Slice", "workers"); Trait("Slice", "architecture"); Trait("Category", "Architecture")>]
@@ -99,6 +100,28 @@ type WorkerBudgetArchitectureTests() =
 
         for path in Directory.EnumerateFiles(directory, "*.fs") do
             let source = File.ReadAllText path
-            Assert.DoesNotMatch(@"(?m)^\s*lock\s+", source)
+            // Only the R52 resolver's exact initialization lock is permitted; scan all other text.
+            let outsideResolverLock =
+                if Path.GetFileName path = "LlvmModule.fs" then
+                    let sites = Regex.Matches(source, @"(?m)^\s*lock\s+gate\s+\(fun\s+\(\)\s+->")
+                    let site = Assert.Single sites
+
+                    let initialization =
+                        source.IndexOf("    let private initialization =", StringComparison.Ordinal)
+
+                    let initialized =
+                        source.IndexOf(
+                            "            LLVM.InitializeX86TargetInfo()",
+                            initialization,
+                            StringComparison.Ordinal
+                        )
+
+                    Assert.True(initialization >= 0 && initialized > initialization)
+                    Assert.InRange(site.Index, initialization, initialized - 1)
+                    source.Remove(site.Index, site.Length)
+                else
+                    source
+
+            Assert.DoesNotMatch(@"(?m)^\s*lock\s+", outsideResolverLock)
             Assert.DoesNotContain("Monitor.Enter", source)
             Assert.DoesNotContain("SemaphoreSlim", source)
