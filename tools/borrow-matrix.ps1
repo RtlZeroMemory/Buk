@@ -101,6 +101,8 @@ param(
     [string] $ScopeManifest,
     # census: a JSON array of additional repository case paths (beside -Path).
     [string] $CensusPaths,
+    # census: also capture the selected existing compiler/engine bytes, without starting them.
+    [switch] $CaptureExecutionIdentity,
     [string] $Dispositions,
     [switch] $WriteSnapshot,
     [string] $Bukc,
@@ -278,18 +280,27 @@ function New-MatrixCase([string] $Kind, [string] $Full) {
     $files = if ($Kind -ceq 'file') { @(Get-Item -LiteralPath $Full) } else { @(Get-ChildItem -LiteralPath $Full -File -Recurse | Where-Object { [IO.Path]::GetRelativePath($Full, $_.FullName) -notmatch '(^|[\\/])\.buk([\\/]|$)' }) }
     $images = @($files | ForEach-Object { $name = if ($Kind -ceq 'file') { 'source.buk' } else { [IO.Path]::GetRelativePath($Full, $_.FullName).Replace('\', '/') }; "$name $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" } | Sort-Object -CaseSensitive)
     $inputHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($images -join "`n") + "`nlib $(Get-LibraryInputHash)`n"))).ToLowerInvariant()
-    return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header; inputSha256 = $inputHash }
+    return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header; inputSha256 = $inputHash; sourceSha256 = (Get-FileHash -LiteralPath $headerFile -Algorithm SHA256).Hash.ToLowerInvariant() }
 }
 
 # Compiler-free projection for the checked baseline. Discovery, header grammar,
 # package input and library identity stay with the runner's existing owners.
 function Invoke-CensusAction {
     [string[]] $censusSources = if ($script:Path) { @($script:Path) } else { @('tests/borrow-matrix') }
-    if ($CensusPaths) { $censusSources += @(Get-Content -LiteralPath $CensusPaths -Raw | ConvertFrom-Json) }
+    if ($CensusPaths) {
+        $additional = Get-Content -LiteralPath $CensusPaths -Raw | ConvertFrom-Json -NoEnumerate
+        if ($additional -isnot [array] -or @($additional | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw 'census paths must be a JSON array of nonempty strings' }
+        $censusSources += @($additional)
+    }
     $cases = @(Get-MatrixCases $censusSources | ForEach-Object {
-            [ordered]@{ id = $_.id; kind = $_.kind; inputSha256 = $_.inputSha256; header = $_.header }
+            [ordered]@{ id = $_.id; kind = $_.kind; inputSha256 = $_.inputSha256; sourceSha256 = $_.sourceSha256; header = $_.header }
         })
     $projection = [ordered]@{ schemaVersion = 'buk.borrow-matrix-census.v1'; libraryInputSha256 = Get-LibraryInputHash; cases = $cases }
+    if ($CaptureExecutionIdentity) {
+        $projection.executionIdentity = Get-ExecutionIdentity (Resolve-Engine)
+        $projection.sourceCommit = "$(& git -C $RepositoryRoot rev-parse HEAD)".Trim()
+        $projection.sourceTree = "$(& git -C $RepositoryRoot write-tree)".Trim()
+    }
     $json = $projection | ConvertTo-Json -Depth 12
     if ($Output) {
         $full = [IO.Path]::GetFullPath($Output, $RepositoryRoot)

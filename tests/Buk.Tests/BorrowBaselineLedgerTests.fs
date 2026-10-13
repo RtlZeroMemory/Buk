@@ -48,6 +48,23 @@ module internal BorrowBaselineLedger =
           "c", [ "r4" ]
           "d", [ "r6" ] ]
 
+    let requiredVariants =
+        [ "RELATION-ANY-SOURCE-002", [ "ra02b-original"; "ra02b-reconciled"; "represented-unknown-shape" ]
+          "MUSTDROP-INLINE-TAKE-ARG-001", [ "inline-Make-Eat"; "Plain-field"; "fallible-diverging-catch-field"; "match-temporary-field"; "storage-Keep-MakeL"; "IE37-aggregate-temporaries" ]
+          "CLEANUP-JOIN-TAKE-001", [ "opposite-order-both-flags"; "same-order"; "single-branch"; "fails-E"; "three-owners"; "once-only-reverse-cleanup" ]
+          "GENERIC-PANIC-EDGE-001", [ "gp01"; "gp02"; "Set-span-place-write-disposition"; "source-free" ]
+          "MATCH-TAKE-TRANSFER-PLACEMENT-001", [ "returned-match-take-binding"; "negative-neighbor" ]
+          "FALLIBLE-TAKE-RECLAIM-001", [ "join-a-eight"; "join-b-six"; "join-c-no-failure-path"; "join-d-expression-commit"; "source-free-disposition"; "forged-HIR-disposition" ]
+          "FORWARDED-LENDING-DEFAULT-ICE-001", [ "q1-default-Again"; "q1d-direct-Get"; "live-after-write-unsafe" ]
+          "SPAN-INDEX-VIEW-COPY-001", [ "indexed-list-Shared-State-Get-Value"; "binding-HIR-validity" ]
+          "CLOSURE-RAW-VIEW-EVIDENCE-001", [ "existing-GeneratedName-method"; "forged-owner-sibling" ]
+          "VERIFIER-CONFORMANCE-EMPTY-SLOT-001", [ "empty-slot-forgery"; "g10b-generic-wrapper"; "g10b-list-u8"; "g10r-string"; "producer-import-refusal" ]
+          "ASYNC-GENERIC-CLOSURE-FRAME-001", [ "s16-generic-payload"; "second-two-await-two-closure" ]
+          "TEMPLATE-SUSPENSION-FACTS-001", [ "unapplied-independent"; "applied-independent"; "type-dependent-neighbor" ]
+          "RAW-RECONSTRUCTION-DIAG-001", [ "rr01-extent"; "extent-positive"; "provenance"; "backing"; "initialization"; "alignment"; "change-authority" ]
+          "DIAG-003/item13", [ "historical-MIR061-imported-place"; "present-source-SEM354"; "nested-BorrowFallible-SEM202"; "source-and-source-free-parity" ] ]
+        |> Map.ofList
+
     let baselineKeys =
         [ for name in stubNames -> "internal/" + name
           for group, names in joinNames do
@@ -161,11 +178,25 @@ module internal BorrowBaselineLedger =
             check (field "schemaVersion" ledger = "buk.borrow-baseline-census.v1") "schema"
             check (field "phase" ledger = "provisional" || field "phase" ledger = "post-performance") "phase"
             check (hex 40 (field "baselineTree" ledger)) "baseline identity"
+            check (hex 40 (field "baselineCommit" ledger)) "baseline commit identity"
+            check (field "baselineTree" ledger <> field "baselineCommit" ledger) "commit confused with tree"
             check (field "libraryInputSha256" ledger = field "libraryInputSha256" current) "library identity drift"
             let cases = named "case" (items ledger["cases"])
             let actualCases = named "projection" (items current["cases"])
             let rows = named "row" (items ledger["rows"])
             let sourceKeys = HashSet<string>(StringComparer.Ordinal)
+            let residualRecords =
+                items (read "roadmap/assessments/borrow-qualification-001/residual-scope.json")["cases"]
+                |> List.map (fun record -> field "id" record, record)
+                |> Map.ofList
+            let historicalRecords =
+                items (read "roadmap/assessments/borrow-qualification-001/historical-reconciliation.json")
+                |> List.map (fun record -> field "originalId" record, record)
+                |> Map.ofList
+            let debtRecords =
+                items (read "roadmap/assessments/borrow-qualification-001/debt-reconciliation.json")["entries"]
+                |> List.map (fun record -> field "id" record, record)
+                |> Map.ofList
 
             for source in items ledger["sourceFiles"] do
                 let path = field "path" source
@@ -187,6 +218,22 @@ module internal BorrowBaselineLedger =
                 let key = field "sourceKey" row
                 check (sourceKeys.Add key) ("duplicate source key " + key)
                 check (id = key && field "sourceKey" row["sourceRecord"] = key) ("source identity " + id)
+                let record = row["sourceRecord"]
+                let sourceId = field "id" record
+                if key.StartsWith("qualification-residual/") && residualRecords.ContainsKey sourceId then
+                    let original = residualRecords[sourceId]
+                    check (field "historicalClass" record = field "class" original && field "historicalOutcome" record = field "outcome" original) ("historical residual verdict drift " + id)
+                    check (JsonNode.DeepEquals(record["historicalKnownFailure"], original["knownFailure"]) && JsonNode.DeepEquals(record["historicalExpected"], original["expected"])) ("historical residual oracle drift " + id)
+                    check (strings record["historicalDiagnosticIds"] = (items original["diagnostics"] |> List.map (field "id"))) ("historical diagnostics drift " + id)
+                if key.StartsWith("qualification-historical/") && historicalRecords.ContainsKey sourceId then
+                    let original = historicalRecords[sourceId]
+                    for retained, canonical in [ "successorId", "reconciledId"; "originalRawSha256", "originalRawSha256"; "successorRawSha256", "reconciledRawSha256"; "historicalDisposition", "disposition" ] do
+                        check (field retained record = field canonical original) ("historical successor drift " + id)
+                    check (JsonNode.DeepEquals(record["originalOracle"], original["originalOracle"])) ("historical original oracle drift " + id)
+                if key.StartsWith("qualification-debt/") && debtRecords.ContainsKey sourceId then
+                    check (field "historicalRow" record = field "historicalRow" debtRecords[sourceId] && field "historicalDisposition" record = field "disposition" debtRecords[sourceId]) ("historical debt drift " + id)
+                if key.StartsWith("qualification-") || key.StartsWith("backlog/") then
+                    check (key.EndsWith("/" + sourceId, StringComparison.Ordinal)) ("source row id drift " + id)
                 let sourcePath = field "sourcePath" row["sourceRecord"]
                 check (File.Exists(Path.Combine(root, sourcePath))) ("missing provenance " + id)
                 let historicalRow = field "historicalRow" row["sourceRecord"]
@@ -194,6 +241,7 @@ module internal BorrowBaselineLedger =
                     check (File.ReadAllText(Path.Combine(root, sourcePath)).Contains(historicalRow, StringComparison.Ordinal)) ("historical row drift " + id)
                 let status = field "status" row
                 let kind = field "censusKind" row
+                check (List.contains kind [ "historical"; "soundness"; "internal-error"; "false-rejection"; "diagnostic-stage"; "control"; "experiment"; "unclassified" ]) ("census kind " + id)
                 let applicability = row["applicability"]
                 let applicabilityState = field "state" applicability
                 check (List.contains applicabilityState [ "pending"; "linked"; "non-census" ]) ("applicability " + id)
@@ -227,6 +275,10 @@ module internal BorrowBaselineLedger =
                     check (File.Exists(Path.Combine(root, field "path" row["contractArgument"]))) ("contract owner " + id)
                 if key.StartsWith("internal/") then
                     check (not (List.isEmpty (items row["requiredVariants"]))) ("lost stub variants " + id)
+                    let memberName = key.Substring("internal/".Length)
+                    let variants = named "variant" (items row["requiredVariants"])
+                    for expected in requiredVariants[memberName] do
+                        check (variants.ContainsKey expected) ("lost stub variant " + id + "/" + expected)
                     for variant in items row["requiredVariants"] do
                         if strings variant["caseRefs"] |> List.isEmpty then
                             check (gap ("variant:" + field "id" variant) row) ("lost variant gap " + id)
@@ -274,6 +326,8 @@ module internal BorrowBaselineLedger =
                     for name in [ "verificationPolicy"; "route"; "command"; "evidencePath" ] do
                         check (field name observation <> "") ("observation " + name + " " + id)
                     let outcome = field "outcome" observation
+                    check (List.contains outcome [ "accepted"; "rejected"; "internal-error"; "throw"; "non-detection"; "producible"; "unproducible"; "unresolved" ]) ("observation outcome " + id)
+                    check (List.contains (field "route" observation) [ "raw-contract"; "source"; "source-free"; "native" ]) ("observation route " + id)
                     if outcome = "internal-error" then
                         check (not (List.isEmpty (strings observation["diagnosticIds"]))) ("ICE diagnostic " + id)
                     if outcome = "unproducible" then
@@ -282,7 +336,9 @@ module internal BorrowBaselineLedger =
                         check (status = "open" && kind = "soundness") ("C33 non-detection clearance " + id)
                     check (field "phase" observation <> "post-performance" || field "phase" ledger = "post-performance") ("observation phase " + id)
             for anchor in anchors.Values do
-                let path = Path.Combine(root, field "evidencePath" anchor)
+                let relative = field "evidencePath" anchor
+                check (relative.StartsWith("roadmap/assessments/", StringComparison.Ordinal) && not (relative.Contains "../") && not (relative.Contains '\\')) ("nonportable execution evidence " + field "id" anchor)
+                let path = Path.Combine(root, relative)
                 check (File.Exists path && hash path = field "evidenceSha256" anchor) ("execution evidence drift " + field "id" anchor)
             for case in cases.Values do
                 let id = field "id" case
@@ -296,6 +352,7 @@ module internal BorrowBaselineLedger =
                     check (actualCases.ContainsKey id) ("missing actual pin " + id)
                     if actualCases.ContainsKey id then
                         check (field "inputSha256" case = field "inputSha256" actualCases[id]) ("input drift " + id)
+                        check (field "sourceSha256" case = field "sourceSha256" actualCases[id]) ("source input drift " + id)
                         check (JsonNode.DeepEquals(case["header"], actualCases[id]["header"])) ("header drift " + id)
                     if id.StartsWith("tests/corpus/") then
                         match Corpus.headerFile (Path.Combine(root, id)) |> File.ReadAllText |> Corpus.parse with
@@ -320,6 +377,7 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("duplicate-source")>]
     [<InlineData("duplicate-case")>]
     [<InlineData("input-drift")>]
+    [<InlineData("source-input-drift")>]
     [<InlineData("header-drift")>]
     [<InlineData("source-drift")>]
     [<InlineData("closed-open-row")>]
@@ -344,7 +402,7 @@ type BorrowBaselineLedgerTests() =
         let cases = ledger["cases"].AsArray()
         let find prefix = rows |> Seq.find (fun row -> BorrowBaselineLedger.field "id" row |> fun id -> id.StartsWith(prefix, StringComparison.Ordinal))
         let row = find "precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid"
-        let set (node: JsonNode) name value = node[name] <- JsonValue.Create(value: string)
+        let set (node: JsonNode) (name: string) (value: string) = node[name] <- JsonValue.Create value
         match fault with
         | "row-loss" -> rows.Remove(find "live-matrix-mark/") |> ignore
         | "stub-loss" -> rows.Remove(find "internal/TEMPLATE-") |> ignore
@@ -353,6 +411,7 @@ type BorrowBaselineLedgerTests() =
         | "duplicate-source" -> set row "sourceKey" (BorrowBaselineLedger.field "sourceKey" rows[0])
         | "duplicate-case" -> cases.Add(cases[0].DeepClone())
         | "input-drift" -> set cases[0] "inputSha256" (String.replicate 64 "0")
+        | "source-input-drift" -> set cases[0] "sourceSha256" (String.replicate 64 "0")
         | "header-drift" -> set cases[0]["header"] "stage" "consumer"
         | "source-drift" -> set ledger["sourceFiles"][0] "sha256" (String.replicate 64 "0")
         | "closed-open-row" -> set row "status" "adjudicated"
@@ -367,7 +426,7 @@ type BorrowBaselineLedgerTests() =
         | "case-spelling" -> set cases[0] "id" ((BorrowBaselineLedger.field "id" cases[0]).Replace('/', '\\'))
         | "FR-exclusion" -> set (find "backlog/FR-")["applicability"] "state" "non-census"
         | "historical-row-drift" -> set (find "backlog/FR-")["sourceRecord"] "historicalRow" "invented historical verdict"
-        | "stub-variant-loss" -> (find "internal/CLEANUP-")["requiredVariants"] <- JsonArray()
+        | "stub-variant-loss" -> (find "internal/CLEANUP-")["requiredVariants"].AsArray().RemoveAt(0)
         | _ ->
             let observation = JsonNode.Parse("""{"phase":"provisional","caseId":"","inputSha256":"","tree":"","compilerSha256":"","assemblySha256":"","driverSha256":"","verificationPolicy":"Production","route":"source","command":"pwsh ./tools/buk.ps1 test","outcome":"rejected","diagnosticIds":[],"stage":null,"exitCode":null,"evidencePath":".buk/probe","classificationArgument":null}""")
             let caseId = BorrowBaselineLedger.strings row["caseRefs"] |> List.head
@@ -405,3 +464,37 @@ type BorrowBaselineLedgerTests() =
             BorrowBaselineLedger.items affinity["rules"]
             |> List.filter (fun rule -> Regex.IsMatch(BorrowBaselineLedger.ledgerPath, BorrowBaselineLedger.field "pattern" rule))
         Assert.Contains(matching, fun rule -> BorrowBaselineLedger.strings rule["filters"] |> List.contains "Category=BorrowBaselineLedger")
+
+    [<Theory>]
+    [<InlineData("{}")>]
+    [<InlineData("\"bad\"")>]
+    [<InlineData("[1]")>]
+    [<InlineData("[\"\"]")>]
+    member _.``metadata projection refuses malformed path arrays before discovery``(json: string) =
+        let directory = Helpers.testArtifactRoot "borrow-baseline-invalid-paths"
+        Directory.CreateDirectory directory |> ignore
+        let manifest = Path.Combine(directory, "paths.json")
+        let output = Path.Combine(directory, "projection.json")
+        File.WriteAllText(manifest, json)
+        let exit, log =
+            BorrowMatrixTools.pwsh (TimeSpan.FromSeconds 30.)
+                [ BorrowMatrixTools.script "borrow-matrix.ps1"; "census"; "-CensusPaths"; manifest; "-Output"; output ]
+        Assert.NotEqual(0, exit)
+        Assert.Contains("census paths must be a JSON array of nonempty strings", log)
+        Assert.False(File.Exists output)
+
+    [<Fact>]
+    member _.``metadata captures source tree and exact current engine bytes``() =
+        let directory = Helpers.testArtifactRoot "borrow-baseline-image-metadata"
+        Directory.CreateDirectory directory |> ignore
+        let output = Path.Combine(directory, "projection.json")
+        let exit, log =
+            BorrowMatrixTools.pwsh (TimeSpan.FromSeconds 30.)
+                [ BorrowMatrixTools.script "borrow-matrix.ps1"; "census"; "-Path"; "tools/borrow-matrix.ps1"; "-CaptureExecutionIdentity"; "-Output"; output ]
+        Assert.True(exit = 0, log)
+        let projection = JsonNode.Parse(File.ReadAllText output)
+        Assert.Equal(1, BorrowBaselineLedger.items projection["cases"] |> List.length)
+        Assert.Matches("^[0-9a-f]{40}$", BorrowBaselineLedger.field "sourceTree" projection)
+        Assert.NotEqual(BorrowBaselineLedger.field "sourceCommit" projection, BorrowBaselineLedger.field "sourceTree" projection)
+        Assert.Equal(BorrowBaselineLedger.hash (typeof<BorrowBaselineLedgerTests>.Assembly.Location), BorrowBaselineLedger.field "sha256" projection["executionIdentity"]["engineBinary"])
+        Assert.Equal(BorrowBaselineLedger.hash (BorrowMatrixTools.script "borrow-matrix.ps1"), BorrowBaselineLedger.field "runnerRevision" projection["executionIdentity"])

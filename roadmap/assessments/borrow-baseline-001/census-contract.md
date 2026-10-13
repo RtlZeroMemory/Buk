@@ -5,6 +5,11 @@ retains one `rows[]` entry per documentary/source obligation, even when several
 entries reference the same `cases[]` input. Repository IDs use forward slashes
 and ordinal spelling. The preparation's 445 provenance records remain verbatim
 in each row's `sourceRecord`; added claim/stub obligations have their own keys.
+`baselineCommit` names the fetched base commit; `baselineTree` names that
+commit's actual Git tree. `sourceInspection` records `baseCommit`/`baseTree`,
+with `tree: null` and `sourceChanges: true` while new inputs are uncommitted.
+An observation's `tree` always means the actual staged/committed execution
+source tree. It never means a commit hash or the later final candidate tree.
 
 Each row has `id`, `sourceKey`, `sourceRecord`, `censusKind`, `rowKind`,
 `caseRefs[]`, `historicalPins[]`, `contractArgument` (null or canonical `path`,
@@ -49,7 +54,7 @@ Consumers (ORACLE/SOLVER/INT) supply a row's `observations[]` entry:
   "diagnosticIds": [],
   "stage": null,
   "exitCode": null,
-  "evidencePath": ".buk/...",
+  "evidencePath": "roadmap/assessments/.../retained-authentic-evidence.json",
   "classificationArgument": null
 }
 ```
@@ -68,6 +73,13 @@ The top-level `evidenceAnchors[]` names each executed identity tuple and pins
 `evidencePath` with `evidenceSha256`; the validator compares every observation
 to its anchor and the existing evidence file. Initially no execution anchor
 exists. Missing anchors cannot certify an observation.
+Qualifying anchors reference retained authentic evidence under
+`roadmap/assessments/`, so a fresh harness/S3 checkout can validate them.
+Private `.buk` logs/TRX paths may be supplemental references, never required
+inputs of a checked qualifying anchor. At baseline refresh, preserve stale
+provisional observations as `historicalObservations[]` with their exact original
+input and image identities; they cannot qualify the refreshed current input.
+Do not repin an old observation to the new compiler, assembly or driver bytes.
 Changed inputs cannot reuse evidence. `openGaps` are explicit acceptance debts,
 including missing pins, arguments, twins, execution and post-performance
 refresh. No mark, absent file or clean oracle run supplies clearance.
