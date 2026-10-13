@@ -11,6 +11,7 @@ open System.Collections.Generic
 open System.Threading
 open System.Threading.Tasks
 open Buk.Base
+open Buk.Compiler
 open Xunit
 
 // Private fixture factories construct steps; the production owner alone drives them.
@@ -46,6 +47,173 @@ type WorkerBudgetTests() =
         match runner.Capture(cancellation, key, compute) with
         | WorkerFlightResult.Complete value -> value
         | WorkerFlightResult.NeedsCanonicalResolution -> runner.Resolve(cancellation, key, compute)
+
+    [<Theory;
+      InlineData("success");
+      InlineData("failure");
+      InlineData("cancel");
+      InlineData("pre-cancel");
+      InlineData("acquired-cancel")>]
+    member _.``synchronous waits restore nested permits and acquired gates survive cancellation``(scenario: string) =
+        let budget = WorkerBudget.create 2 1
+        use canceled = new CancellationTokenSource()
+        let failure = InvalidOperationException("wait failed")
+        let table: SingleFlightLru.Table<int> = SingleFlightLru.create 2
+        let key = ContentHash.ofString "acquired-cancel"
+        let mutable entered = false
+
+        budget.Run(
+            CancellationToken.None,
+            fun () ->
+                use nested = budget.Acquire CancellationToken.None
+
+                if scenario = "pre-cancel" then
+                    canceled.Cancel()
+
+                let wait () =
+                    entered <- true
+                    Assert.Equal(0, budget.Active)
+
+                    match scenario with
+                    | "failure" -> raise failure
+                    | "cancel" ->
+                        canceled.Cancel()
+                        canceled.Token.ThrowIfCancellationRequested()
+                        0
+                    | _ -> 42
+
+                try
+                    match scenario with
+                    | "failure" ->
+                        Assert.Same(
+                            failure,
+                            Assert.Throws<InvalidOperationException>(fun () ->
+                                budget.Await(canceled.Token, wait) |> ignore)
+                        )
+                    | "cancel"
+                    | "pre-cancel" ->
+                        Assert.ThrowsAny<OperationCanceledException>(fun () ->
+                            budget.Await(canceled.Token, wait) |> ignore)
+                        |> ignore
+                    | "acquired-cancel" ->
+                        let obtain token cancelAfterWait =
+                            SingleFlightLru.obtain
+                                table
+                                token
+                                (fun acquire ->
+                                    budget.Await(
+                                        token,
+                                        fun () ->
+                                            Assert.Equal(0, budget.Active)
+                                            acquire ()
+
+                                            if cancelAfterWait then
+                                                canceled.Cancel()
+                                    ))
+                                key
+                                Ok
+                                (fun () ->
+                                    token.ThrowIfCancellationRequested()
+                                    Ok 42)
+
+                        Assert.ThrowsAny<OperationCanceledException>(fun () -> obtain canceled.Token true |> ignore)
+                        |> ignore
+
+                        Assert.Equal(0, SingleFlightLru.count table)
+                        Assert.Equal(Ok 42, obtain CancellationToken.None false)
+                        Assert.Equal(1, SingleFlightLru.count table)
+                    | _ -> Assert.Equal(42, budget.Await(canceled.Token, wait))
+                finally
+                    Assert.Equal(1, budget.Active)
+        )
+
+        Assert.Equal(scenario <> "pre-cancel" && scenario <> "acquired-cancel", entered)
+        Assert.Equal(0, budget.Active)
+        Assert.Equal(1, budget.Peak)
+
+    [<Theory; InlineData(1); InlineData(2)>]
+    member _.``canceling a physical gate waiter restores its nested permit without retiring the owner``(capacity: int) =
+        let budget = WorkerBudget.create 8 capacity
+        let table: SingleFlightLru.Table<int> = SingleFlightLru.create 2
+        let key = ContentHash.ofString "canceled-gate-waiter"
+        use entered = new ManualResetEventSlim(false)
+        use release = new ManualResetEventSlim(false)
+        use waiting = new ManualResetEventSlim(false)
+        use canceled = new CancellationTokenSource()
+
+        let owner =
+            Task.Run(fun () ->
+                SingleFlightLru.obtain table CancellationToken.None (fun wait -> wait ()) key Ok (fun () ->
+                    entered.Set()
+                    Assert.True(release.Wait timeout)
+                    Ok 42))
+
+        let waiter =
+            Task.Run(fun () ->
+                Assert.True(entered.Wait timeout)
+
+                budget.Run(
+                    CancellationToken.None,
+                    fun () ->
+                        use nested = budget.Acquire CancellationToken.None
+
+                        try
+                            SingleFlightLru.obtain
+                                table
+                                canceled.Token
+                                (fun wait ->
+                                    budget.Await(
+                                        canceled.Token,
+                                        fun () ->
+                                            waiting.Set()
+                                            wait ()
+                                    ))
+                                key
+                                Ok
+                                (fun () -> failwith "canceled waiter computed")
+                            |> ignore
+
+                            false
+                        with :? OperationCanceledException ->
+                            Assert.Equal(1, budget.Active)
+                            true
+                ))
+
+        try
+            Assert.True(waiting.Wait timeout)
+            Assert.True(SpinWait.SpinUntil((fun () -> budget.Active = 0), timeout))
+            canceled.Cancel()
+            Assert.True(waiter.Wait timeout)
+            Assert.True(waiter.GetAwaiter().GetResult())
+            Assert.False(owner.IsCompleted)
+            release.Set()
+            Assert.True(owner.Wait timeout)
+        finally
+            canceled.Cancel()
+            release.Set()
+            waiter.GetAwaiter().GetResult() |> ignore
+            owner.GetAwaiter().GetResult() |> ignore
+
+        Assert.Equal(Ok 42, owner.GetAwaiter().GetResult())
+
+        Assert.Equal(
+            Ok 42,
+            budget.Run(
+                CancellationToken.None,
+                fun () ->
+                    SingleFlightLru.obtain
+                        table
+                        CancellationToken.None
+                        (fun wait -> budget.Await(CancellationToken.None, wait))
+                        key
+                        Ok
+                        (fun () -> failwith "retry recomputed")
+            )
+        )
+
+        Assert.Equal(1, SingleFlightLru.count table)
+        Assert.Equal(0, budget.Active)
+        Assert.InRange(budget.Peak, 1, capacity)
 
     [<Theory>]
     [<InlineData(16, 16, null, null, 16)>]

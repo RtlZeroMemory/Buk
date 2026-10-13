@@ -265,10 +265,15 @@ type WorkerBudget internal (capacity: int) =
 
         results
 
-    /// A dependency wait gives up its physical permit; the dependency can use the freed slot.
-    member _.Await(cancellation: CancellationToken, demanded: Task<'T>) : 'T =
+    /// A physical wait surrenders the same permit and restores it before catch/finally resumes.
+    /// Do not check cancellation after wait: it may have acquired a resource its caller must release.
+    member _.Await(cancellation: CancellationToken, wait: unit -> 'T) : 'T =
         cancellation.ThrowIfCancellationRequested()
-        surrender (fun () -> demanded.WaitAsync(cancellation).GetAwaiter().GetResult())
+        surrender wait
+
+    /// A dependency wait uses that same suspension owner and the task's cancellable wait.
+    member this.Await(cancellation: CancellationToken, demanded: Task<'T>) : 'T =
+        this.Await(cancellation, fun () -> demanded.WaitAsync(cancellation).GetAwaiter().GetResult())
 
     member this.SingleFlight(comparer: IComparer<'K>, cycle: 'K list -> 'T) : WorkerSingleFlight<'K, 'T> =
         WorkerSingleFlight(this, comparer, cycle)

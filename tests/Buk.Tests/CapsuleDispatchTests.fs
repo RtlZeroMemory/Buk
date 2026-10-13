@@ -1010,6 +1010,7 @@ type CapsuleDispatchTests() =
 
             let prepared =
                 SourceFreeCompilationHost.prepareConsumerImports
+                    (WorkerBudget.create 1 1)
                     { SourceFreeCompilationHost.noImportReuse with
                         Wires = memo }
                     System.Threading.CancellationToken.None
@@ -1101,6 +1102,7 @@ type CapsuleDispatchTests() =
 
         match
             SourceFreeCompilationHost.prepareConsumerImports
+                (WorkerBudget.create 1 1)
                 { SourceFreeCompilationHost.noImportReuse with
                     Wires = Some memo }
                 System.Threading.CancellationToken.None

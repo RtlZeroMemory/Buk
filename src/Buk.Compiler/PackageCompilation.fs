@@ -860,7 +860,13 @@ module internal PackageCompilation =
                         work.Queries.Measure(
                             "sf-import-prepare",
                             fun () ->
-                                prepareConsumerImports reuse work.Cancellation work.Queries snapshot.Target imports
+                                prepareConsumerImports
+                                    work.Workers
+                                    reuse
+                                    work.Cancellation
+                                    work.Queries
+                                    snapshot.Target
+                                    imports
                         )
                         |> Result.mapError sourceFreeFailure)
                     |> Result.map (DriverImportProduct.consumer raw trusted canonical)),
@@ -1286,6 +1292,7 @@ module internal PackageCompilation =
                         )
                         |> Result.bind (fun imports ->
                             prepareConsumerImports
+                                work.Workers
                                 (LibraryCompilationMemo.importReuse libraries)
                                 request.Cancellation
                                 queries

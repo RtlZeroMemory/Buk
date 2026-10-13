@@ -419,3 +419,41 @@ and version the changed test source/assembly explicitly:
 the exact clean, pushed candidate identity after checking this frozen record. Same
 REV-BUDGET recheck remains pending; no independent clearance, integration/rebase,
 full suite, S3, publication or broader current-test-assembly claim is made.
+## BUDGET-DELTA R77 source checkpoint (13 October 2026)
+
+Independent r3 cleared e7e674b1 exactly. R77 unfreezes this separate scoped delta after
+an independent actual-source LRU/budget inversion at capacities 1/2. The original
+FRONT abort remains unattributed. No prior clearance applies to this new source.
+
+| R77 item | Owning implementation / required proof | Disposition |
+| --- | --- | --- |
+| Synchronous wait owner | Both Await overloads share surrender and uncancelable restore; cancellation before/delegated wait only, never after resource acquisition | implemented/build green; runtime open |
+| Products wait | work.Workers.Await inside existing cache-wait measurement | implemented/build green; capacities 1/2 success/owner failure/cancel unexecuted |
+| Facts wait | Explicit Workers in source-free preparation/overlay and existing import-facts-wait measure | implemented/build green; real injected-owner capacities 1/2 unexecuted |
+| Selection wait | Retained SelectionIndexes.Table pairs table and actual request Workers; computed None has neither gate nor budget | implemented/build green; real injected-owner capacities 1/2 unexecuted |
+| All callers | CompilationWork.Workers through PackageCompilation, NativeBuild and source-free process route; existing standalone fixture budgets explicit | migrated/build green; driver/source-free/capsule neighbors open |
+| Failure/cancel/lifetime | Nested restore, waiter cancellation without retiring owner, acquired-gate cancel race, Active0/Peak bounded/miss once/retry | 17 new rows authored, zero runtime executed; open |
+| Qualification | Current focused workers/memo/facts/index/query/driver/source-free neighbors, new private grants, strict Production numeric and check | open; historical proofs do not qualify new production |
+
+Raw evidence under `.buk/budget-evidence/lru-r77/`:
+- Original independent report/probe/log copied unchanged; source-before.json binds
+  the eight unchanged relevant source hashes to e7 and INT85b.
+- Own warning-free actual-source before probe: capacity1 active1/peak1 and capacity2
+  active2/peak2, both blocked before waiter cancellation, miss1/action0. Cancellation
+  releases permits and owner completes once; final active0, miss1/action1, retry hit,
+  retained1. lru-budget-before.fsx/log. Exit0 proves the counterexample, not a fix.
+- build.log: all production projects compiled without warnings/errors; six test
+  authoring errors (artifact/product type, callback result inference, list overload).
+- build-02.log: four private artifact field-access errors, zero tests executed.
+  Corrected the fixture through existing materialize, without widening private fields.
+- format-03.log/build-03.log: ordinary `pwsh ./tools/buk.ps1 build` selected a full
+  rebuild internally after failed stamp invalidation; 0 warnings/errors, 132.9s.
+  No explicit -Full/-Rebuild, full suite or S3 was invoked. Current source builds.
+
+The design remains 60 lines; JOBS1 and existing architecture lifetime record R77.
+One scheduler/LRU/measurement owner remains, with no Task.Run wait adapter, global
+fallback, request budget stored on a process memo, new pool, key/capacity/work/default
+change, native R69 copy or second rebase. At the coordinator-approved context boundary,
+BUDGET-g4 rotates before starting the whole runtime/neighbor/grants/numeric/check
+qualification. Successor owns that complete proof and fresh medium review; no READY,
+CLEAR, minimum source copy or integration action is authorized from this checkpoint.
