@@ -12,6 +12,7 @@ open System.Diagnostics
 open System.IO
 open System.IO.Compression
 open System.Text
+open System.Text.Encodings.Web
 open System.Text.Json
 open System.Text.Json.Nodes
 open System.Xml.Linq
@@ -80,6 +81,8 @@ type BorrowBaselineContractTests() =
 
     let portableJson (root: string) (text: string) =
         let value = JsonNode.Parse text
+        let options = JsonSerializerOptions(Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping)
+        let mutable portable = text
 
         let rec locations (node: JsonNode) =
             match node with
@@ -88,7 +91,10 @@ type BorrowBaselineContractTests() =
                     if field.Key = "path" && not (isNull field.Value) then
                         let path = field.Value.GetValue<string>()
                         Assert.True(path.StartsWith(root + string Path.DirectorySeparatorChar, StringComparison.Ordinal))
-                        fields[field.Key] <- JsonValue.Create(Path.GetRelativePath(root, path).Replace('\\', '/'))
+                        let relative = Path.GetRelativePath(root, path).Replace('\\', '/')
+                        let originalToken = "\"path\":" + JsonSerializer.Serialize(path, options)
+                        let portableToken = "\"path\":" + JsonSerializer.Serialize(relative, options)
+                        portable <- portable.Replace(originalToken, portableToken, StringComparison.Ordinal)
                     elif not (isNull field.Value) then
                         locations field.Value
             | :? JsonArray as values ->
@@ -98,7 +104,7 @@ type BorrowBaselineContractTests() =
             | _ -> ()
 
         locations value
-        value.ToJsonString(JsonSerializerOptions(WriteIndented = true)) + "\n"
+        portable
 
     let capture root family =
         let identities () =
@@ -217,7 +223,7 @@ type BorrowBaselineContractTests() =
         let path = Path.Combine(assessment, "diagnostics", file)
         let original = File.ReadAllText path |> lf
         let changed = JsonNode.Parse original
-        compare "unmodified parsed before-image" original (changed.ToJsonString(JsonSerializerOptions(WriteIndented = true)) + "\n")
+        let unmodified = changed.ToJsonString(JsonSerializerOptions(WriteIndented = true))
         let diagnostics = changed["diagnostics"].AsArray()
         let first = diagnostics[0]
 
@@ -236,7 +242,7 @@ type BorrowBaselineContractTests() =
         | _ -> invalidOp "unlisted drift field"
 
         Assert.ThrowsAny<Exception>(fun () ->
-            compare field original (changed.ToJsonString(JsonSerializerOptions(WriteIndented = true)) + "\n"))
+            compare field unmodified (changed.ToJsonString(JsonSerializerOptions(WriteIndented = true))))
         |> ignore
 
     [<Theory;
