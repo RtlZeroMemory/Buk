@@ -158,13 +158,12 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                 if not (List.contains property.Key [ "attempted"; "passed"; "failed"; "skipped" ]) then
                     problems.Add("member count schema " + label + " " + property.Key)
 
-        for projected, measured in
-            [ "attempted", "executed"
-              "passed", "passed"
-              "failed", "failed" ] do
+        for projected, measured in [ "attempted", "executed"; "passed", "passed"; "failed", "failed" ] do
             if
-                not (JsonNode.DeepEquals(anchorCounts.[projected], actual.[measured])
-                     && JsonNode.DeepEquals(identityCounts.[projected], actual.[measured]))
+                not (
+                    JsonNode.DeepEquals(anchorCounts.[projected], actual.[measured])
+                    && JsonNode.DeepEquals(identityCounts.[projected], actual.[measured])
+                )
             then
                 problems.Add("member harness counts " + projected)
 
@@ -204,9 +203,11 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
         let anchorId = field "id" anchor
         let evidenceKind = field "evidenceKind" anchor
+
         check
             (List.contains evidenceKind [ "member-evidence"; "replay-collection" ])
             ("anchor evidence kind " + anchorId)
+
         let mutable records = []
 
         let pinnedFile (relative: string) (sha: string) =
@@ -312,9 +313,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                 | :? JsonObject -> field "schemaVersion" payload = "buk.borrow-baseline-replay-evidence.v1"
                 | _ -> false
 
-            check
-                (rawReplay = (evidenceKind = "replay-collection"))
-                ("anchor evidence kind " + anchorId)
+            check (rawReplay = (evidenceKind = "replay-collection")) ("anchor evidence kind " + anchorId)
 
             if rawReplay then
                 records <- items payload.["cases"]
@@ -1615,6 +1614,7 @@ type BorrowBaselineLedgerTests() =
             | "counts" ->
                 anchor.["resultCounts"].["passed"] <-
                     JsonValue.Create(anchor.["resultCounts"].["passed"].GetValue<int>() + 1)
+
                 "member harness counts "
             | "assemblyPath" ->
                 anchor.["assemblyPath"] <- JsonValue.Create "/foreign/Buk.Tests.dll"
@@ -1629,7 +1629,9 @@ type BorrowBaselineLedgerTests() =
                 anchor.["resultCounts"].["notExecuted"] <- JsonValue.Create 1
                 "member count schema anchor notExecuted "
             | "compiler-image" ->
-                let packet = BorrowBaselineLedger.read (BorrowBaselineLedger.field "identityEvidencePath" anchor)
+                let packet =
+                    BorrowBaselineLedger.read (BorrowBaselineLedger.field "identityEvidencePath" anchor)
+
                 setIdentity "compilerSha256" (BorrowBaselineLedger.field "compilerSha256" packet.["identityBefore"])
                 "member request compiler "
             | "policy" ->
@@ -1654,11 +1656,13 @@ type BorrowBaselineLedgerTests() =
 
         let anchor =
             BorrowBaselineLedger.items ledger.["evidenceAnchors"]
-            |> List.find (fun anchor ->
-                Path.GetExtension(BorrowBaselineLedger.field "evidencePath" anchor) = ".trx")
+            |> List.find (fun anchor -> Path.GetExtension(BorrowBaselineLedger.field "evidencePath" anchor) = ".trx")
 
-        let identity = BorrowBaselineLedger.read (BorrowBaselineLedger.field "identityEvidencePath" anchor)
-        let trx = Path.Combine(BorrowBaselineLedger.root, BorrowBaselineLedger.field "evidencePath" anchor)
+        let identity =
+            BorrowBaselineLedger.read (BorrowBaselineLedger.field "identityEvidencePath" anchor)
+
+        let trx =
+            Path.Combine(BorrowBaselineLedger.root, BorrowBaselineLedger.field "evidencePath" anchor)
 
         let actual =
             match BorrowBaselineLedger.readHarnessRun trx (BorrowBaselineLedger.field "assemblyPath" anchor) false with

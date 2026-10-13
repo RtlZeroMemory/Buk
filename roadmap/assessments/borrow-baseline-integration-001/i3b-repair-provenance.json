@@ -288,7 +288,7 @@
   "selectionRegistrationProof": {
     "ledger": {
       "path": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
-      "sha256": "f292194f52f1d750caab622c2dc1c84f87a1bd4ed2fa0f839a6b201b675322c2",
+      "sha256": "ba5610b88e508091f6d09c280ae6d572b039e70adea088576bc44d1414509dcd",
       "facts": 5,
       "inlineData": 66,
       "expected": 71
