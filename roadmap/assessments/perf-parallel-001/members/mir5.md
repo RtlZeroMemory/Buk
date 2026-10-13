@@ -241,6 +241,54 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
   where dispatch is inactive — recorded for INT/host owners. Incremental CLI
   cells remain guard-blocked integration-only items per S5-R96. Any
   job-dependent result would stop T5.3; none was observed.
+- MUSE-MIR g6 (REVMIR-r1 fix round, S5-R101; from frozen `040c88e6`): RM-1
+  production repair `7e3d958d` — in `MirFlowVerification.applySpeculation`, a
+  BND001 crossing ceiling raised during validation replay is treated as a discard
+  when a probe re-query of the same root raises identically (the node/edge
+  ceilings raise before the staged batch commits, leaving the shared crossing
+  state clean), so the caller's serial verification raises at its own query with
+  its own prefix charges and failed-request terminal work is job-identical; if the
+  probe answers (a committed batch — the fixed-point work ceiling, unreachable
+  under the node/edge ceilings by the ≤409,600-dequeue bound recorded in PAR.7),
+  the original raise is re-thrown unchanged. Outcome, BND001 identity and the
+  cumulative shared crossing state of roots replayed before the raise are
+  preserved (completed roots stay validly memoized; serial re-queries answer from
+  that memo at the serial marginal cost, which carries no mir charge of its own).
+  RM-2 facts `d8ab8298` (MirQueryFamilyTests): node- and edge-ceiling discard
+  facts at the validation owner over synthetic definition chains (no source
+  program reaches these ceilings inside MIR verification — unit-level by
+  necessity, as RM-1 directed); a wrote-outcome discard fact at the same owner
+  (accepted twin spends receipt + advances counters, wrote twin spends and
+  advances nothing) after nine candidate source programs probed at jobs 8 all
+  read every `*-speculative-discarded` counter 0 (binder-closed, hit-only;
+  `.buk/mir-t53-g6-probe7.log`); and a mid-wave cancellation fact (token cancelled
+  deterministically at the first consumed speculative verification outcome
+  through a dispatched wave at jobs 8 → request `Cancelled`, no partial body;
+  jobs 1 completes). RM-3 `f7faee04`: the ~8% conformance-share figure is marked
+  UNVERIFIED sequencing rationale in PAR.4, the design record and the source
+  comment (no raw measurement exists in any tree; re-searched g6). RM-4: PAR.8,
+  T.13 and T.14 closed with the r1 dispositions; the ≤3 s acceptance remains
+  recorded NOT met. Gate debt found by the widened selection and closed
+  `11e98f94`: FactProducerGate size ceiling on stage-4 `speculateMaterialize`
+  (Slice=semantics, outside every g5 selection) fails base-identically at
+  `040c88e6` (detached probe TRX `1d8a64ad`, preserved at
+  `.buk/mir-t53-g6-gatebase-trx-1d8a64ad`); g6 adds the missing sizes-allowlist
+  entry so `check` passes — no production behavior change. Re-proof on the final
+  tree: new facts 4/4 (TRX `7daaff58`); widened selection (MirWork 10, MirFamily
+  classes 43, MirVerifier 214, CheckedArithmetic 308, MaterializationParity,
+  FactPlan 19, AwaitFact 279, FactProducerGate 28, Slice=architecture incl.
+  NumericPolicy 143) 1092/1095, 0 skipped (TRX `fb00c67b`, summary
+  `.buk/mir-t53-g6-focus-trx.json`): the three failures are the pre-recorded
+  MaterializationParity S5-R23 golden, the base R75-guard NumericPolicy
+  package-table failure (g4 `138a36ce`/`fa56be1c`), and the gate debt above
+  (closed after that run; the delta's own classes are all green). Fresh private
+  grants (20 packages) + strict Production numeric compliant, 39 sources,
+  0 violations, mirWork 5,344,379 exact, distinct 5,344,379 (guarded base, as
+  recorded; `.buk/mir-t53-g6-production-numeric.json` sha256 `6a20a8b2`).
+  `check` PASS (architecture 34/34, TRX `be78ddf1`). Corpus not re-run: the only
+  behavior change is the ceiling-raise path itself, unreachable by corpus
+  programs; all currently-green rows are covered by the widened selection above.
+  Any job-dependent result would stop T5.3; none was observed.
 
 
 - MIR5-g7 took sole ownership at clean18bf8a56, with shared catalog source
