@@ -75,3 +75,22 @@ suffixes. Their bytes and original execution tuples remain exact. This prevents
 the canonical all-tracked-lock gate from treating relocated artifact packages
 as live inputs, without changing that gate or actual live locks. The I2 manifest
 pins every renamed artifact by its unchanged SHA-256.
+
+## CENSUS compiler-free merge boundary
+
+Frozen CENSUS merged separately as `0ed545a0`; no subsequent heavy execution
+has occurred. [Join provenance](census-join-provenance.json) retains all513
+original sourceRecords,38 historical member observations and19 immutable L6c
+byte proofs. Original18/18+native collection,17/17 consumers and separate33/33
+checks retain their actual execution source/image tuples, never frozen-final
+or current combined identities. Source accounting is549/279/385/164 after36
+member rows/50 cases; these counters do not claim newly executed faults.
+
+[I3](i3-request.md) is root-accepted QUEUED/no GO, expected97 plus existing
+compiler-free harness-test. Fresh canonical compound C28 input pre/posts and
+current executable images/driver/whole TRX are required before new current
+observations can qualify. Original raw source-SHA observations stay historical.
+Native25/9/16 remains failed/open independently of collection success and outer
+harness1/0/1. C33, Join(a), SEM174/p-let debt, C05/C20 reach and MIR051 remain
+unchanged. The strict publication adapter needs dedicated independent TierC
+review; no member result or source-only join supplies S3 clearance.

@@ -28,7 +28,7 @@ execution. No later rebuilt binary supplies a missing historical image tuple.
 | Order / member | Original frozen head | Original actual tree | Merge commit / parents / tree | Status |
 | --- | --- | --- | --- | --- |
 | 1 SOLVER | `a269bfef0f9746bfd4e259628bbfe70f8805d3e8` | `0e5fbf48f151f52f5ed3b90a7523b93c6b44aee4` | `c7492db382988fee81b27b00af3b7eeb887b428e`; parents `4ed844647356000f0019ff97749812846bc46d55` and `a269bfef0f9746bfd4e259628bbfe70f8805d3e8`; actual tree `7240efa3eee5fef8edd7a359760c0b86c7afcb3d` | separate no-ff; no textual conflict; I1 build PASS and interaction 146/146 at exact later source/tree below |
-| CENSUS | not authorized | not authorized | none | active member; preserve sole schema |
+| 3 CENSUS | `4a040328e8fef4536c42a4f957b99d486e92bc30` | `9559e7b9fda50b427c8812db8298adeaa4bfdf43` | `0ed545a09ebf9179805d80bda8a537e8e94dcb6f`; parents `e3ee437bf78da579869f383a2969649f0e5f635d` and `4a040328e8fef4536c42a4f957b99d486e92bc30`; actual tree `1f23c38ffba6cc3f2ef45ca90a553d9f4f536993` | separate no-ff; no textual conflict; compiler-free join implemented, I3 accepted queued/no GO; former writer retired |
 | ORACLE | not authorized | not authorized | none | active member; shared consumer patch joins here |
 | 2 CONTRACT | `d0b2e141231c18b0fdc8edccee3cf815d8473ea4` | `6588ac7aab43030e73bbd6fd26036d55383b96f4` | `779edd869e328689d82a9f848bef9621469a77a5`; parents `ec9b107e06ccebdf6ea8a75fe80f266b05bb4109` and `d0b2e141231c18b0fdc8edccee3cf815d8473ea4`; actual tree `4e0bf20cca7e2464922eabf7e48c301a41324deb` | separate no-ff; no textual conflict; I2 build PASS and actual 40/40 interaction at exact later source/tree below |
 | MEASUREMENTS | not authorized | not authorized | none | active member; BR24 local SOLVER no-ff dependency |
@@ -244,3 +244,49 @@ member acceptance drift instead of changing or ratifying public semantics.
 That owner-only choice and later NEW-mechanism implementations remain open.
 Presentation at sprint landing is pending. Final authoritative refresh and
 independent review remain post-PERF-PARALLEL-001.
+
+## CENSUS merge and compiler-free combined join
+
+Root authorized only exact frozen CENSUS after I1/I2. INT verified its clean
+branch/object/tree and public L6c packet SHA-256
+`c11c832506a12dd5b3ac4648e2f91eceb51f27a932aeac3bbbc05227acff4c9e`.
+Root independently verified contentDigest
+`882e0d9fe87a84c9fe391bbbc07a68e2ee2523871a40d5dec47efafc615ccf7a`
+and patch `074613481cd359c41fd0c29619dfe602f2e9b3f970b9686cf19cba50f8325498`,
+Tier C. The separate no-ff merge preserves all member ancestry. Project and
+affinity merged without textual conflicts; each entry occurs once.
+BorrowMatrixToolTests precedes BorrowBaselineLedgerTests, then
+BorrowBaselineReplayTests; CONTRACT remains after CorpusTests and SOLVER after
+DenseParity. Scoped evidence attributes remain byte-preserving and reviewable.
+No retired writer was contacted.
+
+The [join provenance](census-join-provenance.json) preserves all 513 original
+sourceRecord objects, 19 exact L6c byte proofs and the portable manifest blob.
+Four current documentary pins changed due to earlier authorized INT edits;
+old/new hashes are recorded. Library identity and all existing canonical case
+inputs/method pins remain unchanged. Added36 independent member rows and50
+cases yield provisional549 source/279 case/385 open/164 non-census counts;
+these are source workload counters, not new fault totals. Every new row stays
+open. The29 SOLVER and9 C28 observations are historical with exact original
+tuples. CONTRACT raw source SHA differs from canonical compound input SHA;
+current qualification is explicit debt rather than an observation repin.
+Diagnostic/truth/callable records and original raw consumer bytes remain intact.
+MIR051 is a distinct open sibling; C28 SEM123 does not prove unsafe backedge
+reach. Missing arguments/twins/original pins remain open.
+
+The shared harness change is CENSUS's sole Read-TestRunEvidence extraction;
+Read-TestEvidence remains the strict publication adapter. INT added no parser,
+classifier, runner, schema or compiler/Std/verdict change. Collection passing
+does not clear original25/9/16 failed replay or outer1/0/1. Join(a), SEM174/p-let
+debt and C33 remain suspected/unsound. L6b18/18, L6c17/17 and their separate33/33
+checks retain original execution tuples, never frozen-final or combined repins.
+Dedicated independent Tier C strict-adapter scrutiny remains mandatory.
+
+[I3](i3-request.md) is root-accepted QUEUED/no GO: ordinary build, expected97
+(55 ledger/17 consumers/16 policy/9 C28), then existing compiler-free
+harness-test without-WithCompiler. Fresh canonical C28 pre/posts and authentic
+current source/image/driver/TRX/routes are required; no before-image regeneration.
+No unchanged25/146/40/full-suite/check/S3/timing repeat or further merge is
+authorized. BR29's measured route prices, reviewed numerical policy and future
+T2.14 qualification remain distinct; no final number or broader control proof
+is invented.

@@ -38,3 +38,11 @@ preserves authentic receipt ancestry limits. Exactly three public decision
 rows BB1–BB3 are proposed and linked from their members; explicit owner
 ratification remains pending. Final diagnostic/truth qualification, authoritative
 post-performance refresh and actual sprint completion remain pending.
+
+Frozen [CENSUS](../borrow-baseline-001/handoff.md) is now separately merged.
+The [combined join](census-join-provenance.json) preserves original records,
+raw artifacts and failed replay identities while adding named member inputs.
+The combined provisional source inventory is549 rows/279 cases/385 open/164
+non-census, distinct from frozen513/229/349/164 and actual replay counts.
+[I3](i3-request.md) is root-accepted queued/no GO; its97-row focus and existing
+harness selftests remain unexecuted. No subsequent member merge is authorized.
