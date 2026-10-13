@@ -89,10 +89,10 @@
   "route": "New current loaded IL in-process Service/CompilerSession; old selected CLI independently observed, no UserCompiler requested",
   "request": "i4b-request.md",
   "limitations": [
-    "No format/build/focus/harness/check executed during compiler-free I4b repair.",
-    "Both first I4 failures,19 copied committed raw artifacts,original source-only reports and all original member tuples remain immutable.",
-    "Exact58/new report seams and five wrapper/28 cell qualifications are still unexecuted; no expected count used as result.",
-    "Same MSR reviewer source/result recheck pending; all final post-PERF numeric/native/C11/review/S3/lane/Sprint2 obligations stay open."
+    "Actual I4b58/58,full compiler-free harness and guarded33/33 check PASS on04a69c42/tree0bf75f6a; same source-reviewer actual-result reconciliation remains pending.",
+    "Original failed I4 artifacts/exact generated packet/source-only reports and every original member tuple remain unchanged, with no old repin.",
+    "Initial selectedCLI setup transition is retained separately; stable currentIL/input and post-preparation wholeCLI boundaries are not global-oldCLI stability or currentCLI report telemetry.",
+    "All final post-PERF numerical/native42/C11/affected evidence/independent TierC/S3/readyPR/lane/nextGoal/Sprint2 obligations remain open. No further heavy/member merge authorized."
   ],
   "failedGeneratedPacketRetention": "i4-packet-retention.json",
   "portableFailedPacket": {
@@ -121,12 +121,18 @@
     "focus": "58/58/0/0",
     "harness": "PASS5 wrapper/28N5 cells/71 architecture rejection cases +one Adminskip",
     "check": "33/33/0/0+ten current locks",
-    "releasedUtc": "2026-10-13T21:16:42.1541530Z",
+    "releasedUtc": "2026-10-13T21:16:42.154153Z",
     "scope": "Current in-process IL regression evidence; initial CLI preparation transition separately retained, subsequent whole post-preparation boundaries stable. No final/numeric/native42/S3 claim."
   },
   "fourthOriginalSourceOnlyReport": {
     "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/measurements-source-04a69c42-delta-consultation-original.md",
     "sha256": "652b4ac93998b525ecc6d37e78f21ce72b137469cadc4172caeb00942399a824",
     "scope": "Verbatim source-only original, actual-result reconciliation still pending."
-  }
+  },
+  "compilerFreeCheckpointLimitations": [
+    "No format/build/focus/harness/check executed during compiler-free I4b repair.",
+    "Both first I4 failures,19 copied committed raw artifacts,original source-only reports and all original member tuples remain immutable.",
+    "Exact58/new report seams and five wrapper/28 cell qualifications are still unexecuted; no expected count used as result.",
+    "Same MSR reviewer source/result recheck pending; all final post-PERF numeric/native/C11/review/S3/lane/Sprint2 obligations stay open."
+  ]
 }
