@@ -391,6 +391,7 @@ type RuntimeOracleTests() =
                 |> Seq.toList
 
             Assert.Equal<string>(linkedObjects, actualOrder)
+
             Assert.Equal(
                 root.GetProperty("LinkerSha256").GetString(),
                 digest (File.ReadAllBytes(root.GetProperty("LinkerPath").GetString()))
@@ -495,41 +496,80 @@ type RuntimeOracleTests() =
             Assert.True(matched.Success, "c1 native observer layout/path lacks emitted witness: " + pattern)
             matched
 
-        let definition name body = require ("^" + Regex.Escape name + " = type " + body + "$")
+        let definition name body =
+            require ("^" + Regex.Escape name + " = type " + body + "$")
 
         let control =
-            require @"^(?<type>%buk_shared_control_(?<payloadId>[0-9]+)) = type \{ i64, i64, i64, i64, (?<payload>%buk_type_[0-9]+) \}$"
+            require
+                @"^(?<type>%buk_shared_control_(?<payloadId>[0-9]+)) = type \{ i64, i64, i64, i64, (?<payload>%buk_type_[0-9]+) \}$"
 
         Assert.Equal("%buk_type_" + control.Groups["payloadId"].Value, control.Groups["payload"].Value)
         let state = definition control.Groups["payload"].Value @"\{ i32 \}"
 
         let live =
-            require @"(?<value>%list_address_live[0-9]*) = getelementptr(?: inbounds)? (?<type>%buk_type_[0-9]+), ptr (?<backing>%list_address_backing[0-9]*), i64 (?<cursor>%list_address_cursor[0-9]*)"
+            require
+                @"(?<value>%list_address_live[0-9]*) = getelementptr(?: inbounds)? (?<type>%buk_type_[0-9]+), ptr (?<backing>%list_address_backing[0-9]*), i64 (?<cursor>%list_address_cursor[0-9]*)"
 
         let resource = definition live.Groups["type"].Value @"\{ ptr \}"
 
         let backing =
-            require (Regex.Escape live.Groups["backing"].Value + @" = extractvalue (?<type>%buk_type_[0-9]+) [^\r\n]+, 0")
+            require (
+                Regex.Escape live.Groups["backing"].Value
+                + @" = extractvalue (?<type>%buk_type_[0-9]+) [^\r\n]+, 0"
+            )
 
-        let list = definition backing.Groups["type"].Value @"\{ ptr, i64, i64, i64, i64, i64, i64 \}"
+        let list =
+            definition backing.Groups["type"].Value @"\{ ptr, i64, i64, i64, i64, i64, i64 \}"
 
         let cursor =
-            require (Regex.Escape live.Groups["cursor"].Value + " = extractvalue " + Regex.Escape backing.Groups["type"].Value + @" [^\r\n]+, 6")
+            require (
+                Regex.Escape live.Groups["cursor"].Value
+                + " = extractvalue "
+                + Regex.Escape backing.Groups["type"].Value
+                + @" [^\r\n]+, 6"
+            )
 
         let spanAddress =
-            require (@"(?<value>%list_span_address[0-9]*) = insertvalue (?<type>%buk_type_[0-9]+) undef, ptr " + Regex.Escape live.Groups["value"].Value + ", 0")
+            require (
+                @"(?<value>%list_span_address[0-9]*) = insertvalue (?<type>%buk_type_[0-9]+) undef, ptr "
+                + Regex.Escape live.Groups["value"].Value
+                + ", 0"
+            )
 
         let spanCount =
-            require (@"(?<value>%list_span_count[0-9]*) = insertvalue " + Regex.Escape spanAddress.Groups["type"].Value + " " + Regex.Escape spanAddress.Groups["value"].Value + @", i64 (?<count>%list_count[0-9]*), 1")
+            require (
+                @"(?<value>%list_span_count[0-9]*) = insertvalue "
+                + Regex.Escape spanAddress.Groups["type"].Value
+                + " "
+                + Regex.Escape spanAddress.Groups["value"].Value
+                + @", i64 (?<count>%list_count[0-9]*), 1"
+            )
 
         let count =
-            require (Regex.Escape spanCount.Groups["count"].Value + " = extractvalue " + Regex.Escape backing.Groups["type"].Value + @" [^\r\n]+, 1")
+            require (
+                Regex.Escape spanCount.Groups["count"].Value
+                + " = extractvalue "
+                + Regex.Escape backing.Groups["type"].Value
+                + @" [^\r\n]+, 1"
+            )
 
         let pointer =
-            require (@"(?<value>%span_address[0-9]*) = extractvalue " + Regex.Escape spanAddress.Groups["type"].Value + " " + Regex.Escape spanCount.Groups["value"].Value + ", 0")
+            require (
+                @"(?<value>%span_address[0-9]*) = extractvalue "
+                + Regex.Escape spanAddress.Groups["type"].Value
+                + " "
+                + Regex.Escape spanCount.Groups["value"].Value
+                + ", 0"
+            )
 
         let span = definition spanAddress.Groups["type"].Value @"\{ ptr, i64 \}"
-        let call = require (@"call i32 @oracle_observe\(ptr " + Regex.Escape pointer.Groups["value"].Value + @"\)")
+
+        let call =
+            require (
+                @"call i32 @oracle_observe\(ptr "
+                + Regex.Escape pointer.Groups["value"].Value
+                + @"\)"
+            )
 
         File.WriteAllText(
             Path.Combine(Path.GetDirectoryName artifact.ObjectPath, "c1-layout.json"),
@@ -661,12 +701,17 @@ type RuntimeOracleTests() =
         Assert.Equal("observer callback sentinel", observerFailures.Head.Message)
         Assert.Equal("nested scope sentinel", nestedException.Value.Value.Message)
 
-        use portable = JsonDocument.Parse(File.ReadAllText(Path.Combine(observedRoot, "observer-scope.json")))
+        use portable =
+            JsonDocument.Parse(File.ReadAllText(Path.Combine(observedRoot, "observer-scope.json")))
 
         for name, root, rows in
-            [ "observed", observedRoot, observations.ToArray(); "nested", nestedRoot, nested.ToArray() ] do
+            [ "observed", observedRoot, observations.ToArray()
+              "nested", nestedRoot, nested.ToArray() ] do
             Assert.Equal<string>([ "plan"; "launch"; "completed" ], rows |> Array.map _.State)
-            let retained = portable.RootElement.GetProperty(name).EnumerateArray() |> Seq.toArray
+
+            let retained =
+                portable.RootElement.GetProperty(name).EnumerateArray() |> Seq.toArray
+
             Assert.Equal(rows.Length, retained.Length)
 
             for row, saved in Array.zip rows retained do
@@ -679,7 +724,9 @@ type RuntimeOracleTests() =
                 Assert.Equal(row.CodegenIdentity, saved.GetProperty("CodegenIdentity").GetString())
                 Assert.Equal(row.OutputPath, saved.GetProperty("OutputPath").GetString())
 
-                let savedObject = Assert.Single<JsonElement>(saved.GetProperty("Objects").EnumerateArray())
+                let savedObject =
+                    Assert.Single<JsonElement>(saved.GetProperty("Objects").EnumerateArray())
+
                 Assert.Equal(4, savedObject.EnumerateObject() |> Seq.length)
                 Assert.Equal(row.Objects.Head.PublishedPath, savedObject.GetProperty("PublishedPath").GetString())
                 Assert.Equal(row.Objects.Head.LinkedPath, savedObject.GetProperty("LinkedPath").GetString())
@@ -687,7 +734,9 @@ type RuntimeOracleTests() =
                 Assert.Equal(row.Objects.Head.LinkedSha256, savedObject.GetProperty("LinkedSha256").GetString())
 
                 use state =
-                    JsonDocument.Parse(File.ReadAllText(Path.Combine(output root, "native-link-" + row.State + ".json")))
+                    JsonDocument.Parse(
+                        File.ReadAllText(Path.Combine(output root, "native-link-" + row.State + ".json"))
+                    )
 
                 Assert.True(JsonElement.DeepEquals(saved, state.RootElement), "portable scope and event records differ")
 
@@ -1396,7 +1445,8 @@ type RuntimeOracleTests() =
             let source =
                 File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/c1-read.buk"))
 
-            let canonical = File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/c1.buk"))
+            let canonical =
+                File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/c1.buk"))
 
             let recipe (text: string) =
                 let start = text.IndexOf("struct State", StringComparison.Ordinal)
