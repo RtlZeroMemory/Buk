@@ -1,0 +1,57 @@
+{
+  "anchorId": "oracle-l5-repaired-001-native",
+  "assemblySha256": "dfd522912c0bd16fbabfc07d92eb2bfc996f79aa8809fdcc3af2659e47381fbd",
+  "cCompilerSha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+  "caseId": "O09-hostile-reclaim",
+  "classificationArgument": null,
+  "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|poison-quarantine-v1|unbound",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \u0027Category=RuntimeOracle\u0026(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.retired payload and both guards affect the process verdict|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.writes through old resize storage are detected after successful movement|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.duplicate and unknown reclamations fail at the oracle boundary|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.same owner region end retires children preserves siblings and reentry)\u0027",
+  "compilerSha256": "c4fb0117d41f46634789535724aa13c34a4aef06f8312e3df6b5136de61a563c",
+  "diagnosticIds": [],
+  "driverSha256": "76ff6d61df92b04e2d333090c4626330b4965b7049bea4bb0ee2abf9551b3643",
+  "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O09-hostile-reclaim-poison-quarantine-v1-346535f792fc4b3090967b1a98b47e19",
+  "executableSha256": "c6c75ac7a9b4b1745e3fa1c8720670b90a064f301b85099f0b8c94d45fd9d102",
+  "exitCode": 125,
+  "identityAfter": {
+    "assemblySha256": "dfd522912c0bd16fbabfc07d92eb2bfc996f79aa8809fdcc3af2659e47381fbd",
+    "compilerSha256": "c4fb0117d41f46634789535724aa13c34a4aef06f8312e3df6b5136de61a563c",
+    "driverSha256": "76ff6d61df92b04e2d333090c4626330b4965b7049bea4bb0ee2abf9551b3643",
+    "route": "native",
+    "sourceCommit": "0f88818cd7d5028297e80d0e3221d1c42cc20d0f",
+    "tree": "67bf697d88d92dfac908f6854bf096ffb5042f43",
+    "verificationPolicy": "production"
+  },
+  "identityBefore": {
+    "assemblySha256": "dfd522912c0bd16fbabfc07d92eb2bfc996f79aa8809fdcc3af2659e47381fbd",
+    "compilerSha256": "c4fb0117d41f46634789535724aa13c34a4aef06f8312e3df6b5136de61a563c",
+    "driverSha256": "76ff6d61df92b04e2d333090c4626330b4965b7049bea4bb0ee2abf9551b3643",
+    "route": "native",
+    "sourceCommit": "0f88818cd7d5028297e80d0e3221d1c42cc20d0f",
+    "tree": "67bf697d88d92dfac908f6854bf096ffb5042f43",
+    "verificationPolicy": "production"
+  },
+  "identityStable": true,
+  "inputSha256": "b4494e610f8b3db46a1bcb255f209460a4cf6698b75904cb9239007e0840f3b5",
+  "instrumentation": "poison-quarantine-v1",
+  "linkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "memoryOutcome": "canary-detected",
+  "objects": [
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O09-hostile-reclaim-poison-quarantine-v1-346535f792fc4b3090967b1a98b47e19\\buk.obj",
+      "sha256": "0baa76b4fcce53acfda2dcf44e4be454b3d31bc06437be289577a26c8f7cabdf"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O09-hostile-reclaim-poison-quarantine-v1-346535f792fc4b3090967b1a98b47e19\\probe.obj",
+      "sha256": "5737e2239c314831b806e216e855bf0fa9b7074f022878316cdc3e37eae3a417"
+    }
+  ],
+  "outcome": "accepted",
+  "phase": "provisional",
+  "route": "native",
+  "sourceCommit": "0f88818cd7d5028297e80d0e3221d1c42cc20d0f",
+  "stage": "native",
+  "stderr": "BUK_RUNTIME_ORACLE_VIOLATION_V1\n",
+  "stdout": "",
+  "tree": "67bf697d88d92dfac908f6854bf096ffb5042f43",
+  "verificationPolicy": "production"
+}

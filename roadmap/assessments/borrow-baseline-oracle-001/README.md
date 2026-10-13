@@ -86,9 +86,26 @@ test. The last seven rows tighten historical exit-only assertions to the exact
 standalone violation marker plus exit125. Source/native fixtures additionally
 record main/dependency/native object bytes; emitted objects must carry the captured
 mode's anchor. Original L2 observations and authentic files remain unchanged.
-Format, build and replay wait for the coordinator's explicit host lease. The
-distinct H08 faulty image and fresh normal-image restoration require a separate
-later lease; no complete-control or READY claim is made here.
+L5's first authorized focus built with zero warnings/errors and attempted exactly
+14 rows: nine passed, five failed, none skipped. Its
+[retained authentic evidence](evidence/L5-001/index.json) binds source commit
+`0f88818cd7d5028297e80d0e3221d1c42cc20d0f` and actual tree
+`67bf697d88d92dfac908f6854bf096ffb5042f43`; all before/after identities matched.
+All five repaired native-manifest fixtures then stopped at PRJ032: the native
+manifest insertion changed the resolved graph, but the helper refreshed authority
+only for `test`, omitting `Buk.Std.Kernel`. Exact failed source/manifest/native
+inputs are retained; no source or native guard reach is claimed. The owning
+fixture helper now refreshes both named grants against its complete graph, pending
+an affected five-row replay.
+
+Original c1 recorded ordinary42/non-detection and oracle125 with the exact marker;
+original c3 recorded ordinary C0000005 and oracle125 with the exact marker. Both
+paired observations and classifications are retained without an outcome golden.
+All seven tightened canary rows passed with the exact marker/exit pair. These
+observations do not clear C33 or replace the separately required controls.
+
+The distinct H08 faulty image and fresh normal-image restoration require a
+separate later lease; no complete-control or READY claim is made here.
 
 Executed successful evidence includes raw free/read 42 versus221, native same-owner
 region/end 42 and ended creator221, region stale-write125 with the exact marker,
