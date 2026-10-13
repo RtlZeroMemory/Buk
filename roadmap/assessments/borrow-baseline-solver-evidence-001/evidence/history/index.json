@@ -1,0 +1,68 @@
+{
+  "phase": "provisional",
+  "history": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/history/8f7eb3fe1643460b904c00a5fabd31d6.trx",
+      "sha256": "0337c7b5b0953f1a0d29a7866a33d1ab56365bcfc1c3e224f812189fc167be2e",
+      "total": 1,
+      "passed": 1,
+      "failed": 0,
+      "qualifying": false,
+      "commit": null,
+      "tree": null,
+      "compilerSha256": null,
+      "assemblySha256": null,
+      "driverSha256": null,
+      "reason": "Original execution-source/image tuple was not saved. Historical authentic output only; do not repin to current identities."
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/history/97423a0b3ec14b8d86e6cc9c82d01d89.trx",
+      "sha256": "ace80488ae7486b790323567d496568422fafc9e507c58cf8697d8abbea465e8",
+      "total": 8,
+      "passed": 6,
+      "failed": 2,
+      "qualifying": false,
+      "commit": null,
+      "tree": null,
+      "compilerSha256": null,
+      "assemblySha256": null,
+      "driverSha256": null,
+      "reason": "Original execution-source/image tuple was not saved. Historical authentic output only; do not repin to current identities."
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/history/9f6da54f4fc647549de66bef8f8cf726.trx",
+      "sha256": "574d069ecab92a16dcfa90837a844e63366e438da679a828a8caa6b55691b9af",
+      "total": 146,
+      "passed": 140,
+      "failed": 6,
+      "qualifying": false,
+      "commit": null,
+      "tree": null,
+      "compilerSha256": null,
+      "assemblySha256": null,
+      "driverSha256": null,
+      "reason": "Original execution-source/image tuple was not saved. Historical authentic output only; do not repin to current identities."
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/history/f31bab4494a34de2bfa7e89e3efde6ca.trx",
+      "sha256": "3e823700ebf3f3662673153cb1d77b030791f0f38be457cddab1450a774d5517",
+      "total": 10,
+      "passed": 5,
+      "failed": 5,
+      "qualifying": false,
+      "commit": null,
+      "tree": null,
+      "compilerSha256": null,
+      "assemblySha256": null,
+      "driverSha256": null,
+      "reason": "Original execution-source/image tuple was not saved. Historical authentic output only; do not repin to current identities."
+    }
+  ],
+  "failedAttemptNotes": [
+    "Initial raw C05 killAtWrite control expected co-live ConflictingLoans after same-point kill; repaired to exactly one ConflictingAccess.",
+    "Direct callable field holder.Work() rejected SEM105; grouped (holder.Work)() rejected SEM031; explicit take initializer rejected SEM118. Named materialized-local sibling kept separate.",
+    "Initial local fixture route missed authenticated Option/Std.Kernel authority. Genuine package session adopted rather than fabricating authority.",
+    "First genuine-session observer omitted complete materialization catalogs, producing test-only MIR061. Existing materialization/catalog owners now invoked; that observer failure is not a production ICE.",
+    "The c019911a final focus passed 146/146, but enclosing phase %A dumps truncated before actual inputs. It qualifies test outcomes/raw/DenseParity assertions only; complete production facts were replayed at 4432c81e."
+  ]
+}

@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// corpus: check
+// C20 sibling producer: a taken callable field has a canonical place rollback action.
+module Main;
+type Work = func take(): i32 suspends;
+struct Holder { Work: Work; }
+func Run(take holder: Holder): i32 { let work = holder.Work; return await work(); }
+export func Main(): i32 { return 42; }

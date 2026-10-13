@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// corpus: check
+// C20 control: the same cleanup uses the ordinary whole-local rollback producer.
+module Main;
+struct Cell { Value: i32; }
+@must_drop struct Resource
+{
+    Target: MutView[Cell];
+    @cleanup func Close(take self) { self.Target.Value = 7; }
+}
+interface Waiter { func Wait(self, take value: Resource): i32 suspends always [pure, noalloc, no_panic, no_trap]; }
+func Run(waiter: erased Waiter, take value: Resource): i32 { return await waiter.Wait(take value); }
+export func Main(): i32 { return 42; }

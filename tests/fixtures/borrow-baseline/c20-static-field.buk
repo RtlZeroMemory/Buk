@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// corpus: check
+// C20 candidate: a real field-qualified cancellation rollback has a write-bearing cleanup.
+// An erased suspending boundary supplies pending-call phase facts, not runtime reach proof.
+module Main;
+struct Cell { Value: i32; }
+@must_drop struct Resource
+{
+    Target: MutView[Cell];
+    @cleanup func Close(take self) { self.Target.Value = 7; }
+}
+struct Holder { Value: Resource; }
+interface Waiter { func Wait(self, take value: Resource): i32 suspends always [pure, noalloc, no_panic, no_trap]; }
+func Run(waiter: erased Waiter, take holder: Holder): i32 { return await waiter.Wait(take holder.Value); }
+export func Main(): i32 { return 42; }

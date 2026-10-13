@@ -56,6 +56,7 @@
     { "pattern": "^tests/Buk\\.Tests/MirRenumberingParityTests\\.fs$", "filters": ["Category=PerfParity"] },
     { "pattern": "^tests/Buk\\.Tests/DenseAnalysisTests\\.fs$", "filters": ["Slice=mir"] },
     { "pattern": "^tests/Buk\\.Tests/DenseParityTests\\.fs$", "filters": ["Category=PerfParity"] },
+    { "pattern": "^tests/Buk\\.Tests/BorrowBaselineProductionTests\\.fs$", "filters": ["Category=BorrowBaselineExperiment"] },
     { "pattern": "^tests/Buk\\.Tests/ContractScheduleTests\\.fs$", "filters": ["Slice=borrow", "Category=PerfParity"] },
     { "pattern": "^tests/Buk\\.Tests/PathologyAnalysisTests\\.fs$", "filters": ["Category=PathologyAnalysis"] },
     { "pattern": "^tests/Buk\\.Tests/PathologyParityTests\\.fs$", "filters": ["Category=PerfParity"] },
