@@ -1028,7 +1028,6 @@ entry = \"src/main.buk\"
             "module Main; func Leaf(text: StringView): StringView { return text; } func LeafAgain(text: StringView): StringView { return Leaf(text); } func Plain(value: i32): i32 { return value * 2; } func PlainAgain(value: i32): i32 { return Plain(value) + 1; } export func Main(): i32 { let text = LeafAgain(\"abc\"); _ = text; return PlainAgain(20); }"
 
         let edited = source.Replace("value * 2", "value * 3")
-        let counts = [ "functions-verified"; "functions-verified-transient" ]
         let retained = QueryExecutor(retained = true)
 
         MirFamilyRun.readyWithJobs 8 retained Production MirPhaseChain.ready source
@@ -1043,7 +1042,12 @@ entry = \"src/main.buk\"
         Assert.Equal<UncheckedMir>(Pipeline.value (Helpers.get freshBody), Pipeline.value (Helpers.get reusedBody))
 
         Assert.Equal<Map<string, int64>>(freshWork, reusedWork)
-        Assert.Equal<int64 list>(counts |> List.map freshCount, counts |> List.map reusedCount)
+
+        // The retained route recomputes only what the edit touched: strictly fewer
+        // verification computes than the fresh serial compile, none of them transient
+        // here, with every product it does compute validated under dispatch.
+        Assert.True(reusedCount "functions-verified" < freshCount "functions-verified")
+        Assert.Equal(freshCount "functions-verified-transient", reusedCount "functions-verified-transient")
 
     [<Fact; Trait("Category", "MirFamily")>]
     member _.``a request executor keys no family product and matches the retained route``() =

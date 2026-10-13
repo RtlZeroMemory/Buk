@@ -68,6 +68,30 @@ type internal MaterializedApplications =
       Context: SemanticContext
       ConstantFailures: Diagnostic list }
 
+/// The mutable cluster one function materialization reads and writes
+/// (PERF-PARALLEL-001 T5.3): its substitution catalog, the interned-application
+/// tables, the pending interned demands and the next dense identities, under its own
+/// work charge. The serial driver owns one state; a speculative task materializes one
+/// application against a private state forked from it and is accepted only when it
+/// allocated and interned nothing.
+type private FunctionMaterializationState =
+    { Catalog: MirSubstitutionCatalog
+      InternedApplications: Dictionary<FunctionId * TypeId list, FunctionId>
+      InternedFailures: Dictionary<FunctionId, TypeId option>
+      PendingApplications: Queue<MirFunctionApplication>
+      mutable NextIdentity: int * int
+      CheckWork: unit -> unit }
+
+/// One application's speculative materialization outcome (PERF-PARALLEL-001 T5.3),
+/// validated against the serial state at its canonical point or discarded whole.
+type private FunctionMaterializationSpeculation =
+    { Result: MirFunction option
+      Receipt: ConstantWorkReceipt
+      ConstantFailures: Diagnostic list
+      SubstitutionRequests: int64
+      ConstantNormalizationRequests: int64
+      WroteCatalogs: bool }
+
 module internal MirMaterialization =
     open MirFacts
 
@@ -2251,7 +2275,8 @@ module internal MirMaterialization =
                    |> Map.ofList)) with
                 InternMissingApplications = concreteOnly }
 
-        let substituteType = substituteWithCatalog checkWork substitutionCatalog
+        let substituteType (state: FunctionMaterializationState) =
+            substituteWithCatalog state.CheckWork state.Catalog
 
         let dispositionCopy typeId =
             isDispositionCopyTypeUnder builtins concreteTypes fixedArrays CopyBounds.concrete typeId
@@ -2300,7 +2325,7 @@ module internal MirMaterialization =
 
         let pendingApplications = Queue<MirFunctionApplication>()
 
-        let mutable nextIdentity =
+        let initialIdentity =
             let functionIds =
                 [ yield 0
                   yield!
@@ -2328,25 +2353,40 @@ module internal MirMaterialization =
 
             List.max functionIds + 1, List.max bodyIds + 1
 
-        let internConcreteApplication templateId arguments (template: MirFunctionTemplate) =
-            match internedApplications.TryGetValue((templateId, arguments)) with
+        // The serial materialization state (T5.3): the canonical owner of every identity
+        // this materialization allocates, in the schedule's demand order.
+        let serialState: FunctionMaterializationState =
+            { Catalog = substitutionCatalog
+              InternedApplications = internedApplications
+              InternedFailures = internedFailures
+              PendingApplications = pendingApplications
+              NextIdentity = initialIdentity
+              CheckWork = checkWork }
+
+        let internConcreteApplication
+            (state: FunctionMaterializationState)
+            templateId
+            arguments
+            (template: MirFunctionTemplate)
+            =
+            match state.InternedApplications.TryGetValue((templateId, arguments)) with
             | true, functionId -> functionId
             | false, _ ->
-                let functionId = FunctionId.create (fst nextIdentity)
-                let bodyId = BodyId.create (snd nextIdentity)
-                nextIdentity <- fst nextIdentity + 1, snd nextIdentity + 1
-                internedApplications[(templateId, arguments)] <- functionId
+                let functionId = FunctionId.create (fst state.NextIdentity)
+                let bodyId = BodyId.create (snd state.NextIdentity)
+                state.NextIdentity <- fst state.NextIdentity + 1, snd state.NextIdentity + 1
+                state.InternedApplications[(templateId, arguments)] <- functionId
 
                 let substitution =
                     List.zip template.Parameters arguments
                     |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                     |> Map.ofList
 
-                internedFailures[functionId] <-
-                    collapseNever (template.Function.FailureType |> Option.map (substituteType substitution))
+                state.InternedFailures[functionId] <-
+                    collapseNever (template.Function.FailureType |> Option.map (substituteType state substitution))
 
-                pendingApplications.Enqueue(
-                    concreteFunctionApplication substitutionCatalog functionId bodyId templateId arguments template
+                state.PendingApplications.Enqueue(
+                    concreteFunctionApplication state.Catalog functionId bodyId templateId arguments template
                 )
 
                 functionId
@@ -2367,8 +2407,8 @@ module internal MirMaterialization =
                        conformance.Parameters
                        |> List.exists (fun parameter -> parameter.TypeId = argument)))
 
-        let specializedApplication templateId arguments template functionId =
-            match internedApplications.TryGetValue((templateId, arguments)) with
+        let specializedApplication (state: FunctionMaterializationState) templateId arguments template functionId =
+            match state.InternedApplications.TryGetValue((templateId, arguments)) with
             | true, interned -> interned
             | false, _ ->
                 match
@@ -2379,28 +2419,28 @@ module internal MirMaterialization =
                 | Some application -> application.FunctionId
                 | None ->
                     if concreteOnly && not (residualGeneric arguments) then
-                        internConcreteApplication templateId arguments template
+                        internConcreteApplication state templateId arguments template
                     else
                         functionId
 
-        let substituteFunction substitution functionId =
+        let substituteFunction (state: FunctionMaterializationState) substitution functionId =
             match Map.tryFind functionId functionApplications with
             | None ->
                 match Map.tryFind functionId functionTemplates with
                 | Some template ->
                     let arguments =
                         template.Parameters
-                        |> List.map (fun parameter -> substituteType substitution parameter.TypeId)
+                        |> List.map (fun parameter -> substituteType state substitution parameter.TypeId)
 
-                    specializedApplication functionId arguments template functionId
+                    specializedApplication state functionId arguments template functionId
                 | None when cleanupOwners.ContainsKey functionId ->
-                    Map.tryFind (substituteType substitution cleanupOwners[functionId]) cleanupsByOwner
+                    Map.tryFind (substituteType state substitution cleanupOwners[functionId]) cleanupsByOwner
                     |> Option.defaultValue functionId
                 | None ->
                     functionApplicationsByKey
                     |> Map.toSeq
                     |> Seq.choose (fun ((template, _), application) ->
-                        checkWork ()
+                        state.CheckWork()
 
                         if template = functionId && application.Concrete then
                             Some application.FunctionId
@@ -2410,10 +2450,12 @@ module internal MirMaterialization =
                     |> Seq.tryExactlyOne
                     |> Option.defaultValue functionId
             | Some application ->
-                let arguments = application.Arguments |> List.map (substituteType substitution)
+                let arguments =
+                    application.Arguments |> List.map (substituteType state substitution)
 
                 match Map.tryFind application.TemplateFunctionId functionTemplates with
-                | Some template -> specializedApplication application.TemplateFunctionId arguments template functionId
+                | Some template ->
+                    specializedApplication state application.TemplateFunctionId arguments template functionId
                 | None ->
                     functionApplicationsByKey
                     |> Map.tryFind (application.TemplateFunctionId, arguments)
@@ -2421,10 +2463,9 @@ module internal MirMaterialization =
                     |> Option.map _.FunctionId
                     |> Option.defaultValue functionId
 
-        let rec substituteField originalOwner replacementOwner fieldId =
+        let rec substituteField (state: FunctionMaterializationState) originalOwner replacementOwner fieldId =
             match
-                tryCatalogApplication substitutionCatalog originalOwner,
-                tryCatalogApplication substitutionCatalog replacementOwner
+                tryCatalogApplication state.Catalog originalOwner, tryCatalogApplication state.Catalog replacementOwner
             with
             | Some original, Some replacement when
                 (original.TemplateTypeId = builtins.View
@@ -2433,7 +2474,7 @@ module internal MirMaterialization =
                 && original.Arguments.Length = 1
                 && replacement.Arguments.Length = 1
                 ->
-                substituteField original.Arguments.Head replacement.Arguments.Head fieldId
+                substituteField state original.Arguments.Head replacement.Arguments.Head fieldId
             | Some original, Some replacement ->
                 original.FieldIds
                 |> List.tryFind (snd >> (=) fieldId)
@@ -2453,10 +2494,9 @@ module internal MirMaterialization =
                     |> Option.defaultValue fieldId
                 | _ -> fieldId
 
-        let rec substituteCase originalOwner replacementOwner caseId =
+        let rec substituteCase (state: FunctionMaterializationState) originalOwner replacementOwner caseId =
             match
-                tryCatalogApplication substitutionCatalog originalOwner,
-                tryCatalogApplication substitutionCatalog replacementOwner
+                tryCatalogApplication state.Catalog originalOwner, tryCatalogApplication state.Catalog replacementOwner
             with
             | Some original, Some replacement when
                 (original.TemplateTypeId = builtins.View
@@ -2465,7 +2505,7 @@ module internal MirMaterialization =
                 && original.Arguments.Length = 1
                 && replacement.Arguments.Length = 1
                 ->
-                substituteCase original.Arguments.Head replacement.Arguments.Head caseId
+                substituteCase state original.Arguments.Head replacement.Arguments.Head caseId
             | Some original, Some replacement ->
                 original.CaseIds
                 |> List.tryFind (snd >> (=) caseId)
@@ -2474,7 +2514,15 @@ module internal MirMaterialization =
                 |> Option.defaultValue caseId
             | _ -> caseId
 
-        let tryMaterialize (application: MirFunctionApplication) =
+        let tryMaterialize (state: FunctionMaterializationState) (application: MirFunctionApplication) =
+            let checkWork = state.CheckWork
+            let substitutionCatalog = state.Catalog
+            let constantFailures = state.Catalog.ConstantFailures
+            let substituteType = substituteType state
+            let substituteFunction = substituteFunction state
+            let substituteField = substituteField state
+            let substituteCase = substituteCase state
+            let internedFailures = state.InternedFailures
             checkWork ()
 
             functionTemplates
@@ -3708,12 +3756,15 @@ module internal MirMaterialization =
         let materialized =
             match selection with
             | AllApplications ->
-                let materializedExisting = eligible |> List.choose tryMaterialize
+                let materializedExisting = eligible |> List.choose (tryMaterialize serialState)
+
                 let extras = ResizeArray<MirFunction>()
 
-                while pendingApplications.Count > 0 do
+                while serialState.PendingApplications.Count > 0 do
                     checkWork ()
-                    tryMaterialize (pendingApplications.Dequeue()) |> Option.iter extras.Add
+
+                    tryMaterialize serialState (serialState.PendingApplications.Dequeue())
+                    |> Option.iter extras.Add
 
                 materializedExisting @ List.ofSeq extras
             | ReachableApplications _ when eligible.IsEmpty -> []
@@ -3729,9 +3780,9 @@ module internal MirMaterialization =
                 let mutable nextExtra = eligible.Length
 
                 let registerPending () =
-                    while pendingApplications.Count > 0 do
+                    while serialState.PendingApplications.Count > 0 do
                         checkWork ()
-                        let application = pendingApplications.Dequeue()
+                        let application = serialState.PendingApplications.Dequeue()
                         candidates[application.FunctionId] <- (nextExtra, application)
                         nextExtra <- nextExtra + 1
 
@@ -3746,7 +3797,7 @@ module internal MirMaterialization =
                     if visited.Add target then
                         match candidates.TryGetValue target with
                         | true, (index, application) ->
-                            match tryMaterialize application with
+                            match tryMaterialize serialState application with
                             | Some function' ->
                                 registerPending ()
                                 reached.Add(index, function')
@@ -3759,9 +3810,9 @@ module internal MirMaterialization =
         materialized
         |> fun functions ->
             functions,
-            List.ofSeq substitutionCatalog.InternedById.Values,
-            List.ofSeq substitutionCatalog.InternedStructuralTypes,
-            substitutionCatalog.Context
+            List.ofSeq serialState.Catalog.InternedById.Values,
+            List.ofSeq serialState.Catalog.InternedStructuralTypes,
+            serialState.Catalog.Context
 
     /// Function materialization of a body extended by its own `materialized` applications
     /// (instantiation). When `materialized` interned no application, `materialized` is
