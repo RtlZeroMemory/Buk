@@ -4,14 +4,14 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (relation semantics, borrow solve, public contracts) |
-| Depends on | BORROW-PRECISION-CLOSEOUT-001 (PR69); decision FN2 (proposed) |
+| Depends on | BORROW-PRECISION-CLOSEOUT-001 (PR69); decision FN2 (ratified 13 October 2026); the Sprint-4 integration of BORROW-PRECISION-001 |
 | Unblocks | two exchange rows pinned to SEM202 by PR69 |
 | Decisions | BA1, BA8, OD2/OD2a/OD2b, the PR69 coordinator ruling of 8 October 2026 (precision regression accepted for soundness); needs a new owner decision (below) |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | queued (member of BORROW-PRECISION-001) |
 | Deferral verdict | NEW; needs the owner's relation-atom decision; ERA1 final review ruling D6 (9 October 2026) |
 
-> **Programme (proposed, BORROW-FINAL-PLAN-001):** Proposed Final Borrow Checker Sprint 5; its owner relation-atom decision is proposed as FN2 in the [decision log](../../development/decision-log.md) (explicit owner ratification). Programme order places it after BORROW-PRECISION-SURVIVORS-001 (order, not a code dependency). Audit claim C16: under canonical semantics as written, today's SEM202 is correct until FN2 lands.
+> **Final Borrow Checker plan (accepted 13 October 2026):** member RELATIONS of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4). Decision FN2 ratified option (a), the `prior_backed_by` atom, on 13 October 2026. Claim C16: until it lands, today's SEM202 is correct under canonical semantics as written.
 
 ## Problem
 
@@ -42,16 +42,16 @@ second[0] = 1;              // SEM202 today: 'second' changed while 'holders' bo
 return i32.From(old[0]);    // old holds `first`'s view, not `second`'s
 ```
 
-## Needed relation facility (proposed as decision FN2)
+## Needed relation facility (decision FN2, ratified)
 
-FN2 proposes the concrete shape to ratify: atom
+FN2 ratified this shape on 13 October 2026 (option (a); option (b), amending BA1/BA8, is rejected). The atom is
 `prior_backed_by(result, <Change input>)` — the result carries the
 dependencies the Change input's payload had at entry and borrows nothing
 from the token place; admitted only for the moved-out payload of
 `MirViewReplace`; never EL1-default-read; refines only an identical atom;
 new `.bki` atom kind with cohort advance and forged-input verification;
-`status/compiler-primitives.json` entry. Until FN2 ratifies, options (a)/(b)
-below remain the open alternatives and this slice does not start.
+`status/compiler-primitives.json` entry. Its consumer is Std's MutView token API:
+`Replace` on a token whose payload is a view.
 
 The callee must be able to state, and inference must produce: "the result carries the
 dependencies the Change input's payload had at entry, and borrows nothing". BA1 and

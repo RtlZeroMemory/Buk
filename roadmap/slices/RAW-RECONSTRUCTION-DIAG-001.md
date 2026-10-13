@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued |
 
+> **Final Borrow Checker plan (accepted 13 October 2026):** member DIAG of [BORROW-WITNESS-001](BORROW-WITNESS-001.md) (Sprint 3). It renders on the witnesses of that sprint's T3.1; the acceptance below is unchanged.
+
 ## Goal
 
 A `View.FromRaw`, `MutView.FromRaw`, `Span.FromRaw` or `MutableSpan.FromRaw`

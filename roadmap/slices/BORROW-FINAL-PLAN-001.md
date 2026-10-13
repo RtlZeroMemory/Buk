@@ -1,82 +1,103 @@
-# BORROW-FINAL-PLAN-001: Final Borrow Checker programme proposal (no implementation)
+# BORROW-FINAL-PLAN-001: Final Borrow Checker plan (audit, review consolidation, ratification)
 
 | Field | Value |
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (declared; language-semantics programme design) |
-| Depends on | none to draft; the programme it proposes depends on PERF-PARALLEL-001 landing |
-| Unblocks | BORROW-BASELINE-001 and the Final Borrow Checker programme, after owner approval |
-| Decisions | FN1–FN7 (proposed in this slice) |
+| Depends on | none to draft; the plan it lands depends on PERF-PARALLEL-001 landing |
+| Unblocks | [BORROW-BASELINE-001](BORROW-BASELINE-001.md), Sprint 1 of the [Final Borrow Checker plan](../borrow-final-plan.md) |
+| Decisions | FN1–FN7 (ratified by the owner, 13 October 2026; FN3 stage 2 ratifies named classes later, in Sprint 4) |
 | Profile | docs |
-| Status | active (proposal; draft PR for owner review — landing is not authorised by this slice's brief) |
+| Status | accepted (owner instruction, 13 October 2026: consolidate the reviews, fix the plan, ratify it and cement it on `origin/main`) |
 
 ## Goal
 
-Produce an evidence-backed, owner-reviewable programme — audit, adversarial
-Claims Register, disposition matrix, Sprint specs, roadmap order and proposed
-decisions — that, when later executed after the compiler performance
-programme, makes the borrow checker production-ready. This slice changes no
-compiler, Std or language behaviour.
+Land an evidence-backed, ratified plan that makes the borrow checker production
+ready. The plan runs right after the compiler performance programme and before
+the Std rewrite, which builds on the qualified checker. The plan consists of:
+- an audit;
+- an adversarial Claims Register;
+- a disposition matrix;
+- five sprint specs;
+- the roadmap order;
+- decisions.
+
+This slice changes no compiler, Std or language behaviour.
 
 ## Why now
 
-The owner directed finishing borrow-checker work properly before the Std
-rewrite. Audit baseline: `origin/main` `2d5e2a3b` (PERF-IDENTITY-001
-landed, PR77). PERF-PARALLEL-001 has **not** landed at drafting time, so all
-audit numbers carry this commit and the programme's Sprint 0 re-measures on
-the post-performance baseline.
+The owner directed finishing the borrow checker properly before the Std rewrite,
+starting right after compiler performance Sprint 5 (PERF-PARALLEL-001).
+
+**Audit baseline.** The audit ran on `origin/main` `2d5e2a3b` (PERF-IDENTITY-001
+landed, PR77). PERF-PARALLEL-001 had not landed, so every audit number carries
+that commit, and Sprint 1 re-measures on the post-performance tree.
+
+**History.** Muse Wonder drafted the proposal: 16 landings, FN1–FN7 proposed, PR
+79 at `052b3e1d`. The Claude cross-model review, GPT Astra's review and Codex's
+comments on PR 79 were then consolidated into this accepted revision, with the
+plan compressed to five sprints. The plan's §9 maps every finding to its
+resolution.
 
 ## Scope
 
-1. Programme plan: [borrow-final-plan.md](../borrow-final-plan.md).
-2. Deep audit assessment and Claims Register:
+1. The plan: [borrow-final-plan.md](../borrow-final-plan.md).
+2. The audit assessment, the Claims Register and the retained probes, in
    [assessments/borrow-final-plan-001](../assessments/borrow-final-plan-001/README.md).
-3. Ten new Sprint specs (BORROW-BASELINE-001, BORROW-SOLVER-HARDEN-001, BORROW-BOUNDARY-GATE-001,
-   BORROW-BA11-TRANSFER-001, BORROW-EXITS-CLAIMS-001,
-   BORROW-BOUNDARY-JOIN-001, BORROW-DEAD-FACTS-001, BORROW-DIAG-WITNESS-001,
-   BORROW-VERIFY-PARITY-001, BORROW-FINAL-QUALIFICATION-001) plus
-   re-sequencing of existing slices (FIELD-STORE-LOAN-001,
-   BORROW-PRECISION-SURVIVORS-001, REPLACE-RESULT-BACKING-001, DIAG-003,
-   EXPLAIN-BORROW-QUERY-001, FUZZ-001).
-4. Roadmap delivery order, lane and cross-lane updates; proposed decisions
-   FN1–FN7.
+   The probes are runnable and were re-executed on 13 October 2026.
+3. Five sprint specs:
+   - [BORROW-BASELINE-001](BORROW-BASELINE-001.md);
+   - [BORROW-CORE-001](BORROW-CORE-001.md);
+   - [BORROW-WITNESS-001](BORROW-WITNESS-001.md);
+   - [BORROW-PRECISION-001](BORROW-PRECISION-001.md);
+   - [BORROW-QUALIFY-001](BORROW-QUALIFY-001.md).
+4. Membership notes in the absorbed existing specs. The proposal's nine
+   superseded spec drafts are deleted:
+   - BORROW-SOLVER-HARDEN-001;
+   - BORROW-DEAD-FACTS-001;
+   - BORROW-EXITS-CLAIMS-001;
+   - BORROW-BA11-TRANSFER-001;
+   - BORROW-BOUNDARY-GATE-001;
+   - BORROW-BOUNDARY-JOIN-001;
+   - BORROW-DIAG-WITNESS-001;
+   - BORROW-VERIFY-PARITY-001;
+   - BORROW-FINAL-QUALIFICATION-001.
+
+   Their content now lives in the five sprint specs.
+5. The roadmap delivery order and lane tables, and decisions FN1–FN7.
 
 ## Out of scope
 
-Any solver/Std/language implementation; retiring any slice by fiat
-(retirements are proposed decisions); landing this proposal (owner review
-first); the Std rewrite.
-
-## Design notes and known code sites
-
-The audit and skeptic evidence behind every Sprint is in the assessment; each
-Sprint spec cites Claims Register IDs and current code sites. Method: eleven
-Phase-1 audit surfaces at `2d5e2a3b`, then six independent skeptic roles with
-executed probes (raw solver probes via `dotnet fsi`, corpus batches, `bukc`
-diagnostic-repair probes). One audit file (S4, boundary inference) was
-truncated mid-sentence; its material claims used here were re-verified from
-code by skeptics (K3/K4), and the gap is recorded as unresolved.
+- Any solver, Std or language implementation.
+- The Std rewrite.
+- Lane C's head and `status/project-state.json` `nextGoal`. A docs-profile
+  slice cannot change status files; Sprint 1 task T1.9 moves both.
 
 ## Acceptance
 
-- Every material thesis has a Claims Register verdict; no Sprint rests on a
-  REFUTED claim; UNRESOLVED claims drive only baseline/research tasks.
-- Every prior borrow item has exactly one disposition with evidence.
-- Every Sprint spec is independently landable and carries owners, acceptance,
-  tests, metrics gates, review plan and split criteria.
-- `pwsh ./tools/buk.ps1 check` passes in this worktree (executed; the
-  final run, its tree identity and the PR number are recorded in the draft
-  PR body, since they cannot be recorded in the tree they describe); the
-  draft PR is opened with `slice-pr` and explicitly not landed.
+- Every material thesis has a Claims Register verdict. No sprint rests on a
+  REFUTED claim. UNRESOLVED claims drive only measurement or research tasks.
+- Every prior borrow item and every borrow or ownership bug stub in lane C has
+  exactly one disposition, with evidence.
+- Every sprint spec carries:
+  - its owners and members;
+  - tasks with WHERE, WHAT and DONE WHEN;
+  - acceptance, tests and metrics gates;
+  - a review plan;
+  - split criteria.
+- Every review finding (Muse reviewers, Claude, Astra, Codex) has a recorded
+  resolution (plan §9).
+- `pwsh ./tools/buk.ps1 check` passes; the docs-profile S3 receipt and the
+  Tier-C review report are recorded under `.buk/`.
 
 ## Tests
 
-Docs-only: `check` (truth/links/format/build/architecture/locks/diff) is the
-gate. No code or corpus changes.
+Docs only. `check` (truth, links, format, build, architecture, locks, diff) and
+`validate -Profile docs` are the gates. No code or corpus changes.
 
 ## Std use
 
-None (proposal only).
+None.
 
 ## Adoption list
 
@@ -84,10 +105,15 @@ None.
 
 ## Documents and ledgers to update
 
-This slice itself updates `roadmap/roadmap.md`, `roadmap/slices/README.md`,
-`development/decision-log.md` (proposed rows only) and cross-link notes in
-absorbed specs. No capability state changes: designed work is not promoted.
+- `roadmap/roadmap.md`;
+- `roadmap/slices/README.md`;
+- `CONTEXT.md`;
+- `development/decision-log.md` (FN1–FN7, plus the BA13 status correction the
+  audit evidenced);
+- the member specs' plan notes, dependency and status fields.
+
+No capability state changes: designed work is not promoted.
 
 ## Flagship use
 
-None in this slice; Sprints name their own flagship/dogfood evidence.
+None in this slice. The sprints name their own dogfood evidence.

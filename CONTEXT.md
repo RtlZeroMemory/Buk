@@ -37,7 +37,13 @@
 > (11,067/11,067) passed on code candidate `a0be1b5c`; GT4 was measured there, and its misses
 > (host 50k and bsum edit, M5 pathology, the 50-cycle heap) are carried to PERF-PARALLEL-001
 > T5.4/T5.5/T5.7/T5.8. A post-review fix round removed the one-shot MIR family overhead. These
-> landed-through texts describe the state after owner merge. PERF-PARALLEL-001 is next. The [roadmap](roadmap/roadmap.md) owns the full order.
+> landed-through texts describe the state after owner merge. PERF-PARALLEL-001 is next.
+> **Then the [Final Borrow Checker plan](roadmap/borrow-final-plan.md)** (accepted 13 October 2026,
+> decisions FN1–FN7): five sprints, [BORROW-BASELINE-001](roadmap/slices/BORROW-BASELINE-001.md) →
+> [BORROW-CORE-001](roadmap/slices/BORROW-CORE-001.md) → [BORROW-WITNESS-001](roadmap/slices/BORROW-WITNESS-001.md) →
+> [BORROW-PRECISION-001](roadmap/slices/BORROW-PRECISION-001.md) → [BORROW-QUALIFY-001](roadmap/slices/BORROW-QUALIFY-001.md),
+> each one bundle with the existing borrow and ownership slices as members; then the Std rewrite on the
+> qualified checker. The [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.
@@ -109,7 +115,7 @@ holds the conflict decisions and the bugs the wave fixed.
 | L2: types and data | [NEVER-VALUE-001](roadmap/slices/NEVER-VALUE-001.md) (PR67 landed PATTERN-ALTERNATIVE-001) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (members landed on main via PR66; publication-evidence remainder only) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) and [CALLABLE-ENV-DROP-001](roadmap/slices/CALLABLE-ENV-DROP-001.md) landed with the ERA1 wave) |
+| C: compiler core | [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (landed via PR66; lane C continues with the [Final Borrow Checker plan](roadmap/borrow-final-plan.md) after PERF-PARALLEL-001, whose Sprint 1 moves this head) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) and [CALLABLE-ENV-DROP-001](roadmap/slices/CALLABLE-ENV-DROP-001.md) landed with the ERA1 wave) |
 | G: generics and iterator foundation | [CONST-HEAD-DISPATCH-001](roadmap/slices/CONST-HEAD-DISPATCH-001.md) (PR63 delivered call anchors and inline arrays) |
 | H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |

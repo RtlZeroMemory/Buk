@@ -1,11 +1,173 @@
 # Retained probe evidence (BORROW-FINAL-PLAN-001)
 
-The decisive Phase-1/2 executions, retained so the owner and reviewers can
-re-run them. Raw solver probes were run with `dotnet fsi` against the
-worktree-built `Buk.Mir.dll` (S2/K1, after a clean
-`pwsh ./tools/buk.ps1 build`); diagnostic probes with the worktree `bukc`
-on copies of the named corpus files (K6). Inputs below are the exact shapes
-reported; Sprint 0 promotes them to in-tree regressions.
+These are the decisive Phase-1/2 executions, retained so the owner and reviewers
+can replay them:
+- **Raw solver probes** (C04, C05, C06/C07, C09) run as the script below with
+  `dotnet fsi` against the worktree's Release `Buk.Mir.dll`, after
+  `pwsh ./tools/buk.ps1 build`.
+- **Diagnostic probes** (C25, C26) ran with the worktree `bukc` on copies of the
+  named corpus files (K6).
+
+BORROW-BASELINE-001 T1.8 promotes them to in-tree regressions.
+
+## Runnable raw-solver script
+
+Save the script as `.buk/probes/borrow-raw.fsx` in a worktree (it references the
+build output by a path relative to that folder), then run:
+
+```powershell
+pwsh ./tools/buk.ps1 build
+dotnet fsi .buk/probes/borrow-raw.fsx
+```
+
+```fsharp
+#r "../../src/Buk.Compiler/bin/Release/net10.0/win-x64/Buk.Mir.dll"
+#r "../../src/Buk.Compiler/bin/Release/net10.0/win-x64/Buk.Base.dll"
+open Buk.Base
+open Buk.Mir
+
+let pt = PointId.create
+let ln = LoanId.create
+let og = OriginId.create
+let pl root = { Root = LocalId.create root; Projections = [] }
+let issue id org place kind at = { Loan = ln id; Origin = og org; Place = place; Kind = kind; Point = pt at }
+
+let baseInput =
+    { Points = []; Edges = []; Loans = []; LoanUses = []; LoanKills = []
+      ChangeReservations = []; Accesses = []; DisjointPlaces = []; AffineFacts = []
+      DisjointLoans = []; SameAuthorityLoans = []; SharedStrongClaims = []
+      SharedLoanBackings = []; SharedBackingReleases = []; LoanCarriers = []
+      CrossingEvidence = []; CrossingDemands = []
+      SuspensionResumePolicy = SameExecutionContextSameNativeThread; SuspensionDemands = []
+      Backings = []; PlaceBackings = []; Invalidations = []; RegionChildren = []
+      Marks = []; BackingsAfterMarks = []; Rewinds = []; SyntheticPoints = Set.empty }
+
+let run name (input: RelationInput) =
+    try
+        let sol = Relations.solve input
+        printfn "%s OK errors=%A" name sol.Errors
+    with ex ->
+        printfn "%s THREW %s: %s" name (ex.GetType().FullName) ex.Message
+
+let chain n = [ for i in 0 .. n - 2 -> pt i, pt (i + 1) ]
+
+// T1a duplicate loan id + access
+run "T1a dup-loan+access"
+    { baseInput with
+        Points = [ pt 0; pt 1 ]; Edges = chain 2
+        Loans = [ issue 1 1 (pl 1) SharedLoan 0; issue 1 2 (pl 1) ExclusiveLoan 0 ]
+        Accesses = [ { Point = pt 1; Place = pl 1; Kind = ReadAccess } ] }
+
+// T1b duplicate across Loans + ChangeReservations + access
+run "T1b dup-loan-vs-reservation+access"
+    { baseInput with
+        Points = [ pt 0; pt 1 ]; Edges = chain 2
+        Loans = [ issue 1 1 (pl 1) SharedLoan 0 ]
+        ChangeReservations = [ { Loan = ln 1; Place = pl 1; ReservedAt = pt 0; ActivatedAt = Some(pt 1); CompletedAt = None } ]
+        Accesses = [ { Point = pt 1; Place = pl 1; Kind = ReadAccess } ] }
+
+// T1c control: duplicate, no access
+run "T1c dup-no-access"
+    { baseInput with
+        Points = [ pt 0; pt 1 ]; Edges = chain 2
+        Loans = [ issue 1 1 (pl 1) SharedLoan 0; issue 1 2 (pl 1) ExclusiveLoan 0 ] }
+
+// T4a reservation use at ReservedAt (pre-activation)
+run "T4a reservation-use-at-reserve"
+    { baseInput with
+        Points = [ pt 0; pt 1 ]; Edges = chain 2
+        ChangeReservations = [ { Loan = ln 5; Place = pl 1; ReservedAt = pt 0; ActivatedAt = Some(pt 1); CompletedAt = None } ]
+        LoanUses = [ (ln 5, pt 0) ] }
+
+// T4b reservation use AT its kill point (asymmetry vs ordinary loans?)
+run "T4b reservation-use-at-kill"
+    { baseInput with
+        Points = [ pt 0; pt 1; pt 2 ]; Edges = chain 3
+        ChangeReservations = [ { Loan = ln 5; Place = pl 1; ReservedAt = pt 0; ActivatedAt = Some(pt 1); CompletedAt = None } ]
+        LoanUses = [ ln 5, pt 1 ]
+        LoanKills = [ ln 5, pt 1 ] }
+
+// T3 use-at-kill + write-at-kill (ordinary loan)
+run "T3 use-at-kill+write-at-kill"
+    { baseInput with
+        Points = [ pt 0; pt 1 ]; Edges = chain 2
+        Loans = [ issue 7 7 (pl 1) SharedLoan 0 ]
+        LoanUses = [ ln 7, pt 1 ]
+        LoanKills = [ ln 7, pt 1 ]
+        Accesses = [ { Point = pt 1; Place = pl 1; Kind = WriteAccess } ] }
+
+// T3b use AFTER kill (control: must be DeadLoanUse)
+run "T3b use-after-kill"
+    { baseInput with
+        Points = [ pt 0; pt 1; pt 2 ]; Edges = chain 3
+        Loans = [ issue 7 7 (pl 1) SharedLoan 0 ]
+        LoanUses = [ ln 7, pt 2 ]
+        LoanKills = [ ln 7, pt 1 ] }
+
+// T2 write-through authorized by dead same-authority alias (S2 9.4 shape)
+// loan1 live at 1 (use at 2), loan2 dead at 1 (use only at 0), carrier belongs to loan2
+run "T2 writethrough-dead-alias"
+    { baseInput with
+        Points = [ pt 0; pt 1; pt 2 ]; Edges = chain 3
+        Loans = [ issue 1 1 (pl 1) ExclusiveLoan 0; issue 2 2 (pl 1) ExclusiveLoan 0 ]
+        LoanUses = [ ln 1, pt 2; ln 2, pt 0 ]
+        SameAuthorityLoans = [ ln 1, ln 2 ]
+        LoanCarriers = [ ln 2, pl 9 ]
+        Accesses = [ { Point = pt 1; Place = pl 1; Kind = WriteThroughAccess(pl 9) } ] }
+
+// T2b authority killed AT the write point but used there (production kill-at-point shape)
+run "T2b writethrough-authority-killed-at-point+use"
+    { baseInput with
+        Points = [ pt 0; pt 1; pt 2 ]; Edges = chain 3
+        Loans = [ issue 1 1 (pl 1) ExclusiveLoan 0; issue 2 2 (pl 1) ExclusiveLoan 0 ]
+        LoanUses = [ ln 1, pt 2; ln 2, pt 1 ]
+        LoanKills = [ ln 2, pt 1 ]
+        SameAuthorityLoans = [ ln 1, ln 2 ]
+        LoanCarriers = [ ln 2, pl 9 ]
+        Accesses = [ { Point = pt 1; Place = pl 1; Kind = WriteThroughAccess(pl 9) } ] }
+
+// T2c control: authority is the live loan itself w/ use at point (intended authorization)
+run "T2c writethrough-live-self"
+    { baseInput with
+        Points = [ pt 0; pt 1; pt 2 ]; Edges = chain 3
+        Loans = [ issue 1 1 (pl 1) ExclusiveLoan 0 ]
+        LoanUses = [ ln 1, pt 1 ]
+        LoanCarriers = [ ln 1, pl 9 ]
+        Accesses = [ { Point = pt 1; Place = pl 1; Kind = WriteThroughAccess(pl 9) } ] }
+
+// C09: charge vs traffic at the admission ceiling. Linear CFG, P = 32768 points
+// (W = 512 words), L = 64 shared loans on one root, each live at one point.
+let c09 =
+    let p = 32768
+    let l = 64
+    { baseInput with
+        Points = [ for i in 0 .. p - 1 -> pt i ]; Edges = chain p
+        Loans = [ for k in 0 .. l - 1 -> issue (100 + k) (100 + k) (pl 1) SharedLoan (k * 512) ]
+        LoanUses = [ for k in 0 .. l - 1 -> ln (100 + k), pt (k * 512) ] }
+let sw = System.Diagnostics.Stopwatch.StartNew()
+let c09sol = Relations.solve c09
+sw.Stop()
+printfn "C09 P=32768 L=64 errors=%d WorklistOperations=%d budget=8388608 wallMs=%d"
+    c09sol.Errors.Length c09sol.Telemetry.WorklistOperations sw.ElapsedMilliseconds
+```
+
+Output, re-executed on 13 October 2026 on the PR 79 head `052b3e1d` (whose
+compiler sources equal `2d5e2a3b`). It is identical to the audit's K1/K5
+records:
+
+```text
+T1a dup-loan+access THREW System.Collections.Generic.KeyNotFoundException: The given key 'LoanId 1' was not present in the dictionary.
+T1b dup-loan-vs-reservation+access THREW System.Collections.Generic.KeyNotFoundException: The given key 'LoanId 1' was not present in the dictionary.
+T1c dup-no-access OK errors=[DuplicateLoan LoanId 1]
+T4a reservation-use-at-reserve OK errors=[]
+T4b reservation-use-at-kill OK errors=[ActivationWithoutReservation LoanId 5; DeadLoanUse (LoanId 5, PointId 1)]
+T3 use-at-kill+write-at-kill OK errors=[]
+T3b use-after-kill OK errors=[DeadLoanUse (LoanId 7, PointId 2)]
+T2 writethrough-dead-alias OK errors=[]
+T2b writethrough-authority-killed-at-point+use OK errors=[]
+T2c writethrough-live-self OK errors=[]
+C09 P=32768 L=64 errors=0 WorklistOperations=4293728 budget=8388608 wallMs=364
+```
 
 ## C04 — duplicate LoanId crash (raw)
 
@@ -31,8 +193,8 @@ at 2 (live at 1), loan 2 used only at 0 (dead at 1);
 `WriteThroughAccess carrier` at 1. Observed `errors=[]`. Control without
 `SameAuthorityLoans`: `ConflictingLoans` + `ConflictingAccess`. K1 also
 ran the authority-used-and-killed-at-the-write-point variant: `errors=[]`.
-Production reach is UNRESOLVED (Sprint 0 experiment): the sole emitter
-(`BorrowAccesses.fs:1887`) is gated on a use at the point (`:1866`).
+Production reach is UNRESOLVED (BORROW-BASELINE-001 T1.8 experiment): the sole emitter
+(`BorrowAccesses.fs:1891`) is gated on a use at the point (`:1866`).
 
 ## C06/C07 — coincident points (raw)
 
@@ -81,5 +243,5 @@ only.
 ## Counts (recomputed at `2d5e2a3b`, K3/coordinator)
 
 Corpus 4,885 `.buk` (run 2,255 / fail 2,613 / check 17); borrow-named
-1,084 (576/508/0); borrow-matrix store 3,151 programs; live known-failure
+1,084 (576/508/0); borrow-matrix store 3,151 `.buk` files (3,076 cases); live known-failure
 marks 10 (9 false-rejection, 1 wrong-diagnostic, 0 wrong-code).

@@ -11,6 +11,8 @@
 | Status | queued |
 | Deferral verdict | REPAIR, deferred by ruling D6 (ERA1 final review, 9 October 2026) because it needs the DIAG-003 deduplication policy; an exception to orchestration §5, listed for the owner |
 
+> **Final Borrow Checker plan (accepted 13 October 2026):** member DIAG of [BORROW-WITNESS-001](BORROW-WITNESS-001.md) (Sprint 3). It renders on the witnesses of that sprint's T3.1; the acceptance below is unchanged.
+
 ## Goal
 
 A borrow or access diagnostic points at the sub-expression that performs the

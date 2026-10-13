@@ -109,8 +109,8 @@ source-vs-source-free diagnostic parity oracle exists.
 
 Witnesses degrade at every hop: `BorrowConflict` drops loan identity and all
 but the first carrier; rendering names only the place root (no field path);
-an unwitnessed second error in a function is swallowed by a function-global
-guard (`BorrowSolve.fs:236`); reservation conflicts may surface only as the
+every unwitnessed conflict in a function is suppressed once the function has
+any witnessed conflict (`BorrowSolve.fs:236`, `when conflicts.Count = 0`); reservation conflicts may surface only as the
 coarse MIR061 string. Ordering is source-keyed and deterministic modulo
 solver tie order. No borrow diagnostic carries a machine-applicable fix;
 the service DTO drops the related-span labels the CLI JSON keeps; `explain
@@ -136,7 +136,7 @@ PERF-PARALLEL-001 lands (BORROW-BASELINE-001).
 ## Tests and qualification state
 
 Recomputed at HEAD: 4,885 corpus cases (1,084 borrow-named: 576 run /
-508 fail / 0 check); borrow-matrix store 3,151 programs with 10 live
+508 fail / 0 check); borrow-matrix store 3,151 `.buk` files (3,076 cases) with 10 live
 known-failure marks (9 false-rejection, 1 wrong-diagnostic, 0 wrong-code);
 83 raw solver tests; 64 `.bki`-only native cases; three independent oracle
 styles (hand headers, the matrix verdict model, direct IR construction) —
@@ -167,9 +167,11 @@ stale (C30).
 
 ## Top findings, ordered
 
-1. No production accepted-unsound reproduction exists at this baseline; the
-   nearest items are raw-contract defects (C04, C05) whose production reach
-   is refuted or unresolved — fix them as contract hardening, first.
+1. The audit's red teams reproduced no production accepted-unsound program.
+   One queued stub the audit missed is a suspected one (C33, added at review
+   consolidation): it must be classified under a memory-error oracle first.
+   The raw-contract defects (C04, C05), whose production reach is refuted or
+   unresolved, are fixed as contract hardening.
 2. A whole solver subsystem is dead weight that misleads readers (C02, C03).
 3. Budgets crash (session routes) or exit 2 unlocated (build) instead of
    diagnosing the user (C08); solver cost is unmetered (C10).
@@ -179,3 +181,32 @@ stale (C30).
    wrong or semantics-selecting (C24–C26).
 6. Test gates cannot see an early free, 17 solver fields, or a future
    wrong-code mark (C27) — oracles must precede riskier solver change.
+7. Thirteen queued stubs end borrow or ownership programs in internal errors
+   (C34, added at review consolidation); the accepted plan makes "no internal
+   errors" an exit gate.
+
+## Consolidation addendum (13 October 2026)
+
+The Claude, GPT Astra and Codex reviews of PR 79 were consolidated into the
+[accepted plan](../../borrow-final-plan.md) (§9 there maps every finding).
+Corrections to this assessment:
+
+- **C22 and FN7.** The proposed consumer-side `Disjoint` place check would refuse
+  valid same-parent partitions. SplitBoth publishes both results from the same
+  `holder` with `disjoint(result.Left, result.Right)` (GPT Astra, P1; the
+  existing field-sensitive overlap test passes). Producer trust stays.
+- **C33 and C34** record lane-C stubs the audit surfaces did not open. One is a
+  suspected accepted-unsound row (SCRATCH-CLAIM-CONTAINER-ESCAPE-001), and
+  thirteen are internal-error rows. The proposal's disposition matrix omitted
+  most of them.
+- **Line drift**, verified by an independent read-back of every citation:
+  - the C05 emit is `BorrowAccesses.fs:1891`;
+  - `semanticFix` is `SemanticServices.fs:51-53`;
+  - the SEM354 note is `src/Buk.Compiler/MirSourceDiagnostics.fs:141-147`;
+  - C21's alternative policy is constructed by one raw test
+    (`BorrowRelationTests.fs:2674`), never in `src/`.
+- **FN4 nuance.** `GenerationBoundLoan`'s one dedicated conflict is with
+  `ResetAccess`, which no current producer mints. The deletion is unaffected.
+- **Probes.** The raw solver probes (C04, C05, C06/C07, C09) are now a runnable
+  script in [probes.md](probes.md). They were re-executed on the PR head
+  `052b3e1d` with outputs identical to the audit's.

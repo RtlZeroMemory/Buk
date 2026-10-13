@@ -1,202 +1,403 @@
-# Final Borrow Checker programme (proposal)
+# Final Borrow Checker plan
 
-Status: **proposal for owner review** (slice
-[BORROW-FINAL-PLAN-001](slices/BORROW-FINAL-PLAN-001.md)). Nothing here is
-implemented by the proposal. Audit baseline: `origin/main`
-`2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20` (13 October 2026;
-PERF-IDENTITY-001 landed, PERF-PARALLEL-001 not landed). Evidence:
-[audit assessment](assessments/borrow-final-plan-001/README.md) and
+**Accepted, 13 October 2026 (BORROW-FINAL-PLAN-001). The owner ratified
+decisions FN1–FN7 the same day, after the consolidated Claude, GPT Astra and
+Codex reviews of the proposal (§9). This plan is delivery step #2 in the
+[roadmap](roadmap.md). It starts when PERF-PARALLEL-001 lands, and the Std
+rewrite builds on its result.**
+
+The owner's order is: compiler performance first, then a stabilised borrow
+checker, then the Std rewrite on top of it. This plan is the middle step.
+Every sprint is driven by evidence: each task names the audit claim, census
+row or bug stub it closes. The evidence is in the
+[audit assessment](assessments/borrow-final-plan-001/README.md), the
 [Claims Register](assessments/borrow-final-plan-001/claims-register.md)
-(claim IDs `C01`–`C32` below). Decisions proposed: FN1–FN7 in the
-[decision log](../development/decision-log.md).
+(claims `C01`–`C34`) and the [retained probes](assessments/borrow-final-plan-001/probes.md).
 
-## Executive verdict on today's solver
+This plan owns the sprint order, the exit gates, the census partition, the
+disposition of prior borrow work, the decisions and the risk rules. Each
+sprint's spec owns its tasks, acceptance and test plan:
 
-- One sound owner chain exists and is fail-closed at its edges (C01); no
-  production accepted-unsound program was reproduced at this baseline.
-- Two raw-contract defects are real but not source-reachable today (C04, C05).
-- A whole backing/region/generation subsystem is production-dead (C02, C03).
-- Budgets produce crashes or unlocated infrastructure errors, and solver
-  work is unmetered (C08, C10).
-- Precision is bounded by non-principal boundary summaries (C12); the
-  verified false rejections are small, pinned and mostly already owned
-  (C14, C15, C17).
-- Two ratified semantics are unimplemented or unenforced (BA11, BA15; C17).
-- Diagnostics drop the facts agents need, and two advice texts are wrong
-  (C24–C26).
-- Test oracles cannot see an early free, 17 solver fields, or a future
+| Sprint | Slice | Theme |
+| --- | --- | --- |
+| 1 | [BORROW-BASELINE-001](slices/BORROW-BASELINE-001.md) | Measure: three censuses, the gate table, a memory-error oracle, benchmarks and truth repairs. No verdict changes |
+| 2 | [BORROW-CORE-001](slices/BORROW-CORE-001.md) | A sound, total core: solver contract, dead machinery deleted, located budgets, metered work, exits and claims, no internal errors on borrow paths, fuzz targets |
+| 3 | [BORROW-WITNESS-001](slices/BORROW-WITNESS-001.md) | Diagnostics that keep their witnesses, advice that works, safe fixes, structured-output parity and `explain borrow` |
+| 4 | [BORROW-PRECISION-001](slices/BORROW-PRECISION-001.md) | Close the programme-owned false rejections and ownership gaps; BA11; Replace (FN2); the boundary-join gate and ratified joins (FN3) |
+| 5 | [BORROW-QUALIFY-001](slices/BORROW-QUALIFY-001.md) | Source-free parity oracle, forgery breadth, trusted-base inventory and the dated qualification |
+
+```text
+PERF-PARALLEL-001 ── 1 ── 2 ── 3 ── 4 ── 5 ── Std rewrite
+```
+
+**How the sprints run.**
+- They run in sequence. Each sprint's gates are measured on the landed result
+  of the one before.
+- Each sprint is one bundle in the roadmap's sense. Its members are implemented
+  in parallel worktrees and merged `--no-ff`, in dependency order, onto one
+  `slice/<sprint>-integration` branch
+  ([orchestration](../development/orchestration.md)). The sprint then gets one
+  final Tier-C review, one S3 and one landing. Each member spec keeps its own
+  acceptance and is marked landed with the sprint.
+- While the sprints run, nothing else takes lane C's compiler owners or the S3
+  slot. Docs-only work may run alongside.
+- The owner may admit one urgent non-programme slice between two sprints (for
+  example BUILD-FFI-TREATY-001, the possible trust gap). Its landing triggers
+  the census refresh rule (§8).
+
+**Indicative size.** The sizes below are not gates. At the performance
+programme's pace of about one sprint per working day, expect:
+- Sprint 1: about 1 day.
+- Sprint 2: 2–3 days.
+- Sprint 3: 1–2 days.
+- Sprint 4: 2–3 days, plus the FN3 stage-2 checkpoint.
+- Sprint 5: 1–2 days.
+
+In total that is roughly two working weeks. The original proposal had 16
+separate Tier-C landings; this plan has 5.
+
+## 1. Where the borrow checker stands (audit at `2d5e2a3b`)
+
+- **One owner chain.** One production chain owns borrow checking, and it fails
+  closed at its edges (C01).
+- **Soundness.**
+  - The audit's red teams reproduced no accepted-unsound program through a
+    production route.
+  - One queued bug stub is a *suspected* accepted-unsound row the audit missed:
+    [SCRATCH-CLAIM-CONTAINER-ESCAPE-001](slices/SCRATCH-CLAIM-CONTAINER-ESCAPE-001.md)
+    (C33). A scratch-backed claim stored into an outer container is accepted.
+    A use-after-free is suspected but not demonstrated, because no
+    memory-error oracle exists (C27).
+  - Two raw-contract defects are real but not reachable from source today (C04
+    crash, C05 dead-alias write-through).
+- **Internal errors.** Thirteen queued stubs report a borrow or ownership program
+  that ends in an internal compiler error, a verifier failure or a verdict at
+  the wrong stage, instead of an ordinary verdict (C34):
+  - MIR006, MIR046, MIR049, MIR055, MIR056, MIR057 and MIR062;
+  - HIR054;
+  - the closure raw-view evidence failure;
+  - the empty-slot conformance verifier;
+  - generic-closure frames;
+  - template suspension facts;
+  - raw reconstruction.
+- **Dead machinery.** A whole backing/region/generation subsystem is dead in
+  production. Its inputs are hard-wired empty at the only production solve
+  (C02, C03).
+- **Budgets.** On the build route a budget overrun is an unlocated exit 2; on
+  the session, explain and host routes it is an unhandled crash. Solver work is
+  invisible to `mirWork` (C08, C10).
+- **Precision.**
+  - The verified false rejections are small and already owned (C14, C15, C17).
+  - Two ratified semantics are unimplemented: BA11 (C17), and BA15, which is
+    latent.
+  - Boundary summaries are not principal (C12).
+  - Nine matrix false-rejection marks are live.
+- **Diagnostics.** Diagnostics drop the facts agents need, and two advice texts
+  are wrong (C24–C26).
+- **Oracles.** The test oracles cannot see an early free, 17 solver fields or a
   wrong-code mark (C27).
 
-## Production-ready definition (programme exit gates)
+## 2. Production-ready definition (exit gates; bounded qualification)
 
-The programme is finished only when BORROW-FINAL-QUALIFICATION-001 records,
-on one dated tree: (1) soundness-reproduction census = 0 open
-accepted-unsound / forged-acceptance rows; (2) false-rejection census delta:
-every baseline census row is accepted, or carries a soundness reproduction
-plus a ratified decision keeping the rejection; (2b) census shrinkage (rows removed as not-false-rejections) is reported
-as its own headline count beside the delta; (3) accepted-program
-regressions = 0 over corpus + matrix store + dogfood versus the Sprint-0
-baseline, with the same exception rule; (4) source vs source-free verdict
-parity over the whole corpus by the parity oracle; (5) fuzz soak: the FUZZ-001 borrow targets complete their recorded case
-budgets with 0 unresolved crashes/ICEs, every minimized finding landed as
-a regression, and native executions ran under Sprint 0's memory-error
-oracle (an exit/stdout-only soak does not satisfy this gate);
-(6) scaling: benchmark families (loans, chained generics, large functions,
-summary SCCs) meet the numeric time/memory bounds set in Sprint 0 on the
-post-performance baseline, with solver work metered into `mirWork`;
-(7) diagnostics: snapshot corpus stable, every offered fix passes
-apply-and-recompile, ambiguous-fix cases offer none; (8) full required S3
-profiles pass authentically per Sprint — no Sprint is "done" by design
-coherence.
+The programme is finished only when BORROW-QUALIFY-001 records all of the
+following on one dated tree:
 
-## Global invariants (every Sprint)
+1. **Soundness census: 0 open rows.** No accepted-unsound program and no forged
+   acceptance remains. This includes every *suspected* row, resolved under
+   the memory-error oracle.
+2. **Internal-error census: 0 open rows.** Every borrow or ownership program in
+   the census is either accepted or rejected with a located user diagnostic,
+   never an internal error.
+3. **False-rejection census.** The ledger keeps every baseline row, and each row
+   ends in exactly one partition:
+   - **programme-owned**: must be accepted, unless a soundness reproduction plus
+     a ratified decision keeps the rejection;
+   - **residual**: a NEW-mechanism row with a REPAIR-versus-NEW verdict, a named
+     owner, a trigger and its Std impact. Residuals are counted separately and
+     never reported as fixed;
+   - **shrinkage**: rows removed because review found them not to be false
+     rejections, reported as their own headline count.
 
-Soundness first; never less permissive for implementation ease; every
-currently accepted sound behaviour stays accepted unless a concrete
-soundness reproduction proves otherwise; one production owner per mechanism
-(greenfield — delete what is replaced, no shims, no parallel solver);
-deterministic verdicts and diagnostics; fail closed on unknown facts; no
-borrow fact is trusted from a producer the same Sprint does not authenticate;
-compilation alone never proves a runtime/cleanup claim.
+   Programme-owned open rows must be 0.
+4. **Accepted-program regressions: 0** over the corpus, the matrix store and
+   dogfood, compared with the Sprint-1 baseline. The only exception is a
+   soundness reproduction plus a ratified decision.
+5. **Source and source-free parity.** The parity oracle agrees on borrow
+   verdicts and diagnostic IDs over its *named subset*: every library-shaped
+   corpus case and every cross-package matrix pair. The subset and its count
+   are published. Single-package cases are outside this gate, and the
+   qualification says so.
+6. **Fuzz soak.** The borrow fuzz targets complete their gate-table case and
+   time budgets under the memory-error oracle, with 0 unresolved crashes. Every
+   minimised finding lands as a regression. An exit/stdout-only soak does not
+   satisfy this gate.
+7. **Scaling.** Every gate-table workload meets its numeric time ceiling *and*
+   its memory ceiling on the post-performance baseline, and solver work is
+   metered into `mirWork`.
+8. **Diagnostics.**
+   - The snapshot corpus is stable.
+   - Every offered fix passes apply-and-recompile.
+   - Ambiguous cases offer no fix.
+   - The service DTO and the CLI JSON carry identical facts.
+9. **Evidence.** Every sprint passed an authentic S3. No sprint is "done" by
+   design coherence alone.
 
-## Sequencing
+FN1 ratifies these gate *shapes*. Sprint 1's reviewed gate table sets the
+numbers. Changing a number afterwards needs a further decision-log row.
 
-The whole programme depends on PERF-PARALLEL-001 landing (the live compiler
-performance programme's last sprint). Sprint 0 re-measures every audit
-number on that baseline; audit numbers in the assessment are labelled
-pre-PERF-PARALLEL and are never frozen into Sprint gates. Refresh tasks if
-`origin/main` moves before approval: rebase this proposal, re-run the
-Sprint-0 census method on the new tree, re-adjudicate any claim whose code
-site changed.
+## 3. Global invariants (every sprint)
 
-Order rationale: measurement and oracles before semantic change; contract
-hardening before precision built on the same producers; verifier/fuzz
-oracles early enough to guard the riskiest solver changes; diagnostics on
-stabilised witnesses; dead-machinery disposition before final verification;
-qualification last. No Sprint needs a later Sprint to be sound, tested or
-reviewable. Lane H's FUZZ-001 runs in parallel with lane C after Sprint 0
-(path-disjoint: `tools/`, `tests/` infrastructure vs `src/Buk.Mir`); all
-other Sprints are sequential in lane C because they share `Borrow*` owners.
+- Soundness first.
+- Never less permissive for implementation ease. Every currently accepted
+  sound program stays accepted unless a concrete soundness reproduction proves
+  otherwise.
+- One production owner per mechanism. Delete what is replaced; no shims and no
+  parallel solver ([greenfield rules](../development/greenfield-rules.md)).
+- Verdicts and diagnostics are deterministic.
+- Unknown facts fail closed.
+- No borrow fact is trusted from a producer the same sprint does not
+  authenticate.
+- Compilation alone never proves a runtime or cleanup claim.
+- Wrong-code acceptances are never deferred and never marked known-failure.
 
-## Sprint map
+## 4. The sprints
 
-| Sprint | Slice | Goal (one line) | Depends on | Headline gate |
-| --- | --- | --- | --- | --- |
-| 0 | [BORROW-BASELINE-001](slices/BORROW-BASELINE-001.md) (new) | Freeze censuses, oracles and benchmark families on the post-perf baseline | PERF-PARALLEL-001 | Live gated census ledgers; wrong-code marks machine-forbidden |
-| 1 | [BORROW-SOLVER-HARDEN-001](slices/BORROW-SOLVER-HARDEN-001.md) (new; absorbs RELATION-BUDGET-CAPACITY-001) | Raw-contract robustness: no solver crash, no unlocated budget failure, metered work | Sprint 0 | C04/C08 closed with regressions; C05 raw contract closed per Sprint 0's classified outcome; verdict parity on the full corpus |
-| 2 | [FIELD-STORE-LOAN-001](slices/FIELD-STORE-LOAN-001.md) (existing) | Views stored into local holders' fields carry their loans | Sprint 1 | 6 run rows (4 corpus + rr19a/b) SEM351→42, 2 rows →SEM202, PR69's 3 unsound shapes stay rejected |
-| 3 | [BORROW-PRECISION-SURVIVORS-001](slices/BORROW-PRECISION-SURVIVORS-001.md) (existing) | Token reach, parametric part charging, indexed-element call results | Sprint 2 | Its flips as specified (rr21; 3 parametric rows; indexed-element row + new method cell); outlived twin stays rejected |
-| 4 | [BORROW-BA11-TRANSFER-001](slices/BORROW-BA11-TRANSFER-001.md) (new) | Implement ratified BA11 Take-transfer default reading | Sprint 1 | `from-union-borrowed-case` accepted; `g10r-` neighbours flip to SEM202, not run |
-| 5 | [REPLACE-RESULT-BACKING-001](slices/REPLACE-RESULT-BACKING-001.md) (existing) | Replace results follow the prior payload | FN2 ratified (programme order after Sprint 3; not a code dependency) | 2 rows re-admitted; 5 unsound twins stay SEM202, source-free included |
-| 6 | [BORROW-EXITS-CLAIMS-001](slices/BORROW-EXITS-CLAIMS-001.md) (new) | Per-reaching-definition shared claims; derived resume policy; cancellation borrow points | Sprint 1 | CE1-class identity cannot recur; policy keyed to enforced runtime facts |
-| 7a | [BORROW-BOUNDARY-GATE-001](slices/BORROW-BOUNDARY-GATE-001.md) (new, research) | Prove/refute finite joins per recovery class | FN3 stage 1; Sprint 4 outcome | Every class PROVEN-FINITE / REFUTED / UNRESOLVED with specimens |
-| 7 | [BORROW-BOUNDARY-JOIN-001](slices/BORROW-BOUNDARY-JOIN-001.md) (new, decision-gated) | Implement the joins FN3 stage 2 ratifies | gate + FN3 stage 2 | Ratified classes accepted with unsafe twins rejected (zero classes = does not start) |
-| 8 | [BORROW-DEAD-FACTS-001](slices/BORROW-DEAD-FACTS-001.md) (new, decision-gated) | Delete or wire the dead backing/region/mark + DisjointPlaces machinery; correct the docs | FN4 ratified; Sprint 6 | Zero production-dead solver fields, or producers + forged tests for each kept field |
-| 9 (sequence, not a wave) | 9a [BORROW-DIAG-WITNESS-001](slices/BORROW-DIAG-WITNESS-001.md) -> 9b [DIAG-003](slices/DIAG-003.md) (trimmed) -> 9c [EXPLAIN-BORROW-QUERY-001](slices/EXPLAIN-BORROW-QUERY-001.md), three sequential landings | Witness-preserving diagnostics, honest structured output, safe canonical fixes, explain on Verified witnesses | Sprint 6 (Sprint 7 landed or killed does not block) | Per-slice gates in each spec; C25/C26 closed by 9a's executed repair tests |
-| 10 | [FUZZ-001](slices/FUZZ-001.md) (existing, borrow-first) | Oracles-first fuzzing: solver raw inputs, Buk programs, `.bki` mutation, native differential | Sprint 0 (oracles); guards Sprints 2–9 | Recorded soak budgets complete; 0 unresolved crashes at each guarded Sprint's landing |
-| 11 | [BORROW-VERIFY-PARITY-001](slices/BORROW-VERIFY-PARITY-001.md) (new) | Whole-corpus source/source-free parity oracle; forged-input breadth; trusted-base inventory | Sprint 8 | Parity oracle green; every primitive family has per-identity forgery evidence or a named gap |
-| 12 | [BORROW-FINAL-QUALIFICATION-001](slices/BORROW-FINAL-QUALIFICATION-001.md) (new) | Dated supported-scope qualification replacing BORROW-QUALIFICATION-001 | Sprints 0–11 | All production-ready gates above, on one tree, with authentic S3 |
+**Sprint 1, BORROW-BASELINE-001 (measure).**
+- Re-derives three censuses (soundness, internal-error, false-rejection) as one
+  gated, all-row ledger with the §2 partition.
+- Freezes the gate table: workloads, sizes, methods, numeric time and memory
+  ceilings, soak budgets and negative-control budgets.
+- Adds a poison-and-quarantine memory-error oracle that must catch the H-08
+  early-free control, and classifies the SCRATCH-CLAIM probes under it.
+- Bans `wrong-code` and `internal-error` known-failure marks in tooling.
+- Seeds every live solver field in DenseParity, with a sensitivity test.
+- Promotes the retained raw probes to regressions and runs the C05 and C20
+  experiments.
+- Records benchmarks and the diagnostic snapshot.
+- Repairs the stale truth the audit found (C18, C29, C30, C28).
+- Prepares the owner decisions Sprint 4 needs.
 
-Sprints 2, 3, 5, 9b/9c and 10 are existing slices re-sequenced, not
-duplicated; where this proposal changes their scope or acceptance it edits
-their bodies (FIELD-STORE diagnostic, FUZZ borrow targets), otherwise
-cross-links are sequencing notes only. Every Sprint is one independently
-landable slice except Sprint 9, an explicitly sequential three-slice
-sequence (9a->9b->9c), never an integration wave. Non-programme lane-C
-slices keep their lane order and owners; the programme claims lane C
-sequentially, so a non-programme slice landing between two Sprints
-triggers the next Sprint's baseline-refresh rule (re-derive affected
-census/benchmark rows; claims citing moved code sites are re-adjudicated).
-Schema-changing independent slices (FALLIBLE-TAKE-RECLAIM-001,
-PARTIAL-MOVE-RECLAIM-001) may not land between Sprint 0's freeze and
-Sprint 12 without updating the census in the same candidate. FUZZ-001
-shares `tests/` with lane C and is coordinated, not path-disjoint: its
-borrow targets land between Sprints or by agreement recorded at
-assignment; until NIGHTLY-001 exists its soaks are recorded manual runs.
+It changes no verdict.
 
-## Disposition matrix (prior borrow work)
+**Sprint 2, BORROW-CORE-001 (a sound, total core).**
+- Hardens the solver's raw contract (C04 robustness, the C05 authority-liveness
+  conjunct, the C06/C07 conventions).
+- Deletes the dead machinery (FN4).
+- Makes every budget a located diagnostic on every route, absorbing
+  [RELATION-BUDGET-CAPACITY-001](slices/RELATION-BUDGET-CAPACITY-001.md), and
+  meters solver work into `mirWork`.
+- Exits and claims: replaces the resume-policy assumption with a tripwire, and
+  repairs claim identity and cancellation points only where Sprint 1's evidence
+  shows a payoff.
+- Resolves the SCRATCH-CLAIM soundness row.
+- Closes the non-gated internal-error stubs (members).
+- Builds the FUZZ-001 borrow targets, with sensitivity controls that exist when
+  they are first scheduled.
 
-Dispositions: (1) landed/no remainder; (2) prerequisite; (3) absorbed into a
-named Sprint; (4) remains independent; (5) proposed retire (owner decision);
-(6) deferred beyond this programme with trigger. Evidence is in the audit
-(S9/S11 surfaces) and Claims Register.
+**Sprint 3, BORROW-WITNESS-001 (agent-facing).**
+- Witness survival (loan identity, the full carrier chain, field paths), and
+  reporting of every unwitnessed conflict.
+- Issued, invalidated and last-use spans for every family.
+- Advice whose every text is executed as a repair.
+- Canonical fixes only where a unique safe fix exists (FN5).
+- The service DTO gets CLI JSON parity. It owns DIAG-003 item 7's label
+  plumbing, so no member depends on a later one.
+- `explain borrow` on the same witnesses.
+- Members: DIAG-003, EXPLAIN-BORROW-QUERY-001, DIAG-INLINE-ORIGIN-001,
+  PLANNED-SITE-ORIGIN-001 and RAW-RECONSTRUCTION-DIAG-001.
 
-| Item | Disposition | Evidence / new owner |
+**Sprint 4, BORROW-PRECISION-001 (no avoidable false rejection).**
+- Members:
+  - FIELD-STORE-LOAN-001, then BORROW-PRECISION-SURVIVORS-001;
+  - REPLACE-RESULT-BACKING-001 (FN2);
+  - RELATION-ANY-SOURCE-002, including its MIR006 internal error;
+  - the ownership members EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001,
+    FALLIBLE-TAKE-RECLAIM-001 (MIR057) and GENERIC-PANIC-EDGE-001 (MIR055),
+    whose owner decisions are prepared in Sprint 1.
+- New tasks:
+  - implement BA11;
+  - adjudicate the out-of-programme census rows (RR-15, FR-03/IE-40, g10b2)
+    REPAIR versus NEW, repairing the REPAIR rows here;
+  - the boundary-join research gate (FN3 stage 1), then joins only for the
+    classes the owner ratifies at FN3 stage 2.
+
+  The joins member may be ejected without blocking the sprint.
+
+**Sprint 5, BORROW-QUALIFY-001 (prove it).**
+- The parity oracle over its named subset.
+- Per-identity forgery evidence for every borrow-relevant primitive family.
+- The FN7 `Disjoint` evidence: a source-deleted SplitBoth positive case and an
+  overlapping-result producer negative.
+- A trusted-base inventory, including the `MirCallContracts` re-solve
+  disposition.
+- The fuzz soak record.
+- The dated, bounded qualification that replaces BORROW-QUALIFICATION-001's
+  assessment and reconciles the remaining truth.
+
+## 5. Census partition and residuals
+
+Sprint 1 re-derives the false-rejection census mechanically on the
+post-performance tree. It starts from:
+- FIELD-STORE-LOAN-001's six rows and rr19a/b (C14);
+- the three survivors (C15);
+- BA11's member-shaped cases (C17);
+- REPLACE's two rows (C16), counted as programme-owned once FN2 is ratified;
+- RELATION-ANY-SOURCE-002's and EMPTY-CASE-EVIDENCE-001's rejected-valid
+  cells;
+- the live matrix store's nine false-rejection marks.
+
+Every row needs a pinned case, a safety argument tied to `language/*.md` and an
+unsafe twin; a row without one does not enter.
+
+Expected residual candidates, which Sprint 4 adjudicates and nothing excludes
+silently:
+
+| Rows | Mechanism | Default verdict | Std impact |
+| --- | --- | --- | --- |
+| `g2b3/fr03-*`, `g1c/ie40-scope-fail-span-read-after` | caller-side failure relation (failure-root algebra) | NEW (public-design gate) | failure payloads that carry a borrow of an argument, for example a parse error holding an input view |
+| `g2b2/rr15b-*`, `g2b2/rr15d-*` | generic forwarding of a conformance's associated item relation | adjudicated in Sprint 4: REPAIR if it falls within the existing associated-relation contract, else NEW | generic iterator adapters over borrowed items; high for the Std rewrite |
+| `g10b2/g10b2-overwritten-in-block-valid` | flow-sensitive `storesLocalAllocation` | adjudicated in Sprint 4 | scratch reuse in loops |
+| SEM410 opaque mixed-authority family (C13) | designed Unsupported | changes only through FN3 stage 2 | opaque Std results with mixed backing |
+
+The internal-error census starts from C34's thirteen stubs plus any internal
+error a Sprint-1 probe or a fuzz target finds. The soundness census starts from
+C04, C05 and C33.
+
+## 6. Disposition matrix (prior borrow work)
+
+Dispositions:
+1. landed, no remainder;
+2. prerequisite;
+3. absorbed into a named sprint;
+4. remains independent;
+5. retired by decision;
+6. deferred beyond this programme, with a trigger.
+
+| Item | Disposition | Evidence / owner |
 | --- | --- | --- |
-| BORROW-QUALIFICATION-001 + dated assessment | (1) landed PR60 `6ba26cab`; superseded as the live qualification by Sprint 12 | C29-adjacent; its residuals dispositioned below |
-| Qualification residuals: failure-root (FR03/IE-40), associated-item (RR15), affine/borrowed-pattern precision | (4) remain with their named design gates; failure-root algebra keeps its public-design gate | Live marks name owners; not silently absorbed |
-| Qualification residuals: pending Abandon (BA15) | (6) deferred; trigger = a genuinely pending Operation facility (Era 3); Sprint 0 census keeps the latent pin | K4: no pending Operation constructible today |
-| Qualification residual: stable escaping closures | (6) deferred; trigger: an owner-approved stable-environment facility | Roadmap public-design gates unchanged |
-| Qualification residuals: generic Send (GENERIC-SEND-BOUND-001), opaque associated items, Channel | (4) remain independent with their existing slices/gates | No programme Sprint depends on them |
-| Precision queue: scalar nested-argument over-retention (f09/FR08) | (4) remains independent; single owner: BORROW-PRECISION-SURVIVORS-001 neighbour scope (named in Sprint 0 census either way) | Census row in Sprint 0 |
-| Precision queue: indexed element/token alias (i13/FR25), VIEW-TOKEN-EDGE overlap | (4) remains independent; VIEW-TOKEN-EDGE-001 landed with MEMORY-SAFETY-003, FR25 remainder named in Sprint 0 census | Census row in Sprint 0 |
-| Precision queue: overwritten-carrier/reassignment survivors beyond RELATION-INFER-REASSIGN-001 (rr23/PP-04) | (4) remains independent (descriptor precision, other worker per MS003 manifest) | Manifest :34 |
-| Precision queue: surviving complete-product loop restrictions | (1) landed with PR69 per its completion matrix; any survivor enters the Sprint 0 census by re-derivation | Completion matrix |
-| Precision queue: BA11/SEM356 part of view/field propagation | (3) Sprint 4 | C17 |
-| Precision queue: remaining view/field/container/callback propagation | (4) stays with RELATION-ANY-SOURCE-002 | S11 §5 |
-| Borrow backlog (`borrow-backlog-2026-09.md`) | (1) historical input; surviving IDs are owned by the specs/rows in this matrix, and Sprint 0 re-derives any ID with no named owner into its census as unowned (a failed census row until assigned) | S11 §2 |
-| BORROW-STRUCTURE-DEBT / BORROW-TEST-DEBT labels (68 CS/DOC/TG rows) | (3) test-debt rows absorbed by Sprint 0/10 scope where borrow-specific; structure rows without a slice owner get no new owner here and stay labelled debt | Debt reconciliation; only CS-12 had a slice owner |
-| MEMORY-SAFETY-003 members (VIEW-WRITE-001, VIEW-TOKEN-EDGE-001, RELATION-INFER-REASSIGN-001) | (1) members' code landed on main (PR66) | C29 (ancestry verified) |
-| MEMORY-SAFETY-003 P3 remainders (routed to members/DIAG-003; not re-checked item by item, spec :48-58,79-81) | (4) surviving: vt06/DQ-05 diagnostics -> Sprint 9b; rr23/PP-04 descriptor precision -> independent (row above); predicate/SEM355 wording -> DIAG-003 | MS003 manifest :27,34,40 |
-| MEMORY-SAFETY-003 publication evidence | (1) no code remainder; missing own authentic S3 receipt is a truth remainder | C29 -> Sprint 12; spec headers corrected by this proposal |
-| BORROW-PRECISION-CLOSEOUT-001 (PR69) + EDGE-RECLAIM/CALLABLE-IDENTITY parts | (1) landed; its gated follow-ups are Sprints 2/3/5 rows | Completion matrix |
-| FIELD-STORE-LOAN-001 | (3) Sprint 2 (spec unchanged in substance) | C14 |
-| BORROW-PRECISION-SURVIVORS-001 | (3) Sprint 3 | C15 |
-| REPLACE-RESULT-BACKING-001 | (3) Sprint 5, gated on FN2 | C16 |
-| RELATION-BUDGET-CAPACITY-001 | (3) absorbed by Sprint 1 | C08, C11 |
-| RELATION-ANY-SOURCE-002 | (4) remains independent, trimmed: its BA11/SEM356 item moves to Sprint 4; MIR006 ICE stays its defect | S11 §5; C17 |
-| BA11 (decision, no slice) | (3) Sprint 4 (new spec) | C17 |
-| BA13 | (1) implemented PR69; doc/log repair only | C18 → Sprint 12 |
-| DIAG-003 | (3) Sprint 9, trimmed of already-discharged items (17, 19–22, 24, 26 per its own text) | S11 §5 |
-| DIAG-INLINE-ORIGIN-001 | (4) independent after DIAG-003's dedup policy (Sprint 9) | Its spec's D6 verdict |
-| EXPLAIN-BORROW-QUERY-001 | (3) Sprint 9, after witness stabilisation | C24 |
-| VERIFY-CONSOLIDATE-001 | (5) proposed retire from lane order (FN6): spec already closed by PERF-VERIFY-001; item 5 → EXPLAIN-BORROW-QUERY-001; item 4 MIR half → Sprint 11 inventory | C31 |
-| FUZZ-001 | (3) Sprint 10, borrow-first realization; depends on NIGHTLY-001 for scheduling as its spec states | C27 |
-| RELATION-SOURCE-001 | (4) remains independent (Std-facing builtin-facts-in-source); sequenced after the programme core, before MIGRATE-HEAP | Its roadmap dependencies unchanged |
-| FALLIBLE-TAKE-RECLAIM-001, PARTIAL-MOVE-RECLAIM-001, EMPTY-CASE-EVIDENCE-001 | (4) remain independent lane-C slices with their owner-decision gates; FALLIBLE-TAKE's MIR057/inexact-publication defects keep their severity there | S11 §5 — not borrow-solver precision |
-| BORROW-FINISH-001 design freeze (`borrow-checker-finishing.md`) | (4) remains the Phase-8 design owner; this programme implements only the parts with baseline evidence and corrects its overclaims at Sprint 12 | C28; no second finishing story |
-| Arena/Pool/Handle, ExclusivePartition publication, generators | (6) deferred beyond this programme. Owners/triggers: ARENA-001 exists (its generation-atom design input is noted as FN4-dependent in that spec); Pool/Handle has **no slice** (design text only, `std/collections.md`) — trigger is an owner-approved Pool slice; Sprint 8 must not pretend the solver already serves them | C03 |
+| BORROW-QUALIFICATION-001 + dated assessment | (1) landed PR60 `6ba26cab`; replaced as the live qualification by Sprint 5 | its residuals are dispositioned below |
+| Qualification residuals: failure-root (FR03/IE-40), associated-item (RR15) | (3) Sprint 4 adjudication (T4.2); NEW rows stay bounded residuals with their design gates | §5 |
+| Qualification residuals: affine/borrowed-pattern precision | (3) Sprint 1 census rows, owned by Sprint 4 if REPAIR | §5 |
+| Qualification residual: pending Abandon (BA15) | (6) deferred; trigger: a genuinely pending Operation facility (Era 3). Sprint 1 keeps the latent pin, and Sprint 5 checks the premise | K4 |
+| Qualification residual: stable escaping closures | (6) deferred; trigger: an owner-approved stable-environment facility | roadmap design gates |
+| Generic Send (GENERIC-SEND-BOUND-001), opaque associated items, Channel | (4) remain independent with their slices and gates | no sprint depends on them |
+| Precision queue: scalar nested-argument over-retention (f09/FR08) | (3) Sprint 1 census row; Sprint 4 owns it beside BORROW-PRECISION-SURVIVORS-001 | census |
+| Precision queue: indexed element/token alias (i13/FR25) | (3) Sprint 1 census row; Sprint 4 owns the remainder (VIEW-TOKEN-EDGE-001 landed) | census |
+| Precision queue: overwritten-carrier/reassignment survivors (rr23/PP-04) | (3) Sprint 1 census row; Sprint 4 adjudicates. BA16 keeps the token-move rule unless a precision change with full dependency transfer is ratified | MS003 manifest :34 |
+| Precision queue: complete-product loop restrictions | (1) landed with PR69; any survivor enters the Sprint 1 census | completion matrix |
+| BA11 (decision, no slice) | (3) Sprint 4 T4.1 | C17 |
+| BA13 | (1) implemented PR69; its language-doc statement is Sprint 1 T1.9 | C18 |
+| Borrow backlog (`borrow-backlog-2026-09.md`) | (1) historical input; any ID with no owner enters the Sprint 1 census as unowned (a failed row until assigned) | S11 §2 |
+| BORROW-STRUCTURE-DEBT / BORROW-TEST-DEBT labels | (3) borrow-specific test debt goes to Sprints 1/2; structure rows without an owner stay labelled debt | debt reconciliation |
+| MEMORY-SAFETY-003 and members (VIEW-WRITE-001, VIEW-TOKEN-EDGE-001, RELATION-INFER-REASSIGN-001) | (1) code landed (PR66); the missing own receipt is recorded as truth in Sprint 1 T1.9; P3 remainders: vt06/DQ-05 to Sprint 3, rr23/PP-04 to Sprint 4, SEM355 wording to DIAG-003 (Sprint 3) | C29 |
+| BORROW-PRECISION-CLOSEOUT-001 (PR69) + EDGE-RECLAIM/CALLABLE-IDENTITY parts | (1) landed; gated follow-ups are Sprint 4 members | completion matrix |
+| FIELD-STORE-LOAN-001, BORROW-PRECISION-SURVIVORS-001, REPLACE-RESULT-BACKING-001 | (3) Sprint 4 members | C14, C15, C16 |
+| RELATION-ANY-SOURCE-002 | (3) Sprint 4 member (whole remainder, including MIR006); its BA11 item moves to T4.1 | C17, C34 |
+| EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001, FALLIBLE-TAKE-RECLAIM-001, GENERIC-PANIC-EDGE-001 | (3) Sprint 4 members; decision rows prepared in Sprint 1 T1.10 | C34 |
+| RELATION-BUDGET-CAPACITY-001 | (3) absorbed by Sprint 2 T2.6 | C08, C11 |
+| SCRATCH-CLAIM-CONTAINER-ESCAPE-001 | (3) Sprint 2 member (soundness row) | C33 |
+| MATCH-TAKE-TRANSFER-PLACEMENT-001, SPAN-INDEX-VIEW-COPY-001, FORWARDED-LENDING-DEFAULT-ICE-001, CLOSURE-RAW-VIEW-EVIDENCE-001, VERIFIER-CONFORMANCE-EMPTY-SLOT-001, MUSTDROP-INLINE-TAKE-ARG-001, CLEANUP-JOIN-TAKE-001, ASYNC-GENERIC-CLOSURE-FRAME-001, TEMPLATE-SUSPENSION-FACTS-001 | (3) Sprint 2 members (internal-error census) | C34 |
+| DIAG-003, EXPLAIN-BORROW-QUERY-001, DIAG-INLINE-ORIGIN-001, PLANNED-SITE-ORIGIN-001, RAW-RECONSTRUCTION-DIAG-001 | (3) Sprint 3 members; DIAG-003 items 7 and 8 move to the sprint's own tasks; its discharged items (17, 19–22, 24, 26) are not scope | C24 |
+| VERIFY-CONSOLIDATE-001 | (5) retired from the lane order (FN6); item 5 goes to EXPLAIN-BORROW-QUERY-001 (Sprint 3); the MIR half of item 4 goes to Sprint 5 T5.4 | C31 |
+| FUZZ-001 | (3) its borrow targets are Sprint 2 T2.14; its general parser/MIR scope stays in lane H | C27 |
+| RELATION-SOURCE-001 | (4) Std-rewrite readiness (relation facts in source); the Std rewrite plan sequences it on top of the qualified checker | §7 |
+| BORROW-FINISH-001 design freeze (`borrow-checker-finishing.md`) | (4) remains the Phase-8 design owner; Sprints 2 and 5 correct its overclaims | C28 |
+| Arena/Pool/Handle, ExclusivePartition publication, generators | (6) deferred beyond this programme. Triggers: ARENA-001 designs its own generation mechanism (FN4 deletes only the dead encoding); Pool/Handle has no slice (an owner-approved Pool slice is the trigger) | C03 |
 
-Counts (rows above, mechanically recounted): landed/no-remainder (1) 7;
-prerequisite (2) 0 rows here — PERF-PARALLEL-001 is the plan-level
-prerequisite, stated under Sequencing; absorbed (3) 10; independent (4)
-12; proposed-retire (5) 1; deferred (6) 3. Sprint 0 recounts mechanically
-at its baseline.
+Counts (rows above):
+- landed, no remainder (1): 6;
+- prerequisite (2): none here; PERF-PARALLEL-001 is the plan-level
+  prerequisite;
+- absorbed (3): 15;
+- independent (4): 3;
+- retired (5): 1;
+- deferred (6): 3.
 
-## Interaction with the later Std rewrite
+Sprint 1 recounts mechanically.
 
-Compiler semantics land here first; Std API idioms that would consume new
-precision (for example broader `Mut` partition publications) stay with the
-Std rewrite and their existing slices (DECL-VIEWS-001, ARENA-001). No Sprint
-in this programme requires unlanded Std, async-runtime or Linux-lane work.
-Where a Sprint changes a source idiom, the slice itself migrates `lib/`,
-`dogfood/` and `tests/` per SB7, as its spec states.
+## 7. Interaction with the Std rewrite
 
-## Risks and kill/defer criteria
+The owner's order puts the Std rewrite on top of this programme's qualified
+checker:
+- **Compiler semantics land here first.** No sprint requires unlanded Std,
+  async-runtime or Linux work.
+- **SB7 migrations.** When a sprint changes a source idiom, the slice migrates
+  `lib/`, `dogfood/` and `tests/` itself (SB7).
+- **Std-rewrite readiness slices are not programme scope.** They include place
+  lending as a view, views as places, owner indexing and relation facts in
+  source (RELATION-SOURCE-001). They are Std-rewrite work built on the
+  qualified checker. Sprint 5's assessment lists the borrow facilities they
+  rely on and whether each is qualified, so the Std rewrite starts from a
+  stated scope.
+- **Container-only defects.** A defect that exists only in compiler-owned
+  container intrinsics (List, SmallList, OwnedArray) is superseded by the Std
+  rewrite under the owner's applicability rule, and the rewrite carries it as a
+  must-pass regression. The exception is a *demonstrated* wrong-code
+  acceptance, which is fixed in this programme whatever its scope.
+- **Arena.** FN4 deletes the dead generation encoding. ARENA-001 designs and
+  evidences its own mechanism when the Std rewrite schedules it.
 
-- If PERF-PARALLEL-001 changes solver-adjacent owners, Sprint 0's refresh
-  re-adjudicates claims before any semantic Sprint starts; a claim that
-  flips stops its Sprint, not the programme.
-- BORROW-BOUNDARY-JOIN-001 is the highest-uncertainty Sprint: if no finite
-  decidable join domain survives BORROW-BOUNDARY-GATE-001, it splits to the
-  recovery classes that do, and the rest returns to the owner — the
-  programme does not block on a lattice.
-- Wrong advice (C25) is a live user-facing defect; the owner may pull that
-  single fix forward as an immediate prerequisite slice without disturbing
-  the order.
-- Any accepted-unsound reproduction found by fuzzing pre-empts the running
-  Sprint and becomes the earliest landable fix; wrong-code acceptances are
-  never deferred and never marked known-failure.
-- A Sprint that cannot clear in two review rounds or twelve hours splits
-  per W4; the split rule is restated in each spec.
+## 8. Risks and kill/defer rules
 
-## Documents and ledgers plan
+- **Census refresh.** If PERF-PARALLEL-001 or an admitted non-programme slice
+  moves a cited code site, the next sprint's first task re-adjudicates the
+  affected claims and re-derives the affected census and benchmark rows. A
+  claim that flips stops its task, not the programme.
+- **Accepted-unsound reproduction.** Any reproduction, from fuzzing, the
+  memory-error oracle or review, pre-empts the running sprint and becomes the
+  earliest landable fix.
+- **Owner decisions.** The FN3 stage-2 classes, the FALLIBLE-TAKE schema row,
+  the PARTIAL-MOVE reclaim rule and the GENERIC-PANIC-EDGE design gate are
+  prepared in Sprint 1 and put to the owner then. A member whose decision is
+  still unratified when its sprint integrates is ejected (OR5). Its rows become
+  residuals, and the rest of the sprint lands.
+- **Boundary joins.** This is the highest-uncertainty work. If the gate finds no
+  finite, decidable class, the joins member is struck and recorded; the
+  programme never blocks on a lattice.
+- **Non-converging members.** A member not converging after two review rounds
+  is ejected (OR5) and stays open for the next wave.
+- **C25 pull-forward.** C25, the wrong SEM354 advice, may be pulled forward as an
+  immediate fix without disturbing the order.
 
-Per Sprint, its spec lists exact files. Standing rules for the programme:
-`language/borrowing.md` and `compiler/borrow-solver.md` change only with the
-Sprint that changes the semantics; capability states in `status/*.json`
-move only with passing evidence tests named in the review attestation;
-designed vs implemented vs executed-evidence stays distinct in every
-assessment; the final qualification replaces (never silently extends) the
-2026 qualification assessment and repairs the stale truth found by this
-audit (C18, C29, C30, C31, stale status fields).
+## 9. Decisions and review record
+
+The decisions are FN1–FN7 in the [decision log](../development/decision-log.md).
+All were ratified by the owner on 13 October 2026. FN3 stage 2 is the one part
+still pending: it ratifies named classes during Sprint 4.
+
+The proposal was reviewed by Muse's three Tier-C reviewers, a Claude
+cross-model review and GPT Astra, with Codex comments on PR 79. Their findings
+are consolidated here; each reviewer's report stays in its review record.
+
+| Finding | Source | Resolution |
+| --- | --- | --- |
+| Exit gate (2) could never pass: sound rows owned outside the programme | Claude, Astra | Bounded qualification and a three-way partition (§2 gate 3, §5) |
+| FN7's fact-free place check refuses valid same-parent partitions (SplitBoth) | Astra (P1) | FN7 revised: producer trust stays; evidence pins in Sprint 5 |
+| The proposal's 9a needed 9b's label plumbing | Astra | Diagnostics is one sprint; label plumbing is its own task T3.5 |
+| C05 alternative incompatible with the fuzz negative control | Astra | T2.2 always lands the solver conjunct. The first fuzz control is an existing check; the conjunct control is added after T2.2 |
+| The proposal's Sprint 0 did not freeze memory ceilings or soak budgets | Astra | Gate table T1.2, complete before Sprint 2 starts |
+| Runnable C04/C05/C09 probes | Astra | `probes.md` script, executed on `052b3e1d` |
+| Sixteen landings against the owner's sprint sizing | Claude | Five sprints |
+| Dead machinery deleted too late | Claude | Sprint 2 (FN4) |
+| The proposal's Sprint 9 was not an integration branch; its Sprint 7 dependency contradicted itself; diagnostics waited behind the riskiest work | Claude | Sprint 3 is one bundle; diagnostics precede precision and joins |
+| Speculative resume-policy derivation; claim/cancel work for refuted exploits | Claude | Tripwire (T2.8); evidence-conditional T2.9/T2.10 |
+| Memory-error oracle unspecified | Claude | Poison-and-quarantine allocator with a cost ceiling (T1.4) |
+| "Nightly" in gates | Claude | Recorded manual runs only |
+| Plan not aligned with the Std rewrite | Claude | §7, plus the owner's order recorded in FN1 |
+| Lane C interleaving | Claude | The programme holds lane C ("How the sprints run"); non-programme slices follow it |
+| FN2 cited no consumer | Claude | FN2 cites the Std MutView token API |
+| Parity gate wider than its oracle | Codex | Gate 5 names its subset |
+| FUZZ-001 called path-disjoint and coordinated in one plan | Codex | Borrow fuzz targets are a Sprint 2 task on the integration branch |
+| BA13 missing from the language owner | Codex | Sprint 1 T1.9 (`language/arrays.md`) |
+| SCRATCH-CLAIM suspected unsound stub and 13 internal-error stubs missing from the audit | Claude (consolidation) | C33, C34; soundness and internal-error censuses |
+
+## 10. Documents and ledgers
+
+Each sprint spec lists its exact files. Standing rules:
+- `language/borrowing.md` and `compiler/borrow-solver.md` change only with the
+  sprint that changes the semantics.
+- Capability states in `status/*.json` move only with passing evidence tests
+  named in the review attestation.
+- Every assessment keeps designed, implemented and executed evidence distinct.
+- Sprint 5's qualification replaces BORROW-QUALIFICATION-001's assessment; it
+  never silently extends it.

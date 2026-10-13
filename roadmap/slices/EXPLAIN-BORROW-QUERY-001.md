@@ -4,13 +4,13 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (borrow witnesses, diagnostic identity and query replay) |
-| Depends on | PERF-IDENTITY-001; proposed programme: BORROW-DIAG-WITNESS-001 |
+| Depends on | PERF-IDENTITY-001; BORROW-WITNESS-001 T3.1 (its witnesses, on the same integration branch) |
 | Unblocks | build-then-explain without duplicate compilation; stable explanation labels |
 | Decisions | PERF-IDENTITY-001 R17/R93/R104; second carry from PERF-REDUNDANT-001 T1.14(b) |
 | Profile | stdlib-core |
-| Status | queued; explicit owner-priority second carry |
+| Status | queued (member of BORROW-WITNESS-001; FN1 replaces the earlier owner-priority second carry with the plan order) |
 
-> **Programme (proposed, BORROW-FINAL-PLAN-001):** Proposed Final Borrow Checker Sprint 9 member, sequenced after BORROW-DIAG-WITNESS-001 so it reuses stabilised witnesses (audit claim C24); its golden-first rule is unchanged.
+> **Final Borrow Checker plan (accepted 13 October 2026):** member EXPLAIN of [BORROW-WITNESS-001](BORROW-WITNESS-001.md) (Sprint 3, task T3.6). It reads the witnesses that T3.1 stabilises on the same integration branch (claim C24), and it takes VERIFY-CONSOLIDATE-001 item 5 (FN6). Its golden-first rule is unchanged.
 
 ## Goal
 

@@ -10,7 +10,7 @@
 | Profile | stdlib-core |
 | Status | queued |
 
-> **Programme (proposed, BORROW-FINAL-PLAN-001):** Design-input note (BORROW-FINAL-PLAN-001): this spec presupposes generation relation atoms; proposed FN4 deletes the production-dead solver encoding of generations, not the `GenerationBound` atom. If FN4 ratifies Delete, this slice reintroduces its generation mechanism by design with its own evidence, it does not inherit one.
+> **Final Borrow Checker plan (accepted 13 October 2026):** design-input note. This spec presupposes generation relation atoms. Decision FN4 (ratified) deletes only the production-dead solver encoding of backings, regions and marks, in [BORROW-CORE-001](BORROW-CORE-001.md) T2.5. The `GenerationBound` and `InvalidatedBy` atoms stay. This slice designs and evidences its own generation mechanism; it inherits none.
 
 ## Goal
 

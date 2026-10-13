@@ -10,7 +10,7 @@
 | Profile | stdlib-core |
 | Status | queued (partly fixed; remainder in its last section) |
 
-> **Programme (proposed, BORROW-FINAL-PLAN-001):** Proposed trim (Final Borrow Checker programme): the BA11/SEM356 EL1 transfer item moves to BORROW-BA11-TRANSFER-001; all other remainders, including the MIR006 ICE, stay here (audit claim C17).
+> **Final Borrow Checker plan (accepted 13 October 2026):** member RELATIONS of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4), with its whole remainder including the MIR006 internal error. The BA11/SEM356 EL1 transfer item moved to that sprint's task T4.1 (claim C17).
 
 ## Goal
 

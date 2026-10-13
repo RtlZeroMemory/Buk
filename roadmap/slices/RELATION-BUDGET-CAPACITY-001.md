@@ -10,7 +10,7 @@
 | Profile | foundation |
 | Status | queued (bug stub) |
 
-> **Programme (proposed, BORROW-FINAL-PLAN-001):** Absorbed by proposed BORROW-SOLVER-HARDEN-001 (Final Borrow Checker Sprint 1; audit claim C08/C11). If the programme is not approved, this stub keeps its own scope.
+> **Final Borrow Checker plan (accepted 13 October 2026):** absorbed by [BORROW-CORE-001](BORROW-CORE-001.md) task T2.6 (Sprint 2; claims C08, C11). It is marked landed with that sprint.
 
 ## Goal
 
