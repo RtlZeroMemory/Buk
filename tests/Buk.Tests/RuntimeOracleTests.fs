@@ -15,6 +15,7 @@ open System.IO
 open System.Security.Cryptography
 open System.Text
 open System.Text.Json
+open System.Text.RegularExpressions
 open System.Threading
 open System.Threading.Tasks
 open Buk.Base
@@ -173,11 +174,42 @@ type RuntimeOracleTests() =
         Assert.Equal(executableHash, executableHashAfter)
         child.ExitCode
 
+    // Internal F# record getters are invisible to System.Text.Json; project every nested field.
+    let portableLink (observation: NativeLinkObservation) =
+        {| State = observation.State
+           OutputPath = observation.OutputPath
+           LinkedOutputPath = observation.LinkedOutputPath
+           CodegenIdentity = observation.CodegenIdentity
+           Objects =
+            observation.Objects
+            |> List.map (fun item ->
+                {| PublishedPath = item.PublishedPath
+                   LinkedPath = item.LinkedPath
+                   PublishedSha256 = item.PublishedSha256
+                   LinkedSha256 = item.LinkedSha256 |})
+           NativeInputs =
+            observation.NativeInputs
+            |> List.map (fun input ->
+                {| Dependency = input.Dependency
+                   Id = input.Id
+                   Kind = input.Kind
+                   Path = input.Path
+                   RecordedSha256 = input.RecordedSha256
+                   CurrentSha256 = input.CurrentSha256 |})
+           NativeOrder = observation.NativeOrder
+           Arguments = observation.Arguments
+           LinkerPath = observation.LinkerPath
+           LinkerSha256 = observation.LinkerSha256
+           ExitCode = observation.ExitCode
+           StandardOutput = observation.StandardOutput
+           StandardError = observation.StandardError
+           ExecutableSha256 = observation.ExecutableSha256 |}
+
     let captureLink output action =
         let record (observation: NativeLinkObservation) =
             File.WriteAllText(
                 Path.Combine(output, "native-link-" + observation.State + ".json"),
-                JsonSerializer.Serialize(observation, JsonSerializerOptions(WriteIndented = true))
+                JsonSerializer.Serialize(portableLink observation, JsonSerializerOptions(WriteIndented = true))
             )
 
         let result, observerFailures = NativeBuild.withLinkObserver output record action
@@ -330,8 +362,42 @@ type RuntimeOracleTests() =
             let root = record.RootElement
             Assert.Equal(artifact.CodegenIdentity, root.GetProperty("CodegenIdentity").GetString())
             Assert.Equal(AbsolutePath.normalize artifact.ExecutablePath, root.GetProperty("OutputPath").GetString())
+            Assert.Equal(14, root.EnumerateObject() |> Seq.length)
+
+            for input in root.GetProperty("NativeInputs").EnumerateArray() do
+                Assert.Equal(6, input.EnumerateObject() |> Seq.length)
+
+                for name in [ "Dependency"; "Id"; "Kind"; "RecordedSha256" ] do
+                    Assert.False(String.IsNullOrEmpty(input.GetProperty(name).GetString()))
+
+                let path = input.GetProperty("Path").GetString()
+                let current = input.GetProperty("CurrentSha256").GetString()
+
+                if not (isNull path) then
+                    Assert.Equal(input.GetProperty("RecordedSha256").GetString(), current)
+                    Assert.Equal(current, digest (File.ReadAllBytes path))
+                else
+                    Assert.Null current
+
+            let linkedObjects =
+                root.GetProperty("Objects").EnumerateArray()
+                |> Seq.map (fun item -> item.GetProperty("LinkedPath").GetString())
+                |> Seq.toList
+
+            let actualOrder =
+                root.GetProperty("Arguments").EnumerateArray()
+                |> Seq.map _.GetString()
+                |> Seq.filter (fun argument -> List.contains argument linkedObjects)
+                |> Seq.toList
+
+            Assert.Equal<string>(linkedObjects, actualOrder)
+            Assert.Equal(
+                root.GetProperty("LinkerSha256").GetString(),
+                digest (File.ReadAllBytes(root.GetProperty("LinkerPath").GetString()))
+            )
 
             [ for item in root.GetProperty("Objects").EnumerateArray() do
+                  Assert.Equal(4, item.EnumerateObject() |> Seq.length)
                   let published = item.GetProperty("PublishedPath").GetString()
                   let expected = item.GetProperty("PublishedSha256").GetString()
                   Assert.Equal(expected, item.GetProperty("LinkedSha256").GetString())
@@ -414,10 +480,88 @@ type RuntimeOracleTests() =
         artifact, objects
 
     let observedScratch mode source =
+        // LayoutPlan represents Shared as one address; Resource's sole field is at zero.
+        // AbiPlan/LlvmTypes put State's i32 payload after the four i64 control words.
         let observer =
-            "__declspec(dllimport) void* GetStdHandle(unsigned int); __declspec(dllimport) int WriteFile(void*,const void*,unsigned int,unsigned int*,void*); int oracle_observe(int value){ char out[9]; unsigned int bits=(unsigned int)value; const char hex[]=\"0123456789abcdef\"; for(int i=0;i<8;i++) out[i]=hex[(bits >> ((7-i)*4)) & 15]; out[8]='\\n'; unsigned int written=0; WriteFile(GetStdHandle((unsigned int)-11),out,9,&written,0); return value; }"
+            "#include <stddef.h>\ntypedef unsigned long long U; struct StatePayload { int value; }; struct SharedStateControl { U strong; U weak; U provider; U context; struct StatePayload payload; }; struct Resource { struct SharedStateControl* state; }; _Static_assert(sizeof(int)==4 && sizeof(struct Resource)==8 && offsetof(struct Resource,state)==0, \"Resource/State ABI\"); _Static_assert(offsetof(struct SharedStateControl,payload)==32 && sizeof(struct SharedStateControl)==40 && offsetof(struct StatePayload,value)==0, \"Shared State payload ABI\"); __declspec(dllimport) void* GetStdHandle(unsigned int); __declspec(dllimport) int WriteFile(void*,const void*,unsigned int,unsigned int*,void*); int oracle_observe(const struct Resource* items){ int value=items[0].state->payload.value; char out[9]; unsigned int bits=(unsigned int)value; const char hex[]=\"0123456789abcdef\"; for(int i=0;i<8;i++) out[i]=hex[(bits >> ((7-i)*4)) & 15]; out[8]='\\n'; unsigned int written=0; WriteFile(GetStdHandle((unsigned int)-11),out,9,&written,0); return value; }"
 
-        sourceWithNative mode "oracle_observe" source observer
+        let artifact, objects = sourceWithNative mode "oracle_observe" source observer
+        let raw = artifact.RawLlvmText.Value |> Helpers.get
+        Assert.Contains("target datalayout = \"" + Helpers.target.DataLayout + "\"", raw)
+        Assert.Contains("target triple = \"" + Helpers.target.Triple + "\"", raw)
+
+        let require pattern =
+            let matched = Regex.Match(raw, pattern, RegexOptions.Multiline)
+            Assert.True(matched.Success, "c1 native observer layout/path lacks emitted witness: " + pattern)
+            matched
+
+        let definition name body = require ("^" + Regex.Escape name + " = type " + body + "$")
+
+        let control =
+            require @"^(?<type>%buk_shared_control_(?<payloadId>[0-9]+)) = type \{ i64, i64, i64, i64, (?<payload>%buk_type_[0-9]+) \}$"
+
+        Assert.Equal("%buk_type_" + control.Groups["payloadId"].Value, control.Groups["payload"].Value)
+        let state = definition control.Groups["payload"].Value @"\{ i32 \}"
+
+        let live =
+            require @"(?<value>%list_address_live[0-9]*) = getelementptr(?: inbounds)? (?<type>%buk_type_[0-9]+), ptr (?<backing>%list_address_backing[0-9]*), i64 (?<cursor>%list_address_cursor[0-9]*)"
+
+        let resource = definition live.Groups["type"].Value @"\{ ptr \}"
+
+        let backing =
+            require (Regex.Escape live.Groups["backing"].Value + @" = extractvalue (?<type>%buk_type_[0-9]+) [^\r\n]+, 0")
+
+        let list = definition backing.Groups["type"].Value @"\{ ptr, i64, i64, i64, i64, i64, i64 \}"
+
+        let cursor =
+            require (Regex.Escape live.Groups["cursor"].Value + " = extractvalue " + Regex.Escape backing.Groups["type"].Value + @" [^\r\n]+, 6")
+
+        let spanAddress =
+            require (@"(?<value>%list_span_address[0-9]*) = insertvalue (?<type>%buk_type_[0-9]+) undef, ptr " + Regex.Escape live.Groups["value"].Value + ", 0")
+
+        let spanCount =
+            require (@"(?<value>%list_span_count[0-9]*) = insertvalue " + Regex.Escape spanAddress.Groups["type"].Value + " " + Regex.Escape spanAddress.Groups["value"].Value + @", i64 (?<count>%list_count[0-9]*), 1")
+
+        let count =
+            require (Regex.Escape spanCount.Groups["count"].Value + " = extractvalue " + Regex.Escape backing.Groups["type"].Value + @" [^\r\n]+, 1")
+
+        let pointer =
+            require (@"(?<value>%span_address[0-9]*) = extractvalue " + Regex.Escape spanAddress.Groups["type"].Value + " " + Regex.Escape spanCount.Groups["value"].Value + ", 0")
+
+        let span = definition spanAddress.Groups["type"].Value @"\{ ptr, i64 \}"
+        let call = require (@"call i32 @oracle_observe\(ptr " + Regex.Escape pointer.Groups["value"].Value + @"\)")
+
+        File.WriteAllText(
+            Path.Combine(Path.GetDirectoryName artifact.ObjectPath, "c1-layout.json"),
+            JsonSerializer.Serialize(
+                {| sourceSha256 = digest (Encoding.UTF8.GetBytes source)
+                   nativeSourceSha256 = digest (Encoding.UTF8.GetBytes observer)
+                   rawLlvmSha256 = digest (Encoding.UTF8.GetBytes raw)
+                   target = Helpers.target.Triple
+                   dataLayout = Helpers.target.DataLayout
+                   sharedPayloadTypeId = control.Groups["payloadId"].Value
+                   resource = resource.Value
+                   state = state.Value
+                   sharedControl = control.Value
+                   listOwner = list.Value
+                   liveListPointer = live.Value
+                   backing = backing.Value
+                   cursor = cursor.Value
+                   span = span.Value
+                   spanAddress = spanAddress.Value
+                   spanCount = spanCount.Value
+                   liveCount = count.Value
+                   spanPointer = pointer.Value
+                   observerCall = call.Value
+                   resourceStateOffset = 0
+                   sharedPayloadOffset = 32
+                   stateValueOffset = 0
+                   timing = "native read and stdout before ordinary returned List cleanup" |},
+                JsonSerializerOptions(WriteIndented = true)
+            )
+        )
+
+        artifact, objects
 
     [<Fact>]
     member _.``native link observer restores nested failures and isolates concurrent siblings``() =
@@ -447,7 +591,7 @@ type RuntimeOracleTests() =
 
             File.WriteAllText(
                 Path.Combine(Path.GetDirectoryName observation.OutputPath, "native-link-" + observation.State + ".json"),
-                JsonSerializer.Serialize(observation, JsonSerializerOptions(WriteIndented = true))
+                JsonSerializer.Serialize(portableLink observation, JsonSerializerOptions(WriteIndented = true))
             )
 
         let observed =
@@ -498,8 +642,8 @@ type RuntimeOracleTests() =
                    instrumentation = "none"
                    route = "source"
                    command = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMAND"
-                   observed = observations.ToArray()
-                   nested = nested.ToArray()
+                   observed = observations.ToArray() |> Array.map portableLink
+                   nested = nested.ToArray() |> Array.map portableLink
                    observerFailures = observerFailures |> List.map string
                    nestedException = nestedException.Value |> Option.map string
                    unobservedSiblingOutput = output siblingRoot
@@ -517,16 +661,38 @@ type RuntimeOracleTests() =
         Assert.Equal("observer callback sentinel", observerFailures.Head.Message)
         Assert.Equal("nested scope sentinel", nestedException.Value.Value.Message)
 
-        for root, rows in [ observedRoot, observations.ToArray(); nestedRoot, nested.ToArray() ] do
-            Assert.Equal<string>([ "plan"; "launch"; "completed" ], rows |> Array.map _.State)
+        use portable = JsonDocument.Parse(File.ReadAllText(Path.Combine(observedRoot, "observer-scope.json")))
 
-            for row in rows do
+        for name, root, rows in
+            [ "observed", observedRoot, observations.ToArray(); "nested", nestedRoot, nested.ToArray() ] do
+            Assert.Equal<string>([ "plan"; "launch"; "completed" ], rows |> Array.map _.State)
+            let retained = portable.RootElement.GetProperty(name).EnumerateArray() |> Seq.toArray
+            Assert.Equal(rows.Length, retained.Length)
+
+            for row, saved in Array.zip rows retained do
                 let executable = if OperatingSystem.IsWindows() then "test.exe" else "test"
                 Assert.Equal(AbsolutePath.normalize (Path.Combine(output root, executable)), row.OutputPath)
                 Assert.Single row.Objects |> ignore
                 Assert.Equal(row.Objects.Head.PublishedSha256, row.Objects.Head.LinkedSha256)
+                Assert.Equal(14, saved.EnumerateObject() |> Seq.length)
+                Assert.Equal(row.State, saved.GetProperty("State").GetString())
+                Assert.Equal(row.CodegenIdentity, saved.GetProperty("CodegenIdentity").GetString())
+                Assert.Equal(row.OutputPath, saved.GetProperty("OutputPath").GetString())
+
+                let savedObject = Assert.Single<JsonElement>(saved.GetProperty("Objects").EnumerateArray())
+                Assert.Equal(4, savedObject.EnumerateObject() |> Seq.length)
+                Assert.Equal(row.Objects.Head.PublishedPath, savedObject.GetProperty("PublishedPath").GetString())
+                Assert.Equal(row.Objects.Head.LinkedPath, savedObject.GetProperty("LinkedPath").GetString())
+                Assert.Equal(row.Objects.Head.PublishedSha256, savedObject.GetProperty("PublishedSha256").GetString())
+                Assert.Equal(row.Objects.Head.LinkedSha256, savedObject.GetProperty("LinkedSha256").GetString())
+
+                use state =
+                    JsonDocument.Parse(File.ReadAllText(Path.Combine(output root, "native-link-" + row.State + ".json")))
+
+                Assert.True(JsonElement.DeepEquals(saved, state.RootElement), "portable scope and event records differ")
 
             Assert.Equal(Some 0, rows[2].ExitCode)
+            Assert.Equal(0, retained[2].GetProperty("ExitCode").GetInt32())
 
         for root in [ siblingRoot; laterRoot ] do
             Assert.Empty(Directory.GetFiles(output root, "native-link-*.json"))
@@ -960,7 +1126,7 @@ type RuntimeOracleTests() =
     member _.``captured allocator hostile native words reach existing authentication guards``(fault: int) =
         if OperatingSystem.IsWindows() then
             let source =
-                "@link(oracle_corrupt) module Main; export extern unsafe func oracle_corrupt(value: Ptr[C.Void], fault: i32): C.Void [noalloc, no_panic, no_trap]; struct Cell { Bytes: [u8; 1]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[Cell].Create(Cell { Bytes: [42] }); unsafe \"native fixture corrupts only this owned Shared control's captured storage metadata\" { oracle_corrupt(owner.Get().Bytes.AsSpan().AsPointer().Reinterpret[C.Void](), "
+                "@link(oracle_corrupt) module Main; export extern unsafe func oracle_corrupt(value: Ptr[C.Void], fault: i32): C.Void [noalloc, no_panic, no_trap]; struct Cell { Bytes: [u8; 1]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[Cell].Create(Cell { Bytes: [42] }); let payload = owner.Get(); unsafe \"native fixture corrupts only this owned Shared control's captured storage metadata\" { oracle_corrupt(payload.Bytes.AsSpan().AsPointer().Reinterpret[C.Void](), "
                 + string fault
                 + "); } owner.Release(); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
@@ -1000,7 +1166,7 @@ type RuntimeOracleTests() =
     member _.``null resize allocates through the captured System provider and balances reclaim``() =
         if OperatingSystem.IsWindows() then
             let source =
-                "@link(oracle_null_resize) module Main; export extern unsafe func oracle_null_resize(value: Ptr[C.Void]): i32 [no_panic, no_trap]; struct Cell { Bytes: [u8; 1]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[Cell].Create(Cell { Bytes: [0] }); var result = 0; unsafe \"native fixture calls the actual captured resize operation with null backing and reclaims its successful result\" { result = oracle_null_resize(owner.Get().Bytes.AsSpan().AsPointer().Reinterpret[C.Void]()); } owner.Release(); return result; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "@link(oracle_null_resize) module Main; export extern unsafe func oracle_null_resize(value: Ptr[C.Void]): i32; struct Cell { Bytes: [u8; 1]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[Cell].Create(Cell { Bytes: [0] }); let payload = owner.Get(); var result = 0; unsafe \"native fixture calls the actual captured resize operation with null backing and reclaims its successful result\" { result = oracle_null_resize(payload.Bytes.AsSpan().AsPointer().Reinterpret[C.Void]()); } owner.Release(); return result; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
             let native =
                 sharedNativeHeader
@@ -1229,6 +1395,14 @@ type RuntimeOracleTests() =
         if OperatingSystem.IsWindows() then
             let source =
                 File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/c1-read.buk"))
+
+            let canonical = File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/c1.buk"))
+
+            let recipe (text: string) =
+                let start = text.IndexOf("struct State", StringComparison.Ordinal)
+                text.Substring(start, text.IndexOf("export func Main", StringComparison.Ordinal) - start)
+
+            Assert.Equal(recipe canonical, recipe source)
 
             let ordinary, ordinaryObjects = observedScratch "none" source
             let oracle, oracleObjects = observedScratch "poison-quarantine-v1" source

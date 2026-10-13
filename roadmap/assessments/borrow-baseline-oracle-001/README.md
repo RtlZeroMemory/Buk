@@ -42,7 +42,7 @@ implementation or source-run claim in this member.
 O09's provider/context injection is a REPAIR of missing test evidence against the
 existing captured-capability authentication invariant. The rejected array recipe
 remains historical evidence below. Its prepared successor creates an ordinary
-`Shared[Cell]` with a one-byte fixed-array payload and passes that payload's existing
+`Shared[Cell]`, binds its ordinary Get view, and passes the byte-array field's existing
 `AsSpan().AsPointer().Reinterpret[C.Void]()` route to an audited native fixture.
 `AbiPlan` assigns the payload offset 32 after four i64 header words; `LlvmTypes`
 materializes those fields. Native code corrupts only the captured provider/context
@@ -183,6 +183,39 @@ remain authentic, separately retained attempts; none establishes native control
 or authentication-guard reach. L8 was released without running check on this
 unfinished window. Compiler-free repairs and a renewed exact27 L8b lease remain
 required. H08 remains a distinct future control/restore window.
+
+The L8b repair remains compiler-free and unexecuted. The evidence producer projects
+all immutable NativeBuild observation fields into public anonymous records,
+including every object mapping and native-input field. The affected scope fact
+reads its own portable records and checks them against the typed snapshots and
+separate event files. Source identity validation checks the native input hashes,
+canonical argument object order and linker hash as well as published/staged
+object equality. No production observation API or link decision changes.
+
+O09 and O11 now bind the Shared Cell Get view before borrowing its fixed-array
+field through AsSpan; no payload array is copied. O11's allocator-capable extern
+has no falsely restricted effects.
+c1-read passes the returned List's live element pointer into the native observer
+instead of requesting the rejected HIR Copy read. Its State/Resource/Resources/Run
+recipe is asserted verbatim against original c1: Remaining2, State40 in Scratch256,
+outer List allocation, return of the collected claims and normal cleanup remain.
+The observer reads Resource.State's actual Shared control payload and writes its
+eight hexadecimal characters before returned List cleanup. Its C declarations follow
+the existing physical owners and are checked against the actual emitted LLVM
+types and complete List-to-span-to-FFI pointer chain before native execution.
+The per-mode `c1-layout.json` records those actual type IDs, definitions, source/C/
+LLVM hashes and timing; these are prepared assertions, not executed evidence.
+Required outcomes remain ordinary42/00000028 and oracle dddddddd with marker+125.
+
+The owner trace is LayoutPlan's address representation for Shared and sequential
+aggregate field offsets, AbiPlan's List indices0/1/6 and Shared control indices0–4,
+LlvmTypes' planned type materialization plus target-data checks, LlvmTerminators'
+Shared owner pointer, LlvmStorage's `backing[cursor]` live window, and
+LlvmPrimitives' AsSpan/AsPointer lowering. For this sole i32 State field, alignment
+eight puts the payload at32 and rounds the control size to40; Resource is a sole
+eight-byte Shared address at offset0. No type ID is assumed. Actual output must
+match before the observer can run. L8b still requests exactly27 rows because the
+previously typed-passing scope fact's portable evidence producer is affected too.
 
 Executed successful evidence includes raw free/read 42 versus221, native same-owner
 region/end 42 and ended creator221, region stale-write125 with the exact marker,
