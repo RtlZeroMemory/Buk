@@ -28,6 +28,19 @@ type RuntimeOracleTests() =
     let digest bytes = Convert.ToHexString(SHA256.HashData(bytes: byte array)).ToLowerInvariant()
     let request mode = BuildRequest.ofProcess () |> BuildRequest.withRuntimeInstrumentation mode
 
+    let nativeToolResult tool arguments =
+        let start = ProcessStartInfo(tool, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true)
+        arguments |> List.iter start.ArgumentList.Add
+        use child = Process.Start start
+        let output = child.StandardOutput.ReadToEndAsync()
+        let error = child.StandardError.ReadToEndAsync()
+        child.WaitForExit()
+        child.ExitCode, output.Result, error.Result
+
+    let runNativeTool tool arguments =
+        let exit, output, error = nativeToolResult tool arguments
+        Assert.True(exit = 0, output + error)
+
     let observe (root: string) (case: string) (mode: string) (route: string) (source: string) (identity: string) (objectPaths: string list) (executable: string) =
         let images () =
             {| compiler = digest (Encoding.UTF8.GetBytes(CompilerBuildIdentity.currentPhysicalImage ()))
@@ -56,6 +69,7 @@ type RuntimeOracleTests() =
                anchorId = Environment.GetEnvironmentVariable "BUK_ORACLE_ANCHOR"
                caseId = case
                inputSha256 = digest (Encoding.UTF8.GetBytes source)
+               sourceCommit = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMIT"
                tree = Environment.GetEnvironmentVariable "BUK_ORACLE_TREE"
                compilerSha256 = before.compiler
                assemblySha256 = before.assembly
@@ -118,19 +132,11 @@ type RuntimeOracleTests() =
         let nativeSource = declarations + creator + "int oracle_probe(void) { " + body + " }\n"
         File.WriteAllText(cSource, nativeSource)
         File.WriteAllText(Path.Combine(root, "emitted.ll"), artifact.Inspection.Value.RawLlvmText)
-        let run tool arguments =
-            let start = ProcessStartInfo(tool, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true)
-            arguments |> List.iter start.ArgumentList.Add
-            use child = Process.Start start
-            let output = child.StandardOutput.ReadToEndAsync()
-            let error = child.StandardError.ReadToEndAsync()
-            child.WaitForExit()
-            Assert.True(child.ExitCode = 0, output.Result + error.Result)
         let cArguments = options @ Helpers.nativeCCompileArguments cSource cObject
-        run (Helpers.nativeCCompiler ()) cArguments
+        runNativeTool (Helpers.nativeCCompiler ()) cArguments
         let plan = Service.createLinkPlanMany Helpers.target (Helpers.nativeLinker ()) [bukObject; cObject] executable |> Service.verifyLinkPlan |> Helpers.get |> LinkPlan.value
         File.WriteAllText(Path.Combine(root, "native-command.json"), JsonSerializer.Serialize({| cCompiler = Helpers.nativeCCompiler (); cArguments = cArguments; linker = plan.LinkerPath; linkArguments = plan.Arguments |}, JsonSerializerOptions(WriteIndented = true)))
-        run plan.LinkerPath plan.Arguments
+        runNativeTool plan.LinkerPath plan.Arguments
         let exit = observe root name mode "native" nativeSource artifact.CodegenIdentity [bukObject; cObject] executable
         use record = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "observation.json")))
         exit, record.RootElement.GetProperty("stderr").GetString()
@@ -171,6 +177,57 @@ type RuntimeOracleTests() =
         let other = request "poison-quarantine-v1"
         Assert.Equal("none", BuildRequest.runtimeInstrumentation retained)
         Assert.Equal("poison-quarantine-v1", BuildRequest.runtimeInstrumentation other)
+
+    [<Fact>]
+    member _.``source deleted generic consumer and prepared dependencies keep the captured mode``() =
+        let producer = "module Main; import OracleScratch.{Probe}; export func Main(): i32 { return Probe[1](); }"
+        let librarySource = "module OracleScratch; export func Probe[const N: usize](): i32 { scratch N as temp { return 42; } }"
+        let consumer = "module Main; import OracleScratch.{Probe}; export func Main(): i32 { return Probe[2](); }"
+        for mode in ["none"; "poison-quarantine-v1"] do
+            let captured = request mode
+            let root = Helpers.tempKernelSourcePackage producer
+            let library = Path.Combine(root, "scratch")
+            Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+            let libraryPath = Path.Combine(library, "src", "scratch.buk")
+            File.WriteAllText(libraryPath, librarySource)
+            File.WriteAllText(Path.Combine(library, "buk.toml"), "[package]\nname = \"oracle-scratch\"\nkind = \"library\"\nroot = \"src\"\n")
+            let manifest = Path.Combine(root, "buk.toml")
+            File.AppendAllText(manifest, "scratch = { path = \"scratch\" }\n")
+            Service.grantResolvedAuthority manifest ["Buk.Std.Kernel"] |> Helpers.get |> ignore
+            let output = Path.Combine(root, "out")
+            let artifact = Service.buildWithOptionsFor captured { Inspect = true } "baseline" manifest output |> Helpers.get
+            assertMode mode artifact
+            let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+            let dependencies = Directory.GetFiles(output, "*" + extension) |> Array.filter (fun path -> path <> artifact.ObjectPath) |> Array.sort |> Array.toList
+            NativeSupport.recordRuntimeInstrumentation mode (artifact.ObjectPath :: dependencies) artifact.ExecutablePath output
+            Assert.Equal(42, observe output "O24-prepared-producer" mode "source" (producer + librarySource) artifact.CodegenIdentity (artifact.ObjectPath :: dependencies) artifact.ExecutablePath)
+            let packages =
+                Directory.GetFiles(output, "*.bki") |> Array.sort |> Array.map (fun path ->
+                    let name = Path.GetFileNameWithoutExtension path
+                    StableKey.create name |> Helpers.get, path, name = "oracle-scratch" || name = "Buk.Std.Kernel") |> Array.toList
+            for path in [libraryPath; Path.Combine(root, "src", "main.buk")] do File.Delete path; Assert.False(File.Exists path)
+            let sources = Text.admit (SourceFileId.create 901) (Encoding.UTF8.GetBytes consumer) |> Helpers.get |> PackageSources.single "consumer.buk" "consumer.buk"
+            let compiled = Service.compilePublishedPackageSourceFreeWithOptimizationFor captured "baseline" Helpers.target sources packages |> Helpers.get
+            Assert.Contains("|" + mode + "|", compiled.Artifact.CodegenIdentity)
+            let directory = Path.Combine(root, "consumer")
+            Directory.CreateDirectory directory |> ignore
+            let objectPath = Path.Combine(directory, "consumer" + extension)
+            File.WriteAllBytes(objectPath, compiled.Artifact.ObjectBytes)
+            let executable = Path.Combine(directory, if OperatingSystem.IsWindows() then "consumer.exe" else "consumer")
+            let plan = Service.createLinkPlanMany Helpers.target (Helpers.nativeLinker ()) (objectPath :: dependencies) executable |> Service.verifyLinkPlan |> Helpers.get |> LinkPlan.value
+            runNativeTool plan.LinkerPath plan.Arguments
+            NativeSupport.recordRuntimeInstrumentation mode (objectPath :: dependencies) executable directory
+            Assert.Equal(42, observe directory "O24-source-free-consumer" mode "source-free" consumer compiled.Artifact.CodegenIdentity (objectPath :: dependencies) executable)
+            let opposite = if mode = "none" then "poison-quarantine-v1" else "none"
+            let incompatible = Service.compilePublishedPackageSourceFreeWithOptimizationFor (request opposite) "baseline" Helpers.target sources packages |> Helpers.get
+            let wrongObject = Path.Combine(directory, "incompatible" + extension)
+            File.WriteAllBytes(wrongObject, incompatible.Artifact.ObjectBytes)
+            let wrongExecutable = Path.Combine(directory, if OperatingSystem.IsWindows() then "incompatible.exe" else "incompatible")
+            let wrongPlan = Service.createLinkPlanMany Helpers.target (Helpers.nativeLinker ()) (wrongObject :: dependencies) wrongExecutable |> Service.verifyLinkPlan |> Helpers.get |> LinkPlan.value
+            let linkExit, linkOutput, linkError = nativeToolResult wrongPlan.LinkerPath wrongPlan.Arguments
+            File.WriteAllText(Path.Combine(directory, "mixed-mode-refusal.json"), JsonSerializer.Serialize({| producerMode = mode; consumerMode = opposite; consumerCodegenIdentity = incompatible.Artifact.CodegenIdentity; linkExit = linkExit; stdout = linkOutput; stderr = linkError; linker = wrongPlan.LinkerPath; arguments = wrongPlan.Arguments |}, JsonSerializerOptions(WriteIndented = true)))
+            Assert.NotEqual(0, linkExit)
+            Assert.Contains(RuntimeInstrumentation.anchor mode, linkOutput + linkError)
 
     [<Theory; InlineData(0); InlineData(1); InlineData(16); InlineData(255)>]
     member _.``valid raw owner allocations preserve output and balance``(size: int) =
