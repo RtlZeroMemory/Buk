@@ -1,0 +1,74 @@
+module Main;
+view struct View { Value: i32; }
+struct Cell { Value: i32; }
+func Borrow(source: Cell): View [borrows(result, source)] { return View { Value: source.Value }; }
+export func Main(): i32
+{
+    var total: i32 = 0;
+    let cell = Cell { Value: 42 };
+    let view0 = Borrow(cell);
+    let view1 = Borrow(cell);
+    let view2 = Borrow(cell);
+    let view3 = Borrow(cell);
+    let view4 = Borrow(cell);
+    let view5 = Borrow(cell);
+    let view6 = Borrow(cell);
+    let view7 = Borrow(cell);
+    let view8 = Borrow(cell);
+    let view9 = Borrow(cell);
+    let view10 = Borrow(cell);
+    let view11 = Borrow(cell);
+    let view12 = Borrow(cell);
+    let view13 = Borrow(cell);
+    let view14 = Borrow(cell);
+    let view15 = Borrow(cell);
+    let view16 = Borrow(cell);
+    let view17 = Borrow(cell);
+    let view18 = Borrow(cell);
+    let view19 = Borrow(cell);
+    let view20 = Borrow(cell);
+    let view21 = Borrow(cell);
+    let view22 = Borrow(cell);
+    let view23 = Borrow(cell);
+    let view24 = Borrow(cell);
+    let view25 = Borrow(cell);
+    let view26 = Borrow(cell);
+    let view27 = Borrow(cell);
+    let view28 = Borrow(cell);
+    let view29 = Borrow(cell);
+    let view30 = Borrow(cell);
+    let view31 = Borrow(cell);
+    total = total + view0.Value;
+    total = total + view1.Value;
+    total = total + view2.Value;
+    total = total + view3.Value;
+    total = total + view4.Value;
+    total = total + view5.Value;
+    total = total + view6.Value;
+    total = total + view7.Value;
+    total = total + view8.Value;
+    total = total + view9.Value;
+    total = total + view10.Value;
+    total = total + view11.Value;
+    total = total + view12.Value;
+    total = total + view13.Value;
+    total = total + view14.Value;
+    total = total + view15.Value;
+    total = total + view16.Value;
+    total = total + view17.Value;
+    total = total + view18.Value;
+    total = total + view19.Value;
+    total = total + view20.Value;
+    total = total + view21.Value;
+    total = total + view22.Value;
+    total = total + view23.Value;
+    total = total + view24.Value;
+    total = total + view25.Value;
+    total = total + view26.Value;
+    total = total + view27.Value;
+    total = total + view28.Value;
+    total = total + view29.Value;
+    total = total + view30.Value;
+    total = total + view31.Value;
+    return total - 1344 + 42;
+}

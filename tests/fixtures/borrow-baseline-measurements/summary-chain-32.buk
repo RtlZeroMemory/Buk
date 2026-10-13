@@ -1,0 +1,35 @@
+module Main;
+view struct View { Value: i32; }
+func Node0(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node1(left, right, n - 1); }
+func Node1(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node2(left, right, n - 1); }
+func Node2(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node3(left, right, n - 1); }
+func Node3(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node4(left, right, n - 1); }
+func Node4(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node5(left, right, n - 1); }
+func Node5(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node6(left, right, n - 1); }
+func Node6(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node7(left, right, n - 1); }
+func Node7(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node8(left, right, n - 1); }
+func Node8(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node9(left, right, n - 1); }
+func Node9(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node10(left, right, n - 1); }
+func Node10(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node11(left, right, n - 1); }
+func Node11(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node12(left, right, n - 1); }
+func Node12(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node13(left, right, n - 1); }
+func Node13(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node14(left, right, n - 1); }
+func Node14(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node15(left, right, n - 1); }
+func Node15(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node16(left, right, n - 1); }
+func Node16(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node17(left, right, n - 1); }
+func Node17(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node18(left, right, n - 1); }
+func Node18(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node19(left, right, n - 1); }
+func Node19(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node20(left, right, n - 1); }
+func Node20(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node21(left, right, n - 1); }
+func Node21(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node22(left, right, n - 1); }
+func Node22(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node23(left, right, n - 1); }
+func Node23(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node24(left, right, n - 1); }
+func Node24(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node25(left, right, n - 1); }
+func Node25(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node26(left, right, n - 1); }
+func Node26(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node27(left, right, n - 1); }
+func Node27(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node28(left, right, n - 1); }
+func Node28(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node29(left, right, n - 1); }
+func Node29(left: View, right: View, n: i32): View { if n <= 0 { return right; } return Node30(left, right, n - 1); }
+func Node30(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node31(left, right, n - 1); }
+func Node31(left: View, right: View, n: i32): View { if n <= 0 { return right; } return right; }
+export func Main(): i32 { let value = View { Value: 42 }; return Node0(value, value, 32).Value; }

@@ -565,6 +565,43 @@ type SummaryProductionTests() =
         Assert.Equal(Verified, walk.RelationState)
         Assert.Equal<Set<BoundaryRoot>>(Set.ofList [ ParameterRoot 0 ], borrowedSources walk)
 
+    [<Theory;
+      InlineData("summary-ring", 1);
+      InlineData("summary-ring", 2);
+      InlineData("summary-ring", 8);
+      InlineData("summary-ring", 32);
+      InlineData("summary-chain", 1);
+      InlineData("summary-chain", 2);
+      InlineData("summary-chain", 8);
+      InlineData("summary-chain", 32);
+      Trait("Category", "BorrowCore");
+      Trait("Category", "BorrowBaselineMeasurement")>]
+    member _.``measurement summary counters distinguish real SCCs from call chains``(shape: string, count: int) =
+        let root = Helpers.repositoryRoot System.AppContext.BaseDirectory
+        let path = System.IO.Path.Combine(root, "tests", "fixtures", "borrow-baseline-measurements", $"{shape}-{count}.buk")
+        let builtins, hir = verified (System.IO.File.ReadAllText path)
+        let produced = MirLowering.lower builtins hir |> MirSummaryScheduler.produceWithWork ignore builtins
+        let counts = Map.ofList produced.Counts
+        let recursive = counts |> Map.filter (fun name _ -> name.StartsWith("summary-recursive-component-size-"))
+
+        if shape = "summary-ring" then
+            Assert.Equal(1L, recursive[$"summary-recursive-component-size-{count}"])
+            Assert.Equal(1, recursive.Count)
+        else
+            Assert.Empty recursive
+            Assert.Equal(int64 (count + 1), counts["summary-component-size-1"])
+            Assert.False(counts |> Map.exists (fun name _ -> name.StartsWith("summary-component-size-") && name <> "summary-component-size-1"))
+
+        Assert.True(counts["summary-inference-passes"] > 0L)
+        Assert.True(counts["summary-inference-evaluations"] >= int64 count)
+        Assert.True(counts["summary-inference-work"] > 0L)
+        Assert.Equal(0L, counts["summary-inference-reused-components"])
+
+        for index in 0 .. count - 1 do
+            Assert.Equal(Verified, produced.States[functionId hir $"Node{index}"].RelationState)
+
+        Pipeline.lower builtins hir |> Pipeline.instantiate |> Helpers.get |> ignore
+
     // Contract inference's recursive point readers charge the owner's work budget (the
     // session's mir-work limit in production). A recursive payload and allocation graph
     // spends it; a budget that runs out fails the request closed instead of publishing

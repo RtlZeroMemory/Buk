@@ -362,5 +362,98 @@ type BorrowBaselineProductionTests() =
                                 | _ -> false))
                 ))
 
+    [<Theory;
+      InlineData("loans-live", 0);
+      InlineData("loans-live", 1);
+      InlineData("loans-live", 8);
+      InlineData("loans-live", 32);
+      InlineData("loans-live", 64);
+      InlineData("loans-sequential", 0);
+      InlineData("loans-sequential", 1);
+      InlineData("loans-sequential", 8);
+      InlineData("loans-sequential", 32);
+      InlineData("loans-sequential", 64);
+      InlineData("loans-disjoint", 0);
+      InlineData("loans-disjoint", 1);
+      InlineData("loans-disjoint", 8);
+      InlineData("loans-disjoint", 32);
+      InlineData("loans-disjoint", 64);
+      Trait("Category", "BorrowBaselineExperiment");
+      Trait("Category", "BorrowBaselineMeasurement")>]
+    member _.``measurement fixtures count materialized production loans and live width``(shape: string, count: int) =
+        let root = Helpers.repositoryRoot AppContext.BaseDirectory
+        let name = $"{shape}-{count}"
+        let path = Path.Combine(root, "tests", "fixtures", "borrow-baseline-measurements", name + ".buk")
+
+        PrimitiveParity.caseSession "borrow-measurement" path (fun session ->
+            let hir = session.Hir() |> Helpers.get
+            let main = (Hir.value hir).Bodies |> List.find (fun row -> row.Name = "Main") |> _.FunctionId
+            let generic = session.MirGeneric() |> Helpers.get
+            let captured = ref None
+
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    captured.Value <- Some body
+                    body)
+                generic
+            |> Helpers.get
+            |> ignore
+
+            let body = captured.Value.Value
+            let builtins = Helpers.builtins body.Context
+            let states =
+                (Pipeline.contracts generic).Functions
+                |> Map.map (fun _ row ->
+                    { RelationState = row.RelationState; AccessState = row.AccessState }: MirContractStates)
+
+            let _, problem, solved =
+                productionRelationInputs builtins states body
+                |> List.find (fun (id, _, _) -> id = main)
+
+            Assert.True(problem.IsNone, "loan workload had a producer prerequisite failure")
+            let input, scheduled, solution = solved.Value
+            let width =
+                solution.LoanStates.Value.LiveLoans
+                |> List.countBy snd
+                |> List.map snd
+                |> List.fold max 0
+
+            let sourceRoots = input.Loans |> List.map _.Place.Root |> Set.ofList |> Set.count
+            let directory = Path.Combine(root, ".buk", "borrow-baseline-measurements", "workload-facts")
+            Directory.CreateDirectory directory |> ignore
+            let sourceHash =
+                System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes path)
+                |> Convert.ToHexString
+                |> _.ToLowerInvariant()
+
+            let counts =
+                {| name = name; sourceSha256 = sourceHash; phase = "SemanticGeneric"; requestedViews = count
+                   points = input.Points.Length; loans = input.Loans.Length; accesses = input.Accesses.Length
+                   edges = input.Edges.Length; loanUses = input.LoanUses.Length; loanKills = input.LoanKills.Length
+                   carriers = input.LoanCarriers.Length; sameAuthority = input.SameAuthorityLoans.Length
+                   disjointLoans = input.DisjointLoans.Length; sourceRoots = sourceRoots; maximumLiveLoans = width
+                   scheduled = scheduled; conflicts = solution.Errors.Length; worklistOperations = solution.Telemetry.WorklistOperations |}
+
+            File.WriteAllText(Path.Combine(directory, name + ".json"), System.Text.Json.JsonSerializer.Serialize counts)
+            File.WriteAllText(Path.Combine(directory, name + ".txt"), relationEvidence input solution)
+            Assert.Empty solution.Errors
+            Assert.Equal(count > 0, scheduled)
+            Assert.Equal(count, input.Loans.Length)
+            Assert.Equal((if shape = "loans-disjoint" then count elif count > 0 then 1 else 0), sourceRoots)
+            Assert.Equal((if shape = "loans-sequential" then min count 1 else count), width)
+            session.Mir() |> Helpers.get |> ignore)
+
+    [<Fact;
+      Trait("Category", "BorrowBaselineExperiment");
+      Trait("Category", "BorrowBaselineMeasurement")>]
+    member _.``measurement loan fixture rejects a write while its borrowed result is live``() =
+        let root = Helpers.repositoryRoot AppContext.BaseDirectory
+        let path = Path.Combine(root, "tests", "fixtures", "borrow-baseline-measurements", "loans-live-1-write.buk")
+
+        PrimitiveParity.caseSession "borrow-measurement-negative" path (fun session ->
+            match session.Mir() with
+            | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+            | other -> failwithf "expected the live-loan SEM202 control, got %A" other)
+
 // Classification is written only after inspecting retained facts and admission.
 // Absence of an unsafe witness is never asserted as production unreachability.

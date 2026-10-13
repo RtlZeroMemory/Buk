@@ -1,0 +1,4 @@
+module Main;
+view struct View { Value: i32; }
+func Node0(left: View, right: View, n: i32): View { if n <= 0 { return left; } return Node0(left, right, n - 1); }
+export func Main(): i32 { let value = View { Value: 42 }; return Node0(value, value, 1).Value; }

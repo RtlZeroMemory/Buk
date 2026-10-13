@@ -1,0 +1,26 @@
+module Main;
+view struct View { Value: i32; }
+struct Cell { Value: i32; }
+func Borrow(source: Cell): View [borrows(result, source)] { return View { Value: source.Value }; }
+export func Main(): i32
+{
+    var total: i32 = 0;
+    let cell = Cell { Value: 42 };
+    let view0 = Borrow(cell);
+    total = total + view0.Value;
+    let view1 = Borrow(cell);
+    total = total + view1.Value;
+    let view2 = Borrow(cell);
+    total = total + view2.Value;
+    let view3 = Borrow(cell);
+    total = total + view3.Value;
+    let view4 = Borrow(cell);
+    total = total + view4.Value;
+    let view5 = Borrow(cell);
+    total = total + view5.Value;
+    let view6 = Borrow(cell);
+    total = total + view6.Value;
+    let view7 = Borrow(cell);
+    total = total + view7.Value;
+    return total - 336 + 42;
+}

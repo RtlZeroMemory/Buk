@@ -13,6 +13,9 @@
 # wrong-exit), wall time and exclusive phase spans without failing the run, and,
 # over two or more counts (-PathologyGrowth runs 1000/2000/4000/8000), the
 # least-squares growth exponent of wall time and of each phase per shape.
+# The borrow workload reuses those cold build/run samples for pinned shared-view
+# loan widths and genuine summary rings plus sequential/disjoint and DAG controls.
+# Requested source cardinalities stay distinct from materialized producer facts.
 # Generated programs carry cold/warm/edit cells, plus
 # `cargo build` (cold, no-op, one-module edit) and `cargo check` for Rust. Every
 # built program runs and its exit code and stdout are checked against the
@@ -58,7 +61,9 @@ param(
     [string] $BaselineCompiler,
     [ValidateSet('baseline', 'development', 'o2', 'o3', 'size', 'size-aggressive')] [string] $Optimization = 'baseline',
     [ValidateSet('baseline', 'development', 'o2', 'o3', 'size', 'size-aggressive')] [string] $BaselineOptimization = 'baseline',
-    [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology', 'borrow')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateRange(0, 1024)] [int[]] $LoanCounts = @(8, 32, 64),
+    [ValidateRange(1, 128)] [int[]] $SummaryMembers = @(2, 8, 32),
     [ValidateRange(1, 1000000)] [int[]] $PathologyStatements = @(8000),
     [switch] $PathologyGrowth,
     [ValidateRange(1, 86400)] [int] $PathologyTimeoutSeconds = 900,
@@ -1240,8 +1245,60 @@ function New-PathologyPrograms {
         [IO.File]::WriteAllText((Join-Path $directory 'buk.toml'), "[package]`nname = `"pathology`"`nkind = `"executable`"`nroot = `"src`"`nentry = `"src/main.buk`"`n", $utf8)
         [IO.File]::WriteAllText((Join-Path $directory 'src/main.buk'), $sources[$name], $utf8)
         [pscustomobject]@{
-            name = $name; directory = $directory; shape = $shapes[$name]; statements = $counts[$name]
+            name = $name; directory = $directory; language = 'buk'; shape = $shapes[$name]; statements = $counts[$name]; dimensions = $null
             sourceSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sources[$name]))).ToLowerInvariant()
+        }
+    }
+}
+
+# Requested view results are source dimensions. Only the production input observer
+# can establish materialized loan counts and simultaneous liveness.
+function Get-BorrowWorkloadSource([ValidateSet('loans-live', 'loans-sequential', 'loans-disjoint', 'summary-ring', 'summary-chain')] [string] $Shape, [ValidateRange(0, 1024)] [int] $Count) {
+    $builder = [Text.StringBuilder]::new()
+    $null = $builder.Append("module Main;`nview struct View { Value: i32; }`n")
+    if ($Shape.StartsWith('loans-', [StringComparison]::Ordinal)) {
+        $null = $builder.Append("struct Cell { Value: i32; }`nfunc Borrow(source: Cell): View [borrows(result, source)] { return View { Value: source.Value }; }`n")
+        $null = $builder.Append("export func Main(): i32`n{`n    var total: i32 = 0;`n")
+        if ($Shape -cne 'loans-disjoint') { $null = $builder.Append("    let cell = Cell { Value: 42 };`n") }
+        for ($index = 0; $index -lt $Count; $index++) {
+            $cell = if ($Shape -ceq 'loans-disjoint') { "cell$index" } else { 'cell' }
+            if ($Shape -ceq 'loans-disjoint') { $null = $builder.Append("    let $cell = Cell { Value: 42 };`n") }
+            $null = $builder.Append("    let view$index = Borrow($cell);`n")
+            if ($Shape -ceq 'loans-sequential') { $null = $builder.Append("    total = total + view$index.Value;`n") }
+        }
+        if ($Shape -cne 'loans-sequential') {
+            for ($index = 0; $index -lt $Count; $index++) { $null = $builder.Append("    total = total + view$index.Value;`n") }
+        }
+        $null = $builder.Append("    return total - $($Count * 42) + 42;`n}`n")
+    }
+    else {
+        if ($Count -lt 1 -or $Count -gt 128) { throw 'summary member count must be 1..128' }
+        for ($index = 0; $index -lt $Count; $index++) {
+            $source = if ($index % 2 -eq 0) { 'left' } else { 'right' }
+            $next = ($index + 1) % $Count
+            $tail = if ($Shape -ceq 'summary-chain' -and $index -eq $Count - 1) { "return $source;" } else { "return Node$next(left, right, n - 1);" }
+            $null = $builder.Append("func Node$index(left: View, right: View, n: i32): View { if n <= 0 { return $source; } $tail }`n")
+        }
+        $null = $builder.Append("export func Main(): i32 { let value = View { Value: 42 }; return Node0(value, value, $Count).Value; }`n")
+    }
+    return $builder.ToString()
+}
+
+function New-BorrowPrograms {
+    foreach ($shape in @('loans-live', 'loans-sequential', 'loans-disjoint', 'summary-ring', 'summary-chain')) {
+        $sizes = if ($shape.StartsWith('loans-', [StringComparison]::Ordinal)) { $LoanCounts } else { $SummaryMembers }
+        foreach ($count in $sizes | Sort-Object -Unique) {
+            $name = "$shape-$count"
+            $source = Get-BorrowWorkloadSource $shape $count
+            $directory = Join-Path $runDirectory "programs/borrow/$name"
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'src')
+            [IO.File]::WriteAllText((Join-Path $directory 'buk.toml'), "[package]`nname = `"borrow-scale`"`nkind = `"executable`"`nroot = `"src`"`nentry = `"src/main.buk`"`n", $utf8)
+            [IO.File]::WriteAllText((Join-Path $directory 'src/main.buk'), $source, $utf8)
+            [pscustomobject]@{
+                name = $name; directory = $directory; language = 'buk'; shape = $null; statements = $null
+                dimensions = [ordered]@{ shape = $shape; requestedCount = $count; countBasis = if ($shape.StartsWith('loans-', [StringComparison]::Ordinal)) { 'source view results; materialized input counts require production observer' } else { 'source declarations; actual summary SCC histogram in compiler counters' } }
+                sourceSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($source))).ToLowerInvariant()
+            }
         }
     }
 }
@@ -1300,8 +1357,10 @@ function Measure-Pathology($Fixture, [int] $Round) {
     $json = Join-Path $directory "$id.json"
     $out = Join-Path $directory "$id-out"
     $cache = Join-Path $scratch "$id-cache"
-    $sample = [ordered]@{ id = $id; fixture = $Fixture.name; shape = $Fixture.shape; statements = $Fixture.statements; sourceSha256 = $Fixture.sourceSha256; tool = "bukc-$compilerLabel"; profile = $compilerProfile; round = $Round; validity = 'running'; failure = $null; outcome = $null }
+    $sample = [ordered]@{ id = $id; fixture = $Fixture.name; shape = $Fixture.shape; statements = $Fixture.statements; dimensions = $Fixture.dimensions; sourceSha256 = $Fixture.sourceSha256; tool = "bukc-$compilerLabel"; profile = $compilerProfile; round = $Round; validity = 'running'; failure = $null; outcome = $null }
     try {
+        $sample.fixtureHashesBefore = Get-ProgramInputHashes $Fixture
+        Assert-InputHashes $Fixture.frozenInputs $sample.fixtureHashesBefore $id
         $arguments = @('build', (Join-Path $Fixture.directory 'buk.toml'), '--out', $out, '--report', $json, '--profile', $compilerProfile)
         $build = Invoke-Child $Bukc $arguments $Fixture.directory (Get-BukEnvironment $cache) @() $PathologyTimeoutSeconds
         $sample.arguments = $arguments
@@ -1312,6 +1371,12 @@ function Measure-Pathology($Fixture, [int] $Round) {
         $sample.compileExitCode = $build.exitCode
         $sample.timedOut = $build.timedOut
         $sample.stderr = if ($build.stderr.Length -gt 4000) { $build.stderr.Substring(0, 4000) } else { $build.stderr }
+        $sample.rawStreams = [ordered]@{}
+        foreach ($stream in @('stdout', 'stderr')) {
+            $path = Join-Path $directory "$id.$stream.log"
+            [IO.File]::WriteAllText($path, $build.$stream, $utf8)
+            $sample.rawStreams[$stream] = [ordered]@{ path = "measurements/$id.$stream.log"; sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
+        }
         $sample.report = $null
         if (-not $build.timedOut -and (Test-Path -LiteralPath $json -PathType Leaf)) {
             $report = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json
@@ -1319,9 +1384,17 @@ function Measure-Pathology($Fixture, [int] $Round) {
             foreach ($phase in $report.phases) { $phases[$phase.name] = [ordered]@{ inclusive = $phase.inclusiveMilliseconds; exclusive = $phase.exclusiveMilliseconds; calls = $phase.callCount } }
             $sample.report = [ordered]@{
                 outcome = $report.outcome; compilerWallMilliseconds = $report.wallMilliseconds; gcAllocatedBytes = $report.gcAllocatedBytes
+                processCpuMilliseconds = Get-OptionalTelemetry $report 'processCpuMilliseconds'; peakWorkingSetBytes = Get-OptionalTelemetry $report 'peakWorkingSetBytes'
+                estimatedManagedLiveBytes = Get-OptionalTelemetry $report 'estimatedManagedLiveBytes'; workingSetBytes = Get-OptionalTelemetry $report 'workingSetBytes'; privateMemoryBytes = Get-OptionalTelemetry $report 'privateMemoryBytes'
+                counters = Get-OptionalTelemetry $report 'counters'
                 jitCompiledMethods = Get-OptionalTelemetry $report 'jitCompiledMethods'; jitMilliseconds = Get-OptionalTelemetry $report 'jitMilliseconds'
                 gcGen0Collections = Get-OptionalTelemetry $report 'gcGen0Collections'; gcGen1Collections = Get-OptionalTelemetry $report 'gcGen1Collections'; gcGen2Collections = Get-OptionalTelemetry $report 'gcGen2Collections'; gcPauseMilliseconds = Get-OptionalTelemetry $report 'gcPauseMilliseconds'
                 phases = $phases
+            }
+            if ($null -ne $sample.report.processCpuMilliseconds -and $null -ne $sample.report.peakWorkingSetBytes) {
+                $sample.processCpuMilliseconds = $sample.report.processCpuMilliseconds
+                $sample.peakWorkingSetBytes = $sample.report.peakWorkingSetBytes
+                $sample.cpuBasis = 'compiler-reported process CPU delta and process-lifetime peak working set'
             }
         }
         $run = $null
@@ -1330,7 +1403,10 @@ function Measure-Pathology($Fixture, [int] $Round) {
             if ($executable.Count) { $run = Invoke-Child $executable[0].FullName @() $Fixture.directory $null @() 60 }
         }
         $sample.runExitCode = if ($run) { $run.exitCode } else { $null }
+        $sample.runtimeWallMilliseconds = if ($run) { $run.milliseconds } else { $null }
         $sample.outcome = Get-PathologyOutcome $build $run
+        $sample.fixtureHashesAfter = Get-ProgramInputHashes $Fixture
+        Assert-InputHashes $Fixture.frozenInputs $sample.fixtureHashesAfter $id
         $sample.validity = 'valid'
     }
     catch { $sample.validity = 'invalid'; $sample.failure = $_.Exception.Message; throw }
@@ -1371,6 +1447,20 @@ function Get-OptionalTelemetry($Report, [string] $Name) {
     return $null
 }
 
+# A missing observation makes the summary incomplete. It cannot disappear into
+# a median of fewer samples or be converted to a zero-footprint observation.
+function Get-PathologyTelemetrySummary([object[]] $Samples, [string] $Name) {
+    $values = @(foreach ($sample in $Samples) { $value = Get-OptionalTelemetry $sample $Name; if ($null -ne $value) { $value } })
+    $complete = $Samples.Count -gt 0 -and $values.Count -eq $Samples.Count
+    return [ordered]@{ samples = $Samples.Count; observed = $values.Count; complete = $complete; median = if ($complete) { Get-Median $values } else { $null }; minimum = if ($complete) { ($values | Measure-Object -Minimum).Minimum } else { $null }; maximum = if ($complete) { ($values | Measure-Object -Maximum).Maximum } else { $null } }
+}
+
+function Assert-ColdFixtureRoute([string[]] $Selected, [bool] $Hosted, [bool] $Profiled) {
+    if (@($Selected | Where-Object { $_ -cin @('pathology', 'borrow') }).Count -and ($Hosted -or $Profiled)) {
+        throw 'pathology/borrow fixtures support cold one-shot scale only; use measure -Trace for a separate diagnostic trace'
+    }
+}
+
 function Assert-OrdinaryBuildCompilers($Compilers, [string] $Directory) {
     foreach ($compiler in $Compilers) {
         # A setup probe: one-shot on every route, -ViaHost included.
@@ -1382,6 +1472,16 @@ function Assert-OrdinaryBuildCompilers($Compilers, [string] $Directory) {
 function Get-Scenarios { @('cold', 'warm', 'edit', 'dependency-warm', 'unchanged', 'missing-output', 'private-edit', 'public-dependent', 'std-private-edit', 'prepared', 'inspection', 'check-cold', 'check-edit') }
 
 function Invoke-SelfTest {
+    Assert-ColdFixtureRoute @('borrow', 'pathology') $false $false
+    foreach ($route in @(@($true, $false), @($false, $true))) {
+        $refused = $false
+        try { Assert-ColdFixtureRoute @('borrow') $route[0] $route[1] } catch { $refused = $true }
+        if (-not $refused) { throw 'cold borrow fixtures accepted a hosted or unsupported trace route' }
+    }
+    $missingPeak = Get-PathologyTelemetrySummary @(@{ peak = 0 }, @{ peak = $null }, @{}) 'peak'
+    if ($missingPeak.complete -or $missingPeak.observed -ne 1 -or $null -ne $missingPeak.median) { throw 'missing telemetry became a complete or zero-valued memory result' }
+    $realPeak = Get-PathologyTelemetrySummary @(@{ peak = 0 }, @{ peak = 10 }) 'peak'
+    if (-not $realPeak.complete -or $realPeak.median -ne 5 -or $realPeak.maximum -ne 10) { throw 'zero-valued real telemetry was dropped' }
     if ($Optimization -cne $Optimization.ToLowerInvariant() -or $BaselineOptimization -cne $BaselineOptimization.ToLowerInvariant()) { throw 'admitted profiles were not canonicalized' }
     $manifest = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) 'scale self test/buk.toml'))
     $admitted = ConvertTo-AdmittedGrant ('"' + $manifest + '" Buk.Std.Kernel Buk.Std.Sys.Console') $manifest
@@ -1639,6 +1739,25 @@ function Invoke-SelfTest {
             $fixtures = @(New-PathologyPrograms)
             if (($fixtures.name -join ',') -cne 'repeat-4096,chained-2,chained-5,independent-2,independent-5,chained-generic-2,chained-generic-5' -or $fixtures[2].statements -ne 5 -or $fixtures[3].shape -cne 'independent' -or $fixtures[6].shape -cne 'chained-generic' -or $null -ne $fixtures[0].shape) { throw 'pathology fixtures' }
             if (-not [IO.File]::ReadAllText((Join-Path $fixtures[0].directory 'src/main.buk')).Contains('[42; 4096]')) { throw 'repeat fixture lost its repeat' }
+            $LoanCounts = @(0, 1, 8, 32, 64, 8); $SummaryMembers = @(1, 2, 8, 32, 2)
+            $borrow = @(New-BorrowPrograms)
+            if ($borrow.Count -ne 23 -or @($borrow | Where-Object { $_.shape -or $null -ne $_.statements }).Count) { throw 'borrow dimensions were treated as statement-growth inputs' }
+            foreach ($fixture in $borrow) {
+                $pin = Join-Path $root "tests/fixtures/borrow-baseline-measurements/$($fixture.name).buk"
+                $text = [IO.File]::ReadAllText((Join-Path $fixture.directory 'src/main.buk'))
+                if ($text -cne [IO.File]::ReadAllText($pin)) { throw "$($fixture.name): generated workload differs from its production-count pin" }
+                if ($text -cne (Get-BorrowWorkloadSource $fixture.dimensions.shape $fixture.dimensions.requestedCount) -or $text.Contains("`r")) { throw 'borrow source generation is not deterministic LF text' }
+            }
+            foreach ($bad in @(@('summary-ring', 0), @('summary-chain', 129), @('unknown', 8), @('loans-live', -1))) {
+                $refused = $false
+                try { $null = Get-BorrowWorkloadSource $bad[0] $bad[1] } catch { $refused = $true }
+                if (-not $refused) { throw 'invalid borrow generation dimension was accepted' }
+            }
+            $pinned = Get-ProgramInputHashes $borrow[0]
+            [IO.File]::AppendAllText((Join-Path $borrow[0].directory 'src/main.buk'), ' ')
+            $refused = $false
+            try { Assert-InputHashes $pinned (Get-ProgramInputHashes $borrow[0]) 'borrow mutation' } catch { $refused = $true }
+            if (-not $refused) { throw 'mutated borrow fixture was accepted' }
             # Every generated statement shape gets a growth fit (ms = count^1.5).
             $syntheticCells = @(foreach ($fixture in $fixtures) {
                 $milliseconds = if ($fixture.shape) { [Math]::Pow($fixture.statements, 1.5) } else { 7.0 }
@@ -1815,6 +1934,7 @@ $root = [IO.Path]::GetFullPath($RepositoryRoot)
 $requestedWorkloads = @($Workloads)
 $Workloads = @($Workloads | ForEach-Object { $_.ToLowerInvariant() } | Where-Object { -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique)
 if (-not $Workloads.Count) { throw 'no effective workloads selected' }
+Assert-ColdFixtureRoute $Workloads ([bool] $ViaHost) ([bool] $Trace)
 if ($SessionEdits -and $Optimization -cne 'baseline') { throw 'supplemental session measurements currently support only baseline' }
 if ($PathologyGrowth) {
     if ($PSBoundParameters.ContainsKey('PathologyStatements')) { throw '-PathologyGrowth fixes the statement counts; omit -PathologyStatements' }
@@ -1847,7 +1967,7 @@ $keyDirectory = Join-Path $scratch 'key'
 try {
     $rust = if ($hasRust) { Get-RustEnvironment } else { [pscustomobject]@{ environment = @{}; toolset = $null } }
     $programs = [Collections.Generic.List[object]]::new()
-    $dogfood = @($Workloads | Where-Object { $_ -cnotin @('scale', 'pathology') -and -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique)
+    $dogfood = @($Workloads | Where-Object { $_ -cnotin @('scale', 'pathology', 'borrow') -and -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique)
     if ($dogfood.Count -or 'scale' -cin $Workloads) {
         $files = (Invoke-Child 'git' @('-C', $root, 'ls-files', '--', 'lib') $root $null).stdout.Split("`n", [StringSplitOptions]::RemoveEmptyEntries)
         foreach ($relative in $files) {
@@ -1868,7 +1988,8 @@ try {
         $programs.Add((New-GeneratedProgram 'buk' $size))
         if ($hasRust) { $programs.Add((New-GeneratedProgram 'rust' $size)) }
     }
-    $pathologies = @(if ('pathology' -cin $Workloads) { New-PathologyPrograms })
+    $pathologies = @(if ('pathology' -cin $Workloads) { New-PathologyPrograms }; if ('borrow' -cin $Workloads) { New-BorrowPrograms })
+    foreach ($fixture in $pathologies) { $fixture | Add-Member -NotePropertyName frozenInputs -NotePropertyValue (Get-ProgramInputHashes $fixture) }
     if (-not $programs.Count -and -not $pathologies.Count) { throw 'no programs selected' }
     foreach ($program in $programs) { Freeze-ProgramInputs $program }
     # Before any timed work: a recipe repeat would otherwise fail the run only at its end.
@@ -2096,7 +2217,7 @@ try {
             foreach ($name in @($reported | ForEach-Object { $_.report.phases.Keys } | Sort-Object -Unique)) {
                 $phases[$name] = Get-Median @($reported | ForEach-Object { if ($_.report.phases.Contains($name)) { $_.report.phases[$name].exclusive } else { 0 } })
             }
-            [ordered]@{ fixture = $fixture.name; shape = $fixture.shape; statements = $fixture.statements; tool = $tool; samples = $group.Count; outcomes = @($group | ForEach-Object { $_.outcome }); medianMilliseconds = Get-Median $walls; minMilliseconds = ($walls | Measure-Object -Minimum).Minimum; maxMilliseconds = ($walls | Measure-Object -Maximum).Maximum; medianExclusivePhaseMilliseconds = $phases }
+            [ordered]@{ fixture = $fixture.name; shape = $fixture.shape; statements = $fixture.statements; dimensions = $fixture.dimensions; tool = $tool; samples = $group.Count; outcomes = @($group | ForEach-Object { $_.outcome }); medianMilliseconds = Get-Median $walls; minMilliseconds = ($walls | Measure-Object -Minimum).Minimum; maxMilliseconds = ($walls | Measure-Object -Maximum).Maximum; processCpuMilliseconds = Get-PathologyTelemetrySummary $group 'processCpuMilliseconds'; peakWorkingSetBytes = Get-PathologyTelemetrySummary $group 'peakWorkingSetBytes'; medianExclusivePhaseMilliseconds = $phases }
         }
     })
     $growthFits = @(Get-PathologyGrowthFits $pathologyCells)

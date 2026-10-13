@@ -1,0 +1,200 @@
+{
+  "schemaVersion": "buk.borrow-measurement-fixtures.v1",
+  "generationOwner": "tools/compile-scale.ps1/Get-BorrowWorkloadSource",
+  "provisionalBaseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+  "solverDependencyCommit": "a269bfef0f9746bfd4e259628bbfe70f8805d3e8",
+  "solverDependencyTree": "0e5fbf48f151f52f5ed3b90a7523b93c6b44aee4",
+  "status": "source-generated-unexecuted",
+  "fixtures": [
+    {
+      "name": "loans-live-0",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-live-0.buk",
+      "sourceSha256": "8536c89786f9d7ea65f7cce504b3e9e2efc062479cb62118f115cdeee5601ab5",
+      "requestedCount": 0,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-live-1",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-live-1.buk",
+      "sourceSha256": "f0d36a81e547a873ab35e2199b46fb1beb90f873244a96d26a43e955a810bb99",
+      "requestedCount": 1,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-live-8",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-live-8.buk",
+      "sourceSha256": "71cde461e2f8731015f91b97f38934ddaa79746fa07490125b3b741239cd5072",
+      "requestedCount": 8,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-live-32",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-live-32.buk",
+      "sourceSha256": "85a1232f8a2f0fd45333f9926d350501ae2c8d00032bd52fcfdb25616901f1fc",
+      "requestedCount": 32,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-live-64",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-live-64.buk",
+      "sourceSha256": "09357efa53fe665aa32e18fdd58fba63a7a8c44f66939a46aceaf9f0e7e1dacc",
+      "requestedCount": 64,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-sequential-0",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-sequential-0.buk",
+      "sourceSha256": "8536c89786f9d7ea65f7cce504b3e9e2efc062479cb62118f115cdeee5601ab5",
+      "requestedCount": 0,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-sequential-1",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-sequential-1.buk",
+      "sourceSha256": "f0d36a81e547a873ab35e2199b46fb1beb90f873244a96d26a43e955a810bb99",
+      "requestedCount": 1,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-sequential-8",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-sequential-8.buk",
+      "sourceSha256": "31f26c9ec7e2e4bc0f7a892e71e6c682ad12ae9b2359e9c28e34dff67e6c46fa",
+      "requestedCount": 8,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-sequential-32",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-sequential-32.buk",
+      "sourceSha256": "6145095a8e2fbd2feac5eba59163cb0a0254ceb3eb93c9ec2ade55e2685abf55",
+      "requestedCount": 32,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-sequential-64",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-sequential-64.buk",
+      "sourceSha256": "84d79e5acf0b25a9e3728187aea5b037bcc89d562d582c1dd62fd48e43bf1b36",
+      "requestedCount": 64,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-disjoint-0",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-disjoint-0.buk",
+      "sourceSha256": "793033b6d77baddc7afe5d3384f9780d713fc94f881cae2917f0cc0fe7895279",
+      "requestedCount": 0,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-disjoint-1",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-disjoint-1.buk",
+      "sourceSha256": "159f30b526f39cc2db50f3dda7f516f66f7acd6afde8719bdc844f5929ee6c43",
+      "requestedCount": 1,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-disjoint-8",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-disjoint-8.buk",
+      "sourceSha256": "0126f52bfd76499f6f3163f4273934443b054beff2feb277bac5ded53d46c682",
+      "requestedCount": 8,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-disjoint-32",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-disjoint-32.buk",
+      "sourceSha256": "c3e29ddd8bbf2e9f8547ebc57082ac8b48618692e133c7a623ef15c120858fdd",
+      "requestedCount": 32,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "loans-disjoint-64",
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-disjoint-64.buk",
+      "sourceSha256": "8daa8322a0db3aa4215b2b26dd322b1617f2598c676fcbbebfea84bdad3150e9",
+      "requestedCount": 64,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "summary-ring-1",
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-ring-1.buk",
+      "sourceSha256": "95d48c798175995eb6dd9d98440cfcb832dab3ce59aabded0a16817e0746665b",
+      "requestedCount": 1,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "summary-ring-2",
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-ring-2.buk",
+      "sourceSha256": "d8df219edb931c28c4f8bdc5e7a03780ef8b88123a883511ab0f35b0c8707ba4",
+      "requestedCount": 2,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "summary-ring-8",
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-ring-8.buk",
+      "sourceSha256": "9a02deb0e4f818c31f9d089906269c2738ad7c4784372c7592ea5a620b7d168b",
+      "requestedCount": 8,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "summary-ring-32",
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-ring-32.buk",
+      "sourceSha256": "235a4ca9da10a4abd53f4377f064a7b5748b0036ade31aa397e745ba6c1b4bc2",
+      "requestedCount": 32,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "summary-chain-1",
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-chain-1.buk",
+      "sourceSha256": "e701c13d13e7179143e6d61da05eb48944b166e6e0d2b9c41eff067d322aef61",
+      "requestedCount": 1,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "summary-chain-2",
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-chain-2.buk",
+      "sourceSha256": "13865642f6ddafcca7edb26f125a3e8062041a8725bb0a8346cbbcc5ad7a6d98",
+      "requestedCount": 2,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "summary-chain-8",
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-chain-8.buk",
+      "sourceSha256": "56a601188406d1dea378e533f8dceacb439da6a364877be47a2f5bc72927a7ff",
+      "requestedCount": 8,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    },
+    {
+      "name": "summary-chain-32",
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-chain-32.buk",
+      "sourceSha256": "b2254fa029314662f1c94f1fc46b2fe47c6363264603559977c358f269457e15",
+      "requestedCount": 32,
+      "actualCounts": null,
+      "state": "pending-production-observation"
+    }
+  ],
+  "negativeControl": {
+    "path": "tests/fixtures/borrow-baseline-measurements/loans-live-1-write.buk",
+    "sourceSha256": "912c7d93598a10c0836982000e63ae002423ad129b512f004e3560b0cd83be53",
+    "expectedDiagnostic": "SEM202",
+    "state": "pending-production-observation"
+  }
+}

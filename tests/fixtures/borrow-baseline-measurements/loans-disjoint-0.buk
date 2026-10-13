@@ -1,0 +1,9 @@
+module Main;
+view struct View { Value: i32; }
+struct Cell { Value: i32; }
+func Borrow(source: Cell): View [borrows(result, source)] { return View { Value: source.Value }; }
+export func Main(): i32
+{
+    var total: i32 = 0;
+    return total - 0 + 42;
+}
