@@ -1211,15 +1211,15 @@ type NativeImageTests() =
                 Assert.DoesNotContain(CacheDisposition.Hit, second.Emit)
             | "executable-publish" ->
                 Assert.Equal(expect 1 0, first.Poisoned)
-                // The publish latch precedes the memo-retain check, so the
-                // root was never published: the second build serves the
-                // library and re-emits only the root.
-                Assert.Equal(expect 1L 2L, second.Emissions)
+                // The latch precedes the memo-retain check, so the root was
+                // never published to the store; but the driver Emit product
+                // was already retained under its own then-current publish
+                // check, so the second build hits it and emits nothing.
+                Assert.Equal(expect 0L 2L, second.Emissions)
 
                 if qualified then
                     Assert.Contains("executable-publish", first.Sites)
-
-                Assert.DoesNotContain(CacheDisposition.Hit, second.Emit)
+                    Assert.Contains(CacheDisposition.Hit, second.Emit)
             | _ ->
                 // executable-replay: the latched root replay refuses the
                 // served executable product, so only the root re-emits.
