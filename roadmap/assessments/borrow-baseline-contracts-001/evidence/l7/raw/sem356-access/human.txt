@@ -1,0 +1,6 @@
+src\main.buk:10:33: SEM356 [borrow] 'Bump' does not refine its contract: it changes 'state'.Config.Value beyond the contract's access ceiling
+ 10 | conform[T] Ops[T] to StateOps { func Bump(change state: State) { state.Config.Value = 42; } }
+    |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  note: src\main.buk:8:22: the interface contract is declared here
+  note: src\main.buk:10:33: the supplied implementation's contract is declared here
+  note: remove that access or permit it in the contract's access summary

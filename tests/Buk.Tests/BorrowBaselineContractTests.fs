@@ -302,7 +302,23 @@ type BorrowBaselineContractTests() =
       InlineData("fail/borrow-baseline/conditional-reborrow-loop-carried.buk");
       InlineData("run/borrow-baseline/conditional-reborrow-loop-ended.buk");
       InlineData("run/borrow-baseline/conditional-reborrow-disjoint.buk")>]
-    member _.``C28 source probes retain today's corpus verdict``(path: string) = CorpusCase.run path
+    member _.``C28 source probes retain today's corpus verdict``(path: string) =
+        CorpusCase.run path
+
+        let relative = "tests/corpus/" + path
+        let source = File.ReadAllBytes(Path.Combine(repository, relative))
+        let specification = Encoding.UTF8.GetString source |> Corpus.parse |> Helpers.get
+
+        if specification.Mode = Corpus.Fail then
+            let expected = specification.Errors |> List.exactlyOne
+
+            let root =
+                Helpers.testArtifactRoot ("borrow-baseline-probe-" + Path.GetFileNameWithoutExtension path)
+
+            let hash = ContentHash.ofBytes source |> ContentHash.value
+
+            staged root "source" relative hash
+            |> fun package -> capture package expected.Code |> ignore
 
     [<Theory;
       InlineData("run/borrow-precision/constant-index-defer.buk");

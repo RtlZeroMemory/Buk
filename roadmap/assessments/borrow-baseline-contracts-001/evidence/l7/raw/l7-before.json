@@ -1,0 +1,61 @@
+{
+  "phase": "provisional",
+  "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+  "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+  "sourceChanges": false,
+  "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+  "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+  "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+  "verificationSetting": null,
+  "selectionRoute": "mixed; actual CLI/service/native request routes recorded separately",
+  "selectedCliFolder": ".buk/compiler/e7e53122cc651bc2399d5953d1efab9fb07730b40e42adc66257c4a1df2a33ca-b3592c52c9004cf2aed2f836943b22e9",
+  "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+  "cliApphostSha256": "62aa30cf131534f6621b9f946d9d15ad21bbdad8d62f0b6fbe99b5afe8b5556f",
+  "assemblies": [
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+      "sha256": "e1adbea8d7d93399e03a300b4e3b3e3f3add22813404328ee4e69b45f7981cf6",
+      "bytes": 562176
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+      "sha256": "b512ce5a9df77e8cf2aaed8ea076035417bb3e27ff66d109702dd4cf71dad575",
+      "bytes": 292864
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+      "sha256": "446c6d66f99b1d0eec631423bc8786999f68523a11863bc96e63ac45fac1677b",
+      "bytes": 764928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+      "sha256": "3df24d339cc408a8a699e983699a2278c439d42b8addbbddc66a1256c8cf4d38",
+      "bytes": 4619776
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+      "sha256": "71ee0cc1ecdc91451e17fc5917e51d5b9f34832de6f00ea4ef852a1da242cfa0",
+      "bytes": 177664
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+      "sha256": "e367fb72b61bbe2b107cfc26bc49a18ea8bdc0ac37bf85f1ee2e872125c80ff5",
+      "bytes": 8341504
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+      "sha256": "61bb9725737a1eee8a1de1cc014e4f12c4580388db6000849565eab768bf2935",
+      "bytes": 494080
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+      "sha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+      "bytes": 7769600
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+      "sha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "bytes": 1373696
+    }
+  ]
+}
