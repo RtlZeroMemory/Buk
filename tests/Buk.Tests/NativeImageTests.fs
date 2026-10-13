@@ -1208,7 +1208,7 @@ type NativeImageTests() =
 
                     let hits =
                         session.Queries.Records()
-                        |> List.filter (fun row -> row.Key.StartsWith("ObjectFile", StringComparison.Ordinal))
+                        |> List.filter (fun row -> row.Key.StartsWith("ObjectFile:", StringComparison.Ordinal))
                         |> List.exists (fun row -> row.Disposition = CacheDisposition.Hit)
 
                     identityOf artifact, hits, List.ofSeq sites, poisoned ()
