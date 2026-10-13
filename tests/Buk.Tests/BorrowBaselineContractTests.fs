@@ -28,7 +28,8 @@ type BorrowBaselineContractTests() =
         Path.Combine(repository, "roadmap/assessments/borrow-baseline-contracts-001")
 
     static let fixtures () =
-        use manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(assessment, "diagnostics/fixtures.json")))
+        use manifest =
+            JsonDocument.Parse(File.ReadAllText(Path.Combine(assessment, "diagnostics/fixtures.json")))
 
         manifest.RootElement.GetProperty("cases").EnumerateArray()
         |> Seq.map (fun value ->
@@ -81,7 +82,10 @@ type BorrowBaselineContractTests() =
 
     let portableJson (root: string) (text: string) =
         let value = JsonNode.Parse text
-        let options = JsonSerializerOptions(Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping)
+
+        let options =
+            JsonSerializerOptions(Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping)
+
         let mutable portable = text
 
         let rec locations (node: JsonNode) =
@@ -90,7 +94,11 @@ type BorrowBaselineContractTests() =
                 for field in fields |> Seq.toArray do
                     if field.Key = "path" && not (isNull field.Value) then
                         let path = field.Value.GetValue<string>()
-                        Assert.True(path.StartsWith(root + string Path.DirectorySeparatorChar, StringComparison.Ordinal))
+
+                        Assert.True(
+                            path.StartsWith(root + string Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                        )
+
                         let relative = Path.GetRelativePath(root, path).Replace('\\', '/')
                         let originalToken = "\"path\":" + JsonSerializer.Serialize(path, options)
                         let portableToken = "\"path\":" + JsonSerializer.Serialize(relative, options)
@@ -108,7 +116,9 @@ type BorrowBaselineContractTests() =
 
     let capture root family =
         let identities () =
-            let hash path = ContentHash.ofBytes (File.ReadAllBytes path) |> ContentHash.value
+            let hash path =
+                ContentHash.ofBytes (File.ReadAllBytes path) |> ContentHash.value
+
             let compiler = Helpers.compilerPath ()
             let sourceCommit = Environment.GetEnvironmentVariable "BUK_BASELINE_SOURCE_COMMIT"
             let tree = Environment.GetEnvironmentVariable "BUK_BASELINE_SOURCE_TREE"
@@ -124,7 +134,13 @@ type BorrowBaselineContractTests() =
                tree = tree
                qualifyingSourcePin = not (String.IsNullOrWhiteSpace sourceCommit || String.IsNullOrWhiteSpace tree)
                compilerSha256 = hash (typeof<SemanticReportV1>.Assembly.Location)
-               cliCompilerSha256 = hash (Path.Combine(Path.GetDirectoryName compiler, "Buk.Compiler.dll"))
+               cliCompilerSha256 =
+                hash (
+                    Path.Combine(
+                        Path.GetDirectoryName compiler,
+                        Path.GetFileName(typeof<SemanticReportV1>.Assembly.Location)
+                    )
+                )
                cliApphostSha256 = hash compiler
                assemblySha256 = hash (Path.Combine(AppContext.BaseDirectory, "Buk.Tests.dll"))
                driverSha256 = hash (Path.Combine(repository, "tools/buk.ps1"))
@@ -154,9 +170,10 @@ type BorrowBaselineContractTests() =
                     Path.Combine(root, "service-failure.json"),
                     Program.failureDocument (fun () -> Service.rootDiagnosticSource manifest) failure
                 )
+
                 failwith "the service route failed; its complete failure is retained privately"
 
-        let service = Service.renderSemanticReport report |> lf |> fun text -> text + "\n"
+        let service = Service.renderSemanticReport report |> lf |> (fun text -> text + "\n")
         File.WriteAllText(Path.Combine(root, "service.json"), service)
         Assert.Contains(report.Diagnostics, fun diagnostic -> diagnostic.Id = family)
         let after = identities ()
@@ -178,7 +195,10 @@ type BorrowBaselineContractTests() =
         let parent = Helpers.testArtifactRoot ("borrow-baseline-contract-" + id)
         let firstRoot = staged parent "fresh-a" relative sourceHash
         let first = capture firstRoot family
-        let second = staged parent "fresh-b" relative sourceHash |> fun root -> capture root family
+
+        let second =
+            staged parent "fresh-b" relative sourceHash |> fun root -> capture root family
+
         let retained = capture firstRoot family
 
         for (name, actual), (_, fresh), (_, repeated) in List.zip3 first second retained do
@@ -201,25 +221,47 @@ type BorrowBaselineContractTests() =
         (id: string, family: string, relative: string, sourceHash: string)
         =
         let root = Helpers.testArtifactRoot ("borrow-baseline-compare-" + id)
-        let actual = staged root "source" relative sourceHash |> fun staged -> capture staged family
+
+        let actual =
+            staged root "source" relative sourceHash |> fun staged -> capture staged family
 
         for name, text in actual do
             File.WriteAllText(Path.Combine(root, name), text)
-            let expected = File.ReadAllText(Path.Combine(assessment, "diagnostics", id + "." + name)) |> lf
+
+            let expected =
+                File.ReadAllText(Path.Combine(assessment, "diagnostics", id + "." + name)) |> lf
+
             compare (id + "/" + name) expected text
 
     [<Fact>]
     member _.``diagnostic input identities include every package member``() =
-        use manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(assessment, "diagnostics/fixtures.json")))
+        use manifest =
+            JsonDocument.Parse(File.ReadAllText(Path.Combine(assessment, "diagnostics/fixtures.json")))
 
         for fixture in manifest.RootElement.GetProperty("cases").EnumerateArray() do
             for input in fixture.GetProperty("inputs").EnumerateArray() do
                 let path = Path.Combine(repository, input.GetProperty("path").GetString())
-                Assert.Equal(input.GetProperty("sha256").GetString(), ContentHash.ofBytes (File.ReadAllBytes path) |> ContentHash.value)
 
-    [<Theory; InlineData("message"); InlineData("range"); InlineData("related"); InlineData("notes"); InlineData("severity"); InlineData("order"); InlineData("label")>]
+                Assert.Equal(
+                    input.GetProperty("sha256").GetString(),
+                    ContentHash.ofBytes (File.ReadAllBytes path) |> ContentHash.value
+                )
+
+    [<Theory;
+      InlineData("message");
+      InlineData("range");
+      InlineData("related");
+      InlineData("notes");
+      InlineData("severity");
+      InlineData("order");
+      InlineData("label")>]
     member _.``checked comparison rejects deliberate diagnostic drift``(field: string) =
-        let file = if field = "label" then "sem202.cli.json" else "sem354.service.json"
+        let file =
+            if field = "label" then
+                "sem202.cli.json"
+            else
+                "sem354.service.json"
+
         let path = Path.Combine(assessment, "diagnostics", file)
         let original = File.ReadAllText path |> lf
         let changed = JsonNode.Parse original
@@ -255,20 +297,19 @@ type BorrowBaselineContractTests() =
       InlineData("fail/borrow-baseline/conditional-reborrow-loop-carried.buk");
       InlineData("run/borrow-baseline/conditional-reborrow-loop-ended.buk");
       InlineData("run/borrow-baseline/conditional-reborrow-disjoint.buk")>]
-    member _.``C28 source probes retain today's corpus verdict``(path: string) =
-        CorpusCase.run path
+    member _.``C28 source probes retain today's corpus verdict``(path: string) = CorpusCase.run path
 
     [<Theory;
       InlineData("run/borrow-precision/constant-index-defer.buk");
       InlineData("run/edge-reclaim/aggregate-temporary-argument.buk");
       InlineData("run/edge-reclaim/aggregate-local-dropped.buk");
       InlineData("fail/memory-safety/capture-demand-defer-element-write-runtime-index.buk")>]
-    member _.``truth repair native shapes execute on this provisional source``(path: string) =
-        CorpusCase.run path
+    member _.``truth repair native shapes execute on this provisional source``(path: string) = CorpusCase.run path
 
     [<Theory; InlineData("perf-products-001"); InlineData("perf-verify-001"); InlineData("perf-identity-001")>]
     member _.``historical receipt and TRX preserve authentic bytes and original counts``(owner: string) =
-        use metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine(assessment, "evidence/historical-receipts.json")))
+        use metadata =
+            JsonDocument.Parse(File.ReadAllText(Path.Combine(assessment, "evidence/historical-receipts.json")))
 
         let record =
             metadata.RootElement.GetProperty("receipts").EnumerateArray()
@@ -279,31 +320,55 @@ type BorrowBaselineContractTests() =
             |> Seq.map (fun artifact ->
                 let path = Path.Combine(repository, artifact.GetProperty("path").GetString())
                 let archive = File.ReadAllBytes path
-                Assert.Equal(artifact.GetProperty("archiveSha256").GetString(), ContentHash.ofBytes archive |> ContentHash.value)
+
+                Assert.Equal(
+                    artifact.GetProperty("archiveSha256").GetString(),
+                    ContentHash.ofBytes archive |> ContentHash.value
+                )
+
                 use input = new MemoryStream(archive)
                 use gzip = new GZipStream(input, CompressionMode.Decompress)
                 use output = new MemoryStream()
                 gzip.CopyTo output
                 let bytes = output.ToArray()
                 Assert.Equal(artifact.GetProperty("byteLength").GetInt64(), int64 bytes.Length)
-                Assert.Equal(artifact.GetProperty("sha256").GetString(), ContentHash.ofBytes bytes |> ContentHash.value)
+
+                Assert.Equal(
+                    artifact.GetProperty("sha256").GetString(),
+                    ContentHash.ofBytes bytes |> ContentHash.value
+                )
+
                 artifact.GetProperty("kind").GetString(), bytes)
             |> Map.ofSeq
 
         use receipt = JsonDocument.Parse(Encoding.UTF8.GetString decoded["receipt"])
         Assert.Equal("passed", receipt.RootElement.GetProperty("result").GetString())
-        Assert.Equal(record.GetProperty("tree").GetString(), receipt.RootElement.GetProperty("treeIdentity").GetString())
-        Assert.Equal(record.GetProperty("baseCommit").GetString(), receipt.RootElement.GetProperty("baseIdentity").GetString())
-        let steps = receipt.RootElement.GetProperty("results").EnumerateArray() |> Seq.toArray
+
+        Assert.Equal(
+            record.GetProperty("tree").GetString(),
+            receipt.RootElement.GetProperty("treeIdentity").GetString()
+        )
+
+        Assert.Equal(
+            record.GetProperty("baseCommit").GetString(),
+            receipt.RootElement.GetProperty("baseIdentity").GetString()
+        )
+
+        let steps =
+            receipt.RootElement.GetProperty("results").EnumerateArray() |> Seq.toArray
+
         Assert.Equal(record.GetProperty("stepCount").GetInt32(), steps.Length)
 
         for step in steps do
             Assert.Equal("passed", step.GetProperty("result").GetString())
 
-        let test = (steps |> Array.find (fun step -> step.GetProperty("step").GetString() = "tests")).GetProperty("tests")[0]
+        let test =
+            (steps |> Array.find (fun step -> step.GetProperty("step").GetString() = "tests")).GetProperty("tests")[0]
+
         let trxHash = ContentHash.ofBytes decoded["trx"] |> ContentHash.value
         Assert.Equal(record.GetProperty("boundTrxSha256").GetString(), trxHash)
-        Assert.Equal(test.GetProperty("reports")[0].GetProperty("sha256").GetString(), trxHash)
+        let boundReport = test.GetProperty("reports")[0]
+        Assert.Equal(boundReport.GetProperty("sha256").GetString(), trxHash)
         use trxBytes = new MemoryStream(decoded["trx"])
         let trx = XDocument.Load trxBytes
         let ns = trx.Root.Name.Namespace
@@ -319,5 +384,9 @@ type BorrowBaselineContractTests() =
             [ "run/borrow-precision/constant-index-defer.buk"
               "run/edge-reclaim/aggregate-temporary-argument.buk"
               "run/edge-reclaim/aggregate-local-dropped.buk" ] do
-            let row = rows |> Array.find (fun row -> row.Attribute(XName.Get "testName").Value.Contains(path, StringComparison.Ordinal))
+            let row =
+                rows
+                |> Array.find (fun row ->
+                    row.Attribute(XName.Get "testName").Value.Contains(path, StringComparison.Ordinal))
+
             Assert.Equal("Passed", row.Attribute(XName.Get "outcome").Value)
