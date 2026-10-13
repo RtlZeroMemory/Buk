@@ -1,0 +1,115 @@
+BUILD reuse
+  R2R reuse 0; crossgen 11
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\.buk\compiler\a5664ebfff56ab16a7510fdb27313d0a35a1c7e3b59bf7674a46da1ea16b4e0e-d44838a04cc84f899ae1f628bea42880\
+TIMING dotnet publish (ReadyToRun publish): 6.4s, exit 0
+  Generating native code
+  Buk.Client -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\.buk\compiler\client-f25e94b20ea34f3a834a8f8d3190e7f2\
+TIMING dotnet publish (NativeAOT client publish): 5.8s, exit 0
+R2R published: 11 crossgen assemblies in 6.4s
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:37.61]     Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 3) [FAIL]
+[xUnit.net 00:00:37.77]     Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 1) [FAIL]
+[xUnit.net 00:00:37.91]     Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 2) [FAIL]
+[xUnit.net 00:00:38.06]     Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 0) [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 3) [199 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "PRJ002"
+                   Category = Unsupported
+                   Stage = "project"
+                   FileId = None
+                   Range = None
+                   Message = "unsupported native input kind 'object'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 291
+   at Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Int32 fault) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 752
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 1) [159 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "PRJ002"
+                   Category = Unsupported
+                   Stage = "project"
+                   FileId = None
+                   Range = None
+                   Message = "unsupported native input kind 'object'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 291
+   at Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Int32 fault) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 752
+   at InvokeStub_RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 2) [138 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "PRJ002"
+                   Category = Unsupported
+                   Stage = "project"
+                   FileId = None
+                   Range = None
+                   Message = "unsupported native input kind 'object'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 291
+   at Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Int32 fault) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 752
+   at InvokeStub_RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 0) [146 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "PRJ002"
+                   Category = Unsupported
+                   Stage = "project"
+                   FileId = None
+                   Range = None
+                   Message = "unsupported native input kind 'object'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 291
+   at Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Int32 fault) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 752
+   at InvokeStub_RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:01:18.77]     Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection(case: "c3") [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection(case: "c3") [3 s]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 42
+Actual:   -1073741819
+  Stack Trace:
+     at Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection(String case) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 913
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+[xUnit.net 00:01:23.27]     Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control [148 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "PRJ002"
+                   Category = Unsupported
+                   Stage = "project"
+                   FileId = None
+                   Range = None
+                   Message = "unsupported native input kind 'object'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 291
+   at Buk.Tests.RuntimeOracleTests.observedScratch(String mode, String source) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 300
+   at Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control() in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 921
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\.buk\test-results\28b4192a6f04474596938e32332bd7b4\k3nig_NULLPTRXDE_2026-10-13_17_57_12_net10.0.trx
+
+Failed!  - Failed:     6, Passed:    44, Skipped:     0, Total:    50, Duration: 1 m 28 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 93.6s, exit 1
+buk test failed: dotnet test failed

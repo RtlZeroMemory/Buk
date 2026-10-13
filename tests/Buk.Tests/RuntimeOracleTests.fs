@@ -285,7 +285,7 @@ type RuntimeOracleTests() =
 
         File.AppendAllText(
             manifest,
-            $"\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n[native.{linkName}.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"consumer\" }}]\n[native.{linkName}.targets.\"{Helpers.target.Triple}\".inputs.consumer]\nkind = \"object\"\npath = \"probe.obj\"\n"
+            $"\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n[native.{linkName}.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"consumer\" }}]\n[native.{linkName}.targets.\"{Helpers.target.Triple}\".inputs.consumer]\nkind = \"object-file\"\npath = \"probe.obj\"\n"
         )
 
         Service.grantResolvedAuthority manifest [ "test" ] |> Helpers.get |> ignore
@@ -894,23 +894,23 @@ type RuntimeOracleTests() =
         let source =
             File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/" + case + ".buk"))
 
-        for mode in [ "none"; "poison-quarantine-v1" ] do
-            let artifact = build mode source
-            assertMode mode artifact
+        let results =
+            [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                let artifact = build mode source
+                assertMode mode artifact
+                let directory = Path.GetDirectoryName artifact.ObjectPath
+                let result = observe directory ("O20-O21-" + case) mode "source" source artifact.CodegenIdentity [ artifact.ObjectPath ] artifact.ExecutablePath
+                use record = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
+                yield result, NativeSupport.hasRuntimeOracleViolation (record.RootElement.GetProperty("stderr").GetString()) ]
 
-            let result =
-                observe
-                    (Path.GetDirectoryName artifact.ObjectPath)
-                    ("O20-O21-" + case)
-                    mode
-                    "source"
-                    source
-                    artifact.CodegenIdentity
-                    [ artifact.ObjectPath ]
-                    artifact.ExecutablePath
-
-            if mode = "none" then
-                Assert.Equal(42, result)
+        // c3's constant return does not prevent its escaped Shared cleanup from reading
+        // dead Scratch storage. L2-001 observed C0000005 with these exact source bytes.
+        // Preserve that current baseline pin; complete both observations before asserting.
+        let expectedOrdinary = if case = "c3" && OperatingSystem.IsWindows() then -1073741819 else 42
+        Assert.Equal(expectedOrdinary, fst results[0])
+        Assert.False(snd results[0])
+        Assert.Equal(125, fst results[1])
+        Assert.True(snd results[1], "escaped Shared cleanup must produce the exact oracle violation marker")
 
     [<Fact>]
     member _.``C33 read through escaped scratch claim authentic paired control``() =

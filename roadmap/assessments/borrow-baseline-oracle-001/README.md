@@ -2,7 +2,7 @@
 
 Member [BORROW-BASELINE-ORACLE-001](../../slices/BORROW-BASELINE-ORACLE-001.md)
 of BORROW-BASELINE-001. Base: `f542889c50698bcf42873b74bb2dd5ba39918eeb`.
-Current status: IMPLEMENTED work in progress; no executed result or final clearance.
+Current status: IMPLEMENTED, failed first focused run retained; no READY or final clearance.
 
 The production owner remains `src/Buk.Backend.Llvm/LlvmStorage.fs`. Oracle mode
 allocates a retained physical block with metadata outside usable bytes, two front
@@ -51,3 +51,35 @@ Source admission, actual indirect guard reach and paired trap outcomes are
 unresolved until execution; a missing fixture or a source assertion supplies no
 unproducible conclusion. Invalid nonzero context pointers retain their prior
 unsafe ABI behavior; this member does not create stronger authentication semantics.
+
+The first L2 focus on source commit `2e4654327295546ace3440da150daae310ae5a6e`
+and actual tree `90bb53f74090a874e1ef92e976ea59cbba85cae5` counted 50 TRX rows:
+44 passed, six failed, none skipped. Before/after source, loaded compiler, test
+assembly, driver, native tool and harness hashes matched. The
+[retained authentic evidence](evidence/L2-001/index.json) includes the original
+TRX, logs, executed driver bytes, 59 native observations and the actual emitted
+reservation owner for region evidence. These bytes remain on their original
+tuple when later fixtures are repaired.
+
+Five failures occurred at the native manifest owner before source admission:
+the fixture wrote `kind = "object"`, while `Buk.Project.Project.parseKind`
+admits `object-file`. Four were O09 variants; one was the c1 read-through
+fixture. They provide no producible/unproducible finding about the source route.
+The sixth failed an authored assumed42 assertion: original c3 compiled and its
+ordinary process exited `-1073741819` (`0xC0000005`), without the oracle marker.
+Its oracle sibling was aborted by that assertion. The exact c3 reconstruction
+retains the canonical g10b loop and the slice's scratch/outer-list escape recipe;
+constant `return 42` does not prevent normal escaped Shared cleanup from reading
+dead backing. The repair completes both observations before asserting the exact
+current ordinary pin and the oracle's marker/exit pair. It does not accept an
+arbitrary exit or repair C33 semantics.
+
+Executed successful evidence includes raw free/read 42 versus221, native same-owner
+region/end 42 and ended creator221, region stale-write125 with the exact marker,
+clean expected125 without marker versus a stale-write125 collision, moving resize,
+Scratch exit/capacity/alignment, Shared/Weak closure balance, and actual prepared
+dependency/source-deleted consumer anchors plus mixed-mode link refusal. Original
+c1 recorded ordinary42 and oracle125 with marker. H08's ordinary image retained
+SEM202; the separate faulty compiler control remains unexecuted. All results are
+provisional, and mandatory region acceptance and post-performance refresh remain
+explicit questions.
