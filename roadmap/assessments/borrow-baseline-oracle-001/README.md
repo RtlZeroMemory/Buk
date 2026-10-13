@@ -426,6 +426,12 @@ the [failed first portability audit](evidence/retention-audit-001/index.json).
 These compiler-free retention commits have genuinely different actual trees
 from the executed tuples; no execution evidence is relabeled.
 
+The subsequent [whole retention audit](evidence/retention-audit-003/index.json)
+compares all2,182 unique declared files/indices across29 packets with the raw
+committed blobs at4648178b/d95477ba: zero missing files or byte drift. Its own
+three packaging files are separate from that audited population. Newly retained
+boundary failures and actual lexical proof keep their original tuples.
+
 Ownership remains active and status IMPLEMENTED after independent consultation
 confirmed two test-adequacy gaps. The nine Scratch rows prove final exits
 but have no same-function observation after lexical end and before terminal
