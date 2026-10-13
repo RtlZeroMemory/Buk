@@ -1,10 +1,12 @@
+// deps: Std.Kernel
+// corpus: check
 // C05 unsafe neighbor: a second exclusive token overlaps the still-used first token.
 module Main;
 struct Cell { Value: i32; }
 func Run(change cells: [Cell; 2]): i32
 {
-    let current: MutView[Cell] = cells[0];
-    let other: MutView[Cell] = cells[0];
+    let current = match cells.GetMutChecked(0) { .Some(value) => value, .None => trap, };
+    let other = match cells.GetMutChecked(0) { .Some(value) => value, .None => trap, };
     other.Value = 7;
     return current.Value;
 }

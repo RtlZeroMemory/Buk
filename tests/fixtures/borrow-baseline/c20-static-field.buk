@@ -1,3 +1,5 @@
+// deps: Std.Kernel
+// corpus: check
 // C20 candidate: a real field-qualified cancellation rollback has a write-bearing cleanup.
 // An erased suspending boundary supplies pending-call phase facts, not runtime reach proof.
 module Main;

@@ -196,7 +196,11 @@ module internal DenseParity =
         let id value = seed * 100 + value
         let point value = PointId.create (id value)
         let loan value = LoanId.create (id value)
-        let place value = { Root = LocalId.create (id value); Projections = [] }
+
+        let place value =
+            { Root = LocalId.create (id value)
+              Projections = [] }
+
         let backing value = BackingId.create (id value)
 
         let issue value root kind =
@@ -206,13 +210,19 @@ module internal DenseParity =
               Kind = kind
               Point = point 0 }
 
-        let access root at kind = { Point = point at; Place = place root; Kind = kind }
+        let access root at kind =
+            { Point = point at
+              Place = place root
+              Kind = kind }
+
         let left = AffineLocal(LocalId.create (id 80))
         let right = AffineLocal(LocalId.create (id 81))
 
         let affineIssue value index =
             { issue value 4 ExclusiveLoan with
-                Place = { place 4 with Projections = [ AffineIndexProjection index ] } }
+                Place =
+                    { place 4 with
+                        Projections = [ AffineIndexProjection index ] } }
 
         let kinds =
             [ SharedLoan, WriteAccess
@@ -276,31 +286,49 @@ module internal DenseParity =
             AffineFacts = [ for value in 0..4 -> point value, AffineNotEqual(left, right) ]
             DisjointLoans = [ loan 6, loan 7 ]
             SameAuthorityLoans = [ loan 8, loan 9 ]
-            SharedStrongClaims =
-                [ claim 1 1 7 0 None
-                  claim 2 2 10 0 (Some 3)
-                  claim 3 2 11 1 None ]
+            SharedStrongClaims = [ claim 1 1 7 0 None; claim 2 2 10 0 (Some 3); claim 3 2 11 1 None ]
             SharedLoanBackings = [ loan 10, backing 1 ]
             SharedBackingReleases = [ point 3, place 9, place 10, backing 2 ]
             LoanCarriers = [ loan 10, place 8; loan 12, place 82 ]
             CrossingEvidence =
-                [ { Place = place 84; Fact = SendRequired }
-                  { Place = place 84; Fact = ShareRequired }
-                  { Place = place 84; Fact = SyncRequired } ]
+                [ { Place = place 84
+                    Fact = SendRequired }
+                  { Place = place 84
+                    Fact = ShareRequired }
+                  { Place = place 84
+                    Fact = SyncRequired } ]
             CrossingDemands =
-                [ { Point = point 1; Place = place 84; Fact = SendRequired }
-                  { Point = point 1; Place = place 84; Fact = ShareRequired }
-                  { Point = point 1; Place = place 84; Fact = SyncRequired }
-                  { Point = point 1; Place = place 85; Fact = SendRequired } ]
+                [ { Point = point 1
+                    Place = place 84
+                    Fact = SendRequired }
+                  { Point = point 1
+                    Place = place 84
+                    Fact = ShareRequired }
+                  { Point = point 1
+                    Place = place 84
+                    Fact = SyncRequired }
+                  { Point = point 1
+                    Place = place 85
+                    Fact = SendRequired } ]
             SuspensionResumePolicy = SameExecutionContextSameNativeThread
             SuspensionDemands =
-                [ { Point = point 1; Place = place 8; Requirement = RetainedSharedBackingRequirement }
-                  { Point = point 1; Place = place 86; Requirement = NoSuspendRequirement }
-                  { Point = point 1; Place = place 87; Requirement = ContextRequirement NoSendRequired }
-                  { Point = point 1; Place = place 87; Requirement = ContextRequirement ThreadLocalRequired } ]
+                [ { Point = point 1
+                    Place = place 8
+                    Requirement = RetainedSharedBackingRequirement }
+                  { Point = point 1
+                    Place = place 86
+                    Requirement = NoSuspendRequirement }
+                  { Point = point 1
+                    Place = place 87
+                    Requirement = ContextRequirement NoSendRequired }
+                  { Point = point 1
+                    Place = place 87
+                    Requirement = ContextRequirement ThreadLocalRequired } ]
             SyntheticPoints = Set.singleton (point 2) }
 
-    let historicalRelationHash seed = inputHash (historicalRelationInput seed)
+    let historicalRelationHash seed =
+        inputHash (historicalRelationInput seed)
+
     let relationHash seed = inputHash (relationInput seed)
 
     /// Clear one live collection only. The scalar has no empty value, so its alternate
@@ -318,13 +346,19 @@ module internal DenseParity =
           "SameAuthorityLoans", { input with SameAuthorityLoans = [] }
           "SharedStrongClaims", { input with SharedStrongClaims = [] }
           "SharedLoanBackings", { input with SharedLoanBackings = [] }
-          "SharedBackingReleases", { input with SharedBackingReleases = [] }
+          "SharedBackingReleases",
+          { input with
+              SharedBackingReleases = [] }
           "LoanCarriers", { input with LoanCarriers = [] }
           "CrossingEvidence", { input with CrossingEvidence = [] }
           "CrossingDemands", { input with CrossingDemands = [] }
-          "SuspensionResumePolicy", { input with SuspensionResumePolicy = MayRelocateExecutionContext }
+          "SuspensionResumePolicy",
+          { input with
+              SuspensionResumePolicy = MayRelocateExecutionContext }
           "SuspensionDemands", { input with SuspensionDemands = [] }
-          "SyntheticPoints", { input with SyntheticPoints = Set.empty } ]
+          "SyntheticPoints",
+          { input with
+              SyntheticPoints = Set.empty } ]
 
     let sensitivityHash input = inputHash input
 
@@ -415,17 +449,41 @@ type DenseParityTests() =
 
     [<Fact>]
     member _.``baseline seeded inputs cover every live field with semantic sensitivity``() =
-        let path = PrimitiveParity.goldenFile "borrow-baseline-live"
+        let capture =
+            Environment.GetEnvironmentVariable "BUK_BORROW_BASELINE_PARITY_CAPTURE" = "1"
+        // Captures are local artifacts first: the harness refuses tracked mutation during tests.
+        let path =
+            if capture then
+                let directory =
+                    Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, ".buk", "borrow-baseline-solver")
 
-        if Environment.GetEnvironmentVariable "BUK_BORROW_BASELINE_PARITY_CAPTURE" = "1" then
+                Directory.CreateDirectory directory |> ignore
+                Path.Combine(directory, "borrow-baseline-live.json")
+            else
+                PrimitiveParity.goldenFile "borrow-baseline-live"
+
+        if capture then
             let rows =
-                [ KeyValuePair("#seed-contract", "BORROW-BASELINE-001 T1.5 independent every-live-field witnesses; historical t3-7/t4-4 unchanged")
+                [ yield
+                      KeyValuePair(
+                          "#seed-contract",
+                          "BORROW-BASELINE-001 T1.5 independent every-live-field witnesses; historical t3-7/t4-4 unchanged"
+                      )
                   for seed in 1..100 -> KeyValuePair($"relations/{seed}", DenseParity.relationHash seed) ]
                 |> Dictionary
 
-            File.WriteAllText(path, JsonSerializer.Serialize(rows, JsonSerializerOptions(WriteIndented = true, NewLine = "\n")) + "\n")
+            File.WriteAllText(
+                path,
+                JsonSerializer.Serialize(rows, JsonSerializerOptions(WriteIndented = true, NewLine = "\n"))
+                + "\n"
+            )
 
-        let golden = PrimitiveParity.golden "borrow-baseline-live"
+        let golden =
+            JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText path)
+            |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#'))
+            |> Seq.map (fun entry -> entry.Key, entry.Value)
+            |> Map.ofSeq
+
         Assert.Equal(100, golden.Count)
 
         for seed in 1..100 do
@@ -434,10 +492,18 @@ type DenseParityTests() =
             let expected = golden[$"relations/{seed}"]
             Assert.Equal(expected, DenseParity.relationHash seed)
 
-            let accessCase = function
-                | ReadAccess -> 0 | WriteAccess -> 1 | WriteThroughAccess _ -> 2
-                | MoveAccess -> 3 | InvalidateAccess -> 4 | ScopeEndAccess -> 5
-                | ResetAccess -> 6 | RewindAccess -> 7 | ReleaseAccess -> 8
+            let accessCase =
+                function
+                | ReadAccess -> 0
+                | WriteAccess -> 1
+                | WriteThroughAccess _ -> 2
+                | MoveAccess -> 3
+                | InvalidateAccess -> 4
+                | ScopeEndAccess -> 5
+                | ResetAccess -> 6
+                | RewindAccess -> 7
+                | ReleaseAccess -> 8
+
             let kinds = input.Accesses |> List.map (_.Kind >> accessCase) |> Set.ofList
             Assert.Equal(9, kinds.Count)
             Assert.Equal(12, input.Loans |> List.map _.Kind |> Set.ofList |> Set.count)
@@ -455,15 +521,24 @@ type DenseParityTests() =
 
             for field, changed in mutations do
                 let solved = Relations.solve changed
-                let semantic solution = solution.LoanStates.Value, solution.ConflictWitnesses, solution.Errors
 
-                Assert.True(semantic baseline <> semantic solved, $"seed {seed}: {field} changed only telemetry or nothing")
-                Assert.NotEqual(expected, DenseParity.sensitivityHash changed)
+                let semantic solution =
+                    solution.LoanStates.Value, solution.ConflictWitnesses, solution.Errors
+
+                Assert.True(
+                    semantic baseline <> semantic solved,
+                    $"seed {seed}: {field} changed only telemetry or nothing"
+                )
+
+                Assert.NotEqual<string>(expected, DenseParity.sensitivityHash changed)
 
                 let id value = seed * 100 + value
                 let p value = PointId.create (id value)
                 let l value = LoanId.create (id value)
-                let root value = { Root = LocalId.create (id value); Projections = [] }
+
+                let root value =
+                    { Root = LocalId.create (id value)
+                      Projections = [] }
 
                 match field with
                 | "Points" -> Assert.Contains(InvalidPoint(p 0), solved.Errors)
@@ -474,23 +549,52 @@ type DenseParityTests() =
                     Assert.DoesNotContain(DeadLoanUse(l 2, p 4), solved.Errors)
                     Assert.Contains(ConflictingAccess(p 1, l 2, WriteAccess), solved.Errors)
                 | "ChangeReservations" -> Assert.Contains(UnknownLoan(l 3), solved.Errors)
-                | "Accesses" -> Assert.DoesNotContain(solved.Errors, fun error -> match error with ConflictingAccess _ -> true | _ -> false)
+                | "Accesses" ->
+                    Assert.DoesNotContain(
+                        solved.Errors,
+                        fun error ->
+                            match error with
+                            | ConflictingAccess _ -> true
+                            | _ -> false
+                    )
                 | "AffineFacts" -> Assert.Contains(ConflictingLoans(p 0, l 4, l 5), solved.Errors)
                 | "DisjointLoans" -> Assert.Contains(ConflictingLoans(p 0, l 6, l 7), solved.Errors)
                 | "SameAuthorityLoans" -> Assert.Contains(ConflictingLoans(p 0, l 8, l 9), solved.Errors)
-                | "SharedStrongClaims" | "SharedLoanBackings" -> Assert.Contains(MissingRetainedSuspensionBacking(p 1, root 8), solved.Errors)
+                | "SharedStrongClaims"
+                | "SharedLoanBackings" -> Assert.Contains(MissingRetainedSuspensionBacking(p 1, root 8), solved.Errors)
                 | "SharedBackingReleases" -> Assert.Contains(ConflictingAccess(p 3, l 11, MoveAccess), solved.Errors)
-                | "LoanCarriers" -> Assert.Contains(ConflictingAccess(p 1, l 12, WriteThroughAccess(root 82)), solved.Errors)
-                | "CrossingEvidence" -> Assert.Contains(UnsatisfiedCrossingDemand(p 1, root 84, SendRequired), solved.Errors)
-                | "CrossingDemands" -> Assert.DoesNotContain(solved.Errors, fun error -> match error with UnsatisfiedCrossingDemand _ -> true | _ -> false)
-                | "SuspensionResumePolicy" -> Assert.Contains(UnsatisfiedSuspensionContext(p 1, root 87, ThreadLocalRequired), solved.Errors)
+                | "LoanCarriers" ->
+                    Assert.Contains(ConflictingAccess(p 1, l 12, WriteThroughAccess(root 82)), solved.Errors)
+                | "CrossingEvidence" ->
+                    Assert.Contains(UnsatisfiedCrossingDemand(p 1, root 84, SendRequired), solved.Errors)
+                | "CrossingDemands" ->
+                    Assert.DoesNotContain(
+                        solved.Errors,
+                        fun error ->
+                            match error with
+                            | UnsatisfiedCrossingDemand _ -> true
+                            | _ -> false
+                    )
+                | "SuspensionResumePolicy" ->
+                    Assert.Contains(UnsatisfiedSuspensionContext(p 1, root 87, ThreadLocalRequired), solved.Errors)
                 | "SuspensionDemands" -> Assert.DoesNotContain(NoSuspendAcrossSuspension(p 1, root 86), solved.Errors)
                 | "SyntheticPoints" ->
-                    Assert.Contains((ConflictingAccess(p 1, l 1, WriteAccess), l 1, Some(p 4)), baseline.ConflictWitnesses)
-                    Assert.Contains((ConflictingAccess(p 1, l 1, WriteAccess), l 1, Some(p 2)), solved.ConflictWitnesses)
+                    Assert.Contains(
+                        (ConflictingAccess(p 1, l 1, WriteAccess), l 1, Some(p 4)),
+                        baseline.ConflictWitnesses
+                    )
+
+                    Assert.Contains(
+                        (ConflictingAccess(p 1, l 1, WriteAccess), l 1, Some(p 2)),
+                        solved.ConflictWitnesses
+                    )
                 | _ -> failwith $"unowned sensitivity field {field}"
 
                 if field = "SyntheticPoints" then
                     Assert.Equal<RelationError list>(baseline.Errors, solved.Errors)
                     Assert.Equal(baseline.LoanStates.Value, solved.LoanStates.Value)
-                    Assert.NotEqual<(RelationError * LoanId * PointId option) list>(baseline.ConflictWitnesses, solved.ConflictWitnesses)
+
+                    Assert.NotEqual<(RelationError * LoanId * PointId option) list>(
+                        baseline.ConflictWitnesses,
+                        solved.ConflictWitnesses
+                    )

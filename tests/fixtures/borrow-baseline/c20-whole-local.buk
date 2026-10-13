@@ -1,3 +1,5 @@
+// deps: Std.Kernel
+// corpus: check
 // C20 control: the same cleanup uses the ordinary whole-local rollback producer.
 module Main;
 struct Cell { Value: i32; }

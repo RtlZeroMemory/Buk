@@ -1,3 +1,5 @@
+// deps: Std.Kernel
+// corpus: check
 // C20 control: a deferred thunk exposes its captured Change access at registration.
 module Main;
 struct Cell { Value: i32; }

@@ -348,7 +348,11 @@ module internal BorrowSolve =
 
         { Points = recovery.PointIds.Values |> Seq.toList
           Edges = accessFacts.Edges
-          Loans = state.Issues |> Seq.map fst |> Seq.filter (fun issue -> not (reserved.Contains issue.Loan)) |> Seq.toList
+          Loans =
+            state.Issues
+            |> Seq.map fst
+            |> Seq.filter (fun issue -> not (reserved.Contains issue.Loan))
+            |> Seq.toList
           LoanUses = generated.LoanUses @ structuredSharedLoanUses generated.Pass
           LoanKills = state.LoanKills |> Seq.toList
           ChangeReservations = state.StructuredReservations |> Seq.toList
@@ -360,7 +364,11 @@ module internal BorrowSolve =
           SharedStrongClaims = state.SharedStrongClaims |> Seq.toList
           SharedLoanBackings = state.SharedLoanBackings |> Seq.distinct |> Seq.toList
           SharedBackingReleases = generated.SharedBackingReleases |> Seq.distinct |> Seq.toList
-          LoanCarriers = state.Issues |> Seq.collect (fun (issue, carriers) -> carriers |> Seq.map (fun carrier -> issue.Loan, carrier)) |> Seq.distinct |> Seq.toList
+          LoanCarriers =
+            state.Issues
+            |> Seq.collect (fun (issue, carriers) -> carriers |> Seq.map (fun carrier -> issue.Loan, carrier))
+            |> Seq.distinct
+            |> Seq.toList
           CrossingEvidence = generated.CrossingEvidence
           CrossingDemands = generated.Pass.CrossingDemands |> Seq.toList
           SuspensionResumePolicy = SameExecutionContextSameNativeThread
@@ -372,7 +380,14 @@ module internal BorrowSolve =
           Marks = []
           BackingsAfterMarks = []
           Rewinds = []
-          SyntheticPoints = recovery.PointIds |> Seq.choose (fun pair -> if MirFacts.isPlannedPoint pair.Key then Some pair.Value else None) |> Set.ofSeq }
+          SyntheticPoints =
+            recovery.PointIds
+            |> Seq.choose (fun pair ->
+                if MirFacts.isPlannedPoint pair.Key then
+                    Some pair.Value
+                else
+                    None)
+            |> Set.ofSeq }
 
     // Access construction consumes completed loan/export facts once, then freezes one
     // RelationInput. The original conditional solve and witness ordering are retained.

@@ -1,10 +1,12 @@
+// deps: Std.Kernel
+// corpus: check
 // C05 candidate: one branch replaces the carrier before a joined write through it.
 module Main;
 struct Cell { Value: i32; }
 func Run(change cells: [Cell; 2], replace: bool): i32
 {
-    var current: MutView[Cell] = cells[0];
-    if replace { current = cells[1]; }
+    var current = match cells.GetMutChecked(0) { .Some(value) => value, .None => trap, };
+    if replace { current = match cells.GetMutChecked(1) { .Some(value) => value, .None => trap, }; }
     current.Value = 42;
     return current.Value;
 }
