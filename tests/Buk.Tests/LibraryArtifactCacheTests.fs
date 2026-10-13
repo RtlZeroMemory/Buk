@@ -2232,8 +2232,21 @@ name = "{sdkName}"
             Assert.Equal<byte array>(product.Bundle, File.ReadAllBytes bundlePath)
             Assert.Equal<byte array>(product.Object, File.ReadAllBytes objectPath)
 
-        let obtain work compile =
-            LibraryCompilationMemo.obtain memo work ("fixture", target.Triple) key (fun bytes -> Ok bytes) compile
+        let obtain (work: CompilationHost.CompilationWork) compile =
+            work.Queries.Evaluate(
+                QueryKey.create "Library:lru-budget-test",
+                work.Cancellation,
+                (fun () ->
+                    LibraryCompilationMemo.obtain
+                        memo
+                        work
+                        ("fixture", target.Triple)
+                        key
+                        (fun bytes -> Ok bytes)
+                        compile),
+                fun _ -> ContentHash.ofString "lru-budget-test"
+            )
+            |> CompilerFailure.ofQueryResult
 
         let compile () =
             Interlocked.Increment(&compilations) |> ignore
@@ -2300,8 +2313,9 @@ name = "{sdkName}"
                     Assert.Throws<InvalidOperationException>(fun () -> owner.GetAwaiter().GetResult() |> ignore)
                 )
             | "cancel" ->
-                Assert.ThrowsAny<OperationCanceledException>(fun () -> owner.GetAwaiter().GetResult() |> ignore)
-                |> ignore
+                match owner.GetAwaiter().GetResult() with
+                | Error CompilationCancelled -> Assert.True(ownerStop.IsCancellationRequested)
+                | _ -> failwith "the query owner must report the original request cancellation"
             | _ -> owner.GetAwaiter().GetResult() |> Helpers.get |> assertProduct
 
             completed <- true

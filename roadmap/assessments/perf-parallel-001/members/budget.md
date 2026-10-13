@@ -1,6 +1,6 @@
 # BUDGET: T5.1 completion matrix
 
-Writer BUDGET-g4 (continuing BUDGET-g1/g2/g3); branch `slice/perf-parallel-001-budget`; base
+Writer BUDGET-g5 (continuing BUDGET-g1/g2/g3/g4); branch `slice/perf-parallel-001-budget`; base
 `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`. GO received, 12 October 2026.
 Authority: [T5.1](../../../slices/PERF-PARALLEL-001.md#t51-one-process-wide-worker-budget),
 [plan §10.6](../../../compiler-performance-plan.md#106-sprint-5-perf-parallel-001),
@@ -9,9 +9,10 @@ the assigned BUDGET packet and S5-R1. Review tier C; worker budget and LLVM conc
 The [design note](budget-design.md) records the API accepted by S5-R6 and expanded by S5-R7.
 Phase A ran no build/test/measurement. The ee07b2f5 member evidence is historical;
 independent r2 resolved P1 BUDGET-R1-01 but found the required capacity fixture inadequate
-(BUDGET-R2-01). The test-only correction now has accepted 171-test owning proof below,
-awaiting the same REV-BUDGET delta recheck.
-No independent clearance is claimed.
+(BUDGET-R2-01). Independent r3 subsequently cleared the corrected exact `e7e674b1`
+source. S5-R77 opens a separate physical-LRU wait delta; its current 17/797-test,
+numeric and check qualification is recorded below. Fresh independent review of this
+delta remains pending; the earlier clearance and broad suites retain their source tags.
 Independent review, the combined pre-check, S3 and sprint gate remain with the coordinator/INT.
 
 | Item | Contract / scenario | Exact expected result / acceptance | Planned evidence | Disposition |
@@ -427,13 +428,13 @@ FRONT abort remains unattributed. No prior clearance applies to this new source.
 
 | R77 item | Owning implementation / required proof | Disposition |
 | --- | --- | --- |
-| Synchronous wait owner | Both Await overloads share surrender and uncancelable restore; cancellation before/delegated wait only, never after resource acquisition | implemented/build green; runtime open |
-| Products wait | work.Workers.Await inside existing cache-wait measurement | implemented/build green; capacities 1/2 success/owner failure/cancel unexecuted |
-| Facts wait | Explicit Workers in source-free preparation/overlay and existing import-facts-wait measure | implemented/build green; real injected-owner capacities 1/2 unexecuted |
-| Selection wait | Retained SelectionIndexes.Table pairs table and actual request Workers; computed None has neither gate nor budget | implemented/build green; real injected-owner capacities 1/2 unexecuted |
-| All callers | CompilationWork.Workers through PackageCompilation, NativeBuild and source-free process route; existing standalone fixture budgets explicit | migrated/build green; driver/source-free/capsule neighbors open |
-| Failure/cancel/lifetime | Nested restore, waiter cancellation without retiring owner, acquired-gate cancel race, Active0/Peak bounded/miss once/retry | 17 new rows authored, zero runtime executed; open |
-| Qualification | Current focused workers/memo/facts/index/query/driver/source-free neighbors, new private grants, strict Production numeric and check | open; historical proofs do not qualify new production |
+| Synchronous wait owner | Both Await overloads share surrender and uncancelable restore; cancellation before/delegated wait only, never after resource acquisition | passed G5W/G5A; five exact synchronous scenarios plus existing Task/flight neighbors |
+| Products wait | work.Workers.Await inside existing cache-wait measurement | passed G5W/G5A; capacities 1/2 success/owner failure/cancel, original exception identity, exact typed request cancellation and retry |
+| Facts wait | Explicit Workers in source-free preparation/overlay and existing import-facts-wait measure | passed G5W/G5A; real dependencyOverlay injected-owner capacities 1/2 |
+| Selection wait | Retained SelectionIndexes.Table pairs table and actual request Workers; computed None has neither gate nor budget | passed G5W/G5A; real prepareConsumerImports selection-index injected-owner capacities 1/2 |
+| All callers | CompilationWork.Workers through PackageCompilation, NativeBuild and source-free process route; existing standalone fixture budgets explicit | passed G5A; driver 21, memo 10, imports 72, wire 37 and capsule 32 plus CLI/host/request neighbors |
+| Failure/cancel/lifetime | Nested restore, waiter cancellation without retiring owner, acquired-gate cancel race, Active0/Peak bounded/miss once/retry | passed G5W/G5A; all 17 new rows, unchanged cleanup/retry/retention assertions |
+| Qualification | Current focused workers/memo/facts/index/query/driver/source-free neighbors, new private grants, strict Production numeric and check | passed G5W/G5A/G5N/G5S; fresh independent delta review remains pending |
 
 Raw evidence under `.buk/budget-evidence/lru-r77/`:
 - Original independent report/probe/log copied unchanged; source-before.json binds
@@ -457,3 +458,77 @@ change, native R69 copy or second rebase. At the coordinator-approved context bo
 BUDGET-g4 rotates before starting the whole runtime/neighbor/grants/numeric/check
 qualification. Successor owns that complete proof and fresh medium review; no READY,
 CLEAR, minimum source copy or integration action is authorized from this checkpoint.
+
+## BUDGET-g5 R77 scoped qualification (13 October 2026)
+
+G5 continued the already-written `fc69cd0c` wait repair without redesign. Its only
+test-source correction places the product fixture inside the caller's existing Query
+evaluation envelope. Query remains on each request's own caller; its replay guard is
+unchanged. That envelope preserves the original ordinary exception and translates
+the owner's cancellation to the exact `CompilationCancelled` result, as production
+does. No additional production source changed during this qualification.
+
+- **Preserved actual failures:** initial new17 TRX `ac91a1a946314af688719a35d4f2d933`
+  executed 11 passed / 6 failed / zero skipped: product hits correctly refused stage
+  replay outside Query evaluation. After adding the ordinary query envelope, TRX
+  `5515589a7cd74b04962389dc3962783e` executed 15 passed / 2 failed / zero skipped:
+  the old thrown-cancellation oracle mismatched Query's typed cancellation result.
+  The corrected oracle pins that exact result and the original canceled request;
+  no production guard, timeout, scenario, counter or retry assertion was relaxed.
+  Raw logs and summaries remain under `.buk/budget-evidence/lru-r77-g5/`.
+- **G5W — all new runtime rows:** **17/17**, zero failures/skips; own Release
+  assembly, TRX `.buk/test-results/7bb40a34b7c84fdd899bd696947343f2/k3nig_NULLPTRXDE_2026-10-13_06_47_50_net10.0.trx`.
+  WorkerBudget 7 (five synchronous outcomes and two physical waiter-cancel rows),
+  import facts/index 4 and actual product memo 6. Successful inversion rows complete
+  without canceling waiters, with one successful producer/action, exact hit/retry,
+  retained count 1, final Active 0 and Peak bounded by the injected capacity 1/2.
+  Owner failure/cancel retires that attempt and permits exactly one successful retry.
+  Nested catch/finally restores its permit; acquired-gate cancellation releases the
+  gate through the original LRU finally before retry. The product fixture materializes
+  opaque artifacts through the existing API; its tiny payloads qualify coordination,
+  while actual semantic/native admission is covered by G5A.
+  Harness `PASS test-evidence` and wrapper exit 0 at 06:47:54 +04:00;
+  `new17-03.log`, `new17-03-evidence.json`, `new17-03-summary.json`.
+- **G5A — complete focused owning neighbors:** **797/797**, zero failures/skips,
+  28 actual raw dotted classes; TRX
+  `.buk/test-results/88da63e537264d51b780753eef8f4567/k3nig_NULLPTRXDE_2026-10-13_06_50_10_net10.0.trx`.
+  Filter: `Slice=workers|Category=QueryWorkRecorder|Slice=query|Slice=architecture|FullyQualifiedName~FactProducerGate|Slice=cli|Category=LibraryCache|Category=ImportFacts|Category=Driver|FullyQualifiedName~LibraryCompilationMemoTests|FullyQualifiedName~ImportAdmissionTests|FullyQualifiedName~CapsuleDispatchTests|FullyQualifiedName~WireClosure`.
+  Census: WorkerBudget 44, flight 40, configuration 6, emission 4, Query 92,
+  recorder 2, library cache 55, library memo 10, ImportFacts 13 plus its T2 33
+  (**46**), ImportAdmission 26, wire T3 33 plus hostile 4 (**37**), driver 21,
+  capsule 32, CLI 129, host 18, request 16 and FactProducerGate 28, with the
+  remaining architecture/numeric neighbors. Native jobs 1/2/8 emission, exact
+  receipt first crossings and all 17 new rows run on the final test source here.
+  Harness accepted evidence; wrapper exit 0 at 06:52:28 +04:00;
+  `neighbors.log`, `neighbors-evidence.json`, `neighbors-summary.json` and
+  `neighbors-census.json` (full raw class names/row outcomes/own assembly paths).
+- **G5N — fresh private grants and strict Production numeric:** newly empty
+  `.buk/budget-evidence/lru-r77-g5/numeric/{cache,keys}`, one grant pass and
+  20 prepared Std libraries; `grants.log` accepted at 06:49:46 +04:00. Compiler
+  and R2R reused thereafter. Strict report `numeric/production-strict.json`, SHA256
+  `74795b4fdace1403ec8da972f7f7819ad1f9f88cb8f00924a1219d3adab9f740`,
+  has 39 sources, zero violations/file diagnostics/unqualified sources and all
+  40 qualifications passing. Actual mirWork **5,344,379**, distinct **1,019,595**;
+  zero delta. `numeric.log` wrapper exit 0 at 06:53:07 +04:00;
+  `numeric-summary.json`. Target qualification supplies no Linux native claim.
+- **G5S — current qualification check:** `check-qualification.log` passes truth,
+  formatting, Release/R2R reuse, architecture and its **33/33** gate tests,
+  ten tracked locks, scalar generation and diff-check. TRX
+  `.buk/test-results/d287979ffbb7415f8e51cc8ccbdf76be/k3nig_NULLPTRXDE_2026-10-13_06_55_25_net10.0.trx`;
+  wrapper exit 0 at 06:55:49 +04:00. The frozen final records check and clean pushed
+  identity are bound in the READY BUDGET-DELTA event and ignored final proof report.
+
+Every run froze all tracked files until both harness and wrapper returned. G5W/G5A
+used heavy Slots1 with DOTNET_PROCESSOR_COUNT and BUK_VERIFY absent; grants/numeric/check
+used ordinary heavy slots with processor count 2 and BUK_VERIFY absent. The wrapper
+kept MSBUILDDISABLENODEREUSE=1. No full suite, S3, publication, second rebase, native
+authority or Meta change ran. No timing gain or FRONT-abort attribution is claimed.
+
+`source-qualified.json` records 8,558 tracked proof paths before G5A/G5N/G5S; every
+hash remained equal through that qualification, including all 300 compiler/Std
+source/registration paths. IL compiler and its test-directory copy both SHA256
+`a8ab1adb349e8ad8c990a0c6ba3c7716c0b5e38c37418e59cab8abf8eea32bac`;
+test assembly `2f4cafeb3a945a29d0002d46a758a5e95ea4da5dd1ac398cbca274f2e2dd56e6`.
+Final provenance versions subsequent record-only changes separately. Historic e7
+563/API, 1,579 native, 4,819 corpus and r3 clearance remain exact-source history;
+they do not substitute for this new delta's G5 proof or its fresh independent review.

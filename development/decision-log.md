@@ -70,7 +70,8 @@ waits use the actual request Workers inside existing measurement. Source-free
 preparation passes that owner explicitly; retained selection inputs pair table and
 request budget, while computed inputs have no gate or budget. Process memo tables
 retain no request budget. Keys, capacities, work, authority and gate publication/
-cleanup remain with their existing owners. Qualification is open in BUDGET-DELTA.
+cleanup remain with their existing owners. The BUDGET-DELTA member matrix records
+scoped runtime, neighbor and numeric qualification; fresh independent review remains pending.
 
 ## 2026-10-09: compiler performance plan (COMPILER-PERF-PLAN-001)
 
