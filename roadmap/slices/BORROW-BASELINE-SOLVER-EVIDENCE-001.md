@@ -29,6 +29,14 @@ forwarded, export-checked access producers; they do not inject a raw input into
 a production admission. The existing Paranoid admission remains an independent
 prerequisite for attributing a produced unsafe shape to an accepted program.
 
+Executed provisionally: 146/146 settled raw/DenseParity/experiment focus;
+complete phase recorder repair replayed only the eight changed experiments,
+8/8. Member check passed. C05/C20 unsafe production reach remains unresolved;
+the materialized callable-local sibling independently reports CodegenReady
+MIR051. Exact execution trees/images and every open predicate are retained in
+the member assessment; no source-level unsoundness or unreachability clearance
+is inferred from a passing probe test.
+
 Owners: [borrow solver](../../compiler/borrow-solver.md),
 [borrowing](../../language/borrowing.md),
 [final plan](../borrow-final-plan.md),

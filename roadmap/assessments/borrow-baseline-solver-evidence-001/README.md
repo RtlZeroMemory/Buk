@@ -49,5 +49,10 @@ materialized-local sibling independently reaches SemanticGeneric then reports
 the actual CodegenReady invariant **MIR051**; this is an internal-error
 observation, not evidence for the unsupported direct-field call.
 
-Member check: pending the final evidence/document checkpoint. INT owns final
-affected tests, post-performance re-anchoring, review, S3 and publication.
+Member `pwsh ./tools/buk.ps1 check` **passed** at documentation/evidence
+checkpoint `b87ce39d`: truth, formatting, architecture, 33/33 harness
+architecture-gate tests, ten tracked locks, scalars and diff. Its authentic
+log/TRX and checked identity are retained in the consumer packet. A local
+evidence `.gitattributes` preserves authentic line-ending bytes through Git.
+INT owns final affected tests, post-performance re-anchoring, review, S3 and
+publication; no member ready PR or final baseline is claimed.

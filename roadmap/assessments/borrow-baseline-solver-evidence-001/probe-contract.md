@@ -18,10 +18,13 @@ the source hash. They use route `raw-contract`; C04 outcome is `throw`, not a
 source rejection. DenseParity case IDs are `relations/1` through
 `relations/100` in its dedicated fixture, and all 19 mutation names are stable.
 
-Production case IDs are their ordinal fixture paths in
-`tests/fixtures/borrow-baseline/`. Raw UTF-8 source hashes and declared package
-dependencies are retained; CENSUS's discovery owner supplies canonical file
-input identities including its library closure. The exact method is
+Production case IDs are `solver-evidence/production/<name>` test-method cases.
+Their input/source hash follows the current CENSUS method contract: the exact
+owning F# source hash. Each header additionally binds the theory argument,
+fixture path/raw UTF-8 hash, declared Std.Kernel dependency and loader oracle.
+The committed execution tree pins the unchanged library source closure.
+Standalone file-case projection, if desired, remains with CENSUS's existing
+discovery owner; no discovery hash is fabricated here. The exact method is
 `Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain
 actual phase and solve facts`, variant `name`. It retains
 `.buk/borrow-baseline-solver/experiments/<name>.txt`, containing
