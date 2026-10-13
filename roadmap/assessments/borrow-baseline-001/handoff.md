@@ -194,5 +194,41 @@ L8 belongs to ORACLE; no L6b heavy GO exists yet. Current ownership remains.
 No more heavy command is authorized without a new GO. No Sprint2 repairs,
 full suite, `build -Full`, S3, landing or publication are authorized here.
 
+L6b GO subsequently authorized the exact sequence above. Format first failed
+at `767c1c40`, retaining the partial ReplayTests format as `4ea735df`/tree
+`c52f86b6`; its ordinary build reported13 parser errors. Isolating the argument
+did not fix the cause; that hypothesis is `42c6ab44`/tree `90de11a8`, with14
+cascading offside errors. Phase/line facts and existing helpers established the
+multiline `File.WriteAllText` call's zero-indented closing parenthesis as the
+cause. Restoring the existing call shape formatted/compiled cleanly. Failed
+builds removed the test assembly; unavailable after-images remain explicit,
+without substitution from later successful bytes.
+
+Actual execution source `3373f8b61e7397c69838cee9927aba09964622ab`, tree
+`90543955c19baebacf952841b2bfc098fcd51daa`, passed18/18 with0 skipped.
+Native collection integrity passed; actual replay failed:25/9ok/16failed,
+7WC/7ICE/1FR/1WD. Production/source boundaries agree. Compiler aggregate is
+`c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c`,
+test assembly `2b7a3efe870cba94d52799d6d5fa93ac585a67018bcdd9a4cee74039c0fd671a`,
+replay driver `4104860671460fc95fd7eb6068443acb15f3911c5395a832a25c098b11443357`.
+Old packet SHA `7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d`
+stays permanent; new results are in `replay-l6b-results.json`, with68 retained
+artifact hashes before check. Actual package stage remains a route, and Join(a)
+summary/publication/every-failure-path facts remain absent and canonically owned
+as named above. Candidate SEM174 and p-let SEM149+SEM174 debt remain unchanged.
+
+The first `harness-test` failed only the representative affinity check: the
+optional canonical-document rule added CategoryLedger while infrastructure
+paths retained their canonical `noTests/harness-test`. Removing that rule at
+`222220524b992096c606489843fc81319c2d87d9`, tree
+`e1c441c38264c6cb115de519d516410be1e1a52c`, preserved selection owner/fixture and
+required member mappings. The compiler-free retry passed including71
+architecture rejection cases; one existing file-symlink fixture skipped for
+missing Administrator privilege. No real publication/S3 or compiler benchmark
+was executed by its isolated synthetic fixture routes. No18/25 repeat occurred.
+Check of the retained evidence is next under the current L6b lease; no release
+or READY disposition is claimed yet. Original observation/source/image tuples
+stay immutable when artifact-only candidate commits are added.
+
 Post-performance integration still owns authoritative reconciliation, final
 `test -Affected`, Tier C independent reviews, S3 and the final candidate.

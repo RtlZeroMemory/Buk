@@ -75,6 +75,17 @@ post-consumption mutations cover altered/deleted tags, substituted counts and
 facts, and attempted closure; open and proper programme ejection remain valid.
 This source repair is unformatted, uncompiled and unexecuted, waiting L6b.
 
+L6b subsequently compiled the coherent multiline-call repair and passed18/18
+focused tests at `3373f8b6`/tree `90543955`. Complete25 collection is independently
+9ok/16failed; no failed replay closes. The authentic original packet is immutable;
+the new [L6b packet](../assessments/borrow-baseline-001/replay-l6b-results.json)
+retains every attempt and counted evidence. The compiler-free harness retry
+passed at `22222052`/tree `e1c441c3` after removal of an optional canonical-document
+affinity rule that conflicted with canonical documentation `noTests`. Selection
+owner, fixture and required member mappings remain intact. One existing
+file-symlink fixture lacked Administrator privilege and was skipped. Check
+over the retained artifacts remains pending; no18/25 repeat was needed.
+
 The provisional checkpoint requires compiled focused tests and `check` under
 coordinator host leases. Final re-anchoring, merged observations/counts,
 independent reviews, S3 and publication belong to post-performance integration.

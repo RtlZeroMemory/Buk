@@ -116,3 +116,25 @@ assert raw-fact/count refusal and failed closure. Valid open and programme-owned
 ejected rows remain accepted. The repair awaits L6b format/build/focused tests,
 compiler-free harness selftests and check; no execution or formal clearance is
 claimed for these source changes.
+
+L6b executed the repair at source `3373f8b61e7397c69838cee9927aba09964622ab`,
+tree `90543955c19baebacf952841b2bfc098fcd51daa`:18/18 focused tests passed.
+Its fixed25 collection reports integrity passed and independently failed replay,
+9ok/16failed (7WC,7ICE,1FR,1WD), with stable production/source identities.
+The original failed harness1/0/1 and raw evidence remain immutable. The new
+[L6b packet](replay-l6b-results.json) retains all parser/format/build attempts,
+the counted TRX, raw25 outcomes and exact before/after images. Two parser
+hypotheses failed; the coherent fix restored the existing strict-indentation
+shape of the multiline helper call. No source/header/oracle/verdict was changed.
+
+The first harness selftest failed because an optional rule narrowed canonical
+documents to the member category, conflicting with documentation `noTests`.
+Infrastructure paths themselves retained their canonical `noTests/harness-test`;
+the initial broad-path shorthand was inaccurate. Removing only that optional
+document rule preserved the selection owner, fixture and required census/probe/
+test/tool rules. The retry passed at `222220524b992096c606489843fc81319c2d87d9`,
+tree `e1c441c38264c6cb115de519d516410be1e1a52c`, including71 architecture
+rejection cases. One existing file-symlink fixture was skipped because
+Administrator privilege was unavailable. The18 tests/native25 were not repeated.
+Check over the retained evidence is the remaining L6b step. These results prove
+collection/consumer integrity; all failed replay and Join(a) owner-fact gaps stay open.
