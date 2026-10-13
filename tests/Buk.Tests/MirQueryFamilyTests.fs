@@ -26,6 +26,29 @@ open Xunit
 module internal MirFamilyRun =
     let private maximum = 100000000
 
+    // Every MIR oracle gets independently fresh observed HIR, including source descriptors.
+    // The binder executor starts empty and is released before MIR; its products never warm.
+    let private freshBound source =
+        let binder = QueryExecutor(retained = true)
+        binder.BeginRequest()
+        let context = Helpers.semanticContext ()
+
+        let reuse: BodyReuseInputs =
+            { Queries = binder
+              Cancellation = CancellationToken.None
+              Package = "mir-family-tests"
+              Environment = "fresh-observed-hir" }
+
+        try
+            Assert.Equal(0L, binder.Statistics().CacheHits)
+
+            Helpers.parse source
+            |> Binding.bindPackageModuleObserving (fun _ _ -> ()) (Some reuse) "" None context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+        finally
+            binder.Release()
+
     /// The outcome of one request: the admitted body or its rejection, the request's work, and the
     /// Verified(function) computes (all, and the transient ones).
     type Outcome =
@@ -39,10 +62,10 @@ module internal MirFamilyRun =
             Contracts: int64
         }
 
-    let compile (queries: QueryExecutor) policy (source: string) =
-        let bound = Helpers.bind source |> Helpers.get
+    let compileWithHir rewrite (queries: QueryExecutor) policy (source: string) =
+        let bound = freshBound source
         let builtins = Helpers.builtins bound.Module.Context
-        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let hir = Hir.lower bound |> rewrite |> Hir.verify builtins |> Helpers.get
         let mutable verified = 0L
         let mutable transient = 0L
         let mutable lowered = 0L
@@ -101,10 +124,12 @@ module internal MirFamilyRun =
           Lowered = lowered
           Contracts = contracts }
 
+    let compile queries policy source = compileWithHir id queries policy source
+
     /// One request that compiles `source` to CodegenReady through `chain` (MirPhaseChain) under
     /// `policy`: the admitted body or its rejection, the request's work, and every family count.
     let ready (queries: QueryExecutor) policy chain (source: string) =
-        let bound = Helpers.bind source |> Helpers.get
+        let bound = freshBound source
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
         let counts = Collections.Generic.Dictionary<string, int64>()
@@ -164,8 +189,71 @@ module internal MirFamilyRun =
         let retained = QueryExecutor(retained = true)
         let first = compile retained policy original
         let reused = compile retained policy edited
-        let clean = compile (QueryExecutor()) policy edited
+        let clean = compile (QueryExecutor(retained = true)) policy edited
         first, reused, clean
+
+[<Trait("Slice", "mir")>]
+type MirLoweredIdentityProductTests() =
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``actual MirLowered recommits shifted source and HIR locals against new empty retained MIR``() =
+        let original =
+            "module Main; func Earlier(): i32 { return 0; } func Stay(): i32 { let kept = 42; return kept; } export func Main(): i32 { return Stay(); }"
+
+        let edited =
+            original.Replace("return 0;", "let first = 0; let second = 1; _ = first; _ = second; return 0;")
+
+        let retained = QueryExecutor(retained = true)
+        let first = MirFamilyRun.compile retained Production original
+        let reused = MirFamilyRun.compile retained Production edited
+        let freshExecutor = QueryExecutor(retained = true)
+        Assert.Equal(0L, freshExecutor.Statistics().CacheHits)
+        let fresh = MirFamilyRun.compile freshExecutor Production edited
+        Assert.True(Result.isOk first.Body && Result.isOk reused.Body && Result.isOk fresh.Body)
+        Assert.Equal(1L, reused.Lowered)
+        Assert.Equal(3L, fresh.Lowered)
+        Assert.Equal<Map<string, int64>>(fresh.Work, reused.Work)
+        Assert.Equal(Pipeline.fingerprint (Helpers.get fresh.Body), Pipeline.fingerprint (Helpers.get reused.Body))
+        Assert.Contains(retained.Records(), fun row -> row.Key.StartsWith("MirLowered:", StringComparison.Ordinal))
+        retained.Release()
+        freshExecutor.Release()
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``actual MirLowered rejects a changed HIR to MIR numbering relation``() =
+        let source =
+            "module Main; func Value(first: i32, second: i32): i32 { return first; } export func Main(): i32 { return Value(42, 0); }"
+
+        let swap (program: HirProgram) =
+            let target = program.Bodies |> List.find (fun body -> body.Name = "Value")
+            let first, second = target.Parameters[0].LocalId, target.Parameters[1].LocalId
+
+            let mapping =
+                { BoundRewrite.identity with
+                    Local =
+                        fun identity ->
+                            if identity = first then second
+                            elif identity = second then first
+                            else identity }
+
+            { program with
+                Bodies =
+                    program.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = target.FunctionId then
+                            HirIdentityRewrite.body mapping body
+                        else
+                            body) }
+
+        let retained = QueryExecutor(retained = true)
+        let first = MirFamilyRun.compile retained Production source
+        let reused = MirFamilyRun.compileWithHir swap retained Production source
+        let freshExecutor = QueryExecutor(retained = true)
+        let fresh = MirFamilyRun.compileWithHir swap freshExecutor Production source
+        Assert.True(Result.isOk first.Body && Result.isOk reused.Body && Result.isOk fresh.Body)
+        Assert.Equal(1L, reused.Lowered)
+        Assert.Equal<Map<string, int64>>(fresh.Work, reused.Work)
+        Assert.Equal(Pipeline.fingerprint (Helpers.get fresh.Body), Pipeline.fingerprint (Helpers.get reused.Body))
+        retained.Release()
+        freshExecutor.Release()
 
 [<Trait("Slice", "mir")>]
 type MirQueryFamilyTests() =
