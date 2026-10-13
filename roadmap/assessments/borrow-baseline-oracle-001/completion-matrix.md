@@ -20,13 +20,31 @@ each linked immutable packet.
 | [H08-window-001](evidence/H08-window-001/index.json) | normal e50976d8a2481cdebbebdf5c74aa2505ea6c694b / d1d8d870726e2179554c5534cc149af3eedb3b09 | Failed before control commit/build/native. Normal1/1, two-mode SEM202; separate audit establishes exact restoration without rewriting raw failure flags. |
 | [H08-window-002](evidence/H08-window-002/index.json) | control32f9f51e090aec560c1cbb24996497803f90f80b / 6a8073c005ba31357008d3dc82c36ceebb5af3ad; restored b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4 / accabeeae7251ab5708a5b9117e3b4a6c565abea | Control1/1 with actual42/221/four ordered objects and distinct compiler image; normal1/1 two-mode SEM202. Actual restored tree/project/source/image equal before. |
 | [Historical native supplement](evidence/historical-native-001/index.json) | Original L2/L5 tuples above | Compiler-free retention of94 matching raw-native object copies and47 original executables, validated against actual original link argument order. Zero new executions; no source-inventory order reconstruction. |
+| [Originals-001](evidence/originals-001/index.json) | 34a0340258aa860b07947c6bf5c9935a1b6e1fdc / 06aed2ecbf10185bab15ec256209eb98f452f1fa | Exact2/2/0/0 original c1/c3 theory rows; four native observations/eight actual main/Kernel ordered object copies. Check33/33, ten current locks, stable source/image tuple. Existing observeSource captures genuine generated main/manifest/LLVM and plan/start/completion. Exits stay record-only. |
+| [Original byte witness](evidence/originals-byte-witness-001/index.json) | Originals-001 executed tuple above | Compiler-free copies of four already-recorded executables and32 matching loaded runtime images. No new execution or new tuple. |
 
-Remaining mandatory local metadata gap: O20/O21 need actual canonical plan/start
-order and authentic generated input retention. This is REPAIR of the existing
-original-record route, with the current observer and observeSource helper; it
-adds no language/runtime mechanism. Prepared exact two original theory rows await
-a host lease. Their exits remain record-only, C33 remains contract-unsound, and
-no unchanged passing rows are requested. Region applicability/final acceptance,
+O20/O21's metadata REPAIR passed on the exact Originals-001 tuple. The original
+c1 ordinary42/non-detection, c3 ordinaryC0000005 and both oracle125 plus exact
+marker are actual record-only outcomes; C33 remains contract-unsound. No fixture,
+classification, outcome golden or compiler verdict changed.
+
+The [raw committed-blob audit](evidence/retention-audit-002/index.json) matches all
+1,774 unique files declared by17 retained packets at actual committed tree
+ea90e96123afff7223827c2d6a5c03a571a0adf7, including every packet index. It reads
+raw `git cat-file blob` streams and compares their SHA256 with original declared
+and working-byte hashes. Scoped retention records preserve the exact
+[25 H08-window-002 additions](evidence/H08-git-retention-001/index.json) and
+[four H08-window-001 additions](evidence/H08-git-retention-002/index.json) omitted
+by the existing `artifacts/` ignore rule. The first audit's genuine failure stays
+immutable; no old execution/index bytes were replaced or repinned.
+
+Current status remains IMPLEMENTED while independent consultation checks two
+runtime-test adequacy questions: the final-exit Scratch rows do not yet isolate
+lexical end from function-terminal fallback, and the allocation-free balance
+fact does not execute a nonzero root outstanding count. These are possible
+existing-owner evidence repairs, not confirmed implementation defects; no new
+primitive or faulty compiler seam is proposed. Source changes and execution await
+the concrete coordinated repair brief/lease. Region applicability/final acceptance,
 INT consumer adoption, measurements and external SOLVER/PR78 evidence retain
 their named boundaries below.
 
@@ -43,30 +61,30 @@ their named boundaries below.
 | O09 | duplicate/unknown/provider/context injections | IMPLEMENTED | L5-001 duplicate/unknown rows passed exact marker/exit assertions. Retained PRJ002/PRJ032/SEM207 array attempts prove no guard reach. L8-001 four Shared routes stopped at SEM354, offset474+26. Prepared bound Shared Cell Get view and its fixed-array field before AsSpan avoids a computed array/copy; Release uses existing freeShared/authentication/reclaim. L8-002 four variants passed paired103 with complete native/source/dependency identity witnesses; no admission weakened. |
 | O10 | growth move/prefix/read/write old | IMPLEMENTED | L2-001 native move/prefix matrix and multiple-growth Scratch rows passed; L5-001 old-write row passed exact marker/exit assertion with authentic native pins. |
 | O11 | same/shrink/null/zero resize | IMPLEMENTED | L2-001 four nonnull moving-resize sizes passed. L8-001 null fixture stopped at SEM196, offset111+90, on falsely restricted effects. Prepared extern removes those claims and uses a bound Shared Cell view and its fixed-array field for real captured System resize/reclaim with root count check. L8-002 null case passed paired42 with actual provider calls/root count intact and complete object identities. |
-| O12 | fall-through/nested lexical Scratch | IMPLEMENTED | L2-001 paired exit rows passed with TRX/source-image tuple; per-program native identities were absent. Ordered source/dependency identity repair prepared; L8-001 empty-JSON attempt preserved; L8-002 passed with complete canonical ordered portable pins. |
-| O13 | break/continue/reentry/capacity/alignment | IMPLEMENTED | L2-001 exit/bounds/alignment rows passed. Bounds/alignment observations pinned only root object despite actual dependency object; original bytes unchanged. L8-001 empty-JSON attempt preserved; all affected L8-002 rows passed with canonical ordered portable pins. |
+| O12 | fall-through/nested lexical Scratch | IMPLEMENTED | L2-001 paired final-exit rows passed with TRX/source-image tuple; per-program native identities were absent. L8-001 empty-JSON attempt preserved; L8-002 passed with complete canonical ordered portable pins. Preliminary adequacy consultation checks a same-function post-lexical-end observation so terminal fallback cannot mask the MirStorageDead hook; no such execution is claimed yet. |
+| O13 | break/continue/reentry/capacity/alignment | IMPLEMENTED | L2-001 final-exit/bounds/alignment rows passed. Bounds/alignment observations pinned only root object despite actual dependency object; original bytes unchanged. L8-001 empty-JSON attempt preserved; all affected L8-002 rows passed with canonical ordered portable pins. Post-break/continue observation before function-terminal fallback is under the same preliminary adequacy consultation as O12. |
 | O14 | return-local vs caller-owned region | IMPLEMENTED | L2-001 paired local return/caller-owned rows passed with TRX/source-image tuple; per-program native identities were absent. Helper repair prepared; L8-001 empty-JSON attempt preserved; L8-002 passed with complete canonical ordered portable pins. |
 | O15 | typed fail/catch/unarmed initializer | IMPLEMENTED | L2-001 corresponding exit rows passed with O12's missing-pin provenance. Repair prepared; L8-001 empty-JSON attempt preserved; L8-002 passed with complete canonical ordered portable pins. |
 | O16 | controlled panic/capacity conversion | IMPLEMENTED | L2-001 corresponding controlled Panic rows passed with O12's missing-pin provenance. Repair prepared; L8-001 empty-JSON attempt preserved; L8-002 passed with complete canonical ordered portable pins. |
 | O17 | trap/kill/timeout/fatal limits | IMPLEMENTED | L2-001 paired Scratch trap103 passed; authentic observation pins only root while dependency exists. L8-001 empty JSON preserved; L8-002 passed with complete ordered portable pins. Kill/timeout/fatal exhaustion have no sweep guarantee and are not executions claimed here. |
 | O18 | mandatory same-owner reservation/end | QUESTION | L2-001 emitted owner LLVM retained. L5-001 same-owner parent/end42, returned creator221 and tightened stale-write125+marker passed with authentic pins; bounded final review acceptance remains open, no Arena waiver. |
 | O19 | region children/siblings/reentry | IMPLEMENTED | L2-001 authentic parent/child/sibling/reentry fixture passed; no Arena reset/rewind API claim. |
-| O20 | original c1 | IMPLEMENTED | L2-001 source/outcomes retained; L5-001 records actual paired ordinary42/non-detection and oracle125+marker with explicit classifications and both object hashes. Old dependency order is sorted inventory, not real launch proof. Existing-helper input/ordered-owner repair prepared; exact original theory replay required. C33 stays contract-unsound. |
-| O21 | original c3 | IMPLEMENTED | L2-001 aborted oracle sibling retained; L5-001 records actual ordinary C0000005 and oracle125+marker with classifications and both object hashes. Old dependency order is sorted inventory, not real launch proof. Same bounded original theory replay required; no guessed outcome golden or C33 safety claim. |
+| O20 | original c1 | IMPLEMENTED | L2-001 source/outcomes retained; L5-001 records actual paired ordinary42/non-detection and oracle125+marker with classifications and both object hashes. Old dependency order remains sorted inventory, not launch proof. Originals-001 exact2 theory replay passed with actual c1 ordinary42 and oracle125+marker, genuine generated main/manifest/LLVM, actual canonical plan/start/completion and two ordered main/Kernel objects per mode. C33 stays contract-unsound; no outcome golden added. |
+| O21 | original c3 | IMPLEMENTED | L2-001 aborted oracle sibling retained; L5-001 actual ordinary C0000005 and oracle125+marker retain old inventory-only order. Originals-001 records the same actual pair with classification and full generated-input/canonical-link/eight-object-packet proof on its own tuple. No guessed outcome golden or C33 safety claim. |
 | O22 | safe claim neighbors | IMPLEMENTED | L2-001 stable-backed c1-safe row passed in both modes with missing per-program identities; L8-001 empty JSON preserved; L8-002 paired42 passed with complete ordered pins. Original g10b corpus evidence is separate, no executed inner-region neighbor claim. |
 | O23 | all corpus/matrix/source-deleted activation | IMPLEMENTED | One policy/key/anchor contract; private shared patch pending INT adoption and execution. |
 | O24 | normal/oracle/control/cache/host/prepared | IMPLEMENTED | L2-001 actual source-deleted/prepared anchors and mixed-mode refusal remain original-tuple proof. L8-002 normal/oracle/warm/normal passed with canonical order and distinct receipt reuse. H08-window-002 distinct control/normal restoration passed on its own tuples. Compile-host/INT consumer and actual PR78 refresh remain external dependencies. |
-| O25 | logical balance/reclaim/suite budgets | QUESTION | L2-001 leak-before-sweep, paired Shared/Weak/closure and exit125 marker collision passed. Balance row had no program pins; closure pinned only root while dependency exists. L8-001 empty JSON preserved; L8-002 balance/closure rows passed with canonical ordered pins; original records unchanged. Aggregate leak baseline research and post-performance timing/memory remain open. |
+| O25 | logical balance/reclaim/suite budgets | QUESTION | L2-001 allocation-free balanced startup/text-order fact, paired Shared/Weak/closure and exit125 marker collision passed. Balance row had no program pins; closure pinned only root while dependency exists. L8-001 empty JSON preserved; L8-002 balance/closure rows passed with canonical ordered pins. No actual nonzero-count logical leak/precedence execution is established by that allocation-free fact; a bounded existing-owner fixture is under preliminary consultation. Aggregate leak baseline research and post-performance timing/memory remain open. |
 
 | Preparation ID | Disposition | Owning evidence / remaining acceptance |
 | --- | --- | --- |
 | R1 | IMPLEMENTED | LlvmStorage native allocation/retire/moving-resize owner; L2/L5 owner controls passed. L8-002 completed null-resize and native identities; L8c affected metadata replay passed with actual paired outcomes and complete ordered objects. Final qualification remains dependent. |
-| R2 | IMPLEMENTED | LlvmValues/Functions/Terminators actual Scratch entry/end hooks; L2 exit/boundary controls and L8-002 complete ordered identity replay passed. Historical incomplete pins remain explicit. |
+| R2 | IMPLEMENTED | LlvmValues/Functions/Terminators actual Scratch entry/end hooks; L2 final-exit/boundary controls and L8-002 complete ordered identity replay passed. Historical incomplete pins remain explicit. O12/O13's lexical-hook isolation question is under preliminary test-adequacy consultation. |
 | R3 | QUESTION | O18/O19 exact emitted parent/child mechanism; Arena unavailable and final review acceptance pending. |
 | R4 | IMPLEMENTED | BuildRequest/Abi single policy with driver/memo/executable identity and native anchors. |
 | R5 | IMPLEMENTED | Three required positive controls executed on their authentic distinct tuples: raw free/read42/221 with original-owner object supplement, c1 escaped42/125+marker with L8-003/L8c connected LLVM/layout proof, H08-window-002 distinct-image42/221 plus exact normal image/source restoration and two-mode SEM202. Final qualification remains dependent. |
 | R6 | IMPLEMENTED | O01–O25 matrix and raw/source/native tests; remaining execution explicit. |
-| R7 | IMPLEMENTED | Tracked original c1/c3 L5 observations retain reconstruction provenance and real outcomes; old source-object order is inventory-only, with bounded exact two-row owner replay required. c1 read-through L8-003/L8c is a separate caught control. Original probes remain record-only and C33 remains contract-unsound. |
+| R7 | IMPLEMENTED | Original c1/c3 L5 observations retain reconstruction provenance/real outcomes and inventory-only order. Exact Originals-0012/2 replay passed using existing observeSource with actual generated-input/LLVM/manifest, canonical plan/start/completion, eight ordered object copies and separate four-executable/32-image byte witness. c1 read-through L8-003/L8c remains a separate caught control. Original probes stay record-only and C33 remains contract-unsound. |
 | R8 | QUESTION | SOLVER owns 19 live / 8 production-dead field inventory; member does not duplicate it. |
 | R9 | QUESTION | SOLVER owns DenseParity sensitivity/goldens; independent member evidence required. |
 | R10 | QUESTION | SOLVER owns raw C04/C05/C06/C07/C09 current-behavior regression evidence. |
