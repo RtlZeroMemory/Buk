@@ -2,8 +2,8 @@
 
 Member [BORROW-BASELINE-ORACLE-001](../../slices/BORROW-BASELINE-ORACLE-001.md)
 of BORROW-BASELINE-001. Base: `f542889c50698bcf42873b74bb2dd5ba39918eeb`.
-Current status: IMPLEMENTED, bounded attempts retained and L8 repair prepared;
-waiting for its host lease. No READY or final clearance.
+Current status: IMPLEMENTED, bounded local acceptance repairs and L8c check passed;
+waiting for the separate H08 control/ordinary restoration lease. No READY or final clearance.
 
 The production owner remains `src/Buk.Backend.Llvm/LlvmStorage.fs`. Oracle mode
 allocates a retained physical block with metadata outside usable bytes, two front
@@ -278,7 +278,35 @@ scope fact whose portable producer changed. Actual prior evidence has42
 empty-order program snapshots and10 nonempty O09/O11 snapshots in L8-002, plus
 two nonempty c1 snapshots in L8-003. Those bytes remain on their original tuples.
 The twenty unaffected passing rows are carried only as explicit historical
-coverage. No formatter/build/replay/check has run for this new repair.
+coverage. That successor executed as the separately retained L8c attempt below.
+
+The [L8c affected seven](evidence/L8-004/index.json) ran at formatted source
+`9cc804d57a5fd9f1a3c227c33df5d6f7175df023`, actual tree
+`8c15655781ac163cc5c0d608e89d77f66f65f7ee`. Ordinary incremental build passed with
+zero warnings/errors. Actual TRX counted7 attempted,7 passed,0 failed,0 skipped;
+the four method row counts were4/1/1/1 and source/image identities remained stable.
+Compiler composite SHA256 was
+`d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305`,
+test assembly `5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf`
+and driver `2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df`.
+Twelve actual native observations retained36 ordered main/dependency/FFI object
+copies, all matching their original hashes. Four O09 variants returned paired103,
+O11 null resize paired42, and c1 ordinary42/stdout `00000028` versus oracle125/
+stdout `dddddddd` plus the exact standalone violation marker. The emitted c1
+layout and connected producer/store/load/call witness remain in the packet.
+Actual native plans now contain typed Kind/InputIds in canonical order. Six scope
+link object copies accompany the scope proof; that fact executes no native source
+program and its synthetic group/whole-archive/quoted/duplicate roundtrip checks
+remain distinct from observed plans.
+
+The [guarded L8c check](evidence/L8-004/check.json) passed exit0 with stable
+source/image identities. Actual gates passed truth, format, architecture,
+33/33 architecture tests, all10 tracked locks, scalars and diff-check. The guard
+retains the20 unaffected historical passing rows on their L8-002 tuple; it makes
+no27/27 claim at the L8c source. The earlier failed check and all attempted source,
+build and focus packets remain unchanged. L8c is released. H08 remains an
+unexecuted distinct compiler-image control and guaranteed ordinary restoration
+window; post-performance refresh and final qualification remain dependent.
 
 Executed successful evidence includes raw free/read 42 versus221, native same-owner
 region/end 42 and ended creator221, region stale-write125 with the exact marker,
