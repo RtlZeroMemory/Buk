@@ -142,7 +142,7 @@ module internal AwaitFacts =
             let builtins = Helpers.builtins semantic.Context
 
             let instantiated =
-                MirTransforms.instantiateWithWork ignore builtins semantic |> Helpers.get
+                MirTransforms.instantiateWithWork ignore None builtins semantic |> Helpers.get
 
             let (specialized: UncheckedMir, conflicts), resolved =
                 MirTransforms.prepareSpecializationWithWork ignore builtins instantiated
@@ -218,6 +218,7 @@ module internal AwaitFacts =
         let materialized, _, _, _ =
             MirMaterialization.materializeFunctionsWithWork
                 ignore
+                None
                 builtins
                 constantFailures
                 false
@@ -351,7 +352,7 @@ module internal AwaitFacts =
                 let semantic: UncheckedMir = captured.Value.Value
                 let builtins = Helpers.builtins semantic.Context
 
-                let instantiated = MirTransforms.instantiateWithWork ignore builtins semantic
+                let instantiated = MirTransforms.instantiateWithWork ignore None builtins semantic
 
                 let primitive =
                     instantiated

@@ -143,7 +143,7 @@ module internal PrimitiveOrigins =
                 MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)
 
             let raw =
-                MirTransforms.instantiateWithWork ignore builtins produced.Body
+                MirTransforms.instantiateWithWork ignore None builtins produced.Body
                 |> Result.bind (MirTransforms.prepareSpecializationWithWork ignore builtins)
                 |> Result.map (fst >> fst)
                 |> function
@@ -357,7 +357,7 @@ module internal PlanEquality =
                 (MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)).Body
 
             let specialized =
-                MirTransforms.instantiateWithWork ignore builtins generic
+                MirTransforms.instantiateWithWork ignore None builtins generic
                 |> Result.bind (MirTransforms.prepareSpecializationWithWork ignore builtins)
                 |> Result.map (fst >> fst)
                 |> function
@@ -396,7 +396,7 @@ module internal PlanEquality =
                 (MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)).Body
 
             let instantiated, specialized =
-                MirTransforms.instantiateWithWork ignore builtins generic
+                MirTransforms.instantiateWithWork ignore None builtins generic
                 |> Result.bind (fun instantiated ->
                     MirTransforms.prepareSpecializationWithWork ignore builtins instantiated
                     |> Result.map (fun ((specialized, _), _) -> instantiated, specialized))
@@ -510,7 +510,7 @@ module internal PlannedUses =
                 MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)
 
             let instantiated =
-                MirTransforms.instantiateWithWork ignore builtins produced.Body
+                MirTransforms.instantiateWithWork ignore None builtins produced.Body
                 |> function
                     | Ok body -> body
                     | Error problem -> failwithf "%s: %s" path problem

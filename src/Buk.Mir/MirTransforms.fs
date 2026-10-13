@@ -1147,7 +1147,14 @@ module internal MirTransforms =
 
         Set.ofSeq seen
 
-    let instantiateWithWork (checkWork: unit -> unit) builtins (semantic: UncheckedMir) =
+    let instantiateWithWork
+        (checkWork: unit -> unit)
+        // Some on the request's mir-work route: eligible applications may materialize
+        // speculatively at the request's job width (PERF-PARALLEL-001 T5.3).
+        (dispatchWork: MirWork option)
+        builtins
+        (semantic: UncheckedMir)
+        =
         let generic = withoutArgumentWindows checkWork builtins semantic
         let constantFailures = ResizeArray<Diagnostic>()
 
@@ -1171,6 +1178,7 @@ module internal MirTransforms =
         let functions, internedTypeApplications, internedStructuralTypes, context =
             materializeExtendedFunctionsWithWork
                 checkWork
+                dispatchWork
                 builtins
                 constantFailures
                 true

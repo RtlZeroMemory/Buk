@@ -409,7 +409,7 @@ module internal MirAdmission =
             |> Result.bind (fun (_, derivationRejections) ->
 
                 MirWork.segment recorder (ProgramWork "instantiate") (fun () ->
-                    MirTransforms.instantiateWithWork work.Check builtins body)
+                    MirTransforms.instantiateWithWork work.Check (Some work) builtins body)
                 |> Result.mapError InvariantViolation
                 |> Result.bind (fun instantiated ->
                     let authority = MirAuthority.afterInstantiation authority instantiated
@@ -666,6 +666,7 @@ module internal MirAdmission =
         let materialized, _, _, _ =
             MirMaterialization.materializeFunctionsWithWork
                 checkWork
+                None
                 builtins
                 constantFailures
                 false
@@ -742,7 +743,7 @@ module internal MirAdmission =
                 let semantic =
                     boundaryConflicts checkWork _.Suspensions builtins authority.ContractStates source
 
-                MirTransforms.instantiateWithWork checkWork builtins source
+                MirTransforms.instantiateWithWork checkWork None builtins source
                 |> Result.mapError InvariantViolation
                 |> Result.map (fun instantiated ->
                     createBody (builtins, MirAuthority.afterInstantiation authority instantiated, instantiated, facts))

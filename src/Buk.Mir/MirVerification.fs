@@ -241,6 +241,7 @@ module internal MirVerification =
                     let applications, internedApplications, _, _ =
                         materializeFunctionsWithWork
                             checkWork
+                            None
                             builtins
                             constantFailures
                             false

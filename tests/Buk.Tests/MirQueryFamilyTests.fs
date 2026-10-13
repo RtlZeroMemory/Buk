@@ -992,6 +992,63 @@ entry = \"src/main.buk\"
             Assert.True(speculative >= 1L, $"no speculative verification was consumed at jobs {jobs}")
 
     [<Fact; Trait("Category", "MirFamily")>]
+    member _.``instantiation materializes speculatively and stays exact at every job width``() =
+        // T5.3 (PAR.4): eligible applications materialize against private state forks;
+        // an outcome that interned nothing is validated at its canonical point (R78
+        // receipt, charges replayed in the schedule's order), anything that allocated or
+        // interned is discarded and materialized serially. The instantiated body - dense
+        // IDs included - and the charged work are the serial ones at jobs 1/2/8.
+        let source =
+            "module Main; func Keep[T](take value: T): T { let kept = value; return kept; } func Pair[A, B](take first: A, take second: B): A { _ = second; return first; } func Plain(value: i32): i32 { return value * 2; } func PlainAgain(value: i32): i32 { return Plain(value) + 1; } export func Main(): i32 { return Keep(41) + Keep(1) + Pair(3, true) + PlainAgain(Keep(0)); }"
+
+        let run jobs =
+            let body, work, count =
+                MirFamilyRun.readyWithJobs jobs (QueryExecutor()) Production MirPhaseChain.ready source
+
+            Pipeline.value (Helpers.get body), work, count "functions-materialized-speculative"
+
+        let expectedBody, expectedWork, expectedSpeculative = run 1
+        Assert.Equal(0L, expectedSpeculative)
+
+        for jobs in [ 2; 8 ] do
+            let body, work, speculative = run jobs
+            Assert.Equal<UncheckedMir>(expectedBody, body)
+            Assert.Equal<Map<string, int64>>(expectedWork, work)
+            Assert.True(speculative >= 1L, $"no speculative materialization was consumed at jobs {jobs}")
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a deep generic instance chain materializes identically at every job width``() =
+        // T5.3 (PAR.4/PAR.7): a nested instance chain (each level's instance demands the
+        // next, near the instantiation-growth boundary the binder admits) materializes
+        // to the serial body and work at jobs 1/2/8; interning levels fall back serially
+        // in demand order, so no outcome depends on the job count.
+        let length = 40
+
+        let functions =
+            [ for index in 0 .. length - 1 ->
+                  if index = length - 1 then
+                      $"func G{index}[T](take value: T): T {{ return value; }}"
+                  else
+                      $"func G{index}[T](take value: T): T {{ return G{index + 1}(take value); }}" ]
+            |> String.concat " "
+
+        let source =
+            "module Main; " + functions + " export func Main(): i32 { return G0(42); }"
+
+        let run jobs =
+            let body, work, _ =
+                MirFamilyRun.readyWithJobs jobs (QueryExecutor()) Production MirPhaseChain.ready source
+
+            Pipeline.value (Helpers.get body), work
+
+        let expectedBody, expectedWork = run 1
+
+        for jobs in [ 2; 8 ] do
+            let body, work = run jobs
+            Assert.Equal<UncheckedMir>(expectedBody, body)
+            Assert.Equal<Map<string, int64>>(expectedWork, work)
+
+    [<Fact; Trait("Category", "MirFamily")>]
     member _.``a verification rejection is the canonical one at every job width``() =
         // T5.3 (PAR.2/PAR.7): a rejected body under dispatched verification reports the
         // serial first problem (DS1) for every job count, with the serial charged work:

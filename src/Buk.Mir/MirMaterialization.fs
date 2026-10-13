@@ -2111,6 +2111,10 @@ module internal MirMaterialization =
 
     let internal materializeFunctionsWithWork
         (checkWork: unit -> unit)
+        // The request's work transport when `checkWork` is its mir-work charge
+        // (PERF-PARALLEL-001 T5.3): eligible applications may materialize speculatively
+        // against private state forks at its job width. Other routes pass None.
+        (dispatchWork: MirWork option)
         builtins
         (constantFailures: ResizeArray<Diagnostic>)
         concreteOnly
@@ -3740,6 +3744,119 @@ module internal MirMaterialization =
                     // export check verifies the materialized body refines it.
                     Some materialized)
 
+        // One application's speculative materialization (PERF-PARALLEL-001 T5.3): a
+        // private state over catalog forks, snapshotted interned tables and identities,
+        // under the worker's charge and a private constant budget. Interning anything -
+        // a catalog write, a new application, a queued demand or a spent dense identity -
+        // marks the outcome for discard: allocation stays the serial schedule's alone in
+        // its canonical demand order, so accepted outcomes keep the serial bodies, dense
+        // IDs and work for every job count. (The T5.3 design's stable-key rounds would
+        // reassign dense IDs by sorted key; retaining demand order preserves the exact
+        // fingerprints and mirWork the proof matrix pins. Conformance-method interning
+        // measured ~8% of a synthetic instantiation's work and stays in this driver as
+        // an eligible application like any other.)
+        let speculateMaterialize
+            (worker: MirWork)
+            (application: MirFunctionApplication)
+            : FunctionMaterializationSpeculation =
+            let catalogFork, catalogWrote =
+                SemanticTypeCatalog.fork serialState.Catalog.SemanticCatalog
+
+            match TypeNormalization.fork catalogFork serialState.Catalog.Normalization with
+            | None -> invalidOp "a speculative materialization task met a live reconstruction"
+            | Some(stateFork, stateWrote) ->
+                let snapshotContext = serialState.Catalog.Context
+                let failures = ResizeArray<Diagnostic>()
+                let budget = Meta.constantBudget ()
+
+                let taskCatalog =
+                    { serialState.Catalog with
+                        Context = snapshotContext
+                        SemanticCatalog = catalogFork
+                        Normalization = stateFork
+                        ConstantIdentities = Dictionary(serialState.Catalog.ConstantIdentities)
+                        ConstantBudget = budget
+                        ConstantNormalizationRequests = 0L
+                        SubstitutionRequests = 0L
+                        ConstantFailures = failures
+                        InternedById = Dictionary(serialState.Catalog.InternedById)
+                        InternedByKey = Dictionary(serialState.Catalog.InternedByKey)
+                        InternedCallablesById = Dictionary(serialState.Catalog.InternedCallablesById)
+                        InternedCallablesByKey = Dictionary(serialState.Catalog.InternedCallablesByKey)
+                        InternedTuplesById = Dictionary(serialState.Catalog.InternedTuplesById)
+                        InternedTuplesByKey = Dictionary(serialState.Catalog.InternedTuplesByKey)
+                        InternedStructuralTypes = ResizeArray(serialState.Catalog.InternedStructuralTypes)
+                        ActiveAssociated = HashSet(serialState.Catalog.ActiveAssociated) }
+
+                let taskState: FunctionMaterializationState =
+                    { Catalog = taskCatalog
+                      InternedApplications = Dictionary(serialState.InternedApplications)
+                      InternedFailures = Dictionary(serialState.InternedFailures)
+                      PendingApplications = Queue()
+                      NextIdentity = serialState.NextIdentity
+                      CheckWork = worker.Check }
+
+                let result, receipt =
+                    Meta.captureConstantWork budget (fun () -> tryMaterialize taskState application)
+
+                let wrote =
+                    catalogWrote ()
+                    || stateWrote ()
+                    || taskCatalog.Context <> snapshotContext
+                    || taskCatalog.InternedById.Count <> serialState.Catalog.InternedById.Count
+                    || taskCatalog.InternedByKey.Count <> serialState.Catalog.InternedByKey.Count
+                    || taskCatalog.InternedCallablesById.Count
+                       <> serialState.Catalog.InternedCallablesById.Count
+                    || taskCatalog.InternedCallablesByKey.Count
+                       <> serialState.Catalog.InternedCallablesByKey.Count
+                    || taskCatalog.InternedTuplesById.Count
+                       <> serialState.Catalog.InternedTuplesById.Count
+                    || taskCatalog.InternedTuplesByKey.Count
+                       <> serialState.Catalog.InternedTuplesByKey.Count
+                    || taskCatalog.InternedStructuralTypes.Count
+                       <> serialState.Catalog.InternedStructuralTypes.Count
+                    || taskCatalog.ActiveAssociated.Count <> serialState.Catalog.ActiveAssociated.Count
+                    || taskState.InternedApplications.Count <> serialState.InternedApplications.Count
+                    || taskState.InternedFailures.Count <> serialState.InternedFailures.Count
+                    || taskState.PendingApplications.Count > 0
+                    || taskState.NextIdentity <> serialState.NextIdentity
+
+                { Result = result
+                  Receipt = receipt
+                  ConstantFailures = List.ofSeq failures
+                  SubstitutionRequests = taskCatalog.SubstitutionRequests
+                  ConstantNormalizationRequests = taskCatalog.ConstantNormalizationRequests
+                  WroteCatalogs = wrote }
+
+        // Validates one speculative materialization at its canonical point: the R78
+        // receipt current for and then spent through the serial budget, charges
+        // replayed in canonical order, failures appended and counters advanced. A
+        // discarded outcome spent and charged nothing.
+        let applyMaterializationSpeculation
+            (work: MirWork)
+            (speculation: FunctionMaterializationSpeculation)
+            (charges: WorkCharge list)
+            =
+            let catalog = serialState.Catalog
+
+            if
+                speculation.WroteCatalogs
+                || not (Meta.constantWorkCurrent catalog.ConstantBudget speculation.Receipt)
+            then
+                false
+            elif not (Meta.tryReplayConstantWork catalog.ConstantBudget speculation.Receipt) then
+                false
+            else
+                work.Traces.Replay charges
+                catalog.SubstitutionRequests <- catalog.SubstitutionRequests + speculation.SubstitutionRequests
+
+                catalog.ConstantNormalizationRequests <-
+                    catalog.ConstantNormalizationRequests
+                    + speculation.ConstantNormalizationRequests
+
+                catalog.ConstantFailures.AddRange speculation.ConstantFailures
+                true
+
         let rootTargets =
             body.Functions
             |> List.collect (functionFunctionTargets checkWork concreteTypes Map.empty)
@@ -3753,17 +3870,86 @@ module internal MirMaterialization =
                 || (rootTargets.Contains application.FunctionId
                     && not (residualGeneric application.Arguments)))
 
-        let materialized =
+        // Speculative dispatch of the eligible applications (PERF-PARALLEL-001 T5.3):
+        // every eligible application materializes against a private state fork; the
+        // serial schedule below consumes each outcome at its canonical point (the
+        // eligible order, resp. the reachability order) or materializes serially. The
+        // first serial step that writes either shared catalog or the interning state
+        // invalidates every outstanding speculation, whose forks predate it.
+        let dispatch =
+            match dispatchWork with
+            | Some work when work.Jobs > 1 && eligible.Length >= 2 -> Some work
+            | _ -> None
+
+        let precomputed =
+            match dispatch with
+            | Some work ->
+                MirWorkSpeculation.map work eligible speculateMaterialize
+                |> List.zip eligible
+                |> List.map (fun (application, outcome) -> application.FunctionId, outcome)
+                |> Map.ofList
+            | None -> Map.empty
+
+        let mutable speculationLive = dispatch.IsSome
+
+        let watchChanged, endWatches =
+            match dispatch with
+            | Some _ ->
+                let catalogChanged =
+                    SemanticTypeCatalog.watchWrites serialState.Catalog.SemanticCatalog
+
+                let stateChanged = TypeNormalization.watchWrites serialState.Catalog.Normalization
+
+                let snapshot =
+                    serialState.Catalog.Context,
+                    serialState.Catalog.InternedById.Count,
+                    serialState.Catalog.InternedStructuralTypes.Count,
+                    serialState.NextIdentity
+
+                (fun () ->
+                    catalogChanged ()
+                    || stateChanged ()
+                    || snapshot
+                       <> (serialState.Catalog.Context,
+                           serialState.Catalog.InternedById.Count,
+                           serialState.Catalog.InternedStructuralTypes.Count,
+                           serialState.NextIdentity)),
+                fun () ->
+                    SemanticTypeCatalog.endWatch serialState.Catalog.SemanticCatalog
+                    TypeNormalization.endWatch serialState.Catalog.Normalization
+            | None -> (fun () -> false), ignore
+
+        let materializeOne (application: MirFunctionApplication) =
+            let serial () =
+                let result = tryMaterialize serialState application
+
+                if dispatch.IsSome && watchChanged () then
+                    speculationLive <- false
+
+                result
+
+            match dispatch, Map.tryFind application.FunctionId precomputed with
+            | Some work, Some outcome when speculationLive ->
+                match outcome.Outcome with
+                | Choice1Of2 speculation when applyMaterializationSpeculation work speculation outcome.Charges ->
+                    work.Families.Count "functions-materialized-speculative"
+                    speculation.Result
+                | _ ->
+                    work.Families.Count "functions-materialized-speculative-discarded"
+                    serial ()
+            | _ -> serial ()
+
+        let drive () =
             match selection with
             | AllApplications ->
-                let materializedExisting = eligible |> List.choose (tryMaterialize serialState)
+                let materializedExisting = eligible |> List.choose materializeOne
 
                 let extras = ResizeArray<MirFunction>()
 
                 while serialState.PendingApplications.Count > 0 do
                     checkWork ()
 
-                    tryMaterialize serialState (serialState.PendingApplications.Dequeue())
+                    materializeOne (serialState.PendingApplications.Dequeue())
                     |> Option.iter extras.Add
 
                 materializedExisting @ List.ofSeq extras
@@ -3797,7 +3983,7 @@ module internal MirMaterialization =
                     if visited.Add target then
                         match candidates.TryGetValue target with
                         | true, (index, application) ->
-                            match tryMaterialize serialState application with
+                            match materializeOne application with
                             | Some function' ->
                                 registerPending ()
                                 reached.Add(index, function')
@@ -3806,6 +3992,15 @@ module internal MirMaterialization =
                         | false, _ -> ()
 
                 reached |> Seq.sortBy fst |> Seq.map snd |> List.ofSeq
+
+        let materialized =
+            match dispatch with
+            | Some _ ->
+                try
+                    drive ()
+                finally
+                    endWatches ()
+            | None -> drive ()
 
         materialized
         |> fun functions ->
@@ -3842,6 +4037,7 @@ module internal MirMaterialization =
     /// is re-materialized as before.
     let internal materializeExtendedFunctionsWithWork
         checkWork
+        (dispatchWork: MirWork option)
         builtins
         constantFailures
         concreteOnly
@@ -3852,6 +4048,7 @@ module internal MirMaterialization =
         if materialized.Applications.IsEmpty then
             materializeFunctionsWithWork
                 checkWork
+                dispatchWork
                 builtins
                 constantFailures
                 concreteOnly
@@ -3861,6 +4058,7 @@ module internal MirMaterialization =
         else
             materializeFunctionsWithWork
                 checkWork
+                dispatchWork
                 builtins
                 constantFailures
                 concreteOnly
@@ -3872,7 +4070,7 @@ module internal MirMaterialization =
         let failures = ResizeArray<Diagnostic>()
 
         let values, _, _, _ =
-            materializeFunctionsWithWork ignore builtins failures concreteOnly AllApplications None body
+            materializeFunctionsWithWork ignore None builtins failures concreteOnly AllApplications None body
 
         if failures.Count = 0 then
             Ok values
