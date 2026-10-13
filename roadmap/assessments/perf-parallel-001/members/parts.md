@@ -1,6 +1,6 @@
 # PERF-PARALLEL-001 member PARTS completion matrix
 
-Single writer: PARTS-g6. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
+Single writer: PARTS-g8. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
 branch `slice/perf-parallel-001-parts`, base `2d5e2a3b`. Tier C surface: LLVM
 partitions, symbols, ABI and cleanup budget. Scope/order: T5.7, T5.4, T5.5.
 [Phase A design](parts-design.md). Controlling contracts: the
@@ -147,7 +147,7 @@ in [parts-native-schema.md](parts-native-schema.md). Source implementation remai
 open. T5.5 awaits the coordinator's exact BUDGET merge.
 
 No task is killed or deferred; T5.4 implementation is in progress and T5.5
-still awaits the coordinator's named BUDGET integration merge.
+follows complete native qualification. The one reviewed BUDGET rebase is done.
 
 ## Generation 2 implementation checkpoint (WIP)
 
@@ -525,3 +525,65 @@ their cleanup with `blocked by policy`, including bounded directory cleanup,
 file-only cleanup and one exact literal file deletion; none ran or deleted a
 file. S5-R18 records this as nonblocking and forbids retry/bypass. All raw reports,
 source fixtures, output copies and the benchmark compiler image remain available.
+
+## Generation 7 guarded native observation checkpoint (WIP)
+
+Source commit `50c422e47f2d68f2c9067b71f2add73bce8bf67d`, tree
+`13d25cf65c2f67880b4d29acd6f40da93f4acf53`, contains the R67/R71 opaque
+callback-scoped observation, one initial/current PE/IAT census, actual delay
+completion and typed import/module-slot identity. The SAME held lease and
+CompilerBuildIdentity fingerprint bind every mapped backing and relative row.
+Current never repairs and refusal is sticky after restore or callback closure.
+The native action stays inside the observation through link/root/leaf publication;
+only initial refusal enters fresh execution, and entered domain Error/throw/cancel
+preserve the original outcome exactly once. R69 late publication uses existing
+Query cacheability, then rechecks cancellation and latched capacity. R75's
+unconditional authority refusal remains; no native physical hit is authorized.
+
+Final build12 selected a full rebuild itself and passed with zero warnings/errors;
+`.buk/parts/g7-build-12.log` preserves the actual command decision. The accepted
+final guarded selection executed45/45,0skips, TRX942e583c under the uncapped
+Slots1 wrapper, fully released at 2026-10-13T05:52:43.211+04:00. Counts:
+NativePartitions25, NativeImages4 refusal modes, WorkerEmission4, architecture2,
+LibraryArtifactCache1, Query9. Evidence includes runtime42, fresh cold/warm2+2,
+equal MIR work, memo/store0, actual jobs1/2/8, callback/lifetime cleanup and exact
+Query7 work/first crossing/cancellation/IO/capacity/retry. Logs and parsed census:
+`.buk/parts/g7-guarded-focus-01.log` and `-summary.json`. This is guarded fresh/
+refusal proof, not the positive native cache or complete T5.5 matrix.
+
+Fresh private grants prepared20 packages in one pass after final rebuild, then
+strict Production numeric passed39 sources/0violations, compliant/strict true,
+mirWork=distinctMirWork=5344379 with BUK_VERIFY absent. Report
+`.buk/parts/g7-guarded-numeric.json` SHA256
+`2f286263ff41c28f0b8d348bb99d62d0b8e1da400d08270f81b20a31f0fa652c`;
+wrapper log `.buk/parts/g7-guarded-grants-numeric-01.log` fully returned exit0 at
+2026-10-13T05:58:14.3660920+04:00. The deliberate refusal cost remains explicit.
+
+Historical unguarded22/22 at source08 (original14 startup rows, Query6,
+architecture2; TRXd03aa686) is WIP ONLY. No prospective Git tree was saved for
+that uncommitted run. `.buk/parts/g7-wip22-provenance.json` preserves frozen test/
+compiler/native images and old R2R input67213104; those do not establish final-tree
+authority. Smoke01's8/1 shipped allocated-empty-BIAT refusal, repaired9/9,
+Query10/10 and failed builds01/02/03/06/07/10/11 remain preserved; original
+positive14 assertions and all69 native goldens are unchanged and controlling.
+
+The app compacted after guarded45 while grants/numeric was active. PARTS-g7
+only drained it and committed/pushed existing13 WIP files, then stopped. Its final
+check and record reconciliation were NOT RUN. PARTS-g8 reconciles this matrix,
+NATIVE-LLVM-IMAGE1, compiler docs and architecture against that actual source.
+Owning `.buk/parts/g8-check-01.log` fully returned exit0; wrapper released at
+2026-10-13T06:11:08.1833537+04:00. Truth, format, reused build, architecture,
+33/33 architecture facts (TRX6da754c0), lock-check, scalar generation and
+diff-check passed. Compiler/test source remains the exact predecessor source.
+The completion text records the returned result; final member affected evidence,
+native qualification and READY remain open.
+
+R52/R62/R63/R67/R71 hostile-input and ALL physical-consumer qualification is OPEN:
+populated/short/malformed BIAT, timestamp/unload/attributes, unavailable API and
+delay failure, mapped replacement/current, unsupported hooks/rebinding, memo/
+disk/after-wait/work replay/link/root/leaf publication, and original positive14
+on final source. Existing same/other-provider/unresolved IAT and same-Files phmod
+mutation code remains unqualified under this final guard. T5.5 sliced-key/object
+cache/parallel-worker/pooling and the complete cleanup/job/cache matrix remain
+OPEN. This is REPAIR of physical admission, with R62's irreducible platform
+observation; no wrong-code acceptance is deferred and no READY is claimed.

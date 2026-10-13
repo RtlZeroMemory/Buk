@@ -26,21 +26,41 @@ with borrowed `GetModuleHandleExW` handles, rather than guessing module names.
 MSVC redistributables remain physical dependencies even in System32. Known
 Windows system modules in the actual system directory bind their own images;
 their internal dependency behavior belongs to the explicit Windows build and
-architecture cohort. Non-system delay imports or uncovered addresses refuse
-physical reuse. Prior/custom/unobserved initialization and other platforms keep
+architecture cohort. Initial observation completes validated delay imports with
+`ResolveDelayLoadsFromDll` on their actual importing image, with flags zero and
+success status zero. Every patched IAT address and delay-module handle must have
+a readable, bounded actual provider mapping. Prior/custom/unobserved initialization and other platforms keep
 fresh emission but cannot use or publish physical native cache products. Linux
 mapped-backing qualification remains open. This is NATIVE-LLVM-IMAGE1's internal
 toolchain contract; startup, hostile closure and publication evidence are still
 being qualified in PERF-PARALLEL-001.
 
-The current partial checkpoint deliberately grants no native cache authority:
-provider files alone do not identify a rebound IAT target within the same image.
-R62/R63 approve actual-parent delay completion and one opaque observation carrying
-complete typed binding rows plus current checks through publication. Those remain
-implementation work. Shipped `libLLVM.dll` currently has unresolved delay imports
-for `SHELL32.dll`/`SHGetKnownFolderPath` and `ole32.dll`/`CoTaskMemFree`; their
-names alone cannot supply provider identity. Existing fresh native calls remain
-available under refusal. No default build profile or public language rule changes.
+One opaque `NativeImageObservation` carries immutable files, source/IAT-slot to
+provider/target-RVA bindings, and source/delay-module-slot to module bindings.
+Only the existing observation owner constructs it. The compiler verifies every
+actual backing through its same held file lease and binds the typed rows into its
+native fingerprint; addresses never enter content identity. Current observation
+uses the same iterative PE/IAT census without resolving or repairing imports.
+A changed mapping permanently refuses that live witness, even after restoration;
+the witness also refuses after its callback closes. An empty optional bound table
+is accepted only when every actual lookup-length slot and its terminator are
+readable and zero, with zero timestamp. Populated, short, malformed, unload and
+unsupported binding state refuse.
+
+Shipped `libLLVM.dll` imports `SHGetKnownFolderPath` and `CoTaskMemFree` through
+the Windows shell/COM delay contracts. Their actual export addresses and held
+backings are checked, rather than inferred from names. The compiler action stays
+inside the callback through link and root/leaf publication; a callback result,
+exception or cancellation runs once and retains its original outcome. Only
+initial observation refusal enters ordinary fresh execution.
+
+The R75 checkpoint still grants no native cache authority while the complete
+hostile-input and physical-consumer matrix is open. Its guarded tests prove fresh
+execution and refusal, not native hits. Native query publication uses the existing
+cacheability closure, suppressing dependent physical ancestors while preserving
+independent semantic products and exact work. All native consumers use the same
+sticky current scope. Existing fresh calls remain available; defaults and public
+language rules are unchanged.
 
 The backend creates modules/functions/blocks/values/debug locations, translates
 verified primitive MIR, applies explicit plans, emits proof-backed

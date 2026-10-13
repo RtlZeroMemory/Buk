@@ -94,12 +94,28 @@ eager native dependency completion changes internal toolchain startup only.
 S5-R63 requires one opaque complete Files/Bindings/current witness: source image
 and IAT slot RVA bind actual provider image and target RVA through the existing
 CompilerBuildIdentity owner, with no absolute ASLR pointers in content identity.
-The partial PARTS-g5 source conservatively refuses all physical native authority
-until that witness is complete, preserving fresh native calls and semantic work;
-its existing root scope reaches link/publication and nested native consumers.
-Delay completion/binding/current qualification remains successor work. The
-four-mode refusal/runtime/scope evidence is recorded in the PARTS matrix; no
-complete R52 or partition-cache milestone is claimed.
+S5-R67 fixes the callback lifetime and distinguishes initial observation refusal
+from an entered action's domain result, exception or cancellation: the action
+executes exactly once inside the observation and held lease through linking and
+root/leaf publication. One immutable observation now carries Files, Bindings and
+sticky current checks through the same iterative initial/current PE/IAT census.
+Current checks never resolve or repair changed imports and a closed witness
+refuses. S5-R71 adds the actual source/delay-module-slot to selected-module
+relation to that same identity and current check; mere file-set membership cannot
+authorize swapped handles. Optional BIAT is accepted only when all readable,
+bounded lookup-length slots and the terminator are zero, with timestamp zero;
+populated, short, malformed, unload and unsupported state refuse.
+
+S5-R69 uses QueryExecutor's existing cacheability closure for late native
+publication refusal, preserving independent semantic retention and exact work,
+terminal capacity, cancellation and action/disposal behavior. The post-predicate
+cancellation and latched-capacity checks run before completion and retention.
+S5-R75 restores unconditional authority refusal in the existing compiler scope
+until the complete hostile-input and all-consumer qualification is executed.
+PARTS-g7's guarded45/45 and private strict Production numeric evidence are
+recorded in the PARTS matrix; the earlier unguarded22/22 has no saved prospective
+Git tree and remains WIP evidence only. No complete R52, native cache or T5.5
+milestone is claimed from this checkpoint.
 
 ## 2026-10-09: compiler performance plan (COMPILER-PERF-PLAN-001)
 

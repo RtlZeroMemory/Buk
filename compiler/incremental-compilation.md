@@ -488,6 +488,13 @@ reuses unchanged assembly images behind exact IL, outgoing reference-catalog, to
 pack and publisher guards. R2R preserves module MVIDs, so physical compilation
 keys also bind the actual loaded compiler/FSharp images; authority identities
 continue to bind the unchanged IL contract.
+Native physical identities additionally bind the fixed resolver's actual image
+closure, import target RVAs and delay-module slot relations through one live
+observation and the same held file lease. Current checks precede physical hits,
+work replay and publication. A late refusal suppresses native query retention and
+dependent physical ancestors through existing cacheability, retaining independent
+semantic products. The R75 checkpoint still refuses all native physical authority
+pending the complete runtime/hostile/consumer matrix; it is not native-hit evidence.
 The [frozen Windows comparison](../roadmap/assessments/compiler-performance-r2r-2026-10-05.md)
 measures JIT/R2R bsum private edits at 4.047/2.508 s and unchanged builds at
 1.011/0.729 s, with strict native/BKI parity. The leaf compiler edit recrosses
