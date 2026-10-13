@@ -40,25 +40,49 @@ module internal BorrowBaselineLedger =
     // This is the replay's failure policy over an already canonically judged
     // class, not another classifier. Both collection and ledger consume it.
     let replayResult (records: JsonNode list) =
-        if records |> List.forall (fun record -> List.contains (field "class" record) [ "ok"; "unsupported" ] && isNull record.["knownFailure"]) then "passed" else "failed"
+        if
+            records
+            |> List.forall (fun record ->
+                List.contains (field "class" record) [ "ok"; "unsupported" ]
+                && isNull record.["knownFailure"])
+        then
+            "passed"
+        else
+            "failed"
 
     let collectedObservationFacts (record: JsonNode) =
         let facts = JsonObject()
         facts.["caseId"] <- record.["id"].DeepClone()
         facts.["inputSha256"] <- record.["inputSha256"].DeepClone()
         let outcome = field "outcome" record
-        facts.["outcome"] <- JsonValue.Create(if outcome = "internal" then "internal-error" elif outcome = "tool-error" then "unresolved" else outcome)
+
+        facts.["outcome"] <-
+            JsonValue.Create(
+                if outcome = "internal" then "internal-error"
+                elif outcome = "tool-error" then "unresolved"
+                else outcome
+            )
+
         facts.["oracleClass"] <- record.["class"].DeepClone()
         facts.["replayResult"] <- JsonValue.Create(replayResult [ record ])
+
         let ids =
             [ yield! items record.["diagnostics"] |> List.map (field "id")
-              for emitted in Regex.Matches(field "failure" record, "(?<![A-Za-z0-9])(?:MIR|HIR|CGN|SEM|LNK|PRJ)[0-9]{3}(?![0-9])") do
+              for emitted in
+                  Regex.Matches(field "failure" record, "(?<![A-Za-z0-9])(?:MIR|HIR|CGN|SEM|LNK|PRJ)[0-9]{3}(?![0-9])") do
                   yield emitted.Value ]
             |> List.distinct
+
         facts.["diagnosticIds"] <- JsonArray([| for id in ids -> JsonValue.Create id :> JsonNode |])
         facts.["stage"] <- null
         facts.["snapshotStage"] <- record.["stage"].DeepClone()
-        facts.["exitCode"] <- if isNull record.["runExit"] then null else record.["runExit"].DeepClone()
+
+        facts.["exitCode"] <-
+            if isNull record.["runExit"] then
+                null
+            else
+                record.["runExit"].DeepClone()
+
         facts :> JsonNode
 
     // Reuse the matrix's one canonical snapshot judge. All generated comparison
@@ -66,10 +90,17 @@ module internal BorrowBaselineLedger =
     let judgeSnapshot (snapshot: JsonNode) (directory: string) =
         let captured = Path.Combine(directory, "judged-snapshot.json")
         File.WriteAllText(captured, snapshot.ToJsonString())
+
         let exit, log =
             BorrowMatrixTools.pwsh
                 (TimeSpan.FromMinutes 1.)
-                [ BorrowMatrixTools.script "borrow-matrix.ps1"; "compare"; "-Baseline"; captured; "-Output"; captured ]
+                [ BorrowMatrixTools.script "borrow-matrix.ps1"
+                  "compare"
+                  "-Baseline"
+                  captured
+                  "-Output"
+                  captured ]
+
         File.WriteAllText(Path.Combine(directory, "compare.log"), log)
         exit, log
 
@@ -80,76 +111,180 @@ module internal BorrowBaselineLedger =
         let directory = Helpers.testArtifactRoot "brt"
         let script = Path.Combine(directory, "read-trx.ps1")
         let output = Path.Combine(directory, "counts.json")
-        File.WriteAllText(script, """param([string] $Root, [string] $Trx, [string] $Assembly, [string] $Output, [string] $Mode)
+
+        File.WriteAllText(
+            script,
+            """param([string] $Root, [string] $Trx, [string] $Assembly, [string] $Output, [string] $Mode)
 $ErrorActionPreference = 'Stop'
 $script:RepositoryRoot = $Root
 . (Join-Path $Root 'tools/harness-state.ps1')
 $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } else { Read-TestRunEvidence @($Trx) '' $Assembly }
 [IO.File]::WriteAllText($Output, ($evidence | ConvertTo-Json -Depth 12))
-""")
+"""
+        )
+
         let mode = if requirePassing then "passing" else "retained"
+
         let exit, log =
             BorrowMatrixTools.pwsh
                 (TimeSpan.FromSeconds 30.)
-                [ script; "-Root"; root; "-Trx"; trx; "-Assembly"; assembly; "-Output"; output; "-Mode"; mode ]
+                [ script
+                  "-Root"
+                  root
+                  "-Trx"
+                  trx
+                  "-Assembly"
+                  assembly
+                  "-Output"
+                  output
+                  "-Mode"
+                  mode ]
+
         File.WriteAllText(Path.Combine(directory, "read-trx.log"), log)
-        if exit = 0 then Ok(JsonNode.Parse(File.ReadAllText output)) else Error log
+
+        if exit = 0 then
+            Ok(JsonNode.Parse(File.ReadAllText output))
+        else
+            Error log
 
     // A collection anchor binds wrapper -> original run manifest -> snapshot/TRX.
     // Raw cases determine closure even when projected optional tags are absent.
     // Other member evidence formats keep their existing consumer contract.
     let collectionAnchorFacts (anchor: JsonNode) =
         let problems = ResizeArray<string>()
-        let check condition problem = if not condition then problems.Add problem
+
+        let check condition problem =
+            if not condition then
+                problems.Add problem
+
         let anchorId = field "id" anchor
         let mutable records = []
+
         let pinnedFile (relative: string) (sha: string) =
-            if not (relative.StartsWith("roadmap/assessments/", StringComparison.Ordinal)) || relative.Contains("../") || relative.Contains('\\') then
+            if
+                not (relative.StartsWith("roadmap/assessments/", StringComparison.Ordinal))
+                || relative.Contains("../")
+                || relative.Contains('\\')
+            then
                 invalidOp ("nonportable collection evidence " + anchorId)
+
             let path = Path.Combine(root, relative)
+
             if not (File.Exists path) || hash path <> sha then
                 invalidOp ("collection evidence hash drift " + relative)
+
             path
+
         try
-            let payloadPath = pinnedFile (field "evidencePath" anchor) (field "evidenceSha256" anchor)
+            let payloadPath =
+                pinnedFile (field "evidencePath" anchor) (field "evidenceSha256" anchor)
+
             let payload = JsonNode.Parse(File.ReadAllText payloadPath)
+
             if field "schemaVersion" payload = "buk.borrow-baseline-replay-evidence.v1" then
                 records <- items payload.["cases"]
-                let manifestPath = pinnedFile (field "runEvidencePath" anchor) (field "runEvidenceSha256" anchor)
+
+                let manifestPath =
+                    pinnedFile (field "runEvidencePath" anchor) (field "runEvidenceSha256" anchor)
+
                 let manifest = JsonNode.Parse(File.ReadAllText manifestPath)
-                let runs = items manifest.["runs"] |> List.filter (fun run -> field "id" run = field "runId" anchor)
-                if runs.Length <> 1 then invalidOp ("collection run identity " + anchorId)
+
+                let runs =
+                    items manifest.["runs"]
+                    |> List.filter (fun run -> field "id" run = field "runId" anchor)
+
+                if runs.Length <> 1 then
+                    invalidOp ("collection run identity " + anchorId)
+
                 let run = runs.Head
-                for name in [ "sourceCommit"; "tree"; "compilerSha256"; "assemblySha256"; "driverSha256"; "verificationPolicy"; "route"; "command"; "evidencePath"; "evidenceSha256" ] do
+
+                for name in
+                    [ "sourceCommit"
+                      "tree"
+                      "compilerSha256"
+                      "assemblySha256"
+                      "driverSha256"
+                      "verificationPolicy"
+                      "route"
+                      "command"
+                      "evidencePath"
+                      "evidenceSha256" ] do
                     check (field name run = field name anchor) ("collection run " + name + " " + anchorId)
+
                 for boundary in [ "identityBefore"; "identityAfter" ] do
-                    check (JsonNode.DeepEquals(payload.[boundary], anchor.[boundary]) && JsonNode.DeepEquals(run.[boundary], anchor.[boundary])) ("collection raw " + boundary + " " + anchorId)
+                    check
+                        (JsonNode.DeepEquals(payload.[boundary], anchor.[boundary])
+                         && JsonNode.DeepEquals(run.[boundary], anchor.[boundary]))
+                        ("collection raw " + boundary + " " + anchorId)
+
                 let artifact suffix =
-                    let candidates = items run.["artifacts"] |> List.filter (fun item -> (field "path" item).EndsWith("/" + suffix, StringComparison.Ordinal))
-                    if candidates.Length <> 1 then invalidOp ("collection missing artifact " + suffix)
+                    let candidates =
+                        items run.["artifacts"]
+                        |> List.filter (fun item ->
+                            (field "path" item).EndsWith("/" + suffix, StringComparison.Ordinal))
+
+                    if candidates.Length <> 1 then
+                        invalidOp ("collection missing artifact " + suffix)
+
                     pinnedFile (field "path" candidates.Head) (field "sha256" candidates.Head)
+
                 let snapshotPath = artifact "snapshot.json"
                 let snapshot = JsonNode.Parse(File.ReadAllText snapshotPath)
                 check (hash snapshotPath = field "snapshotSha256" payload) ("collection raw snapshot hash " + anchorId)
-                check (JsonNode.DeepEquals(snapshot.["cases"], payload.["cases"])) ("collection authentic record drift " + anchorId)
+
+                check
+                    (JsonNode.DeepEquals(snapshot.["cases"], payload.["cases"]))
+                    ("collection authentic record drift " + anchorId)
+
                 let judged, log = judgeSnapshot snapshot (Helpers.testArtifactRoot "bra")
                 check (judged = 0) ("collection canonical judge " + anchorId + ": " + log)
-                check (field "compilerSha256" snapshot.["compiler"] = field "compilerSha256" anchor && field "sha256" snapshot.["engineBinary"] = field "assemblySha256" anchor) ("collection snapshot image drift " + anchorId)
-                check (field "commit" snapshot.["compiler"] = field "sourceCommit" anchor) ("collection snapshot source drift " + anchorId)
+
+                check
+                    (field "compilerSha256" snapshot.["compiler"] = field "compilerSha256" anchor
+                     && field "sha256" snapshot.["engineBinary"] = field "assemblySha256" anchor)
+                    ("collection snapshot image drift " + anchorId)
+
+                check
+                    (field "commit" snapshot.["compiler"] = field "sourceCommit" anchor)
+                    ("collection snapshot source drift " + anchorId)
+
                 for record in records do
                     check (isNull record.["knownFailure"]) ("collection forbidden raw mark " + field "id" record)
+
                 let actualCounts =
                     match readHarnessRun (artifact "tests.trx") (field "path" snapshot.["engineBinary"]) false with
                     | Ok counts -> counts
                     | Error error -> invalidOp ("collection harness evidence " + error)
-                for projected, actual in [ "attempted", "executed"; "passed", "passed"; "failed", "failed"; "skipped", "skipped" ] do
-                    check (JsonNode.DeepEquals(anchor.["resultCounts"].[projected], actualCounts.[actual]) && JsonNode.DeepEquals(run.["resultCounts"].[projected], actualCounts.[actual])) ("collection harness counts " + projected + " " + anchorId)
-                let passed = records |> List.filter (fun record -> replayResult [ record ] = "passed") |> List.length
+
+                for projected, actual in
+                    [ "attempted", "executed"
+                      "passed", "passed"
+                      "failed", "failed"
+                      "skipped", "skipped" ] do
+                    check
+                        (JsonNode.DeepEquals(anchor.["resultCounts"].[projected], actualCounts.[actual])
+                         && JsonNode.DeepEquals(run.["resultCounts"].[projected], actualCounts.[actual]))
+                        ("collection harness counts " + projected + " " + anchorId)
+
+                let passed =
+                    records
+                    |> List.filter (fun record -> replayResult [ record ] = "passed")
+                    |> List.length
+
                 for counts in [ payload.["caseResultCounts"]; run.["caseResultCounts"] ] do
-                    check (counts.["attempted"].GetValue<int>() = records.Length && counts.["passed"].GetValue<int>() = passed && counts.["failed"].GetValue<int>() = records.Length - passed) ("collection native case counts " + anchorId)
+                    check
+                        (counts.["attempted"].GetValue<int>() = records.Length
+                         && counts.["passed"].GetValue<int>() = passed
+                         && counts.["failed"].GetValue<int>() = records.Length - passed)
+                        ("collection native case counts " + anchorId)
+
                 for result in [ payload.["replayResult"]; run.["replayResult"] ] do
-                    check (isNull result || text result = replayResult records) ("collection raw replay result " + anchorId)
-        with ex -> problems.Add("collection anchored evidence " + anchorId + ": " + ex.Message)
+                    check
+                        (isNull result || text result = replayResult records)
+                        ("collection raw replay result " + anchorId)
+        with ex ->
+            problems.Add("collection anchored evidence " + anchorId + ": " + ex.Message)
+
         records, List.ofSeq problems
 
     let stubNames =
@@ -503,14 +638,23 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                     check (hash (Path.Combine(root, path)) = field "sha256" source) ("source drift " + path)
 
             let anchors = named "evidence anchor" (items ledger.["evidenceAnchors"])
-            let collectionCases = Dictionary<string, Map<string, JsonNode>>(StringComparer.Ordinal)
+
+            let collectionCases =
+                Dictionary<string, Map<string, JsonNode>>(StringComparer.Ordinal)
+
             for anchor in anchors.Values do
                 let records, problems = collectionAnchorFacts anchor
+
                 for problem in problems do
                     errors.Add problem
+
                 if not (List.isEmpty records) then
                     let exact = named "collection raw case" records
-                    collectionCases.Add(field "id" anchor, exact |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq)
+
+                    collectionCases.Add(
+                        field "id" anchor,
+                        exact |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq
+                    )
 
             let marks =
                 [ for case in actualCases.Values do
@@ -873,19 +1017,38 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                     // Derive failure from the hash-pinned raw case, independently of
                     // caller tags. Present optional fields must match its projection.
                     let mutable rawFailed = false
+
                     if collectionCases.ContainsKey anchorId then
                         match Map.tryFind caseId collectionCases.[anchorId] with
                         | None -> errors.Add("observation missing raw case " + id)
                         | Some record ->
                             let facts = collectedObservationFacts record
                             rawFailed <- field "replayResult" facts = "failed"
+
                             if cases.ContainsKey caseId then
-                                check (JsonNode.DeepEquals(record.["expected"], cases.[caseId].["header"].["verdict"])) ("observation raw oracle " + id)
-                            for name in [ "caseId"; "inputSha256"; "outcome"; "diagnosticIds"; "stage"; "snapshotStage"; "exitCode" ] do
-                                check (observation.AsObject().ContainsKey name && JsonNode.DeepEquals(observation.[name], facts.[name])) ("observation raw " + name + " " + id)
+                                check
+                                    (JsonNode.DeepEquals(record.["expected"], cases.[caseId].["header"].["verdict"]))
+                                    ("observation raw oracle " + id)
+
+                            for name in
+                                [ "caseId"
+                                  "inputSha256"
+                                  "outcome"
+                                  "diagnosticIds"
+                                  "stage"
+                                  "snapshotStage"
+                                  "exitCode" ] do
+                                check
+                                    (observation.AsObject().ContainsKey name
+                                     && JsonNode.DeepEquals(observation.[name], facts.[name]))
+                                    ("observation raw " + name + " " + id)
+
                             for name in [ "oracleClass"; "replayResult" ] do
                                 if observation.AsObject().ContainsKey name then
-                                    check (JsonNode.DeepEquals(observation.[name], facts.[name])) ("observation raw " + name + " " + id)
+                                    check
+                                        (JsonNode.DeepEquals(observation.[name], facts.[name]))
+                                        ("observation raw " + name + " " + id)
+
                     if rawFailed || field "replayResult" observation = "failed" then
                         check (status = "open" || status = "ejected") ("failed replay closure " + id)
 
