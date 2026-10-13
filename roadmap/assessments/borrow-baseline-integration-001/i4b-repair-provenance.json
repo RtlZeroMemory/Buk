@@ -1,5 +1,5 @@
 {
-  "phase": "compiler-free I4b IMPLEMENTED; unexecuted pending root GO",
+  "phase": "formatted I4b candidate; build/focus/harness/check unexecuted",
   "repairBase": {
     "commit": "09e24e87592903891e0614d112128e1cc68416d8",
     "tree": "599a983ce761d4ced9cba64dc1a8e8af01eeb014"
@@ -101,5 +101,13 @@
     "rawBlob": "d345f30c854b24372f963e7499ea9f135929ca76",
     "oldTopLevelNormalizedBlob": "fc280d581fd9eb8838e529e68ca0a1c2c269801f",
     "meaning": "Exact original generated packet copy; original top-level/history retained"
+  },
+  "format": {
+    "command": "pwsh ./tools/buk.ps1 format",
+    "exitCode": 0,
+    "sourceCommit": "88d46972e233b6075d22758d3de0c7ddb0d7bafe",
+    "tree": "9e0ed7a908a966cb949a44786e7042cc50ed873c",
+    "changedAuthoredSourceFiles": [],
+    "meaning": "Supported format passed without changing source bytes; no current hash refresh needed."
   }
 }
