@@ -496,22 +496,61 @@ type DenseParityTests() =
         Assert.Equal(118, states.LiveLoans.Length)
         let pairs = states.LiveLoans |> List.take count
         let point = PointId.create 1000000
-        let changedPairs = pairs |> List.mapi (fun index (loan, actual) -> loan, if index = count - 1 then point else actual)
+
+        let changedPairs =
+            pairs
+            |> List.mapi (fun index (loan, actual) -> loan, if index = count - 1 then point else actual)
+
         let errors = [ for index in 1..count -> InvalidPoint(PointId.create index) ]
-        let changedErrors = errors |> List.mapi (fun index error -> if index = count - 1 then InvalidPoint point else error)
-        let witnesses = [ for index in 1..count -> InvalidPoint(PointId.create index), LoanId.create 1, Some(PointId.create index) ]
-        let changedWitnesses = witnesses |> List.mapi (fun index (error, loan, actual) -> error, loan, if index = count - 1 then Some point else actual)
+
+        let changedErrors =
+            errors
+            |> List.mapi (fun index error -> if index = count - 1 then InvalidPoint point else error)
+
+        let witnesses =
+            [ for index in 1..count -> InvalidPoint(PointId.create index), LoanId.create 1, Some(PointId.create index) ]
+
+        let changedWitnesses =
+            witnesses
+            |> List.mapi (fun index (error, loan, actual) ->
+                error, loan, if index = count - 1 then Some point else actual)
 
         if count > 100 then
             Assert.Equal<(LoanId * PointId) list>(List.take 100 pairs, List.take 100 changedPairs)
             Assert.Equal<RelationError list>(List.take 100 errors, List.take 100 changedErrors)
-            Assert.Equal<(RelationError * LoanId * PointId option) list>(List.take 100 witnesses, List.take 100 changedWitnesses)
+
+            Assert.Equal<(RelationError * LoanId * PointId option) list>(
+                List.take 100 witnesses,
+                List.take 100 changedWitnesses
+            )
 
         let examples =
-            [ "LiveLoans", { original with LoanStates = lazy { states with LiveLoans = pairs } }, { original with LoanStates = lazy { states with LiveLoans = changedPairs } }
-              "ReservedChanges", { original with LoanStates = lazy { states with ReservedChanges = pairs } }, { original with LoanStates = lazy { states with ReservedChanges = changedPairs } }
-              "ActiveChanges", { original with LoanStates = lazy { states with ActiveChanges = pairs } }, { original with LoanStates = lazy { states with ActiveChanges = changedPairs } }
-              "ConflictWitnesses", { original with ConflictWitnesses = witnesses }, { original with ConflictWitnesses = changedWitnesses }
+            [ "LiveLoans",
+              { original with
+                  LoanStates = lazy { states with LiveLoans = pairs } },
+              { original with
+                  LoanStates = lazy { states with LiveLoans = changedPairs } }
+              "ReservedChanges",
+              { original with
+                  LoanStates = lazy { states with ReservedChanges = pairs } },
+              { original with
+                  LoanStates =
+                      lazy
+                          { states with
+                              ReservedChanges = changedPairs } }
+              "ActiveChanges",
+              { original with
+                  LoanStates = lazy { states with ActiveChanges = pairs } },
+              { original with
+                  LoanStates =
+                      lazy
+                          { states with
+                              ActiveChanges = changedPairs } }
+              "ConflictWitnesses",
+              { original with
+                  ConflictWitnesses = witnesses },
+              { original with
+                  ConflictWitnesses = changedWitnesses }
               "Errors", { original with Errors = errors }, { original with Errors = changedErrors } ]
 
         for name, before, after in examples do
@@ -525,32 +564,72 @@ type DenseParityTests() =
     [<Fact>]
     member _.``baseline encoding covers every solution field and telemetry scalar``() =
         let names type' =
-            Microsoft.FSharp.Reflection.FSharpType.GetRecordFields type' |> Array.map _.Name |> Array.toList
+            Microsoft.FSharp.Reflection.FSharpType.GetRecordFields type'
+            |> Array.map _.Name
+            |> Array.toList
 
-        Assert.Equal<string list>([ "LoanStates"; "ConflictWitnesses"; "Errors"; "Telemetry" ], names typeof<RelationSolution>)
+        Assert.Equal<string list>(
+            [ "LoanStates"; "ConflictWitnesses"; "Errors"; "Telemetry" ],
+            names typeof<RelationSolution>
+        )
+
         Assert.Equal<string list>([ "LiveLoans"; "ReservedChanges"; "ActiveChanges" ], names typeof<RelationLoanStates>)
-        Assert.Equal<string list>([ "RelationCount"; "EdgeSensitiveFallbackCount"; "DisjointnessQueries"; "AffineProofQueries"; "ProofDepth"; "WorklistOperations"; "CutoffCount" ], names typeof<RelationTelemetry>)
+
+        Assert.Equal<string list>(
+            [ "RelationCount"
+              "EdgeSensitiveFallbackCount"
+              "DisjointnessQueries"
+              "AffineProofQueries"
+              "ProofDepth"
+              "WorklistOperations"
+              "CutoffCount" ],
+            names typeof<RelationTelemetry>
+        )
+
         let original = Relations.solve (DenseParity.relationInput 1)
         let actual = original.Telemetry
+
         let changes =
-            [ { actual with RelationCount = actual.RelationCount + 1 }
-              { actual with EdgeSensitiveFallbackCount = actual.EdgeSensitiveFallbackCount + 1 }
-              { actual with DisjointnessQueries = actual.DisjointnessQueries + 1 }
-              { actual with AffineProofQueries = actual.AffineProofQueries + 1 }
-              { actual with ProofDepth = actual.ProofDepth + 1 }
-              { actual with WorklistOperations = actual.WorklistOperations + 1 }
-              { actual with CutoffCount = actual.CutoffCount + 1 } ]
+            [ { actual with
+                  RelationCount = actual.RelationCount + 1 }
+              { actual with
+                  EdgeSensitiveFallbackCount = actual.EdgeSensitiveFallbackCount + 1 }
+              { actual with
+                  DisjointnessQueries = actual.DisjointnessQueries + 1 }
+              { actual with
+                  AffineProofQueries = actual.AffineProofQueries + 1 }
+              { actual with
+                  ProofDepth = actual.ProofDepth + 1 }
+              { actual with
+                  WorklistOperations = actual.WorklistOperations + 1 }
+              { actual with
+                  CutoffCount = actual.CutoffCount + 1 } ]
 
         for telemetry in changes do
-            Assert.NotEqual(DenseParity.baselineSolutionHash original, DenseParity.baselineSolutionHash { original with Telemetry = telemetry })
+            Assert.NotEqual(
+                DenseParity.baselineSolutionHash original,
+                DenseParity.baselineSolutionHash { original with Telemetry = telemetry }
+            )
 
     [<Fact>]
     member _.``baseline encoding refuses truncated nested error values``() =
         let original = Relations.solve (DenseParity.relationInput 1)
-        let deep = { Root = LocalId.create 1; Projections = [ for index in 1..101 -> IndexProjection index ] }
-        let other = { Root = LocalId.create 2; Projections = [] }
-        let value = { original with Errors = [ ContradictoryDisjoint(deep, other) ] }
-        let refused = Assert.Throws<InvalidOperationException>(fun () -> DenseParity.baselineSolutionHash value |> ignore)
+
+        let deep =
+            { Root = LocalId.create 1
+              Projections = [ for index in 1..101 -> IndexProjection index ] }
+
+        let other =
+            { Root = LocalId.create 2
+              Projections = [] }
+
+        let value =
+            { original with
+                Errors = [ ContradictoryDisjoint(deep, other) ] }
+
+        let refused =
+            Assert.Throws<InvalidOperationException>(fun () -> DenseParity.baselineSolutionHash value |> ignore)
+
         Assert.Equal("truncated new-baseline solution field: Errors", refused.Message)
 
     [<Fact>]
@@ -575,7 +654,11 @@ type DenseParityTests() =
                           "#seed-contract",
                           "BORROW-BASELINE-001 T1.5 independent every-live-field witnesses; historical t3-7/t4-4 unchanged"
                       )
-                  yield KeyValuePair("#solution-encoding", "counted atomic loan-state, witness and error rows; complete telemetry; truncation refuses encoding")
+                  yield
+                      KeyValuePair(
+                          "#solution-encoding",
+                          "counted atomic loan-state, witness and error rows; complete telemetry; truncation refuses encoding"
+                      )
                   for seed in 1..100 -> KeyValuePair($"relations/{seed}", DenseParity.relationHash seed) ]
                 |> Dictionary
 

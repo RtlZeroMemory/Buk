@@ -27,25 +27,40 @@ type BorrowBaselineProductionTests() =
         function
         | Error(UserDiagnostics diagnostics) ->
             diagnostics.Length = 8
-            && (diagnostics |> List.forall (fun diagnostic -> diagnostic.Id = "SEM202" && diagnostic.Category = Semantic && diagnostic.Stage = "borrow"))
+            && (diagnostics
+                |> List.forall (fun diagnostic ->
+                    diagnostic.Id = "SEM202"
+                    && diagnostic.Category = Semantic
+                    && diagnostic.Stage = "borrow"))
         | _ -> false
 
     let overlapRawMatches (input: RelationInput) (solution: RelationSolution) =
         solution.Errors
         |> List.exists (function
             | ConflictingAccess(point, target, WriteThroughAccess carrier) as conflict ->
-                (input.Accesses |> List.exists (fun access -> access.Point = point && access.Kind = WriteThroughAccess carrier))
+                (input.Accesses
+                 |> List.exists (fun access -> access.Point = point && access.Kind = WriteThroughAccess carrier))
                 && List.contains (target, point) solution.LoanStates.Value.LiveLoans
-                && (input.Loans |> List.exists (fun held ->
-                    held.Loan = target && held.Kind = ExclusiveLoan
-                    && (input.Loans |> List.exists (fun issued ->
-                        issued.Loan <> target && issued.Kind = ExclusiveLoan && issued.Point = point
-                        && issued.Place = held.Place && List.contains (issued.Loan, carrier) input.LoanCarriers
-                        && (List.contains (ConflictingLoans(point, target, issued.Loan)) solution.Errors
-                            || List.contains (ConflictingLoans(point, issued.Loan, target)) solution.Errors)))))
-                && (solution.ConflictWitnesses |> List.exists (fun (error, loan, usePoint) ->
-                    error = conflict && loan = target
-                    && (usePoint |> Option.exists (fun actual -> actual <> point && List.contains (target, actual) input.LoanUses))))
+                && (input.Loans
+                    |> List.exists (fun held ->
+                        held.Loan = target
+                        && held.Kind = ExclusiveLoan
+                        && (input.Loans
+                            |> List.exists (fun issued ->
+                                issued.Loan <> target
+                                && issued.Kind = ExclusiveLoan
+                                && issued.Point = point
+                                && issued.Place = held.Place
+                                && List.contains (issued.Loan, carrier) input.LoanCarriers
+                                && (List.contains (ConflictingLoans(point, target, issued.Loan)) solution.Errors
+                                    || List.contains (ConflictingLoans(point, issued.Loan, target)) solution.Errors)))))
+                && (solution.ConflictWitnesses
+                    |> List.exists (fun (error, loan, usePoint) ->
+                        error = conflict
+                        && loan = target
+                        && (usePoint
+                            |> Option.exists (fun actual ->
+                                actual <> point && List.contains (target, actual) input.LoanUses))))
             | _ -> false)
 
     // Read the existing stages and the sole input owner. No raw mutation is admitted
@@ -375,27 +390,82 @@ type BorrowBaselineProductionTests() =
                 )
 
             if name = "c05-overlap-control" then
-                let run = (session.Hir() |> Helpers.get |> Hir.value).Bodies |> List.find (fun row -> row.Name = "Run") |> _.FunctionId
-                let _, problem, solved = facts |> List.find (fun (functionId, _, _) -> functionId = run)
+                let run =
+                    (session.Hir() |> Helpers.get |> Hir.value).Bodies
+                    |> List.find (fun row -> row.Name = "Run")
+                    |> _.FunctionId
+
+                let _, problem, solved =
+                    facts |> List.find (fun (functionId, _, _) -> functionId = run)
+
                 Assert.True(problem.IsNone, "Run input collection failed before the overlap")
                 let input, scheduled, solution = solved |> Option.get
                 Assert.True(scheduled, "Run's conflict was not a production-scheduled solve")
-                Assert.True(overlapRawMatches input solution, "Run lacks the live exclusive overlap, issuing carrier and later-use witness")
+
+                Assert.True(
+                    overlapRawMatches input solution,
+                    "Run lacks the live exclusive overlap, issuing carrier and later-use witness"
+                )
+
                 let neighbors =
-                    [ "access conflict", input, { solution with Errors = solution.Errors |> List.filter (function ConflictingAccess _ -> false | _ -> true) }
-                      "loan conflict", input, { solution with Errors = solution.Errors |> List.filter (function ConflictingLoans _ -> false | _ -> true) }
-                      "live target", input, { solution with LoanStates = lazy { solution.LoanStates.Value with LiveLoans = [] } }
+                    [ "access conflict",
+                      input,
+                      { solution with
+                          Errors =
+                              solution.Errors
+                              |> List.filter (function
+                                  | ConflictingAccess _ -> false
+                                  | _ -> true) }
+                      "loan conflict",
+                      input,
+                      { solution with
+                          Errors =
+                              solution.Errors
+                              |> List.filter (function
+                                  | ConflictingLoans _ -> false
+                                  | _ -> true) }
+                      "live target",
+                      input,
+                      { solution with
+                          LoanStates =
+                              lazy
+                                  { solution.LoanStates.Value with
+                                      LiveLoans = [] } }
                       "issuing carrier", { input with LoanCarriers = [] }, solution
                       "later-use witness", input, { solution with ConflictWitnesses = [] } ]
+
                 for missing, changedInput, changedSolution in neighbors do
-                    Assert.False(overlapRawMatches changedInput changedSolution, $"missing {missing} satisfied the overlap control")
-                Assert.True(overlapAdmissionMatches admission, "independent Paranoid admission must reject MIR061 at its own boundary")
-                Assert.True(overlapSessionMatches ready, "actual session must reject eight Semantic/borrow SEM202 diagnostics")
+                    Assert.False(
+                        overlapRawMatches changedInput changedSolution,
+                        $"missing {missing} satisfied the overlap control"
+                    )
+
+                Assert.True(
+                    overlapAdmissionMatches admission,
+                    "independent Paranoid admission must reject MIR061 at its own boundary"
+                )
+
+                Assert.True(
+                    overlapSessionMatches ready,
+                    "actual session must reject eight Semantic/borrow SEM202 diagnostics"
+                )
 
                 match ready with
                 | Error(UserDiagnostics diagnostics) ->
-                    Assert.All(diagnostics, fun diagnostic -> Assert.True(diagnostic.FileId.IsSome && diagnostic.Range.IsSome))
-                    Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Related |> List.exists (fun note -> source.Substring(note.Span.Start, note.Span.Length).Contains("current", StringComparison.Ordinal)))
+                    Assert.All(
+                        diagnostics,
+                        fun diagnostic -> Assert.True(diagnostic.FileId.IsSome && diagnostic.Range.IsSome)
+                    )
+
+                    Assert.Contains(
+                        diagnostics,
+                        fun diagnostic ->
+                            diagnostic.Related
+                            |> List.exists (fun note ->
+                                source
+                                    .Substring(note.Span.Start, note.Span.Length)
+                                    .Contains("current", StringComparison.Ordinal))
+                    )
                 | _ -> failwith "overlap session diagnostic owner changed"
 
             if name = "c20-static-field" then
@@ -413,9 +483,27 @@ type BorrowBaselineProductionTests() =
                                 | _ -> false))
                 ))
 
-    [<Theory; InlineData("wrong-id"); InlineData("wrong-stage"); InlineData("wrong-category"); InlineData("compiler-invariant"); InlineData("wrong-count"); InlineData("accepted"); InlineData("wrong-admission"); InlineData("accepted-admission"); Trait("Category", "BorrowBaselineExperiment")>]
+    [<Theory;
+      InlineData("wrong-id");
+      InlineData("wrong-stage");
+      InlineData("wrong-category");
+      InlineData("compiler-invariant");
+      InlineData("wrong-count");
+      InlineData("accepted");
+      InlineData("wrong-admission");
+      InlineData("accepted-admission");
+      Trait("Category", "BorrowBaselineExperiment")>]
     member _.``overlap control refuses unrelated phase and diagnostic neighbors``(neighbor: string) =
-        let diagnostic = { Id = "SEM202"; Category = Semantic; Stage = "borrow"; FileId = None; Range = None; Message = "bounded result neighbor"; Related = []; Notes = [] }
+        let diagnostic =
+            { Id = "SEM202"
+              Category = Semantic
+              Stage = "borrow"
+              FileId = None
+              Range = None
+              Message = "bounded result neighbor"
+              Related = []
+              Notes = [] }
+
         let diagnostics = List.replicate 8 diagnostic
         let admission = Error "MIR061 conflicting imported boundary relation"
         let ready = Error(UserDiagnostics diagnostics)
@@ -423,14 +511,18 @@ type BorrowBaselineProductionTests() =
 
         let changedAdmission, changedReady =
             match neighbor with
-            | "wrong-id" -> admission, Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Id = "MIR051" })))
-            | "wrong-stage" -> admission, Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Stage = "lowering" })))
-            | "wrong-category" -> admission, Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Category = Invariant })))
+            | "wrong-id" ->
+                admission, Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Id = "MIR051" })))
+            | "wrong-stage" ->
+                admission, Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Stage = "lowering" })))
+            | "wrong-category" ->
+                admission,
+                Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Category = Invariant })))
             | "compiler-invariant" -> admission, Error(CompilerInvariantFailure "MIR051 unrelated invariant")
             | "wrong-count" -> admission, Error(UserDiagnostics(List.tail diagnostics))
-            | "accepted" -> admission, Ok ()
+            | "accepted" -> admission, Ok()
             | "wrong-admission" -> Error "MIR051 unrelated invariant", ready
-            | "accepted-admission" -> Ok (), ready
+            | "accepted-admission" -> Ok(), ready
             | _ -> failwith "unowned overlap neighbor"
 
         Assert.False(overlapAdmissionMatches changedAdmission && overlapSessionMatches changedReady)

@@ -622,12 +622,18 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
     // It reads no current compiler and does not parse or reclassify diagnostics.
     let overlapProjectionProblems (memberObservations: JsonNode list) (censusObservations: JsonNode list) =
         let problems = ResizeArray<string>()
-        let check condition problem = if not condition then problems.Add("overlap reconciliation " + problem)
+
+        let check condition problem =
+            if not condition then
+                problems.Add("overlap reconciliation " + problem)
 
         try
-            let reconciliation = read "roadmap/assessments/borrow-baseline-integration-001/solver-overlap-reconciliation.json"
+            let reconciliation =
+                read "roadmap/assessments/borrow-baseline-integration-001/solver-overlap-reconciliation.json"
+
             let caseId = "solver-evidence/production/c05-overlap-control"
             check (field "caseId" reconciliation = caseId) "case identity"
+
             let pinned (name: string) =
                 let reference = reconciliation.[name]
                 let path = field "path" reference
@@ -636,25 +642,42 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
             let packet = read (pinned "resultPacket")
             let phasePath = pinned "phaseEvidence"
+
             check
                 (field "path" reconciliation.["resultPacket"] = "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json"
                  && field "sha256" reconciliation.["resultPacket"] = "0c7a8aa28d46c34141b16bcfe054e93d6149abe55a6d9b5297b672e942f1b1b3"
                  && phasePath = "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c05-overlap-control.txt"
                  && field "sha256" reconciliation.["phaseEvidence"] = "27ef55d35403eb376237daae7d21f04a92bf72d4168ce04967d6a8b1fe150e40"
-                 && (items packet.["artifacts"] |> List.exists (fun artifact -> JsonNode.DeepEquals(artifact.["path"], reconciliation.["phaseEvidence"].["path"]) && JsonNode.DeepEquals(artifact.["sha256"], reconciliation.["phaseEvidence"].["sha256"]))))
+                 && (items packet.["artifacts"]
+                     |> List.exists (fun artifact ->
+                         JsonNode.DeepEquals(artifact.["path"], reconciliation.["phaseEvidence"].["path"])
+                         && JsonNode.DeepEquals(artifact.["sha256"], reconciliation.["phaseEvidence"].["sha256"]))))
                 "original phase binding"
 
             for name in [ "sourceCommit"; "tree"; "compilerSha256"; "assemblySha256"; "driverSha256" ] do
                 let packetName = if name = "sourceCommit" then "commit" else name
                 check (field name reconciliation.["execution"] = field packetName packet) ("execution " + name)
 
-            let expectedFacts = JsonNode.Parse("""{"independentAdmission":{"stage":"SemanticGeneric","verificationPolicy":"Paranoid","outcome":"rejected","problem":"MIR061 conflicting imported boundary relation"},"session":{"stage":"CodegenReady","resultKind":"UserDiagnostics","diagnosticIds":["SEM202"],"diagnosticCategory":"Semantic","diagnosticStage":"borrow","diagnosticCount":8}}""")
+            let expectedFacts =
+                JsonNode.Parse(
+                    """{"independentAdmission":{"stage":"SemanticGeneric","verificationPolicy":"Paranoid","outcome":"rejected","problem":"MIR061 conflicting imported boundary relation"},"session":{"stage":"CodegenReady","resultKind":"UserDiagnostics","diagnosticIds":["SEM202"],"diagnosticCategory":"Semantic","diagnosticStage":"borrow","diagnosticCount":8}}"""
+                )
+
             check (JsonNode.DeepEquals(reconciliation.["phaseFacts"], expectedFacts)) "phase facts"
             let originalMember = read (pinned "originalConsumer")
             let originalCensus = read (pinned "originalCensus")
-            check (field "sha256" reconciliation.["originalConsumer"] = "d4558f0c381b484af955a786e40569646f650922e5dad756219be119201110d8") "original consumer identity"
-            check (field "sha256" reconciliation.["originalCensus"] = "abf107db2e46bfe1b441da949914f0d0e84abd75f243c2d26a8f0b130cb23171") "original census identity"
-            let originalRow = items originalCensus.["rows"] |> List.find (fun row -> field "id" row = "claim/C05/pipeline-kill-at-write")
+
+            check
+                (field "sha256" reconciliation.["originalConsumer"] = "d4558f0c381b484af955a786e40569646f650922e5dad756219be119201110d8")
+                "original consumer identity"
+
+            check
+                (field "sha256" reconciliation.["originalCensus"] = "abf107db2e46bfe1b441da949914f0d0e84abd75f243c2d26a8f0b130cb23171")
+                "original census identity"
+
+            let originalRow =
+                items originalCensus.["rows"]
+                |> List.find (fun row -> field "id" row = "claim/C05/pipeline-kill-at-write")
 
             for surface, originals, actual in
                 [ "member", items originalMember.["observations"], memberObservations
@@ -721,9 +744,16 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
             let actualCases = named "projection" (items current.["cases"])
             let rows = named "row" (items ledger.["rows"])
             let overlapRow = rows.["claim/C05/pipeline-kill-at-write"]
-            let overlapMember = read "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json"
-            for problem in overlapProjectionProblems (items overlapMember.["observations"]) (items overlapRow.["historicalObservations"]) do
+
+            let overlapMember =
+                read "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json"
+
+            for problem in
+                overlapProjectionProblems
+                    (items overlapMember.["observations"])
+                    (items overlapRow.["historicalObservations"]) do
                 errors.Add problem
+
             let accounting = ledger.["provisionalAccounting"]
 
             check
@@ -1431,15 +1461,49 @@ type BorrowBaselineLedgerTests() =
     [<Theory; InlineData("member"); InlineData("census")>]
     member _.``overlap projections keep admission and session evidence separate``(surface: string) =
         let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
-        let memberPacket = BorrowBaselineLedger.read "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json"
-        let row (ledger: JsonNode) = BorrowBaselineLedger.items ledger.["rows"] |> List.find (fun row -> BorrowBaselineLedger.field "id" row = "claim/C05/pipeline-kill-at-write")
-        Assert.Empty(BorrowBaselineLedger.overlapProjectionProblems (BorrowBaselineLedger.items memberPacket.["observations"]) (BorrowBaselineLedger.items (row ledger).["historicalObservations"]))
 
-        for fault in [ "stage"; "diagnostic-id"; "category"; "diagnostic-stage"; "diagnostic-count"; "result-kind"; "admission-id"; "admission-stage"; "admission-policy"; "phase-facts-deleted"; "projection-loss"; "optional-tags-erased"; "execution-identity"; "internal-error-class" ] do
+        let memberPacket =
+            BorrowBaselineLedger.read "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json"
+
+        let row (ledger: JsonNode) =
+            BorrowBaselineLedger.items ledger.["rows"]
+            |> List.find (fun row -> BorrowBaselineLedger.field "id" row = "claim/C05/pipeline-kill-at-write")
+
+        Assert.Empty(
+            BorrowBaselineLedger.overlapProjectionProblems
+                (BorrowBaselineLedger.items memberPacket.["observations"])
+                (BorrowBaselineLedger.items (row ledger).["historicalObservations"])
+        )
+
+        for fault in
+            [ "stage"
+              "diagnostic-id"
+              "category"
+              "diagnostic-stage"
+              "diagnostic-count"
+              "result-kind"
+              "admission-id"
+              "admission-stage"
+              "admission-policy"
+              "phase-facts-deleted"
+              "projection-loss"
+              "optional-tags-erased"
+              "execution-identity"
+              "internal-error-class" ] do
             let changedLedger = ledger.DeepClone()
             let changedMember = memberPacket.DeepClone()
-            let observations = if surface = "member" then changedMember.["observations"].AsArray() else (row changedLedger).["historicalObservations"].AsArray()
-            let observation = observations |> Seq.find (fun observation -> BorrowBaselineLedger.field "caseId" observation = "solver-evidence/production/c05-overlap-control")
+
+            let observations =
+                if surface = "member" then
+                    changedMember.["observations"].AsArray()
+                else
+                    (row changedLedger).["historicalObservations"].AsArray()
+
+            let observation =
+                observations
+                |> Seq.find (fun observation ->
+                    BorrowBaselineLedger.field "caseId" observation = "solver-evidence/production/c05-overlap-control")
+
             let set (node: JsonNode) (name: string) (value: string) = node.[name] <- JsonValue.Create value
 
             match fault with
@@ -1449,14 +1513,17 @@ type BorrowBaselineLedgerTests() =
             | "diagnostic-stage" -> set observation.["phaseFacts"].["session"] "diagnosticStage" "lowering"
             | "diagnostic-count" -> observation.["phaseFacts"].["session"].["diagnosticCount"] <- JsonValue.Create 7
             | "result-kind" -> set observation.["phaseFacts"].["session"] "resultKind" "CompilerInvariantFailure"
-            | "admission-id" -> set observation.["phaseFacts"].["independentAdmission"] "problem" "MIR051 unrelated invariant"
+            | "admission-id" ->
+                set observation.["phaseFacts"].["independentAdmission"] "problem" "MIR051 unrelated invariant"
             | "admission-stage" -> set observation.["phaseFacts"].["independentAdmission"] "stage" "CodegenReady"
-            | "admission-policy" -> set observation.["phaseFacts"].["independentAdmission"] "verificationPolicy" "Production"
+            | "admission-policy" ->
+                set observation.["phaseFacts"].["independentAdmission"] "verificationPolicy" "Production"
             | "phase-facts-deleted" -> observation.AsObject().Remove("phaseFacts") |> ignore
             | "projection-loss" -> observations.Remove observation |> ignore
             | "optional-tags-erased" ->
                 for tag in [ "oracleClass"; "replayResult"; "reconciliationPath" ] do
                     observation.AsObject().Remove tag |> ignore
+
                 observation.["diagnosticIds"] <- JsonNode.Parse("""["MIR061"]""")
             | "execution-identity" -> set observation "tree" (String.replicate 40 "0")
             | "internal-error-class" -> set observation "outcome" "internal-error"
@@ -1464,11 +1531,16 @@ type BorrowBaselineLedgerTests() =
 
             let failures =
                 if surface = "member" then
-                    BorrowBaselineLedger.overlapProjectionProblems (BorrowBaselineLedger.items changedMember.["observations"]) (BorrowBaselineLedger.items (row changedLedger).["historicalObservations"])
+                    BorrowBaselineLedger.overlapProjectionProblems
+                        (BorrowBaselineLedger.items changedMember.["observations"])
+                        (BorrowBaselineLedger.items (row changedLedger).["historicalObservations"])
                 else
                     BorrowBaselineLedger.validate changedLedger BorrowBaselineLedger.projection.Value
 
-            Assert.Contains(failures, fun failure -> failure.StartsWith("overlap reconciliation ", StringComparison.Ordinal))
+            Assert.Contains(
+                failures,
+                fun failure -> failure.StartsWith("overlap reconciliation ", StringComparison.Ordinal)
+            )
 
     [<Theory>]
     [<InlineData("row-loss")>]
