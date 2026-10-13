@@ -7,7 +7,6 @@
     { "pattern": "^roadmap/assessments/borrow-baseline-001/census\\.json$", "filters": ["Category=BorrowBaselineLedger"] },
     { "pattern": "^roadmap/assessments/borrow-baseline-001/(fallible|internal)-probes/", "filters": ["Category=BorrowBaselineLedger", "Category=BorrowBaselineReplay"] },
     { "pattern": "^(tools/borrow-matrix\\.ps1$|tests/borrow-matrix/)", "filters": ["Category=BorrowBaselineLedger"] },
-    { "pattern": "^(language/(borrowing|ownership|memory-allocation)\\.md|compiler/borrow-solver\\.md)$", "filters": ["Category=BorrowBaselineLedger"] },
     { "pattern": "^src/Buk\\.Base/", "fullSuite": true, "reason": "base primitives are used by every compiler phase" },
     { "pattern": "^src/Buk\\.Base/StructuralFingerprint\\.fs$", "filters": ["Slice=fingerprint"] },
     { "pattern": "^src/Buk\\.SourceSyntax/", "fullSuite": true, "reason": "every test parses source" },
