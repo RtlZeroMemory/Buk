@@ -97,7 +97,11 @@ type internal MirCrossingFacts =
       Definitions: Map<TypeId, MirTypeDefinition>
       FixedArrays: Map<TypeId, MirFixedArray>
       State: CrossingState<TypeId>
-      mutable Queries: int64 }
+      mutable Queries: int64
+      // The (root, answer) sequence of a speculative task's private facts
+      // (PERF-PARALLEL-001 T5.3), replayed against the shared facts in recorded order
+      // before its outcome is accepted. Ordinary facts record nothing.
+      Log: ResizeArray<TypeId * Set<CrossingFact>> option }
 
 // Rows retain source order and duplicate IDs. The selection owner still applies
 // last-row precedence after matching, including hostile catalogs.
@@ -2015,7 +2019,15 @@ module internal MirFacts =
           Definitions = definitions
           FixedArrays = fixedArrays
           State = Concurrency.createCrossingState ()
-          Queries = 0L }
+          Queries = 0L
+          Log = None }
+
+    /// Fresh crossing facts that record every query's root and answer in order, for a
+    /// speculative task whose outcome is accepted only if the shared facts answer the
+    /// same roots the same way (PERF-PARALLEL-001 T5.3).
+    let createRecordedCrossingFacts builtins definitions fixedArrays =
+        { createCrossingFacts builtins definitions fixedArrays with
+            Log = Some(ResizeArray()) }
 
     let queryCrossingFacts (facts: MirCrossingFacts) root =
         // Even a cached/scalar query is an observation of the shared crossing owner.
@@ -2063,7 +2075,9 @@ module internal MirFacts =
                 Ok shape)
             root
         |> function
-            | Ok value -> value
+            | Ok value ->
+                facts.Log |> Option.iter (fun log -> log.Add(root, value))
+                value
             | Error() -> invalidOp "infallible crossing shape resolver returned a failure"
 
     let internal crossingFactsForType builtins definitions fixedArrays =

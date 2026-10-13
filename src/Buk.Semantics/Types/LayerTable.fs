@@ -397,6 +397,10 @@ type LayerScope() =
     /// Whether a speculative frame is open, so writes must be journaled.
     member _.Journaling = frames.Count > 0
 
+    /// The writes journaled in the innermost open frame (0 outside one): a caller that
+    /// pushed a frame reads it to learn whether the scoped stores changed.
+    member _.JournalCount = if frames.Count > 0 then frames.Peek().Count else 0
+
     member _.Record(undo: unit -> unit) =
         if frames.Count > 0 then
             frames.Peek().Add undo

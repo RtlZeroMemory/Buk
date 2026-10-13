@@ -65,6 +65,27 @@ type internal MirVerifiedFamily =
         Recheck: (unit -> unit) option
     }
 
+/// One function's speculative verification against private catalog forks
+/// (PERF-PARALLEL-001 T5.3): its result, the work charges its task recorded, the R78
+/// constant-work receipt captured on the task's private budget, its constant failures
+/// and shared-counter deltas, the crossing roots it queried with their answers, the
+/// callee rows it read, and whether it wrote either fork (a stable-key Offer included).
+/// The caller validates and replays all of it in canonical order
+/// (`MirFlowVerification.applySpeculation`) or discards the outcome whole and verifies
+/// the function serially; a written fork is never accepted.
+type internal MirVerificationSpeculation =
+    { Result: Result<unit, MirRejection>
+      Charges: WorkCharge list
+      Receipt: ConstantWorkReceipt
+      ConstantFailures: Diagnostic list
+      SubstitutionRequests: int64
+      ConstantNormalizationRequests: int64
+      CrossingQueries: int64
+      CrossingRoots: (TypeId * Set<CrossingFact>) list
+      ContractReads: (FunctionId * MirFunction option) list
+      BodyReads: (FunctionId * MirFunction option) list
+      WroteCatalogs: bool }
+
 // The coordinator freezes these catalogs after ordered program checks. Shared crossing
 // and substitution state keep their invocation lifetime; function flow state stays local.
 type internal MirFunctionVerificationFacts =
@@ -3631,14 +3652,75 @@ module internal MirFlowVerification =
 
     // A read is covered when the key hashed what it returned: a contract read by the FlowEnvironment's
     // header of the same function, a body read by the created-closure rows of the key.
-    let private covered (context: MirFunctionVerificationFacts) closures (reads: MirReadLog) =
-        (reads.Contracts
+    let private coveredReads
+        (context: MirFunctionVerificationFacts)
+        closures
+        (contracts: (FunctionId * MirFunction option) list)
+        (bodies: (FunctionId * MirFunction option) list)
+        =
+        (contracts
          |> List.forall (fun (target, row) ->
              Option.map header (Map.tryFind target context.Types.Functions) = Option.map header row))
-        && (reads.Bodies
+        && (bodies
             |> List.forall (fun (target, row) ->
                 List.contains target closures
                 && Map.tryFind target context.Types.Functions = row))
+
+    let private covered (context: MirFunctionVerificationFacts) closures (reads: MirReadLog) =
+        coveredReads context closures reads.Contracts reads.Bodies
+
+    /// Validates one speculative outcome against the shared verification state at this
+    /// function's canonical point and, when valid, replays its whole effect there
+    /// (PERF-PARALLEL-001 T5.3): the R78 receipt must be current for the shared constant
+    /// budget, every recorded crossing root replayed against the shared crossing facts
+    /// in recorded order must answer as the task observed (that replay spends exactly
+    /// the serial queries; a ceiling it crosses is this function's serial crossing and
+    /// raises as its compute would), and a written catalog fork is never accepted. A
+    /// valid outcome's receipt then spends through the same budget owner, its charges
+    /// replay through `work`, its constant failures append at this position and the
+    /// shared request counters advance by its deltas. An invalid outcome is discarded:
+    /// its charges are never replayed and its receipt never spent, so the caller's
+    /// serial verification of the function is exact by construction (its crossing
+    /// prefix is already the serial one, answered from the replayed memo).
+    let applySpeculation
+        (work: MirWork)
+        (context: MirFunctionVerificationFacts)
+        (speculation: MirVerificationSpeculation)
+        =
+        let substitution = context.Dispatch.Substitution
+
+        if
+            speculation.WroteCatalogs
+            || speculation.CrossingQueries <> int64 speculation.CrossingRoots.Length
+            || not (Meta.constantWorkCurrent substitution.ConstantBudget speculation.Receipt)
+        then
+            false
+        else
+            let mutable answered = true
+            let roots = Array.ofList speculation.CrossingRoots
+            let mutable index = 0
+
+            while answered && index < roots.Length do
+                let root, expected = roots[index]
+                answered <- MirFacts.queryCrossingFacts context.Crossing root = expected
+                index <- index + 1
+
+            if not answered then
+                false
+            elif not (Meta.tryReplayConstantWork substitution.ConstantBudget speculation.Receipt) then
+                false
+            else
+                work.Traces.Replay speculation.Charges
+
+                substitution.SubstitutionRequests <-
+                    substitution.SubstitutionRequests + speculation.SubstitutionRequests
+
+                substitution.ConstantNormalizationRequests <-
+                    substitution.ConstantNormalizationRequests
+                    + speculation.ConstantNormalizationRequests
+
+                substitution.ConstantFailures.AddRange speculation.ConstantFailures
+                true
 
     /// One SemanticGeneric function's verification as its `Verified(function)` product
     /// (PERF-IDENTITY-001 T4.8): reused when the executor retains a product under the same key,
@@ -3651,6 +3733,10 @@ module internal MirFlowVerification =
         (environment: Lazy<string>)
         checkWork
         context
+        // A validated speculative outcome of this function's verification
+        // (PERF-PARALLEL-001 T5.3), consumed by the product's compute the way
+        // `contractsProduct` consumes a precompute: on a product hit it is ignored.
+        (precompute: (MirWork * MirVerificationSpeculation) option)
         (function': MirFunction)
         =
         let families = family.Families
@@ -3695,13 +3781,21 @@ module internal MirFlowVerification =
                 families.Count "functions-verified"
                 context.BorrowReads.Clear()
                 let before = sharedRequests context
-                let result = verifyFunction checkWork context function'
 
-                if
-                    Result.isError result
-                    || sharedRequests context <> before
-                    || not (covered context closures context.BorrowReads)
-                then
+                let result, readsCovered =
+                    match precompute with
+                    | Some(work, speculation) when applySpeculation work context speculation ->
+                        families.Count "functions-verified-speculative"
+
+                        speculation.Result,
+                        coveredReads context closures speculation.ContractReads speculation.BodyReads
+                    | Some _ ->
+                        families.Count "functions-verified-speculative-discarded"
+
+                        verifyFunction checkWork context function', covered context closures context.BorrowReads
+                    | None -> verifyFunction checkWork context function', covered context closures context.BorrowReads
+
+                if Result.isError result || sharedRequests context <> before || not readsCovered then
                     families.Count "functions-verified-transient"
                     families.MarkTransient()
 

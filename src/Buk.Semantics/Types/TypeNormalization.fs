@@ -109,6 +109,94 @@ module TypeNormalization =
 
     let create catalog = createIn (LayerScope()) catalog
 
+    /// A private fork of `state` over the forked `catalog` for speculative read-mostly
+    /// work (PERF-PARALLEL-001 T5.3): layered stores share frozen backing until a first
+    /// write, plain registration dictionaries are copied, and the active-associated guard
+    /// starts from the original's (empty between selections). The returned predicate
+    /// reports whether the fork changed any of that state. A state with a live
+    /// reconstruction has no fork: its products and budgets are the owner's own.
+    let fork (catalog: SemanticTypeCatalog.Catalog) (state: State) : (State * (unit -> bool)) option =
+        match state.Reconstruction with
+        | Some _ -> None
+        | None ->
+            let scope = LayerScope()
+            scope.Push()
+
+            let counts (state: State) =
+                state.Interfaces.Count,
+                state.Slots.Count,
+                state.AssociatedConstants.Count,
+                state.AssociatedConstantDefaults.Count,
+                state.ActiveAssociated.Count
+
+            let rulesByInterface =
+                let table = Dictionary<RuleOrigin * InterfaceId, LayerList<ConformanceId>>()
+
+                for KeyValue(key, rules) in state.RulesByInterface do
+                    table.Add(key, LayerList(scope, rules.Share()))
+
+                LayerMap(scope, table)
+
+            let forked: State =
+                { Catalog = catalog
+                  Interfaces = Dictionary(state.Interfaces)
+                  Slots = Dictionary(state.Slots)
+                  Rules = LayerMap(scope, state.Rules.Share())
+                  AssociatedConstants = Dictionary(state.AssociatedConstants)
+                  AssociatedConstantDefaults = Dictionary(state.AssociatedConstantDefaults)
+                  ImportedRules = LayerList(scope, state.ImportedRules.Share())
+                  DeclaredRules = LayerList(scope, state.DeclaredRules.Share())
+                  RulesByInterface = rulesByInterface
+                  RuleScope = scope
+                  ActiveAssociated = HashSet(state.ActiveAssociated)
+                  Reconstruction = None
+                  AssociatedReady = state.AssociatedReady
+                  FromInterfaceId = state.FromInterfaceId
+                  NeverType = state.NeverType
+                  CopyProof = state.CopyProof }
+
+            let initial = counts forked
+
+            Some(
+                forked,
+                fun () ->
+                    scope.JournalCount > 0
+                    || counts forked <> initial
+                    || forked.Reconstruction.IsSome
+                    || forked.AssociatedReady <> state.AssociatedReady
+                    || forked.FromInterfaceId <> state.FromInterfaceId
+                    || forked.NeverType <> state.NeverType
+            )
+
+    /// Opens a write watch on `state`: layered writes journal until `endWatch`, and the
+    /// returned predicate reports (and forgets) whether any journaled write, plain
+    /// registration or readiness change landed since the last call.
+    let watchWrites (state: State) : unit -> bool =
+        state.RuleScope.Push()
+
+        let snapshot () =
+            state.RuleScope.JournalCount,
+            state.Interfaces.Count,
+            state.Slots.Count,
+            state.AssociatedConstants.Count,
+            state.AssociatedConstantDefaults.Count,
+            state.ActiveAssociated.Count,
+            state.Reconstruction.IsSome,
+            state.AssociatedReady,
+            state.FromInterfaceId,
+            state.NeverType
+
+        let mutable seen = snapshot ()
+
+        fun () ->
+            let current = snapshot ()
+            let changed = current <> seen
+            seen <- current
+            changed
+
+    /// Closes the frame `watchWrites` opened, keeping every watched write.
+    let endWatch (state: State) = state.RuleScope.Commit()
+
     // Represented applications carry exact field/case recipes. Their reconstruction
     // queries and work budgets live for this compilation, while the catalogue owns
     // each resulting representation. Open declaration substitution has no recipes.
