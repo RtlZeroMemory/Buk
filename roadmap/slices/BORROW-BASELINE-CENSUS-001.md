@@ -54,7 +54,12 @@ other failed oracles fail the outer test; snapshot capture alone cannot pass it.
 Pre-stated unsupported inputs retain that boundary, without tolerating ICE.
 The snapshot's `package` stage names its build route; actual compiler phases and
 Join(a) owning-summary/failure-path adjudication remain unresolved without facts.
-The wrapper is implemented and registered; compilation/execution awaits L6.
+The wrapper is implemented, registered, compiled and executed under L6. It
+retains both failed replay runs and their exact identities. A prefix-only
+Windows artifact-root repair removed two launch errors; the final25-row capture
+is9ok/16failed. Check passes; failed source/native verdicts remain open and this
+member is IMPLEMENTED without READY. The coordinator's contract consultation
+has no ruling yet; no expectation or semantic change was made.
 
 The provisional checkpoint requires compiled focused tests and `check` under
 coordinator host leases. Final re-anchoring, merged observations/counts,

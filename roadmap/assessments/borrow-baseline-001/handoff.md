@@ -4,9 +4,9 @@ The current writer owns only `borrow-baseline-census-001`, branch
 `slice/borrow-baseline-census-001`. Base commit is
 `f542889c50698bcf42873b74bb2dd5ba39918eeb`, base tree
 `c01502c169d941a9742deec307f39015dfa36c8f`. This is a provisional checkpoint,
-with no READY, review, S3 or publication clearance while the bounded source
-replay remains pending. The coordinator granted L3 for compiled structural and
-policy evidence. Native replay has a separate queued lease.
+with no READY, review, S3 or publication clearance. L3 supplied compiled
+structural/policy evidence; L6 supplied the bounded source/native replay and
+check. Both leases are released. The current writer remains assigned.
 
 The [contract](census-contract.md), [ledger](census.json) and
 [completion matrix](completion-matrix.md) are the reviewer entry points.
@@ -89,23 +89,54 @@ enter through the new harness selection; source headers and pins are unchanged.
 [Preparation metadata](replay-preparation.json) retains the exact command and
 source-inspection identity separately from future executable evidence.
 
-The current writer remains assigned and awaits L6 GO. The proposed exact
-sequence is format, commit formatted source, ordinary build, then:
+L6 ran format, committed the formatted actual source, then ordinary build and:
 
 ```powershell
 pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay
 pwsh ./tools/buk.ps1 check
 ```
 
-The wrapper has not been compiled or executed. No source/native verdict is
-claimed. Before L6 qualifying execution, capture the committed executable
-tree and actual compiler/assembly/driver bytes before and after. Preserve every
-attempted outcome/ID/stage/exit/native result and authentic artifacts publicly.
-Report actual wrong-code/internal-error before changing any expectation.
-Do not convert malformed reconstruction input into an original diagnosis.
-Accepted Join(a)/native42 keeps the suspicion until actual owning-summary and
-every-failure-path facts adjudicate it. A confirmed existing-contract defect
-is reported immediately before any semantic edit. No Sprint2 compiler repairs,
+The first selection ran5 actual tests,4 passed and1 failed. Its native fact
+retained all25 cases,7ok/18failed, with no completeness/pin/identity failures.
+Executable source was `eccd561ccc800a13ae737eda40f9c4964c34da74`, tree
+`92edd5a63c17fc380c9d93382952652ef3374706`. Two concrete Windows native launch
+errors used262/264-character executable paths. The only repair shortened the
+artifact-root name; inputs, headers and expected verdicts were unchanged.
+The required fixed25 fact has no narrower row-selection contract. Its exact
+one-test rerun was:
+
+```powershell
+pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~all twenty five assessment source outcomes are retained before replay assertions'
+```
+
+That execution source was `42e9c280f60d80e177490daa33c99a49e88426a5`, tree
+`0ca1a9709dfac06bf4c54001148d266813e278bd`. The one test failed after25 actual
+rows:9ok,7wrong-code,7internal-error,1false-rejection,1wrong-diagnostic. Both
+previous launch failures now accepted/native42. All four earlier policy passes
+remain authentic at their original tuple and were not repeated. Each run pins
+actual production/source policy, compiler/test/driver bytes and identical
+before/after boundaries. [Results](replay-results.json) retain exact commands,
+counts, emitted IDs and public byte hashes; all50 raw case outcomes are retained
+across the two separate evidence directories. Actual compiler phase remains
+unresolved where snapshot records only its `package` route.
+
+Seven Join(a) probes accepted42 against SEM174; p-let rejected SEM149+SEM174.
+Actual producer summaries, exported `.bki` publication and per-failure-edge
+facts were not captured. `FunctionSummaries.analyzeParameter` in
+`src/Buk.Semantics/Binding/FunctionSummaries.fs` owns the producer;
+`OwnershipObligations.resolveTakeFailureDispositions` owns shared resolution.
+HIR/MIR call contracts rederive validity, and ProjectionContracts/Encoding
+own published contract/bytes. The source/native matrix plan does not explain
+these assessment paths. Keep suspicion open; native42 does not prove an inexact
+Committed(Eat) summary. No semantic/expectation repair was made.
+
+L6 check passed all gates on execution commit
+`0334f80163c8bef9a9deeefbd648a1e18c5ed3a0`, tree
+`bc872584908474086338302ac4c8dd17b893dea9`, with33/33 architecture tests and
+ten locks. Check/source/image identities agree before/after. L6 is RELEASED.
+This is IMPLEMENTED, not READY: real replay failures remain failed/open, and
+the coordinator's independent contract consultation has no ruling yet.
+No more heavy command is authorized without a new GO. No Sprint2 repairs,
 full suite, `build -Full`, S3, landing or publication are authorized here.
 
 Post-performance integration still owns authoritative reconciliation, final

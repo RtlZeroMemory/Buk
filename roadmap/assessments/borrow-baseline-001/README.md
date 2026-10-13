@@ -79,7 +79,22 @@ Its before/after source/image metadata agrees; the source execution tuple stays
 permanent when these evidence files are committed later. Bounded source/native
 replay is implemented in the separately categorized `BorrowBaselineReplayTests`
 wrapper, with fixed25 scope, complete capture, canonical snapshot validation and
-fault-refusing final assertions. Its compilation/execution awaits L6. Pure
-source discovery confirms25 unique pins with zero marks or hash drift, recorded
-in [preparation metadata](replay-preparation.json). No native outcomes are claimed.
-Final baseline, reviews and S3 remain unexecuted here.
+fault-refusing final assertions. L6 compiled and executed it. The first selection
+ran5 tests: four policy assertions passed and the native fact failed after
+capturing25 rows (7ok/18failed). A prefix-only Windows artifact-root repair
+removed two concrete launch errors; the one native fact rerun captured25 rows
+(9ok/16failed). Its remaining classes are7 wrong-code,7 internal-error,1 false
+rejection and1 wrong diagnostic. Source/input/header hashes are unchanged;
+both before/after image/source/request tuples agree. The two captures are
+distinct executions, permanently retained in [replay results](replay-results.json)
+and their authentic public artifacts. No failed source/native outcome is cleared.
+
+Seven Join(a) inputs accepted/native42 against their rejection oracle; the
+actual producer summary, exported publication and every-failure-path facts
+remain missing. The result packet names the canonical owning mechanisms.
+Snapshot `package` stage is a route fact, not an inferred compiler phase.
+L6 check passed all gates, including33/33 architecture tests and ten locks.
+L6 is released; this is an IMPLEMENTED checkpoint, with no READY or acceptance.
+The coordinator's replay-contract consultation has no ruling yet; expectations
+and compiler verdicts remain unchanged. Final baseline, reviews and S3 remain
+unexecuted here.
