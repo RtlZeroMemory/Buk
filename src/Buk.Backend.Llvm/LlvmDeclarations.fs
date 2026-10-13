@@ -149,13 +149,19 @@ module internal LlvmDeclarations =
             asyncAbiAnchor.IsGlobalConstant <- true
             asyncAbiAnchor.Initializer <- LLVMValueRef.CreateConstInt(context.Int8Type, 0UL, false))
 
-        let instrumentationAnchor = RuntimeInstrumentation.anchor unit.Policy.Instrumentation
+        let instrumentationAnchor =
+            RuntimeInstrumentation.anchor unit.Policy.Instrumentation
+
         if emitStartup then
             let mutable anchor = llvmModule.AddGlobal(context.Int8Type, instrumentationAnchor)
             anchor.IsGlobalConstant <- true
             anchor.Initializer <- LLVMValueRef.CreateConstInt(context.Int8Type, 1UL, false)
+
         let requiredAsyncAbiAnchors =
-            (if emitStartup then requiredAsyncAbiAnchors else instrumentationAnchor :: requiredAsyncAbiAnchors)
+            (if emitStartup then
+                 requiredAsyncAbiAnchors
+             else
+                 instrumentationAnchor :: requiredAsyncAbiAnchors)
             |> List.filter (fun required ->
                 providedAsyncAbiAnchor <> Some required
                 && providedNativeThreadAbiAnchor <> Some required)

@@ -513,7 +513,15 @@ module internal CorpusCase =
         Helpers.withArtifactRoot name (fun root ->
             let manifest = Corpus.writePackage root casePath case
             Helpers.labelShadowCase root ("corpus/" + path)
-            let result = Service.buildWithOptionsFor (NativeSupport.oracleRequest ()) { Inspect = false } "baseline" manifest (Path.Combine(root, "out"))
+
+            let result =
+                Service.buildWithOptionsFor
+                    (NativeSupport.oracleRequest ())
+                    { Inspect = false }
+                    "baseline"
+                    manifest
+                    (Path.Combine(root, "out"))
+
             let sources () = Service.rootDiagnosticSource manifest
 
             // One resolution route: `facts check` reports exactly what the build reports.
@@ -537,7 +545,15 @@ module internal CorpusCase =
             | Corpus.Check, Ok _ -> ()
             | Corpus.Run, Ok artifact ->
                 Assert.Contains("|poison-quarantine-v1|", artifact.CodegenIdentity)
-                let objects = Directory.GetFiles(Path.GetDirectoryName artifact.ObjectPath, if OperatingSystem.IsWindows() then "*.obj" else "*.o") |> Array.sort |> Array.toList
+
+                let objects =
+                    Directory.GetFiles(
+                        Path.GetDirectoryName artifact.ObjectPath,
+                        if OperatingSystem.IsWindows() then "*.obj" else "*.o"
+                    )
+                    |> Array.sort
+                    |> Array.toList
+
                 NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" objects artifact.ExecutablePath root
                 let exitCode, stdout, stderr = Corpus.execute artifact.ExecutablePath root
 
@@ -545,7 +561,11 @@ module internal CorpusCase =
                     case.Stdout
                     |> Option.forall (fun expected -> String.Equals(expected, stdout, StringComparison.Ordinal))
 
-                if exitCode <> case.ExitCode || not expectedStdout || NativeSupport.hasRuntimeOracleViolation stderr then
+                if
+                    exitCode <> case.ExitCode
+                    || not expectedStdout
+                    || NativeSupport.hasRuntimeOracleViolation stderr
+                then
                     let expected =
                         case.Stdout
                         |> Option.map (fun text -> $"\nexpected stdout: %A{text}")

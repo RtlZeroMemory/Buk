@@ -117,23 +117,72 @@ module internal LlvmStorage =
 
     /// Emits the ABI-planned process error write; startup and oracle violations share
     /// this sink, including the target's existing native imports and handle convention.
-    let writeProcessError (context: LLVMContextRef) (llvmModule: LLVMModuleRef) sink
-        (builder: LLVMBuilderRef) address bytes =
+    let writeProcessError
+        (context: LLVMContextRef)
+        (llvmModule: LLVMModuleRef)
+        sink
+        (builder: LLVMBuilderRef)
+        address
+        bytes
+        =
         let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
-        let status n = LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 n), false)
+
+        let status n =
+            LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 n), false)
+
         let declare symbol ty =
             let existing = llvmModule.GetNamedFunction symbol
-            if existing.Handle = IntPtr.Zero then llvmModule.AddFunction(symbol, ty) else existing
+
+            if existing.Handle = IntPtr.Zero then
+                llvmModule.AddFunction(symbol, ty)
+            else
+                existing
+
         match sink with
         | WindowsErrorSink(getName, writeName) ->
-            let getType = LLVMTypeRef.CreateFunction(pointerType, [| context.Int32Type |], false)
-            let handle = builder.BuildCall2(getType, declare getName getType, [| status -12 |], "stderr_handle")
-            let writeType = LLVMTypeRef.CreateFunction(context.Int32Type, [| pointerType; pointerType; context.Int32Type; pointerType; pointerType |], false)
+            let getType =
+                LLVMTypeRef.CreateFunction(pointerType, [| context.Int32Type |], false)
+
+            let handle =
+                builder.BuildCall2(getType, declare getName getType, [| status -12 |], "stderr_handle")
+
+            let writeType =
+                LLVMTypeRef.CreateFunction(
+                    context.Int32Type,
+                    [| pointerType; pointerType; context.Int32Type; pointerType; pointerType |],
+                    false
+                )
+
             let written = builder.BuildAlloca(context.Int32Type, "stderr_written")
-            builder.BuildCall2(writeType, declare writeName writeType, [| handle; address; status bytes; written; LLVMValueRef.CreateConstNull pointerType |], "stderr_write") |> ignore
+
+            builder.BuildCall2(
+                writeType,
+                declare writeName writeType,
+                [| handle
+                   address
+                   status bytes
+                   written
+                   LLVMValueRef.CreateConstNull pointerType |],
+                "stderr_write"
+            )
+            |> ignore
         | PosixErrorSink writeName ->
-            let writeType = LLVMTypeRef.CreateFunction(context.Int64Type, [| context.Int32Type; pointerType; context.Int64Type |], false)
-            builder.BuildCall2(writeType, declare writeName writeType, [| status 2; address; LLVMValueRef.CreateConstInt(context.Int64Type, uint64 bytes, false) |], "stderr_write") |> ignore
+            let writeType =
+                LLVMTypeRef.CreateFunction(
+                    context.Int64Type,
+                    [| context.Int32Type; pointerType; context.Int64Type |],
+                    false
+                )
+
+            builder.BuildCall2(
+                writeType,
+                declare writeName writeType,
+                [| status 2
+                   address
+                   LLVMValueRef.CreateConstInt(context.Int64Type, uint64 bytes, false) |],
+                "stderr_write"
+            )
+            |> ignore
 
     // One process-wide native oracle owns physical reservations. Library objects declare
     // these symbols; the executable defines them, so source-free dependencies share the
@@ -151,14 +200,36 @@ module internal LlvmStorage =
         (trapType: LLVMTypeRef)
         trapFunction
         =
-        let u64 n = LLVMValueRef.CreateConstInt(context.Int64Type, n, false)
+        let u64 n =
+            LLVMValueRef.CreateConstInt(context.Int64Type, n, false)
+
         let nullPointer = LLVMValueRef.CreateConstNull(pointerType)
-        let nodeType = context.GetStructType([| pointerType; pointerType; context.Int64Type; context.Int64Type; pointerType |], false)
-        let allocType = LLVMTypeRef.CreateFunction(pointerType, [| pointerType; context.Int64Type |], false)
-        let retireType = LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
-        let childType = LLVMTypeRef.CreateFunction(pointerType, [| pointerType; context.Int64Type |], false)
-        let resizeType = LLVMTypeRef.CreateFunction(pointerType, [| pointerType; pointerType; context.Int64Type |], false)
-        let regionType = LLVMTypeRef.CreateFunction(pointerType, [| context.Int64Type |], false)
+
+        let nodeType =
+            context.GetStructType(
+                [| pointerType
+                   pointerType
+                   context.Int64Type
+                   context.Int64Type
+                   pointerType |],
+                false
+            )
+
+        let allocType =
+            LLVMTypeRef.CreateFunction(pointerType, [| pointerType; context.Int64Type |], false)
+
+        let retireType =
+            LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
+
+        let childType =
+            LLVMTypeRef.CreateFunction(pointerType, [| pointerType; context.Int64Type |], false)
+
+        let resizeType =
+            LLVMTypeRef.CreateFunction(pointerType, [| pointerType; pointerType; context.Int64Type |], false)
+
+        let regionType =
+            LLVMTypeRef.CreateFunction(pointerType, [| context.Int64Type |], false)
+
         let findType = LLVMTypeRef.CreateFunction(pointerType, [| pointerType |], false)
         let allocate = llvmModule.AddFunction("buk_oracle_allocate_v1", allocType)
         let retire = llvmModule.AddFunction("buk_oracle_retire_v1", retireType)
@@ -172,16 +243,26 @@ module internal LlvmStorage =
         let mutable head = llvmModule.AddGlobal(pointerType, "buk_oracle_quarantine_v1")
         let guard = 0xBADC0FFEE0DDF00DUL
         let poison = LLVMValueRef.CreateConstInt(context.Int8Type, 0xDDUL, false)
-        let offset (builder: LLVMBuilderRef) address bytes name = builder.BuildGEP2(context.Int8Type, address, [| bytes |], name)
-        let field (builder: LLVMBuilderRef) node index = builder.BuildStructGEP2(nodeType, node, index, "oracle_field")
+
+        let offset (builder: LLVMBuilderRef) address bytes name =
+            builder.BuildGEP2(context.Int8Type, address, [| bytes |], name)
+
+        let field (builder: LLVMBuilderRef) node index =
+            builder.BuildStructGEP2(nodeType, node, index, "oracle_field")
+
         let load (builder: LLVMBuilderRef) node index ty =
             let value = builder.BuildLoad2(ty, field builder node index, "oracle_metadata")
-            if index = 3u then LLVM.SetOrdering(value, LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent)
+
+            if index = 3u then
+                LLVM.SetOrdering(value, LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent)
+
             value
+
         let atomicLoad (builder: LLVMBuilderRef) address =
             let value = builder.BuildLoad2(pointerType, address, "oracle_head")
             LLVM.SetOrdering(value, LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent)
             value
+
         let check (builder: LLVMBuilderRef) condition name =
             let okay = context.AppendBasicBlock(builder.InsertBlock.Parent, name)
             let bad = context.AppendBasicBlock(builder.InsertBlock.Parent, "oracle_violation")
@@ -190,6 +271,7 @@ module internal LlvmStorage =
             builder.BuildCall2(trapType, fail, Array.empty, "") |> ignore
             builder.BuildUnreachable() |> ignore
             builder.PositionAtEnd okay
+
         let bytesLoop (builder: LLVMBuilderRef) bytes action =
             let before = builder.InsertBlock
             let loop = context.AppendBasicBlock(before.Parent, "oracle_bytes")
@@ -199,7 +281,14 @@ module internal LlvmStorage =
             builder.PositionAtEnd loop
             let index = builder.BuildPhi(context.Int64Type, "oracle_index")
             index.AddIncoming([| u64 0UL |], [| before |], 1u)
-            builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, index, bytes, "oracle_more"), body, done') |> ignore
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, index, bytes, "oracle_more"),
+                body,
+                done'
+            )
+            |> ignore
+
             builder.PositionAtEnd body
             action index
             let next = builder.BuildAdd(index, u64 1UL, "oracle_next")
@@ -207,47 +296,90 @@ module internal LlvmStorage =
             builder.BuildBr loop |> ignore
             index.AddIncoming([| next |], [| tail |], 1u)
             builder.PositionAtEnd done'
+
         let fill builder backing bytes =
             bytesLoop builder bytes (fun index ->
-                let store = builder.BuildStore(poison, offset builder backing index "oracle_poison_address")
+                let store =
+                    builder.BuildStore(poison, offset builder backing index "oracle_poison_address")
+
                 LLVM.SetVolatile(store, 1))
+
         let register (builder: LLVMBuilderRef) node =
             let loop = context.AppendBasicBlock(builder.InsertBlock.Parent, "oracle_register")
-            let done' = context.AppendBasicBlock(builder.InsertBlock.Parent, "oracle_registered")
+
+            let done' =
+                context.AppendBasicBlock(builder.InsertBlock.Parent, "oracle_registered")
+
             builder.BuildBr loop |> ignore
             builder.PositionAtEnd loop
             let previous = atomicLoad builder head
             builder.BuildStore(previous, field builder node 0u) |> ignore
+
             let exchanged: LLVMValueRef =
-                LLVM.BuildAtomicCmpXchg(LLVMBuilderRef.op_Implicit builder, LLVMValueRef.op_Implicit head,
-                    LLVMValueRef.op_Implicit previous, LLVMValueRef.op_Implicit node,
+                LLVM.BuildAtomicCmpXchg(
+                    LLVMBuilderRef.op_Implicit builder,
+                    LLVMValueRef.op_Implicit head,
+                    LLVMValueRef.op_Implicit previous,
+                    LLVMValueRef.op_Implicit node,
                     LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent,
-                    LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent, 0) |> LLVMValueRef.op_Implicit
-            builder.BuildCondBr(builder.BuildExtractValue(exchanged, 1u, "oracle_registered"), done', loop) |> ignore
+                    LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent,
+                    0
+                )
+                |> LLVMValueRef.op_Implicit
+
+            builder.BuildCondBr(builder.BuildExtractValue(exchanged, 1u, "oracle_registered"), done', loop)
+            |> ignore
+
             builder.PositionAtEnd done'
+
         let heap (builder: LLVMBuilderRef) =
-            if usesProcessHeap then builder.BuildCall2(getProcessHeapType, getProcessHeap, Array.empty, "oracle_heap")
-            else LLVMValueRef.CreateConstIntToPtr(u64 1UL, pointerType)
+            if usesProcessHeap then
+                builder.BuildCall2(getProcessHeapType, getProcessHeap, Array.empty, "oracle_heap")
+            else
+                LLVMValueRef.CreateConstIntToPtr(u64 1UL, pointerType)
+
         if emitStartup then
             head.Initializer <- nullPointer
             use builder = context.CreateBuilder()
-            let entry fn = builder.PositionAtEnd(context.AppendBasicBlock(fn, "entry"))
+
+            let entry fn =
+                builder.PositionAtEnd(context.AppendBasicBlock(fn, "entry"))
+
             entry fail
-            let bytes = Text.Encoding.UTF8.GetBytes(RuntimeInstrumentation.violationMarker + "\n")
+
+            let bytes =
+                Text.Encoding.UTF8.GetBytes(RuntimeInstrumentation.violationMarker + "\n")
+
             let ty = LLVMTypeRef.CreateArray2(context.Int8Type, uint64 bytes.Length)
             let mutable message = llvmModule.AddGlobal(ty, "__buk_oracle_violation_message")
             message.Linkage <- LLVMLinkage.LLVMPrivateLinkage
             message.IsGlobalConstant <- true
-            message.Initializer <- LLVMValueRef.CreateConstArray(context.Int8Type, bytes |> Array.map (fun byte -> LLVMValueRef.CreateConstInt(context.Int8Type, uint64 byte, false)))
+
+            message.Initializer <-
+                LLVMValueRef.CreateConstArray(
+                    context.Int8Type,
+                    bytes
+                    |> Array.map (fun byte -> LLVMValueRef.CreateConstInt(context.Int8Type, uint64 byte, false))
+                )
+
             let zero = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
             let address = LLVMValueRef.CreateConstInBoundsGEP2(ty, message, [| zero; zero |])
             writeProcessError context llvmModule unit.Abi.ProcessErrorSink builder address bytes.Length
+
             match unit.Abi.ProcessExitSymbol with
             | Some symbol ->
-                let exitType = LLVMTypeRef.CreateFunction(context.VoidType, [| context.Int32Type |], false)
-                builder.BuildCall2(exitType, llvmModule.GetNamedFunction symbol,
-                    [| LLVMValueRef.CreateConstInt(context.Int32Type, 125UL, false) |], "") |> ignore
+                let exitType =
+                    LLVMTypeRef.CreateFunction(context.VoidType, [| context.Int32Type |], false)
+
+                builder.BuildCall2(
+                    exitType,
+                    llvmModule.GetNamedFunction symbol,
+                    [| LLVMValueRef.CreateConstInt(context.Int32Type, 125UL, false) |],
+                    ""
+                )
+                |> ignore
             | None -> builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+
             builder.BuildUnreachable() |> ignore
 
             entry find
@@ -262,10 +394,24 @@ module internal LlvmStorage =
             builder.PositionAtEnd loop
             let current = builder.BuildPhi(pointerType, "oracle_node")
             current.AddIncoming([| first |], [| start |], 1u)
-            builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, current, nullPointer, "oracle_node_present"), inspect, missing) |> ignore
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, current, nullPointer, "oracle_node_present"),
+                inspect,
+                missing
+            )
+            |> ignore
+
             builder.PositionAtEnd inspect
             let actual = load builder current 1u pointerType
-            builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, actual, find.GetParam(0u), "oracle_pointer_matches"), found, nextBlock) |> ignore
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, actual, find.GetParam(0u), "oracle_pointer_matches"),
+                found,
+                nextBlock
+            )
+            |> ignore
+
             builder.PositionAtEnd nextBlock
             let next = load builder current 0u pointerType
             builder.BuildBr loop |> ignore
@@ -279,19 +425,46 @@ module internal LlvmStorage =
             let bytes = allocate.GetParam(1u)
             let fits = context.AppendBasicBlock(allocate, "fits")
             let failed = context.AppendBasicBlock(allocate, "failed")
-            builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntULE, bytes, u64 (UInt64.MaxValue - 72UL), "oracle_size_fits"), fits, failed) |> ignore
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntULE, bytes, u64 (UInt64.MaxValue - 72UL), "oracle_size_fits"),
+                fits,
+                failed
+            )
+            |> ignore
+
             builder.PositionAtEnd fits
-            let node = rawAllocate builder (allocate.GetParam(0u)) (builder.BuildAdd(bytes, u64 72UL, "oracle_physical_bytes")) "oracle_reservation"
+
+            let node =
+                rawAllocate
+                    builder
+                    (allocate.GetParam(0u))
+                    (builder.BuildAdd(bytes, u64 72UL, "oracle_physical_bytes"))
+                    "oracle_reservation"
+
             let accepted = context.AppendBasicBlock(allocate, "accepted")
-            builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, node, nullPointer, "oracle_allocated"), accepted, failed) |> ignore
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, node, nullPointer, "oracle_allocated"),
+                accepted,
+                failed
+            )
+            |> ignore
+
             builder.PositionAtEnd accepted
             let backing = offset builder node (u64 64UL) "oracle_usable"
             builder.BuildStore(backing, field builder node 1u) |> ignore
             builder.BuildStore(bytes, field builder node 2u) |> ignore
             builder.BuildStore(u64 0UL, field builder node 3u) |> ignore
             builder.BuildStore(nullPointer, field builder node 4u) |> ignore
-            for position in [48UL; 56UL] do builder.BuildStore(u64 guard, offset builder node (u64 position) "oracle_front_guard") |> ignore
-            let tail = builder.BuildStore(u64 guard, offset builder backing bytes "oracle_tail_guard")
+
+            for position in [ 48UL; 56UL ] do
+                builder.BuildStore(u64 guard, offset builder node (u64 position) "oracle_front_guard")
+                |> ignore
+
+            let tail =
+                builder.BuildStore(u64 guard, offset builder backing bytes "oracle_tail_guard")
+
             LLVM.SetAlignment(tail, 1u)
             register builder node
             builder.BuildRet backing |> ignore
@@ -312,29 +485,74 @@ module internal LlvmStorage =
             builder.PositionAtEnd loop
             let node = builder.BuildPhi(pointerType, "oracle_node")
             node.AddIncoming([| first |], [| start |], 1u)
-            builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, node, nullPointer, "oracle_node_present"), inspect, complete) |> ignore
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, node, nullPointer, "oracle_node_present"),
+                inspect,
+                complete
+            )
+            |> ignore
+
             builder.PositionAtEnd inspect
             let backing = load builder node 1u pointerType
             let bytes = load builder node 2u context.Int64Type
             let flags = load builder node 3u context.Int64Type
             builder.BuildBr guards |> ignore
             builder.PositionAtEnd guards
-            for position in [48UL; 56UL] do
-                let actual = builder.BuildLoad2(context.Int64Type, offset builder node (u64 position) "oracle_guard", "oracle_guard_value")
+
+            for position in [ 48UL; 56UL ] do
+                let actual =
+                    builder.BuildLoad2(
+                        context.Int64Type,
+                        offset builder node (u64 position) "oracle_guard",
+                        "oracle_guard_value"
+                    )
+
                 LLVM.SetVolatile(actual, 1)
-                check builder (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, actual, u64 guard, "oracle_guard_intact")) "oracle_guard_valid"
-            let actual = builder.BuildLoad2(context.Int64Type, offset builder backing bytes "oracle_tail", "oracle_tail_value")
+
+                check
+                    builder
+                    (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, actual, u64 guard, "oracle_guard_intact"))
+                    "oracle_guard_valid"
+
+            let actual =
+                builder.BuildLoad2(context.Int64Type, offset builder backing bytes "oracle_tail", "oracle_tail_value")
+
             LLVM.SetAlignment(actual, 1u)
             LLVM.SetVolatile(actual, 1)
-            check builder (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, actual, u64 guard, "oracle_tail_intact")) "oracle_tail_valid"
+
+            check
+                builder
+                (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, actual, u64 guard, "oracle_tail_intact"))
+                "oracle_tail_valid"
+
             builder.BuildBr payload |> ignore
             builder.PositionAtEnd payload
-            builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, flags, u64 1UL, "oracle_retired"), poisoned, nextBlock) |> ignore
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, flags, u64 1UL, "oracle_retired"),
+                poisoned,
+                nextBlock
+            )
+            |> ignore
+
             builder.PositionAtEnd poisoned
+
             bytesLoop builder bytes (fun index ->
-                let actual = builder.BuildLoad2(context.Int8Type, offset builder backing index "oracle_poison_byte", "oracle_poison_value")
+                let actual =
+                    builder.BuildLoad2(
+                        context.Int8Type,
+                        offset builder backing index "oracle_poison_byte",
+                        "oracle_poison_value"
+                    )
+
                 LLVM.SetVolatile(actual, 1)
-                check builder (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, actual, poison, "oracle_poison_intact")) "oracle_poison_valid")
+
+                check
+                    builder
+                    (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, actual, poison, "oracle_poison_intact"))
+                    "oracle_poison_valid")
+
             builder.BuildBr nextBlock |> ignore
             builder.PositionAtEnd nextBlock
             let next = load builder node 0u pointerType
@@ -346,13 +564,43 @@ module internal LlvmStorage =
             entry retire
             let present = context.AppendBasicBlock(retire, "present")
             let complete = context.AppendBasicBlock(retire, "complete")
-            builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, retire.GetParam(0u), nullPointer, "oracle_pointer_present"), present, complete) |> ignore
+
+            builder.BuildCondBr(
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntNE,
+                    retire.GetParam(0u),
+                    nullPointer,
+                    "oracle_pointer_present"
+                ),
+                present,
+                complete
+            )
+            |> ignore
+
             builder.PositionAtEnd present
-            let node = builder.BuildCall2(findType, find, [| retire.GetParam(0u) |], "oracle_owner")
-            check builder (builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, node, nullPointer, "oracle_known_pointer")) "oracle_known"
-            let previous = builder.BuildAtomicRMW(LLVMAtomicRMWBinOp.LLVMAtomicRMWBinOpXchg, field builder node 3u, u64 3UL,
-                LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent, false)
-            check builder (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, previous, u64 0UL, "oracle_first_retirement")) "oracle_live"
+
+            let node =
+                builder.BuildCall2(findType, find, [| retire.GetParam(0u) |], "oracle_owner")
+
+            check
+                builder
+                (builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, node, nullPointer, "oracle_known_pointer"))
+                "oracle_known"
+
+            let previous =
+                builder.BuildAtomicRMW(
+                    LLVMAtomicRMWBinOp.LLVMAtomicRMWBinOpXchg,
+                    field builder node 3u,
+                    u64 3UL,
+                    LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent,
+                    false
+                )
+
+            check
+                builder
+                (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, previous, u64 0UL, "oracle_first_retirement"))
+                "oracle_live"
+
             fill builder (retire.GetParam(0u)) (load builder node 2u context.Int64Type)
             let retired = builder.BuildStore(u64 1UL, field builder node 3u)
             LLVM.SetOrdering(retired, LLVMAtomicOrdering.LLVMAtomicOrderingRelease)
@@ -361,11 +609,33 @@ module internal LlvmStorage =
             builder.BuildRetVoid() |> ignore
 
             entry child
-            let parent = builder.BuildCall2(findType, find, [| child.GetParam(0u) |], "oracle_parent")
-            check builder (builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, parent, nullPointer, "oracle_parent_known")) "oracle_parent_present"
-            check builder (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, load builder parent 3u context.Int64Type, u64 0UL, "oracle_parent_live")) "oracle_parent_active"
-            let backing = builder.BuildCall2(allocType, allocate, [| heap builder; child.GetParam(1u) |], "oracle_child")
-            check builder (builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, backing, nullPointer, "oracle_child_reserved")) "oracle_child_ready"
+
+            let parent =
+                builder.BuildCall2(findType, find, [| child.GetParam(0u) |], "oracle_parent")
+
+            check
+                builder
+                (builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, parent, nullPointer, "oracle_parent_known"))
+                "oracle_parent_present"
+
+            check
+                builder
+                (builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntEQ,
+                    load builder parent 3u context.Int64Type,
+                    u64 0UL,
+                    "oracle_parent_live"
+                ))
+                "oracle_parent_active"
+
+            let backing =
+                builder.BuildCall2(allocType, allocate, [| heap builder; child.GetParam(1u) |], "oracle_child")
+
+            check
+                builder
+                (builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, backing, nullPointer, "oracle_child_reserved"))
+                "oracle_child_ready"
+
             let node = builder.BuildCall2(findType, find, [| backing |], "oracle_child_record")
             builder.BuildStore(child.GetParam(0u), field builder node 4u) |> ignore
             builder.BuildRet backing |> ignore
@@ -373,7 +643,19 @@ module internal LlvmStorage =
             entry endRegion
             let present = context.AppendBasicBlock(endRegion, "present")
             let complete = context.AppendBasicBlock(endRegion, "complete")
-            builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, endRegion.GetParam(0u), nullPointer, "oracle_region_entered"), present, complete) |> ignore
+
+            builder.BuildCondBr(
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntNE,
+                    endRegion.GetParam(0u),
+                    nullPointer,
+                    "oracle_region_entered"
+                ),
+                present,
+                complete
+            )
+            |> ignore
+
             builder.PositionAtEnd present
             builder.BuildCall2(trapType, sweep, Array.empty, "") |> ignore
             let start = builder.InsertBlock
@@ -387,69 +669,181 @@ module internal LlvmStorage =
             builder.PositionAtEnd loop
             let node = builder.BuildPhi(pointerType, "oracle_child_node")
             node.AddIncoming([| first |], [| start |], 1u)
-            builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, node, nullPointer, "oracle_child_present"), inspect, finish) |> ignore
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, node, nullPointer, "oracle_child_present"),
+                inspect,
+                finish
+            )
+            |> ignore
+
             builder.PositionAtEnd inspect
             let parent = load builder node 4u pointerType
             let flags = load builder node 3u context.Int64Type
-            builder.BuildCondBr(builder.BuildAnd(builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, parent, endRegion.GetParam(0u), "oracle_child_of_parent"),
-                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, flags, u64 0UL, "oracle_child_active"), "oracle_end_child"), invalidate, nextBlock) |> ignore
+
+            builder.BuildCondBr(
+                builder.BuildAnd(
+                    builder.BuildICmp(
+                        LLVMIntPredicate.LLVMIntEQ,
+                        parent,
+                        endRegion.GetParam(0u),
+                        "oracle_child_of_parent"
+                    ),
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, flags, u64 0UL, "oracle_child_active"),
+                    "oracle_end_child"
+                ),
+                invalidate,
+                nextBlock
+            )
+            |> ignore
+
             builder.PositionAtEnd invalidate
-            builder.BuildCall2(retireType, endRegion, [| load builder node 1u pointerType |], "") |> ignore
+
+            builder.BuildCall2(retireType, endRegion, [| load builder node 1u pointerType |], "")
+            |> ignore
+
             builder.BuildBr nextBlock |> ignore
             builder.PositionAtEnd nextBlock
             let next = load builder node 0u pointerType
             builder.BuildBr loop |> ignore
             node.AddIncoming([| next |], [| nextBlock |], 1u)
             builder.PositionAtEnd finish
-            builder.BuildCall2(retireType, retire, [| endRegion.GetParam(0u) |], "") |> ignore
+
+            builder.BuildCall2(retireType, retire, [| endRegion.GetParam(0u) |], "")
+            |> ignore
+
             builder.BuildBr complete |> ignore
             builder.PositionAtEnd complete
             builder.BuildRetVoid() |> ignore
 
             entry resize
-            let node = builder.BuildCall2(findType, find, [| resize.GetParam(1u) |], "oracle_resize_owner")
-            check builder (builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, node, nullPointer, "oracle_resize_known")) "oracle_resize_present"
-            check builder (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, load builder node 3u context.Int64Type, u64 0UL, "oracle_resize_live")) "oracle_resize_active"
+
+            let node =
+                builder.BuildCall2(findType, find, [| resize.GetParam(1u) |], "oracle_resize_owner")
+
+            check
+                builder
+                (builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, node, nullPointer, "oracle_resize_known"))
+                "oracle_resize_present"
+
+            check
+                builder
+                (builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntEQ,
+                    load builder node 3u context.Int64Type,
+                    u64 0UL,
+                    "oracle_resize_live"
+                ))
+                "oracle_resize_active"
+
             let oldBytes = load builder node 2u context.Int64Type
             let newBytes = resize.GetParam(2u)
-            let selectedHeap = builder.BuildSelect(builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, resize.GetParam(0u), nullPointer, "oracle_heap_supplied"), resize.GetParam(0u), heap builder, "oracle_resize_heap")
-            let replacement = builder.BuildCall2(allocType, allocate, [| selectedHeap; newBytes |], "oracle_replacement")
+
+            let selectedHeap =
+                builder.BuildSelect(
+                    builder.BuildICmp(
+                        LLVMIntPredicate.LLVMIntNE,
+                        resize.GetParam(0u),
+                        nullPointer,
+                        "oracle_heap_supplied"
+                    ),
+                    resize.GetParam(0u),
+                    heap builder,
+                    "oracle_resize_heap"
+                )
+
+            let replacement =
+                builder.BuildCall2(allocType, allocate, [| selectedHeap; newBytes |], "oracle_replacement")
+
             let copied = context.AppendBasicBlock(resize, "copied")
             let failed = context.AppendBasicBlock(resize, "failed")
-            builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, replacement, nullPointer, "oracle_resize_succeeded"), copied, failed) |> ignore
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, replacement, nullPointer, "oracle_resize_succeeded"),
+                copied,
+                failed
+            )
+            |> ignore
+
             builder.PositionAtEnd copied
-            let replacementNode = builder.BuildCall2(findType, find, [| replacement |], "oracle_replacement_record")
-            builder.BuildStore(load builder node 4u pointerType, field builder replacementNode 4u) |> ignore
-            let bytes = builder.BuildSelect(builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, oldBytes, newBytes, "oracle_copy_old"), oldBytes, newBytes, "oracle_copy_bytes")
+
+            let replacementNode =
+                builder.BuildCall2(findType, find, [| replacement |], "oracle_replacement_record")
+
+            builder.BuildStore(load builder node 4u pointerType, field builder replacementNode 4u)
+            |> ignore
+
+            let bytes =
+                builder.BuildSelect(
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, oldBytes, newBytes, "oracle_copy_old"),
+                    oldBytes,
+                    newBytes,
+                    "oracle_copy_bytes"
+                )
+
             bytesLoop builder bytes (fun index ->
-                builder.BuildStore(builder.BuildLoad2(context.Int8Type, offset builder (resize.GetParam(1u)) index "oracle_copy_source", "oracle_copy_byte"),
-                    offset builder replacement index "oracle_copy_destination") |> ignore)
+                builder.BuildStore(
+                    builder.BuildLoad2(
+                        context.Int8Type,
+                        offset builder (resize.GetParam(1u)) index "oracle_copy_source",
+                        "oracle_copy_byte"
+                    ),
+                    offset builder replacement index "oracle_copy_destination"
+                )
+                |> ignore)
+
             builder.BuildCall2(retireType, retire, [| resize.GetParam(1u) |], "") |> ignore
             builder.BuildRet replacement |> ignore
             builder.PositionAtEnd failed
             builder.BuildRet nullPointer |> ignore
 
             entry region
-            let reservation = builder.BuildCall2(allocType, allocate, [| heap builder; region.GetParam(0u) |], "oracle_region")
-            check builder (builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, reservation, nullPointer, "oracle_region_reserved")) "oracle_region_ready"
+
+            let reservation =
+                builder.BuildCall2(allocType, allocate, [| heap builder; region.GetParam(0u) |], "oracle_region")
+
+            check
+                builder
+                (builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, reservation, nullPointer, "oracle_region_reserved"))
+                "oracle_region_ready"
+
             builder.BuildRet reservation |> ignore
 
-        let allocateHeap (builder: LLVMBuilderRef) heap bytes name = builder.BuildCall2(allocType, allocate, [| heap; bytes |], name)
-        let resizeHeap (builder: LLVMBuilderRef) heap backing bytes name = builder.BuildCall2(resizeType, resize, [| heap; backing; bytes |], name)
-        let freeHeap (builder: LLVMBuilderRef) _ backing = builder.BuildCall2(retireType, retire, [| backing |], "") |> ignore
+        let allocateHeap (builder: LLVMBuilderRef) heap bytes name =
+            builder.BuildCall2(allocType, allocate, [| heap; bytes |], name)
+
+        let resizeHeap (builder: LLVMBuilderRef) heap backing bytes name =
+            builder.BuildCall2(resizeType, resize, [| heap; backing; bytes |], name)
+
+        let freeHeap (builder: LLVMBuilderRef) _ backing =
+            builder.BuildCall2(retireType, retire, [| backing |], "") |> ignore
+
         allocateHeap, resizeHeap, freeHeap
 
-    let oracleEnabled (unit: CodegenUnit) = unit.Policy.Instrumentation = RuntimeInstrumentation.poisonQuarantine
+    let oracleEnabled (unit: CodegenUnit) =
+        unit.Policy.Instrumentation = RuntimeInstrumentation.poisonQuarantine
 
     let sweepOracle (context: LLVMContextRef) (builder: LLVMBuilderRef) =
         let ty = LLVMTypeRef.CreateFunction(context.VoidType, Array.empty, false)
-        builder.BuildCall2(ty, builder.InsertBlock.Parent.GlobalParent.GetNamedFunction("buk_oracle_sweep_v1"), Array.empty, "") |> ignore
+
+        builder.BuildCall2(
+            ty,
+            builder.InsertBlock.Parent.GlobalParent.GetNamedFunction("buk_oracle_sweep_v1"),
+            Array.empty,
+            ""
+        )
+        |> ignore
 
     let enterOracleScratch (context: LLVMContextRef) (builder: LLVMBuilderRef) capacity =
         let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
         let ty = LLVMTypeRef.CreateFunction(pointerType, [| context.Int64Type |], false)
-        builder.BuildCall2(ty, builder.InsertBlock.Parent.GlobalParent.GetNamedFunction("buk_oracle_region_enter_v1"),
-            [| LLVMValueRef.CreateConstInt(context.Int64Type, capacity, false) |], "scratch_physical_reservation")
+
+        builder.BuildCall2(
+            ty,
+            builder.InsertBlock.Parent.GlobalParent.GetNamedFunction("buk_oracle_region_enter_v1"),
+            [| LLVMValueRef.CreateConstInt(context.Int64Type, capacity, false) |],
+            "scratch_physical_reservation"
+        )
 
     let endOracleScratch (context: LLVMContextRef) scratchContextType (state: FunctionState) local =
         match state.ScratchSlots.TryGetValue local with
@@ -457,14 +851,26 @@ module internal LlvmStorage =
         | true, (slot, _, _) ->
             let builder = state.Builder
             let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
-            let address = builder.BuildStructGEP2(scratchContextType, slot, 0u, "scratch_end_address")
+
+            let address =
+                builder.BuildStructGEP2(scratchContextType, slot, 0u, "scratch_end_address")
+
             let backing = builder.BuildLoad2(pointerType, address, "scratch_ended_reservation")
             let ty = LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
-            builder.BuildCall2(ty, builder.InsertBlock.Parent.GlobalParent.GetNamedFunction("buk_oracle_region_end_v1"), [| backing |], "") |> ignore
+
+            builder.BuildCall2(
+                ty,
+                builder.InsertBlock.Parent.GlobalParent.GetNamedFunction("buk_oracle_region_end_v1"),
+                [| backing |],
+                ""
+            )
+            |> ignore
+
             builder.BuildStore(LLVMValueRef.CreateConstNull(pointerType), address) |> ignore
 
     let endOracleFunctionScratch context scratchContextType (state: FunctionState) =
-        for local in state.ScratchSlots.Keys do endOracleScratch context scratchContextType state local
+        for local in state.ScratchSlots.Keys do
+            endOracleScratch context scratchContextType state local
 
     let authenticatedAllocatorProvider
         (context: LLVMContextRef)
@@ -945,9 +1351,20 @@ module internal LlvmStorage =
 
         let allocateHeap, resizeHeap, freeHeap =
             if oracleEnabled unit then
-                declareOracle context llvmModule unit emitStartup pointerType usesProcessHeap
-                    getProcessHeapType getProcessHeap rawAllocateHeap trapType trapFunction
-            else rawAllocateHeap, resizeHeap, rawFreeHeap
+                declareOracle
+                    context
+                    llvmModule
+                    unit
+                    emitStartup
+                    pointerType
+                    usesProcessHeap
+                    getProcessHeapType
+                    getProcessHeap
+                    rawAllocateHeap
+                    trapType
+                    trapFunction
+            else
+                rawAllocateHeap, resizeHeap, rawFreeHeap
 
         let zero32 = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
         let zero64 = LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
@@ -1319,10 +1736,18 @@ module internal LlvmStorage =
 
         let backing =
             if oracle then
-                let ty = LLVMTypeRef.CreateFunction(pointerType, [| pointerType; context.Int64Type |], false)
-                builder.BuildCall2(ty, builder.InsertBlock.Parent.GlobalParent.GetNamedFunction("buk_oracle_region_child_v1"),
-                    [| basePointer; scratchAllocate.GetParam(1u) |], "scratch_child_backing")
-            else builder.BuildInBoundsGEP2(context.Int8Type, basePointer, [| aligned |], "scratch_backing")
+                let ty =
+                    LLVMTypeRef.CreateFunction(pointerType, [| pointerType; context.Int64Type |], false)
+
+                builder.BuildCall2(
+                    ty,
+                    builder.InsertBlock.Parent.GlobalParent.GetNamedFunction("buk_oracle_region_child_v1"),
+                    [| basePointer; scratchAllocate.GetParam(1u) |],
+                    "scratch_child_backing"
+                )
+            else
+                builder.BuildInBoundsGEP2(context.Int8Type, basePointer, [| aligned |], "scratch_backing")
+
         builder.BuildRet backing |> ignore
 
         builder.PositionAtEnd rejected
@@ -1346,12 +1771,25 @@ module internal LlvmStorage =
         |> ignore
 
         builder.PositionAtEnd reuse
+
         if oracle then
-            let ty = LLVMTypeRef.CreateFunction(pointerType, [| pointerType; pointerType; context.Int64Type |], false)
-            let result = builder.BuildCall2(ty, builder.InsertBlock.Parent.GlobalParent.GetNamedFunction("buk_oracle_resize_v1"),
-                [| LLVMValueRef.CreateConstNull(pointerType); scratchResize.GetParam(1u); scratchResize.GetParam(3u) |], "scratch_moved_backing")
+            let ty =
+                LLVMTypeRef.CreateFunction(pointerType, [| pointerType; pointerType; context.Int64Type |], false)
+
+            let result =
+                builder.BuildCall2(
+                    ty,
+                    builder.InsertBlock.Parent.GlobalParent.GetNamedFunction("buk_oracle_resize_v1"),
+                    [| LLVMValueRef.CreateConstNull(pointerType)
+                       scratchResize.GetParam(1u)
+                       scratchResize.GetParam(3u) |],
+                    "scratch_moved_backing"
+                )
+
             builder.BuildRet result |> ignore
-        else builder.BuildRet(scratchResize.GetParam(1u)) |> ignore
+        else
+            builder.BuildRet(scratchResize.GetParam(1u)) |> ignore
+
         builder.PositionAtEnd replace
 
         let replacement =
@@ -1404,9 +1842,18 @@ module internal LlvmStorage =
         builder.BuildBr(copied) |> ignore
         index.AddIncoming([| next |], [| copyBody |], 1u)
         builder.PositionAtEnd copyDone
+
         if oracle then
             let ty = LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
-            builder.BuildCall2(ty, builder.InsertBlock.Parent.GlobalParent.GetNamedFunction("buk_oracle_retire_v1"), [| scratchResize.GetParam(1u) |], "") |> ignore
+
+            builder.BuildCall2(
+                ty,
+                builder.InsertBlock.Parent.GlobalParent.GetNamedFunction("buk_oracle_retire_v1"),
+                [| scratchResize.GetParam(1u) |],
+                ""
+            )
+            |> ignore
+
         builder.BuildRet(replacement) |> ignore
         builder.PositionAtEnd failed
         builder.BuildRet(nullPointer) |> ignore

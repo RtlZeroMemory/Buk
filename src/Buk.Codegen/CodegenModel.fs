@@ -428,8 +428,12 @@ and CodegenPolicy =
 module RuntimeInstrumentation =
     let poisonQuarantine = "poison-quarantine-v1"
     let violationMarker = "BUK_RUNTIME_ORACLE_VIOLATION_V1"
-    let anchor (mode: string) = "__buk_runtime_instrumentation_" + mode.Replace('-', '_')
-    let isAdmitted mode = mode = "none" || mode = poisonQuarantine
+
+    let anchor (mode: string) =
+        "__buk_runtime_instrumentation_" + mode.Replace('-', '_')
+
+    let isAdmitted mode =
+        mode = "none" || mode = poisonQuarantine
 
 [<RequireQualifiedAccess>]
 module CodegenPolicy =
