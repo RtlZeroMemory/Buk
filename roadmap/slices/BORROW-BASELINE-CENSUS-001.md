@@ -99,6 +99,14 @@ records the original working/blob mismatch and the portable copy without
 repinning any execution. Separate17-consumer L6c validation remains pending;
 unchanged native25 and harness selftests are not repeated.
 
+L6c then formatted with zero changed files, built without warnings/errors and
+passed all17 consumer tests at `91fff689`/tree `10b4d4d5`, with authentic stable
+source/compiler/assembly/driver before/after records. The separate
+[L6c packet](../assessments/borrow-baseline-001/replay-l6c-results.json) retains
+counted public TRX and exact commands. This proves the portable consumer repair;
+the actual historical native25/9/16 remains failed/open and was not rerun.
+Check of the preserved candidate remains pending under L6c.
+
 The provisional checkpoint requires compiled focused tests and `check` under
 coordinator host leases. Final re-anchoring, merged observations/counts,
 independent reviews, S3 and publication belong to post-performance integration.

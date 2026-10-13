@@ -157,3 +157,13 @@ fixture pins SHA-256 `7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc32
 normalization mismatch, exact copy and scoped reviewable attributes. Source
 validation awaits L6c's17 consumer rows and check; no new native replay or
 harness selftest result is claimed.
+
+L6c format changed no source bytes; ordinary incremental build passed with
+zero warnings/errors. All17 consumer rows passed at source
+`91fff6891cd405767e971eecfe83156adadac629`, tree
+`10b4d4d5437971658ccd825f17e3226410b4ad93`, with stable before/after compiler,
+test assembly and driver hashes. [L6c evidence](replay-l6c-results.json) retains
+the exact commands, identities, public TRX and counts. It validates portable
+manifest consumption and raw-fact/count/closure boundaries, with no new native25
+replay or harness selftests. The retained native9ok/16failed and missing Join(a)
+owner facts remain unchanged; check of this preservation checkpoint is next.

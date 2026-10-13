@@ -1,0 +1,217 @@
+{
+  "phase": "provisional",
+  "scope": "CENSUS L6c portable authentic manifest consumption; existing raw snapshot and authentic original TRX/count owners",
+  "schemaContract": "roadmap/assessments/borrow-baseline-001/census-contract.md",
+  "retainedManifest": {
+    "path": "roadmap/assessments/borrow-baseline-001/evidence/original-replay-run-manifest-7308e3f5.json",
+    "sha256": "7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d",
+    "committedBlobSha1": "3a3606f0a26cf19713ff5b0de95bec40d74bc5fa",
+    "noFilterBlobSha1": "3a3606f0a26cf19713ff5b0de95bec40d74bc5fa",
+    "textAttribute": "unset",
+    "diffAttribute": "unspecified",
+    "originalPath": "roadmap/assessments/borrow-baseline-001/replay-results.json",
+    "originalCommittedBlobSha1": "dd0d25ebaa38f7690946a3fba21f9847253089b9",
+    "provenance": "roadmap/assessments/borrow-baseline-001/manifest-retention.json",
+    "immutableOriginal": true
+  },
+  "sourceInventoryCounts": {
+    "rows": 513,
+    "canonicalCases": 229,
+    "applicableOpenSourceRows": 349,
+    "explicitNonCensusRows": 164
+  },
+  "attempts": [
+    {
+      "id": "format",
+      "command": "pwsh ./tools/buk.ps1 format",
+      "exitCode": 0,
+      "sourceCommit": "91fff6891cd405767e971eecfe83156adadac629",
+      "tree": "10b4d4d5437971658ccd825f17e3226410b4ad93",
+      "unchangedFiles": 400,
+      "formattedFiles": 0,
+      "errorFiles": 0,
+      "sourceBefore": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/source-before-format.json",
+      "sourceAfter": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/source-after-format.json",
+      "before": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/format-before.json",
+      "log": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/format.log",
+      "disposition": "Formatting changed no bytes; existing committed actual source tuple retained without empty repin commit",
+      "after": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/build-before.json"
+    },
+    {
+      "id": "build",
+      "command": "pwsh ./tools/buk.ps1 build",
+      "exitCode": 0,
+      "sourceCommit": "91fff6891cd405767e971eecfe83156adadac629",
+      "tree": "10b4d4d5437971658ccd825f17e3226410b4ad93",
+      "warnings": 0,
+      "errors": 0,
+      "route": "ordinary incremental build; Buk.Tests changed project",
+      "before": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/build-before.json",
+      "after": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/build-after.json",
+      "log": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/build.log"
+    }
+  ],
+  "runs": [
+    {
+      "id": "replay-consumer-l6c",
+      "phase": "provisional",
+      "command": "pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~BorrowBaselineReplayConsumerTests'",
+      "sourceCommit": "91fff6891cd405767e971eecfe83156adadac629",
+      "tree": "10b4d4d5437971658ccd825f17e3226410b4ad93",
+      "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+      "assemblySha256": "ba731c269281170b69610b32dfca0d8af9da844a4969dc8674527625ca599e24",
+      "driverSha256": "322591b219df1c5bf0fb8123a374b0cabe2434cf12c5aca99db43bec9226e7e1",
+      "ledgerDriverSha256": "8763f260f98c64e5257e71488597f7372a6125c1c3bdc90b54fb4c9b5b199f00",
+      "harnessStateSha256": "a8895195d7308040292b57ab8cf764078afdbf11392c495cfebfb46197a2bc86",
+      "verificationPolicy": "production",
+      "verificationSetting": null,
+      "route": "retained-evidence-consumer",
+      "physicalCompilerOrNativeInvocation": false,
+      "identityBefore": {
+        "sourceCommit": "91fff6891cd405767e971eecfe83156adadac629",
+        "tree": "10b4d4d5437971658ccd825f17e3226410b4ad93",
+        "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+        "assemblySha256": "ba731c269281170b69610b32dfca0d8af9da844a4969dc8674527625ca599e24",
+        "driverSha256": "322591b219df1c5bf0fb8123a374b0cabe2434cf12c5aca99db43bec9226e7e1",
+        "verificationPolicy": "production",
+        "route": "retained-evidence-consumer"
+      },
+      "identityAfter": {
+        "sourceCommit": "91fff6891cd405767e971eecfe83156adadac629",
+        "tree": "10b4d4d5437971658ccd825f17e3226410b4ad93",
+        "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+        "assemblySha256": "ba731c269281170b69610b32dfca0d8af9da844a4969dc8674527625ca599e24",
+        "driverSha256": "322591b219df1c5bf0fb8123a374b0cabe2434cf12c5aca99db43bec9226e7e1",
+        "verificationPolicy": "production",
+        "route": "retained-evidence-consumer"
+      },
+      "before": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-before.json",
+      "after": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-after.json",
+      "driverBefore": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-drivers-before.json",
+      "driverAfter": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-drivers-after.json",
+      "resultCounts": {
+        "attempted": 17,
+        "passed": 17,
+        "failed": 0,
+        "skipped": 0
+      },
+      "consumerResult": "passed",
+      "replayedNativeCases": 0,
+      "evidencePath": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus.trx",
+      "evidenceSha256": "81933550c3eda5ac21f271bc733ff80678e91c53ff24e87ca3c451398969aa6c",
+      "counts": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-counts.json",
+      "log": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus.log",
+      "artifacts": [
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/build-after.json",
+          "sha256": "0c0518993955d68bca95b197a5337cbe5edd0de153b569447da4594b4692d130",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/build-before.json",
+          "sha256": "997da591ff08ae648b9b87c982908af6b6b32ec430fbe8dbb8f5018c1f9d3687",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/build.log",
+          "sha256": "0360e4311beed9e12a411102bff2b1583512e706b482c2a54da37644287e0c41",
+          "bytes": 405
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-after.json",
+          "sha256": "0c0518993955d68bca95b197a5337cbe5edd0de153b569447da4594b4692d130",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-before.json",
+          "sha256": "0c0518993955d68bca95b197a5337cbe5edd0de153b569447da4594b4692d130",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-counts.json",
+          "sha256": "090d6de9e592da2cbf0112e1e1abe58cd706cebdd52a9b00ebbd2060761eb085",
+          "bytes": 3762
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-drivers-after.json",
+          "sha256": "e775c23ecf75f23cd4c8626d9de55c035559776e142bd2711005383e790668bd",
+          "bytes": 556
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus-drivers-before.json",
+          "sha256": "e775c23ecf75f23cd4c8626d9de55c035559776e142bd2711005383e790668bd",
+          "bytes": 556
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus.log",
+          "sha256": "bacdaa798b02d036332c7a0dbe7cfdb020c017b9ff431fdd0ea5fd97ec4f5f78",
+          "bytes": 778
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/focus.trx",
+          "sha256": "81933550c3eda5ac21f271bc733ff80678e91c53ff24e87ca3c451398969aa6c",
+          "bytes": 30075
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/format-before.json",
+          "sha256": "997da591ff08ae648b9b87c982908af6b6b32ec430fbe8dbb8f5018c1f9d3687",
+          "bytes": 2874
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/format.log",
+          "sha256": "20c0445500c60dbadb9ccc21df1f6897fd5e063077de9f57924c7edea8c7932e",
+          "bytes": 680
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/source-after-format.json",
+          "sha256": "90d7d20a7d3394c53427f727a94bcadd7e74de4aa03e4ef5c998ab940cdb863e",
+          "bytes": 296
+        },
+        {
+          "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/source-before-format.json",
+          "sha256": "e0eeb1136b092a274ab5718e8248df9d9d1cd9d89a50b9430537bb29edd3c447",
+          "bytes": 469
+        }
+      ]
+    }
+  ],
+  "retainedNativeReplay": {
+    "collectionResult": "passed",
+    "replayResult": "failed",
+    "nativeCaseCounts": {
+      "attempted": 25,
+      "passed": 9,
+      "failed": 16
+    },
+    "caseClassCounts": {
+      "ok": 9,
+      "wrong-code": 7,
+      "internal-error": 7,
+      "false-rejection": 1,
+      "wrong-diagnostic": 1
+    },
+    "originalPrefixRepairHarnessCounts": {
+      "attempted": 1,
+      "passed": 0,
+      "failed": 1,
+      "skipped": 0
+    },
+    "disposition": "Historical exact executions retained unchanged; no new native replay in L6c. Passing consumer/collection evidence never closes failed cases.",
+    "summaryManifestPath": "roadmap/assessments/borrow-baseline-001/replay-l6b-results.json",
+    "evidencePath": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/native/replay-evidence.json",
+    "evidenceSha256": "15030277580461506026c37bc1ad006713c185d54f0e24d73208253fcb165def",
+    "sourceCommit": "3373f8b61e7397c69838cee9927aba09964622ab",
+    "tree": "90543955c19baebacf952841b2bfc098fcd51daa"
+  },
+  "check": {
+    "status": "pending under L6c lease"
+  },
+  "qualification": "Provisional member portability/consumer evidence only; Join(a) remains suspected with missing producer/publication/every-failure-path facts. No final baseline, independent review, S3 or publication clearance.",
+  "metadataCommands": [
+    "pwsh ./tools/borrow-matrix.ps1 census -Path tools/borrow-matrix.ps1 -CaptureExecutionIdentity -Output .buk/census-l6c-91ff/format-before.json",
+    "pwsh ./tools/borrow-matrix.ps1 census -Path tools/borrow-matrix.ps1 -CaptureExecutionIdentity -Output .buk/census-l6c-91ff/build-before.json",
+    "pwsh ./tools/borrow-matrix.ps1 census -Path tools/borrow-matrix.ps1 -CaptureExecutionIdentity -Output .buk/census-l6c-91ff/build-after.json",
+    "pwsh ./tools/borrow-matrix.ps1 census -Path tools/borrow-matrix.ps1 -CaptureExecutionIdentity -Output .buk/census-l6c-91ff/focus-before.json",
+    "pwsh ./tools/borrow-matrix.ps1 census -Path tools/borrow-matrix.ps1 -CaptureExecutionIdentity -Output .buk/census-l6c-91ff/focus-after.json"
+  ]
+}

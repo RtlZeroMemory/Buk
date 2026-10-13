@@ -265,5 +265,20 @@ authoritative), no unchanged native25 or harness selftests. This source delta
 is unformatted/uncompiled/unexecuted until explicit GO. L6b remains released;
 current CENSUS ownership is retained, IMPLEMENTED waiting L6c.
 
+L6c GO followed. Format changed no bytes, so the formatted execution source
+remains the existing commit `91fff6891cd405767e971eecfe83156adadac629`, actual
+tree `10b4d4d5437971658ccd825f17e3226410b4ad93`. Ordinary incremental build
+passed0 warnings/errors. Exact17 consumer rows passed17/17 with0 skipped;
+compiler `c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c`,
+test assembly `ba731c269281170b69610b32dfca0d8af9da844a4969dc8674527625ca599e24`
+and replay driver `322591b219df1c5bf0fb8123a374b0cabe2434cf12c5aca99db43bec9226e7e1`
+were identical before/after focus. The route consumes retained evidence through
+the existing canonical judge/TRX reader; no compiler/native replay ran in this
+selection. [L6c packet](replay-l6c-results.json) retains the public17-row TRX
+(SHA `81933550c3eda5ac21f271bc733ff80678e91c53ff24e87ca3c451398969aa6c`),
+actual counts, commands and metadata. Unchanged native25/harness tests were not
+repeated. All old execution identities and raw failed counts stay immutable;
+check of the preservation checkpoint is next, lease still held.
+
 Post-performance integration still owns authoritative reconciliation, final
 `test -Affected`, Tier C independent reviews, S3 and the final candidate.
