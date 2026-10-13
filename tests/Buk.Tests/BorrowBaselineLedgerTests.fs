@@ -1071,7 +1071,7 @@ type BorrowBaselineLedgerTests() =
         let row =
             BorrowBaselineLedger.items ledger.["rows"]
             |> List.find (fun row ->
-                BorrowBaselineLedger.field "id" row = "precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid")
+                BorrowBaselineLedger.field "id" row = "precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid.buk")
 
         let observation, anchor = BorrowBaselineLedger.observationFixture ledger row
         Assert.Empty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
