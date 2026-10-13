@@ -246,5 +246,24 @@ L6c format/commit/ordinarybuild/exact17 consumer tests/check; no native25 or
 harness rerun. Compiler-free source repair proceeds after release while ORACLE
 owns the next host slot. No READY until this portable admission debt is checked.
 
+Compiler-free BR28 source checkpoint: the original manifest's authentic bytes
+are retained as `evidence/original-replay-run-manifest-7308e3f5.json` (SHA-256
+`7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d`).
+The shared replay module's single `runManifestPath` supplies both retained
+fixture selection and the live anchor reference. The positive consumer pins
+that hash, while the same ledger/canonical judge/TRX reader binds exact facts
+and counts. [Retention provenance](manifest-retention.json) records the old
+committed blob `dd0d25ebaa38f7690946a3fba21f9847253089b9` versus working/copy
+no-filter blob `3a3606f0a26cf19713ff5b0de95bec40d74bc5fa`. Copied committed
+bytes must equal the latter, with text unset and diff unspecified.
+
+Request separate L6c: `pwsh ./tools/buk.ps1 format`, commit formatted actual
+source/tree, `pwsh ./tools/buk.ps1 build`, then
+`pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~BorrowBaselineReplayConsumerTests'`,
+followed by `pwsh ./tools/buk.ps1 check`. Expected17 consumer rows (actual TRX
+authoritative), no unchanged native25 or harness selftests. This source delta
+is unformatted/uncompiled/unexecuted until explicit GO. L6b remains released;
+current CENSUS ownership is retained, IMPLEMENTED waiting L6c.
+
 Post-performance integration still owns authoritative reconciliation, final
 `test -Affected`, Tier C independent reviews, S3 and the final candidate.

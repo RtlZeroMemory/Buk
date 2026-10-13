@@ -148,3 +148,12 @@ Its original file/fields stay immutable. An authentic assessment-local `-text`
 copy and live reference binding are required next; no READY is claimed while
 that repair awaits separate17-consumer L6c validation. Original18/25/native
 and harness results remain permanent and will not be repeated.
+
+BR28's compiler-free repair now retains the exact original working bytes in
+[the immutable evidence copy](evidence/original-replay-run-manifest-7308e3f5.json)
+and binds the existing collection manifest owner to it. The positive consumer
+fixture pins SHA-256 `7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d`.
+[Retention provenance](manifest-retention.json) records the original blob
+normalization mismatch, exact copy and scoped reviewable attributes. Source
+validation awaits L6c's17 consumer rows and check; no new native replay or
+harness selftest result is claimed.

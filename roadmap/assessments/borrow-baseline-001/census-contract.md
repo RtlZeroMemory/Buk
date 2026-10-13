@@ -120,6 +120,17 @@ original counts and failed replay/open obligations. The publication adapter
 still requires complete passing tests with unchanged receipt evidence shape;
 reading a failed measurement cannot issue clearance.
 
+BR28 retains the original run manifest's authentic working bytes at
+[`evidence/original-replay-run-manifest-7308e3f5.json`](evidence/original-replay-run-manifest-7308e3f5.json).
+The live collection anchor uses that copy for `runEvidencePath`; its SHA-256 is
+`7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d`.
+The original `replay-results.json` path, fields and execution identities remain
+unchanged. The copy's scoped `-text` attribute preserves those exact bytes in
+Git; [retention provenance](manifest-retention.json) records the original
+working-byte/committed-blob mismatch and copied-byte identity. This changes
+the portable manifest location, without changing the schema, parser, canonical
+classifications, original harness counts or failed/open obligations.
+
 Qualifying anchors reference retained authentic evidence under
 `roadmap/assessments/`, so a fresh harness/S3 checkout can validate them.
 Private `.buk` logs/TRX paths may be supplemental references, never required

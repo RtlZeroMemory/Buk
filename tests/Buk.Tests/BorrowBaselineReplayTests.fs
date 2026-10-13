@@ -39,6 +39,11 @@ module internal BorrowBaselineReplay =
 
     let driverPath = "tests/Buk.Tests/BorrowBaselineReplayTests.fs"
 
+    // Exact original packet bytes are retained under scoped -text attributes;
+    // the ordinary-text historical file and its execution identities stay intact.
+    let runManifestPath =
+        "roadmap/assessments/borrow-baseline-001/evidence/original-replay-run-manifest-7308e3f5.json"
+
     let reproductionCommand =
         "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay"
 
@@ -241,7 +246,7 @@ module internal BorrowBaselineReplay =
             "collection authentic identity drift"
 
         if problems.Count = 0 then
-            let runEvidencePath = "roadmap/assessments/borrow-baseline-001/replay-results.json"
+            let runEvidencePath = runManifestPath
 
             let run =
                 items ((BorrowBaselineLedger.read runEvidencePath).["runs"])
@@ -314,9 +319,7 @@ module internal BorrowBaselineReplay =
         let prefix = "roadmap/assessments/borrow-baseline-001/evidence/replay-path-repair/"
 
         let run =
-            BorrowBaselineLedger.items (
-                (BorrowBaselineLedger.read "roadmap/assessments/borrow-baseline-001/replay-results.json").["runs"]
-            )
+            BorrowBaselineLedger.items ((BorrowBaselineLedger.read runManifestPath).["runs"])
             |> List.find (fun run -> BorrowBaselineLedger.field "id" run = "replay-path-repair")
 
         BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath,
@@ -365,6 +368,11 @@ type BorrowBaselineReplayConsumerTests() =
     member _.``actual complete fault collection enters the ledger with failed replay rows still open``() =
         let ledger, before, after, snapshot, run =
             BorrowBaselineReplay.retainedCollection ()
+
+        Assert.Equal(
+            "7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d",
+            BorrowBaselineLedger.hash (Path.Combine(BorrowBaselineLedger.root, BorrowBaselineReplay.runManifestPath))
+        )
 
         Assert.Empty(consume ledger before after snapshot run)
         let records = BorrowBaselineLedger.items snapshot.["cases"]

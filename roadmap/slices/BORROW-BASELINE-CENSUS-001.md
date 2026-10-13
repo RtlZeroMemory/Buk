@@ -92,6 +92,13 @@ its ordinary-text working bytes differ from the committed blob. The original
 file/identities remain immutable; source repair and separate17-consumer L6c
 validation follow the released L6b boundary. No READY is claimed yet.
 
+The BR28 compiler-free source repair is now implemented: the existing manifest
+consumer references the authentic evidence copy under scoped `-text`, and its
+positive fixture pins the original SHA-256. [Retention provenance](../assessments/borrow-baseline-001/manifest-retention.json)
+records the original working/blob mismatch and the portable copy without
+repinning any execution. Separate17-consumer L6c validation remains pending;
+unchanged native25 and harness selftests are not repeated.
+
 The provisional checkpoint requires compiled focused tests and `check` under
 coordinator host leases. Final re-anchoring, merged observations/counts,
 independent reviews, S3 and publication belong to post-performance integration.
