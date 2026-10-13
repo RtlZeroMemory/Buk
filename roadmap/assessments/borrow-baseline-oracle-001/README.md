@@ -264,6 +264,22 @@ L8b released with the exact one-row native control accepted; the observational
 metadata formatting repair and a renewed check remain required. H08 is still an
 unexecuted, separate control/normal-image restoration obligation.
 
+The compiler-free NR1 repair changes only the observation DTO: it explicitly maps
+LinkPlanModel's actual NativeInput, NativeGroup and NativeWholeArchive cases into
+Kind/InputIds, preserving the plan list, each member list and duplicate IDs. It
+does not select, sort or re-resolve inputs, and leaves canonical arguments,
+verification, receipt keys and launch decisions unchanged. Test-only anonymous
+projection includes both new nested fields. Synthetic input/group/whole-archive
+and quoted/duplicate-ID roundtrips stay inline assertions, separate from actual
+scope plans and their retained link records.
+
+The affected successor requests seven rows: four O09 variants, O11, c1 and the
+scope fact whose portable producer changed. Actual prior evidence has42
+empty-order program snapshots and10 nonempty O09/O11 snapshots in L8-002, plus
+two nonempty c1 snapshots in L8-003. Those bytes remain on their original tuples.
+The twenty unaffected passing rows are carried only as explicit historical
+coverage. No formatter/build/replay/check has run for this new repair.
+
 Executed successful evidence includes raw free/read 42 versus221, native same-owner
 region/end 42 and ended creator221, region stale-write125 with the exact marker,
 clean expected125 without marker versus a stale-write125 collision, moving resize,

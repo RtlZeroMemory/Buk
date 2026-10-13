@@ -64,6 +64,10 @@ type internal NativeLinkInputObservation =
       RecordedSha256: string
       CurrentSha256: string option }
 
+type internal NativeLinkOrderObservation =
+    { Kind: string
+      InputIds: string list }
+
 type internal NativeLinkObservation =
     { State: string
       OutputPath: string
@@ -71,7 +75,7 @@ type internal NativeLinkObservation =
       CodegenIdentity: string
       Objects: NativeLinkObjectObservation list
       NativeInputs: NativeLinkInputObservation list
-      NativeOrder: string list
+      NativeOrder: NativeLinkOrderObservation list
       Arguments: string list
       LinkerPath: string
       LinkerSha256: string
@@ -356,7 +360,12 @@ module internal NativeBuild =
                   Path = input.Path
                   RecordedSha256 = ContentHash.value input.Identity
                   CurrentSha256 = input.Path |> Option.map hash })
-          NativeOrder = published.NativeOrder |> List.map (sprintf "%A")
+          NativeOrder =
+            published.NativeOrder
+            |> List.map (function
+                | NativeInput id -> { Kind = "input"; InputIds = [ id ] }
+                | NativeGroup ids -> { Kind = "group"; InputIds = ids }
+                | NativeWholeArchive id -> { Kind = "whole-archive"; InputIds = [ id ] })
           Arguments = arguments
           LinkerPath = linker
           LinkerSha256 = hash linker
