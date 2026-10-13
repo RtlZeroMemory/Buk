@@ -95,8 +95,21 @@ All five repaired native-manifest fixtures then stopped at PRJ032: the native
 manifest insertion changed the resolved graph, but the helper refreshed authority
 only for `test`, omitting `Buk.Std.Kernel`. Exact failed source/manifest/native
 inputs are retained; no source or native guard reach is claimed. The owning
-fixture helper now refreshes both named grants against its complete graph, pending
-an affected five-row replay.
+fixture helper now refreshes both named grants against its complete graph.
+
+The affected five-row [L5-002 replay](evidence/L5-002/index.json) built with zero
+warnings/errors and attempted exactly five rows: none passed, five failed, none
+skipped. It binds source commit `194adf24e07dcffb9cc0332adf9eebddb7ba142b` and
+actual tree `c3b45eb6cf549746620b189e7d63e5858a6a4c51`; all identities matched.
+The authority repair cleared PRJ032. Four capability fixtures now fail settled
+SEM207 at the actual emitted `[storage]` array element: Allocator is a borrowed,
+non-Copy erased capability, so this authored transport is invalid. c1-read now
+fails SYN004 at its actual emitted `import` after the extern declaration; canonical
+`@must_drop` is valid and unchanged. Exact emitted sources, manifests, native
+fixtures and diagnostic/TRX bytes are retained. These attempts establish neither
+guard reach nor general unproducibility. Subsequent construction uses existing
+legal source transport or the actual emitted owner, and never weakens these
+admissions. Further execution needs a separate host lease.
 
 Original c1 recorded ordinary42/non-detection and oracle125 with the exact marker;
 original c3 recorded ordinary C0000005 and oracle125 with the exact marker. Both
