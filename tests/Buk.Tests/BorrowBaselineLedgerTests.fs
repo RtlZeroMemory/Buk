@@ -87,10 +87,11 @@ $script:RepositoryRoot = $Root
 $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } else { Read-TestRunEvidence @($Trx) '' $Assembly }
 [IO.File]::WriteAllText($Output, ($evidence | ConvertTo-Json -Depth 12))
 """)
+        let mode = if requirePassing then "passing" else "retained"
         let exit, log =
             BorrowMatrixTools.pwsh
                 (TimeSpan.FromSeconds 30.)
-                [ script; "-Root"; root; "-Trx"; trx; "-Assembly"; assembly; "-Output"; output; "-Mode"; if requirePassing then "passing" else "retained" ]
+                [ script; "-Root"; root; "-Trx"; trx; "-Assembly"; assembly; "-Output"; output; "-Mode"; mode ]
         File.WriteAllText(Path.Combine(directory, "read-trx.log"), log)
         if exit = 0 then Ok(JsonNode.Parse(File.ReadAllText output)) else Error log
 
