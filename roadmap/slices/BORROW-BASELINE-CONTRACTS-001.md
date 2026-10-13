@@ -7,7 +7,7 @@
 | Depends on | PERF-PARALLEL-001 for final baseline; provisional implementation authorized by the owner |
 | Decisions | FN1; prepares three explicit-owner decisions under parent T1.10 |
 | Profile | stdlib-core, once at integration |
-| Status | active provisional implementation |
+| Status | provisional implementation ready for integration; final refresh/review/S3 pending |
 
 This member owns T1.7 and the T1.9 research/evidence inputs and T1.10 private
 proposal inputs. The [assessment](../assessments/borrow-baseline-contracts-001/README.md)

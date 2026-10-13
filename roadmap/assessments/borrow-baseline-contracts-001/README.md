@@ -63,3 +63,20 @@ comparison request records separately pin the real selected `bukc-host.exe`,
 loaded IL/ReadyToRun compiler, test/driver, Production policy and source tree
 before/after. The one-case recheck correctly distinguishes client and host.
 Final integration still replays affected evidence after the performance landing.
+
+Provisional member [check](evidence/check/result.json) passed at
+`442a0e8c784a8ea367c7a922987041d2e4875fb2`, tree
+`94a2f71a8e7d17b5e103c0838b57ec4549b2444a`, with matching before/after images.
+Its 33 ArchitectureGate tests passed, with zero failed/skipped; truth, formatting,
+ordinary build, architecture, ten locks, scalars and diff checks also passed.
+The only following edits retain that result and mark this provisional member
+ready for integration. No executable source or expected diagnostic changed.
+
+Reviewer entry points are the [member spec](../../slices/BORROW-BASELINE-CONTRACTS-001.md),
+[contract tests](../../../tests/Buk.Tests/BorrowBaselineContractTests.fs),
+[fixture and package identities](diagnostics/fixtures.json),
+[C28 safety/twin matrix](probes.md), [claim/test mappings](claims.json),
+[route/identity consumer records](consumer-records.json) and
+[bounded truth inputs](truth-inputs.md). The three owner-ratification drafts
+remain private inputs to INT. Historical failed attempts, earlier owner gates
+and missing evidence stay visible; this readiness is not a final baseline or PR.

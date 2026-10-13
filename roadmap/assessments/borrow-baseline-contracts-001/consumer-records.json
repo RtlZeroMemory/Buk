@@ -1437,7 +1437,6 @@
   ],
   "historicalReceiptInputsPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/historical-receipts.json",
   "openGaps": [
-    "member check",
     "post-performance re-anchor and affected evidence",
     "independent reviews and S3",
     "explicit owner ratification of exactly three T1.10 proposals",
@@ -1493,5 +1492,19 @@
       }
     ],
     "anchorRef": "contracts-l7-raw-contract"
+  },
+  "memberCheck": {
+    "result": "passed",
+    "sourceCommit": "442a0e8c784a8ea367c7a922987041d2e4875fb2",
+    "tree": "94a2f71a8e7d17b5e103c0838b57ec4549b2444a",
+    "metadataPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/check/result.json",
+    "metadataSha256": "3c79fb1783dad7e8807b6458bc6f7de50cf1b004b0469a02acf418626f04ab1a",
+    "command": "pwsh ./tools/buk.ps1 check",
+    "resultCounts": {
+      "attempted": 33,
+      "passed": 33,
+      "failed": 0,
+      "skipped": 0
+    }
   }
 }
