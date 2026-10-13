@@ -896,8 +896,11 @@ mechanisms untouched except as itemized.
    (1 pass, 20 packages) and strict Production numeric on the same tree:
    39 sources, 0 violations, compliant/strict true, mirWork 5,344,379 /
    distinct 1,019,595 (`.buk/parts-g5/g5-numeric.json` sha256
-   `aa321809…`). `check` runs on the final tree after this record and its
-   result is appended below.
+   `aa321809…`). Final `check` PASS on the tree of commit `d89050a3`
+   (truth, format, build, 34 architecture facts TRX `26c3d104`, locks,
+   scalars, diff; raw `.buk/parts-g5/g5-check-01.log`); this recording
+   amendment is the only later change and is re-verified by truth and
+   format -Check.
 7. **Corpus impact**: a full corpus re-run is not required for this delta,
    and was not run. The production delta is identity-internal — item 3 is a
    same-value refactor (one computation, carried by the plan) and item 4
