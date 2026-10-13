@@ -1255,9 +1255,9 @@ function New-PathologyPrograms {
 # can establish materialized loan counts and simultaneous liveness.
 function Get-BorrowWorkloadSource([ValidateSet('loans-live', 'loans-sequential', 'loans-disjoint', 'summary-ring', 'summary-chain')] [string] $Shape, [ValidateRange(0, 1024)] [int] $Count) {
     $builder = [Text.StringBuilder]::new()
-    $null = $builder.Append("// corpus: check`nmodule Main;`nview struct View { Value: i32; }`n")
+    $null = $builder.Append("// corpus: check`nmodule Main;`nview struct BorrowScaleView { Value: i32; }`n")
     if ($Shape.StartsWith('loans-', [StringComparison]::Ordinal)) {
-        $null = $builder.Append("struct Cell { Value: i32; }`nfunc Borrow(source: Cell): View [borrows(result, source)] { return View { Value: source.Value }; }`n")
+        $null = $builder.Append("struct Cell { Value: i32; }`nfunc Borrow(source: Cell): BorrowScaleView [borrows(result, source)] { return BorrowScaleView { Value: source.Value }; }`n")
         $null = $builder.Append("export func Main(): i32`n{`n    var total: i32 = 0;`n")
         if ($Shape -cne 'loans-disjoint') { $null = $builder.Append("    let cell = Cell { Value: 42 };`n") }
         for ($index = 0; $index -lt $Count; $index++) {
@@ -1277,9 +1277,9 @@ function Get-BorrowWorkloadSource([ValidateSet('loans-live', 'loans-sequential',
             $source = if ($index % 2 -eq 0) { 'left' } else { 'right' }
             $next = ($index + 1) % $Count
             $tail = if ($Shape -ceq 'summary-chain' -and $index -eq $Count - 1) { "return $source;" } else { "return Node$next(left, right, n - 1);" }
-            $null = $builder.Append("func Node$index(left: View, right: View, n: i32): View { if n <= 0 { return $source; } $tail }`n")
+            $null = $builder.Append("func Node$index(left: BorrowScaleView, right: BorrowScaleView, n: i32): BorrowScaleView { if n <= 0 { return $source; } $tail }`n")
         }
-        $null = $builder.Append("export func Main(): i32 { let value = View { Value: 42 }; return Node0(value, value, $Count).Value; }`n")
+        $null = $builder.Append("export func Main(): i32 { let value = BorrowScaleView { Value: 42 }; return Node0(value, value, $Count).Value; }`n")
     }
     return $builder.ToString()
 }
@@ -1748,6 +1748,8 @@ function Invoke-SelfTest {
                 if ($text -cne [IO.File]::ReadAllText($pin)) { throw "$($fixture.name): generated workload differs from its production-count pin" }
                 if ($text -cne (Get-BorrowWorkloadSource $fixture.dimensions.shape $fixture.dimensions.requestedCount) -or $text.Contains("`r")) { throw 'borrow source generation is not deterministic LF text' }
             }
+            $negative = (Get-BorrowWorkloadSource 'loans-live' 1).Replace('let cell =', 'var cell =').Replace('    total = total + view0.Value;', "    cell.Value = 0;`n    total = total + view0.Value;")
+            if ($negative -cne [IO.File]::ReadAllText((Join-Path $root 'tests/fixtures/borrow-baseline-measurements/loans-live-1-write.buk'))) { throw 'borrow negative control differs from its generated live-loan sibling' }
             foreach ($bad in @(@('summary-ring', 0), @('summary-chain', 129), @('unknown', 8), @('loans-live', -1))) {
                 $refused = $false
                 try { $null = Get-BorrowWorkloadSource $bad[0] $bad[1] } catch { $refused = $true }
