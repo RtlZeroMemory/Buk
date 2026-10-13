@@ -193,6 +193,7 @@ type internal CompilerSession
           Work =
             { Inference = fun () -> queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork)
               Mir = mirWork }
+          Instrumentation = BuildRequest.runtimeInstrumentation request
           LoaderProfile = snapshot.Profile
           Target = snapshot.Target
           ToolchainIdentity = snapshot.ToolchainIdentity }
@@ -204,7 +205,7 @@ type internal CompilerSession
         lazy
             ("@"
              + DriverKey.hash (
-                 [ ContentHash.value snapshot.Identity; inputs.Policy ]
+                 [ ContentHash.value snapshot.Identity; inputs.Policy; inputs.Instrumentation ]
                  @ inputs.ImportScope.Value
              ))
 

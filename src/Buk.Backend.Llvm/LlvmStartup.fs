@@ -1,7 +1,8 @@
 // What this file is:
 // The native process-entry and teardown owner.
 // What it does:
-// Acquires process arguments, prepares System allocator state, calls the entry function and releases startup resources.
+// Acquires process arguments, prepares System allocator state, calls the entry function and
+// releases startup resources, then checks logical balance and the selected oracle canaries.
 // Why and how:
 // Argument backing and allocator accounting span the entry call so teardown can check outstanding storage. Library emission removes the transient startup function.
 namespace Buk.Backend.Llvm
@@ -479,5 +480,6 @@ module internal LlvmStartup =
             builder.BuildUnreachable() |> ignore
             builder.PositionAtEnd balanced)
 
+        if LlvmStorage.oracleEnabled unit then LlvmStorage.sweepOracle context builder
         finishStartup builder (builder.BuildLoad2(context.Int32Type, statusAddress, "process_status_value"))
         startup

@@ -16,6 +16,8 @@ open System.Diagnostics
 open System.IO
 open System.Runtime.InteropServices
 open System.Text
+open System.Security.Cryptography
+open System.Text.Json
 open Buk.Base
 open Buk.Codegen
 open Buk.Compiler
@@ -77,6 +79,25 @@ module internal NativeProcessApi =
     extern bool CloseHandle(nativeint handle)
 
 module internal NativeSupport =
+    // Corpus and matrix select one immutable suite request before parallel compilation.
+    // Other native fixtures choose their own policy and do not share a mutable setting.
+    let private suiteOracleRequest = lazy (BuildRequest.ofProcess () |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1")
+    let oracleRequest () = suiteOracleRequest.Value
+
+    /// Captures actual emitted mode and ordered object bytes before a corpus/matrix launch.
+    /// A native source-free object without this mode is failed evidence, never silent reuse.
+    let recordRuntimeInstrumentation (mode: string) (objectPaths: string list) (executable: string) (directory: string) =
+        let anchor = "__buk_runtime_instrumentation_" + mode.Replace('-', '_')
+        let hash bytes = Convert.ToHexString(SHA256.HashData(bytes: byte array)).ToLowerInvariant()
+        let objects =
+            objectPaths
+            |> List.map (fun path ->
+                let bytes = File.ReadAllBytes path
+                Assert.True(bytes.Length = 0 || Encoding.ASCII.GetString(bytes).Contains(anchor, StringComparison.Ordinal), $"native object {path} lacks {mode} anchor")
+                {| path = path; sha256 = hash bytes |})
+        let evidence = {| instrumentation = mode; objects = objects; executable = executable; executableSha256 = hash (File.ReadAllBytes executable) |}
+        File.WriteAllText(Path.Combine(directory, "runtime-instrumentation.json"), JsonSerializer.Serialize(evidence, JsonSerializerOptions(WriteIndented = true)))
+
     // Runs an argument-free executable through the host shell with one redirection
     // (cmd.exe on Windows, /bin/sh elsewhere) in `directory`; returns its exit code.
     let runWithShellRedirection (executable: string) (redirection: string) (directory: string) =

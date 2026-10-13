@@ -505,6 +505,7 @@ module internal NativeBuild =
                     let physical =
                         if LibraryCompilationMemo.executableReuseEnabled libraries work then
                             Abi.identityForLoaderProfile
+                                (BuildRequest.runtimeInstrumentation work.Request)
                                 session.Snapshot.Profile
                                 session.Snapshot.Target
                                 (ToolchainObservation.create session.Snapshot.ToolchainIdentity)
@@ -564,6 +565,16 @@ module internal NativeBuild =
                             compileFresh () |> Result.map (fun artifact -> artifact, None)
 
                     authorityBracketed authorityInputs (FfiBindgen.capturedInputs authority) (fun () -> physical) ()
+                    |> Result.bind (fun result ->
+                        if BuildRequest.runtimeInstrumentation work.Request <> "poison-quarantine-v1" then Ok result
+                        else
+                            compiled.Values
+                            |> Seq.tryFind (fun dependency ->
+                                let bytes = File.ReadAllBytes dependency.ObjectPath
+                                bytes.Length > 0 && not (Encoding.ASCII.GetString(bytes).Contains("__buk_runtime_instrumentation_poison_quarantine_v1", StringComparison.Ordinal)))
+                            |> function
+                                | Some dependency -> Error(InfrastructureFailure $"ORC002 dependency object lacks oracle identity: {dependency.ObjectPath}")
+                                | None -> Ok result)
                     |> Result.bind (fun (artifact, executableKey) ->
                         // Preparation can demand Parse/Imports even when the executable product
                         // serves the root whole. Those reaches do not replace semantic backing.

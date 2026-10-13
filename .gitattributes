@@ -4,3 +4,7 @@
 *.jpeg binary
 *.gif binary
 *.ico binary
+roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll filter=lfs diff=lfs merge=lfs -text
+roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll filter=lfs diff=lfs merge=lfs -text
+roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll filter=lfs diff=lfs merge=lfs -text
+roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/images/libLLVM.dll filter=lfs diff=lfs merge=lfs -text

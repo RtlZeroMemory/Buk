@@ -1,7 +1,8 @@
 // What this file is:
 // The driver for emitting each MIR function body into its declared LLVM function.
 // What it does:
-// Sets up parameters, locals and async dispatch, then emits each block's instructions and terminator.
+// Sets up parameters, locals and async dispatch, then emits each block's instructions and
+// terminator. Oracle Scratch contexts start inactive and actual StorageDead retires them.
 // Why and how:
 // Invoke storage is prepared at a dominating insertion point. The current block and owning LLVM function are passed to terminal helpers after instruction emission.
 namespace Buk.Backend.Llvm
@@ -400,11 +401,15 @@ module internal LlvmFunctions =
                         let backingType = LLVMTypeRef.CreateArray2(context.Int8Type, max 1UL capacity)
 
                         let backing =
-                            builder.BuildAlloca(backingType, $"scratch_{LocalId.value local}_backing")
+                            if LlvmStorage.oracleEnabled unit then LLVMValueRef.CreateConstNull(pointerType)
+                            else builder.BuildAlloca(backingType, $"scratch_{LocalId.value local}_backing")
 
                         let scratchContext =
                             builder.BuildAlloca(scratchContextType, $"scratch_{LocalId.value local}_context")
 
+                        if LlvmStorage.oracleEnabled unit then
+                            builder.BuildStore(LLVMValueRef.CreateConstNull(pointerType),
+                                builder.BuildStructGEP2(scratchContextType, scratchContext, 0u, "scratch_inactive")) |> ignore
                         functionState.ScratchSlots.Add(local, (scratchContext, backing, capacity))
                     | (MirInitializeLocal(_, { Kind = MirScratchAllocator(_, DependentExtent _) }) | MirStoreLocal(_,
                                                                                                                    { Kind = MirScratchAllocator(_,
@@ -546,9 +551,9 @@ module internal LlvmFunctions =
                     | MirRunCleanups _
                     | MirCancellationSnapshot _
                     | MirRetireLocal _ -> invalidOp "semantic ownership instruction reached LLVM emission"
-                    | MirSuspendPoint _
-                    // Frame slots carry no lifetime markers yet; a scope end emits no code.
-                    | MirStorageDead _ -> ()
+                    | MirSuspendPoint _ -> ()
+                    | MirStorageDead local ->
+                        if LlvmStorage.oracleEnabled unit then LlvmStorage.endOracleScratch context scratchContextType functionState local
                     | MirReserveArgument _
                     | MirReleaseArgument _ -> invalidOp "argument window reached LLVM emission"
                     | MirStorageReclaim place ->

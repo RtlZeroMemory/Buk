@@ -1052,15 +1052,27 @@ module internal BorrowAccesses =
     // One call's accesses: its argument accesses (the applied summary, or the
     // parameter modes) and its boundary events and crossing demands. `arguments`
     // are the call's own; a callable call passes its callable value first.
-    let private addCallAccesses (rules: CallAccessRules) pointId call arguments =
+    let private addCallBoundaryAccesses (rules: CallAccessRules) pointId call =
         let addBoundaryEventAccesses = addBoundaryEventAccesses rules.Pass
         let addBoundaryCrossingDemands = addBoundaryCrossingDemands rules.Pass
-        addArgumentAccesses rules pointId call arguments
-
         call
         |> Option.iter (fun call ->
             addBoundaryEventAccesses pointId call
             addBoundaryCrossingDemands pointId call)
+
+    let private addCallAccesses rules pointId call arguments =
+        addArgumentAccesses rules pointId call arguments
+        addCallBoundaryAccesses rules pointId call
+
+    let private addCallableAccesses rules pointId call arguments =
+#if BUK_ORACLE_CALL_ACCESS_CONTROL
+        // H-08 control omits only the callable call's summary/mode application.
+        // Operand reads/moves, loans, boundary events and crossing remain ordinary.
+        ignore arguments
+        addCallBoundaryAccesses rules pointId call
+#else
+        addCallAccesses rules pointId call arguments
+#endif
 
     let private addThreadCaptureDemands
         (accessPass: AccessPass)
@@ -1615,6 +1627,7 @@ module internal BorrowAccesses =
         let directCall = directCall origins.Boundary
         let addThreadCaptureDemands = addThreadCaptureDemands rules.Pass
         let addCallAccesses = addCallAccesses rules
+        let addCallableAccesses = addCallableAccesses rules
         let addLentTokenWrite = addLentTokenWrite rules.Pass
 
         let addAccess kind passed =
@@ -1691,7 +1704,7 @@ module internal BorrowAccesses =
                 | MirAwait _ -> MirAsync.unstrippedAwait capture
         | MirCall(_, arguments)
         | MirInterfaceCall(_, _, _, arguments, _) -> addCallAccesses pointId (directCall value) arguments
-        | MirCallableCall(callable, arguments) -> addCallAccesses pointId (directCall value) (callable :: arguments)
+        | MirCallableCall(callable, arguments) -> addCallableAccesses pointId (directCall value) (callable :: arguments)
         | MirConstantParameter _
         | MirScalarConstantRecipe _
         | MirFloatConstant _
@@ -1736,6 +1749,7 @@ module internal BorrowAccesses =
         let place = place rules.Pass.Origins.Boundary.Calls.Definitions
         let accesses = rules.Pass.Accesses
         let addCallAccesses = addCallAccesses rules
+        let addCallableAccesses = addCallableAccesses rules
 
         let receiverWrite receiver =
             place [] receiver
@@ -1756,7 +1770,7 @@ module internal BorrowAccesses =
         | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _)) ->
             addCallAccesses pointId terminatorCall arguments
         | Some(MirCallableInvoke(callable, arguments, _, _, _)) ->
-            addCallAccesses pointId terminatorCall (callable :: arguments)
+            addCallableAccesses pointId terminatorCall (callable :: arguments)
         | Some(MirSmallListAdd(receiver, _, _, _))
         | Some(MirCheckedBinary(receiver, MirListAddReserved, _, _, _, _))
         | Some(MirListReserve(receiver, _, _, _))
