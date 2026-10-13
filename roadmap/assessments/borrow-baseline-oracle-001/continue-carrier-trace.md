@@ -81,3 +81,11 @@ all gates/33 architecture tests/ten locks at c35ca0eb/60afa573, with every execu
 input/image and original24 native assets unchanged. Lexical runtime observations
 remain exclusively on be5 and logical controls on dc67; no native replay or6/6
 at the metadata tuple is claimed. Independent actual-result reconciliation remains.
+
+The original2530496e actual-result reconciliation now closes OSR1's bounded
+test-adequacy finding on be5 and independently verifies the actual continue CFG,
+six phase pairs/18 ordered objects and full146-file retention. It preserves
+OSR2's separate dc67 scope and verifies nine fresh check artifacts. The rejected
+direct-source causes/hidden MIR IDs remain unadjudicated; no production/verdict
+defect or omission-mutant execution is inferred. Root authorizes the local
+provisionalREADY freeze with the matrix's external dependencies explicit.

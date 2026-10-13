@@ -45,28 +45,24 @@ by the existing `artifacts/` ignore rule. The first audit's genuine failure stay
 immutable; no old execution/index bytes were replaced or repinned.
 
 The [verbatim preliminary source reports](evidence/source-consultations-001/index.json)
-retain all three original consultations, including historical open findings and
-the carrier source trace/OSR2 dc67 reconciliation. They supply no final Tier C,
-S3 or publication clearance; actual native/check reconciliation is separate.
+retain all four original consultations, including historical open findings,
+the carrier source trace and actual146-runtime/nine-check reconciliation. The
+three-report prior index stays exact in original Git history. They supply no
+final Tier C, S3 or publication clearance.
 
-Current status remains IMPLEMENTED after independent consultation confirmed two
-runtime-test adequacy gaps: the final-exit Scratch rows do not yet isolate
-lexical end from function-terminal fallback, and the allocation-free balance
-fact does not execute a nonzero root outstanding count. These are REPAIR of
-existing-owner evidence, with no confirmed implementation defect and no new
-primitive or faulty compiler seam. The authorized
-[six-row source/native controls](boundary-controls-preparation.md) passed five
-rows; mandatory continue stopped at source SEM329. The scoped-view exact1 delta
-also stopped at SEM329 (Boundaries-002, actual1/0/1/0, no native execution/check).
-The ordinary body-bearing Capture helper passed exact3 lexical replay/six native
-observations/18 ordered objects. The first check passed33/33/ten locks then failed
-authentic retained patch whitespace. Fresh check-only004 passed33/33/ten locks
-and all gates at c35ca0eb/60afa573 with every execution input/image unchanged.
-Unchanged logical3/five native observations remain on dc67's tuple.
-READY also waits for the same independent
-reviewer's source delta recheck. Region applicability/final acceptance,
-INT consumer adoption, measurements and external SOLVER/PR78 evidence retain
-their named boundaries below.
+Current status is provisionalREADY for the local compiler runtime member.
+Both preliminary test-adequacy findings were REPAIR of existing-owner evidence,
+with no confirmed production defect, new primitive or faulty image seam. The
+authentic failed001/002/host-build/check attempts remain on their original tuples.
+The ordinary Capture helper passed lexical3/six native observations/18 ordered
+objects on be5; unchanged logical3/five observations/15 objects remain on dc67.
+Fresh check-only004 passed33/33/ten locks/all gates at c35 with unchanged inputs,
+images and24 native assets. The same reviewer's original actual reconciliation
+independently verified all146 runtime and nine check files and closed both
+bounded findings. Root accepts the emitted same-owner T1.4 region scope locally;
+absent Arena/reset/rewind remains NEW mechanism ARENA-001. The
+[readiness scope](local-readiness.md) preserves the named INT activation/budget,
+post-performance, SOLVER/PR78, final review/S3 and publication boundaries below.
 
 | ID | Obligation | Disposition | Evidence / open acceptance |
 | --- | --- | --- | --- |
@@ -81,26 +77,26 @@ their named boundaries below.
 | O09 | duplicate/unknown/provider/context injections | IMPLEMENTED | L5-001 duplicate/unknown rows passed exact marker/exit assertions. Retained PRJ002/PRJ032/SEM207 array attempts prove no guard reach. L8-001 four Shared routes stopped at SEM354, offset474+26. Prepared bound Shared Cell Get view and its fixed-array field before AsSpan avoids a computed array/copy; Release uses existing freeShared/authentication/reclaim. L8-002 four variants passed paired103 with complete native/source/dependency identity witnesses; no admission weakened. |
 | O10 | growth move/prefix/read/write old | IMPLEMENTED | L2-001 native move/prefix matrix and multiple-growth Scratch rows passed; L5-001 old-write row passed exact marker/exit assertion with authentic native pins. |
 | O11 | same/shrink/null/zero resize | IMPLEMENTED | L2-001 four nonnull moving-resize sizes passed. L8-001 null fixture stopped at SEM196, offset111+90, on falsely restricted effects. Prepared extern removes those claims and uses a bound Shared Cell view and its fixed-array field for real captured System resize/reclaim with root count check. L8-002 null case passed paired42 with actual provider calls/root count intact and complete object identities. |
-| O12 | fall-through/nested lexical Scratch | IMPLEMENTED | Boundaries-003/be5a7650 passed all3 lexical rows: live42 after ordinary Shared cleanup, then ordinary42/oracle221 before enclosing return, exact phase outputs/actual helper+Run LLVM/layout/end/clear witnesses, six stable native observations/18 ordered objects. Failed001/002 SEM329 remain historical source refusals. Fresh check-only004/c35ca0eb passed33/33/tenlocks/all gates with unchanged execution inputs/images; prior failed check remains. Independent delta reconciliation pending. |
-| O13 | break/continue/reentry/capacity/alignment | IMPLEMENTED | Earlier final-exit/bounds/alignment and canonical ordered pins remain on original tuples. Boundaries-003 isolates actual break and continue retirement with live42 then ordinary42/oracle221 while Run/outer remain alive. Failed001/002 source admissions remain untouched; fresh check-only004 passed and independent delta reconciliation is pending. No waiver/expected0/native non-detection interpretation. |
+| O12 | fall-through/nested lexical Scratch | IMPLEMENTED | Boundaries-003/be5a7650 passed all3 lexical rows: live42 after ordinary Shared cleanup, then ordinary42/oracle221 before enclosing return, actual helper+Run LLVM/layout/end/clear witnesses, six stable native observations/18 ordered objects. Failed001/002 SEM329 remain historical source refusals. Fresh check-only004/c35 passed33/33/tenlocks/all gates unchanged; same-reviewer original2530496e closes the bounded gap on actual be5. |
+| O13 | break/continue/reentry/capacity/alignment | IMPLEMENTED | Earlier final-exit/bounds/alignment and canonical ordered pins remain on original tuples. Boundaries-003 isolates actual break and continue retirement with live42 then ordinary42/oracle221 while Run/outer remain alive. Failed001/002 source admissions remain untouched; fresh check-only004 passed and original2530496e independently reconciles bounded actual proof. No waiver/expected0/native non-detection interpretation. |
 | O14 | return-local vs caller-owned region | IMPLEMENTED | L2-001 paired local return/caller-owned rows passed with TRX/source-image tuple; per-program native identities were absent. Helper repair prepared; L8-001 empty-JSON attempt preserved; L8-002 passed with complete canonical ordered portable pins. |
 | O15 | typed fail/catch/unarmed initializer | IMPLEMENTED | L2-001 corresponding exit rows passed with O12's missing-pin provenance. Repair prepared; L8-001 empty-JSON attempt preserved; L8-002 passed with complete canonical ordered portable pins. |
 | O16 | controlled panic/capacity conversion | IMPLEMENTED | L2-001 corresponding controlled Panic rows passed with O12's missing-pin provenance. Repair prepared; L8-001 empty-JSON attempt preserved; L8-002 passed with complete canonical ordered portable pins. |
 | O17 | trap/kill/timeout/fatal limits | IMPLEMENTED | L2-001 paired Scratch trap103 passed; authentic observation pins only root while dependency exists. L8-001 empty JSON preserved; L8-002 passed with complete ordered portable pins. Kill/timeout/fatal exhaustion have no sweep guarantee and are not executions claimed here. |
-| O18 | mandatory same-owner reservation/end | QUESTION | L2-001 emitted owner LLVM retained. L5-001 same-owner parent/end42, returned creator221 and tightened stale-write125+marker passed with authentic pins; bounded final review acceptance remains open, no Arena waiver. |
+| O18 | mandatory same-owner reservation/end | IMPLEMENTED | Actual same-owner emitted LLVM reservation/child/end evidence, parent/end42, returned creator221 and stale-write125+marker remain on authentic tuples with exact ordered-object supplements. Root accepts this bounded local T1.4 existing-mechanism scope. Absent public Arena/reset/rewind is NEW mechanism ARENA-001; no invented API, blanket waiver or final qualification. |
 | O19 | region children/siblings/reentry | IMPLEMENTED | L2-001 authentic parent/child/sibling/reentry fixture passed; no Arena reset/rewind API claim. |
 | O20 | original c1 | IMPLEMENTED | L2-001 source/outcomes retained; L5-001 records actual paired ordinary42/non-detection and oracle125+marker with classifications and both object hashes. Old dependency order remains sorted inventory, not launch proof. Originals-001 exact2 theory replay passed with actual c1 ordinary42 and oracle125+marker, genuine generated main/manifest/LLVM, actual canonical plan/start/completion and two ordered main/Kernel objects per mode. C33 stays contract-unsound; no outcome golden added. |
 | O21 | original c3 | IMPLEMENTED | L2-001 aborted oracle sibling retained; L5-001 actual ordinary C0000005 and oracle125+marker retain old inventory-only order. Originals-001 records the same actual pair with classification and full generated-input/canonical-link/eight-object-packet proof on its own tuple. No guessed outcome golden or C33 safety claim. |
 | O22 | safe claim neighbors | IMPLEMENTED | L2-001 stable-backed c1-safe row passed in both modes with missing per-program identities; L8-001 empty JSON preserved; L8-002 paired42 passed with complete ordered pins. Original g10b corpus evidence is separate, no executed inner-region neighbor claim. |
 | O23 | all corpus/matrix/source-deleted activation | IMPLEMENTED | One policy/key/anchor contract; private shared patch pending INT adoption and execution. |
 | O24 | normal/oracle/control/cache/host/prepared | IMPLEMENTED | L2-001 actual source-deleted/prepared anchors and mixed-mode refusal remain original-tuple proof. L8-002 normal/oracle/warm/normal passed with canonical order and distinct receipt reuse. H08-window-002 distinct control/normal restoration passed on its own tuples. Compile-host/INT consumer and actual PR78 refresh remain external dependencies. |
-| O25 | logical balance/reclaim/suite budgets | QUESTION | Earlier allocation-free/balanced/closure evidence is unchanged. OSR2's three Boundaries-001 rows passed: actual post-Shared count01 and ordinary/oracle leak103/no marker; ordinary collision omits the stale write and103/no marker; oracle pending-leak collision103/no marker; genuine balanced count00 with retired corruption125+exact marker. Actual allocate/reclaim/count/layout/branch witnesses and ordered objects are retained. Independent delta review and aggregate leak baseline/post-performance timing/memory remain open. |
+| O25 | logical balance/reclaim/suite budgets | QUESTION | Earlier allocation-free/balanced/closure evidence is unchanged. OSR2's three Boundaries-001 rows passed: actual post-Shared count01 and ordinary/oracle leak103/no marker; ordinary collision omits stale write and103/no marker; oracle pending-leak collision103/no marker; genuine balanced count00 with corruption125+exact marker. Actual allocate/reclaim/count/layout/branch witnesses/five observations/15 objects stay dc67, independently reconciled by edf70ea8/2530496e. Aggregate leak baseline/post-performance timing/memory budgets remain external INT/MEAS obligations. |
 
 | Preparation ID | Disposition | Owning evidence / remaining acceptance |
 | --- | --- | --- |
 | R1 | IMPLEMENTED | LlvmStorage native allocation/retire/moving-resize owner; L2/L5 owner controls passed. L8-002 completed null-resize and native identities; L8c affected metadata replay passed with actual paired outcomes and complete ordered objects. Final qualification remains dependent. |
-| R2 | IMPLEMENTED | LlvmValues/Functions/Terminators actual Scratch entry/end hooks; earlier final-exit/ordered-pin proof stays historical. OSR1 Boundaries-003 all3 isolation rows passed actual six native42/221 phase pairs and emitted helper+Run witnesses. Original001/002 source refusals retained; fresh check-only004 passed unchanged-image/source guards and all gates. Independent delta reconciliation remains. |
-| R3 | QUESTION | O18/O19 exact emitted parent/child mechanism; Arena unavailable and final review acceptance pending. |
+| R2 | IMPLEMENTED | LlvmValues/Functions/Terminators actual Scratch entry/end hooks; earlier final-exit/ordered-pin proof stays historical. OSR1 Boundaries-003 all3 isolation rows passed six native42/221 phase pairs/emitted helper+Run witnesses. Original001/002 refusals retained; fresh check-only004 passed unchanged-image/source guards/all gates. Same-reviewer original2530496e closes the bounded gap. |
+| R3 | IMPLEMENTED | Root accepts O18/O19 actual same-owner emitted parent/child mechanism as bounded local T1.4 evidence. Public Arena/reset/rewind is absent NEW mechanism ARENA-001; final applicability/qualification stays integration-owned. |
 | R4 | IMPLEMENTED | BuildRequest/Abi single policy with driver/memo/executable identity and native anchors. |
 | R5 | IMPLEMENTED | Three required positive controls executed on their authentic distinct tuples: raw free/read42/221 with original-owner object supplement, c1 escaped42/125+marker with L8-003/L8c connected LLVM/layout proof, H08-window-002 distinct-image42/221 plus exact normal image/source restoration and two-mode SEM202. Final qualification remains dependent. |
 | R6 | IMPLEMENTED | O01–O25 matrix and raw/source/native tests; remaining execution explicit. |

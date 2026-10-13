@@ -2,7 +2,9 @@
 
 Member [BORROW-BASELINE-ORACLE-001](../../slices/BORROW-BASELINE-ORACLE-001.md)
 of BORROW-BASELINE-001. Base: `f542889c50698bcf42873b74bb2dd5ba39918eeb`.
-Current status: IMPLEMENTED. H08 control/ordinary restoration, L8c check and the
+Current status: provisionalREADY for the local compiler runtime member scope.
+The [local readiness record](local-readiness.md) names its exact evidence and
+external integration/publication dependencies. H08 control/ordinary restoration, L8c check and the
 bounded original c1/c3 input/ordered-identity replay/check passed. Independent
 consultation confirmed lexical-exit and nonzero-balance test-adequacy repairs.
 The [six-row boundary attempt](boundary-controls-preparation.md) passed5/6 with
@@ -11,8 +13,9 @@ SEM329 before native execution. The ordinary Capture helper's exact3 lexical
 replay now passed all rows and native phase pairs. Its first check passed33
 architecture tests/ten locks before failing on retained patch whitespace; the
 subsequent check-only repair passed every gate with unchanged execution inputs
-and native artifacts. Independent delta reconciliation remains mandatory. No READY or
-final clearance is claimed.
+and native artifacts. The same reviewer's original actual-result reconciliation
+is retained verbatim and closes both bounded test gaps on their real tuples.
+This supplies no full Sprint READY, final review, S3 or publication clearance.
 
 The production owner remains `src/Buk.Backend.Llvm/LlvmStorage.fs`. Oracle mode
 allocates a retained physical block with metadata outside usable bytes, two front
@@ -433,8 +436,8 @@ committed blobs at4648178b/d95477ba: zero missing files or byte drift. Its own
 three packaging files are separate from that audited population. Newly retained
 boundary failures and actual lexical proof keep their original tuples.
 
-Ownership remains active and status IMPLEMENTED after independent consultation
-confirmed two test-adequacy gaps. The nine Scratch rows prove final exits
+The earlier independent consultation confirmed two test-adequacy gaps.
+The nine original Scratch rows prove final exits
 but have no same-function observation after lexical end and before terminal
 fallback. The balanced startup fact is allocation-free and text-only for the
 nonzero outstanding-count branch; it provides no actual logical-leak precedence
@@ -464,9 +467,13 @@ then failed diff whitespace on the authentic raw patch preserved with the
 The [fresh check-only repair](evidence/boundaries-check-004/index.json) passed
 33/33/0/0/ten locks and every check gate at c35ca0eb/60afa573, with all execution
 inputs/compiler/test/driver/tool images and24 original native objects/executables
-unchanged. The previous failed check/patch remain immutable. Only the same
-independent reviewer's actual source/result delta reconciliation remains for
-these new controls. Mandatory region final acceptance and
+unchanged. The previous failed check/patch remain immutable. The
+[original actual-result consultation](evidence/source-consultations-001/oracle-source-be5a7650-results-consultation-original.md)
+independently verified all146 native retention files and nine fresh check files,
+closing OSR1 on be5 and OSR2 on dc67. Root accepts T1.4's actual same-owner emitted
+region proof within the local existing-mechanism scope. Absent public Arena/reset/
+rewind facilities remain NEW mechanism [ARENA-001](../../slices/ARENA-001.md),
+with final applicability/qualification and
 INT/measurements/SOLVER/PR78 dependencies remain explicit in the full
 O01–O25/R1–R13 matrix.
 
