@@ -417,3 +417,79 @@ type MirWorkTests() =
         Assert.Equal<MirWorkOwner list>([ ProgramWork "outer" ], trace.Segments |> List.map _.Owner)
         Assert.Equal(4L, MirWorkCheck.total "mir-work" trace.Segments.Head.Charges)
         Assert.Equal(4L, MirWorkCheck.total "mir-work" trace.Phase)
+
+    // One batch under a request capped at `maximum`, dispatched at `jobs`: its outcome, phase
+    // trace and terminal request work. Input n charges n units, so the serial prefix totals are
+    // 1, 3, 6, 10, 15, 21 and a cap of 7 crosses inside the fourth input.
+    static member private batch maximum jobs =
+        let queries = MirWorkCheck.executor maximum
+        queries.BeginRequest()
+        let mutable trace = MirWork.empty
+
+        let result =
+            queries.Evaluate(
+                QueryKey.create<int list> "batch",
+                CancellationToken.None,
+                (fun () ->
+                    let work =
+                        { MirWork.ofExecutor
+                              queries
+                              CancellationToken.None
+                              "test"
+                              (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
+                              ignore with
+                            Jobs = jobs }
+
+                    let values, phase =
+                        MirWork.phase work (fun recorder ->
+                            MirWork.segment recorder (ProgramWork "batch") (fun () ->
+                                MirWork.mapCanonical work [ 1..6 ] (fun worker n ->
+                                    for _ in 1..n do
+                                        worker.Check()
+
+                                    n * 10)))
+
+                    trace <- phase
+                    (Ok values: Result<int list, string>)),
+                ContentHash.ofString << string
+            )
+
+        let requestWork =
+            queries.Statistics().RequestWork
+            |> Map.tryFind "mir-work"
+            |> Option.defaultValue 0L
+
+        result, trace, requestWork
+
+    [<Fact>]
+    member _.``a parallel batch replays its charges canonically at every job width``() =
+        let expected, expectedTrace, expectedWork = MirWorkTests.batch 1000 1
+        Assert.Equal("Ok [10; 20; 30; 40; 50; 60]", sprintf "%A" expected)
+        Assert.Equal(21L, expectedWork)
+
+        for jobs in [ 2; 8 ] do
+            let actual, trace, work = MirWorkTests.batch 1000 jobs
+            Assert.Equal(sprintf "%A" expected, sprintf "%A" actual)
+            Assert.Equal(expectedWork, work)
+
+            Assert.Equal<WorkCharge list>(MirWorkCheck.coalesce expectedTrace.Phase, MirWorkCheck.coalesce trace.Phase)
+
+            Assert.Equal<MirWorkOwner list>([ ProgramWork "batch" ], trace.Segments |> List.map _.Owner)
+
+            Assert.Equal(21L, MirWorkCheck.total "mir-work" trace.Segments.Head.Charges)
+
+    [<Fact>]
+    member _.``a capacity crossing inside a parallel batch is the serial crossing at every job width``() =
+        let expected, _, expectedWork = MirWorkTests.batch 7 1
+
+        match expected with
+        | Error(Capacity _) -> ()
+        | other -> Assert.Fail(sprintf "expected a capacity crossing, got %A" other)
+
+        // The cap is 7 and the crossing unit is the eighth charged unit, inside input four.
+        Assert.Equal(8L, expectedWork)
+
+        for jobs in [ 2; 8 ] do
+            let actual, _, work = MirWorkTests.batch 7 jobs
+            Assert.Equal(sprintf "%A" expected, sprintf "%A" actual)
+            Assert.Equal(expectedWork, work)

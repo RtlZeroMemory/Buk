@@ -790,6 +790,92 @@ entry = \"src/main.buk\"
         Assert.Equal(1, completedOwnReads)
         Assert.Equal(2, externalReads)
 
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``an uncached interprocedural pass rewrites each SCC wave identically at every job width``() =
+        // T5.3: one SCC is one wave. Members read their own SCC through the pass input and
+        // completed callees through their outputs; dispatching the wave in parallel must keep
+        // those reads, the rewritten body and the charged work identical for jobs 1, 2 and 8.
+        let source =
+            "module Main; func Left(value: i32): i32 { if value == 0 { return 1; } return Right(value - 1); } func Right(value: i32): i32 { if value == 0 { return 2; } return Left(value - 1); } func Caller(value: i32): i32 { return Left(value); } export func Main(): i32 { return Caller(2); }"
+
+        let admitted, _, _ =
+            MirFamilyRun.ready (QueryExecutor()) Production MirPhaseChain.ready source
+
+        let input = Pipeline.value (Helpers.get admitted)
+
+        let definitions =
+            input.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let targets = MirFacts.functionFunctionTargets ignore definitions Map.empty
+
+        let run jobs =
+            let queries = QueryExecutor()
+            queries.BeginRequest()
+
+            let pass =
+                MirQueryFamilyTests.TestPass(
+                    "wave",
+                    CodegenReady,
+                    false,
+                    true,
+                    (fun function' -> targets function' |> List.map (fun target -> target, ChainContract)),
+                    fun check read function' ->
+                        check ()
+
+                        let mutable anyNoAlloc = false
+
+                        for target in targets function' do
+                            check ()
+
+                            match read target ChainContract with
+                            | Some row when row.NoAlloc -> anyNoAlloc <- true
+                            | _ -> ()
+
+                        { function' with
+                            NoAlloc = function'.NoAlloc <> anyNoAlloc }
+                )
+
+            let result =
+                queries.Evaluate(
+                    QueryKey.create<UncheckedMir> "wave",
+                    System.Threading.CancellationToken.None,
+                    (fun () ->
+                        let work =
+                            { MirWork.ofExecutor
+                                  queries
+                                  System.Threading.CancellationToken.None
+                                  "test"
+                                  (fun () ->
+                                      queries.CheckWork(
+                                          System.Threading.CancellationToken.None,
+                                          "mir-work",
+                                          queries.Limits.MaxMirWork
+                                      ))
+                                  ignore with
+                                Jobs = jobs }
+
+                        MirPhaseChain.apply work pass input),
+                    StructuralFingerprint.ofValue
+                )
+                |> function
+                    | Ok body -> body
+                    | Error failure -> failwithf "%A" failure
+
+            let work =
+                queries.Statistics().RequestWork
+                |> Map.tryFind "mir-work"
+                |> Option.defaultValue 0L
+
+            StructuralFingerprint.ofValue result |> ContentHash.value, work
+
+        let expected = run 1
+        Assert.True(snd expected > 0L)
+
+        for jobs in [ 2; 8 ] do
+            Assert.Equal(expected, run jobs)
+
 
     [<Fact; Trait("Category", "MirFamily")>]
     member _.``a request executor keys no family product and matches the retained route``() =

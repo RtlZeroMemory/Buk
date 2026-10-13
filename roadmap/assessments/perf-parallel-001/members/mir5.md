@@ -152,6 +152,27 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
 
 ## Execution log
 
+- MUSE-MIR g1 (S5-R82/R84/R85, worktree `perf-parallel-001-muse-mir`, start
+  `591789fc`): T5.3 stage 1 — request execution transport at the `MirWork` owner
+  (`Workers`/`Jobs`/`Cancellation`/exact mir+verify limits on both executor routes and
+  `unmetered`; production wiring in `CompilationDriver.ofCompilation` and
+  `CompilerSession`), private per-worker `QueryWorkRecorder` captures with caller-only
+  executor/families, and `MirWork.mapCanonical` canonical charge replay/first-failure merge.
+  `MirPhaseChain.applyFunctions` rewrites one SCC as one wave in parallel for uncached
+  passes (the ready chain's codegen-ready today), preserving own-SCC input reads, completed
+  outputs and MIR089; cached passes stay on the caller as executor products. Proof: build
+  0 warnings/errors; focused heavy Slots1 selection `MirWorkTests|Category=MirFamily`
+  37/37, TRX `3f5bc12258b8434f930aa8bee75815ca`, including new jobs 1/2/8 facts (canonical
+  batch charges/segments, capacity crossing inside a batch at cap 7 observed 8, SCC-wave
+  body+work parity); `check` PASS; fresh private grants (20 packages) + strict Production
+  numeric compliant, mirWork 5,344,379 exact (`.buk/mir-t53-g1-production-numeric.json`).
+  PAR.1 (contract waves), PAR.2 (parallel verification), PAR.4/PAR.5 (instantiation
+  worklist/SEM080) and the remaining PAR.3 transforms stay OPEN: the traced shared
+  substitution/Context/ConstantBudget/Crossing/BorrowReads effects and contract-scheduler
+  application/conformance effects are recorded in the g1 handoff with next steps. No
+  whole-member READY, speedup or jobs-matrix (bsum/50k/corpus) claim.
+
+
 - MIR5-g7 took sole ownership at clean18bf8a56, with shared catalog source
   immutable for root-authorized consumers. S5-R59 assigns the one iterative MIR
   value core and scoped physical aliases; the exact old sharing digest moved to

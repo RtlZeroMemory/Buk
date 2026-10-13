@@ -14,8 +14,16 @@
 // Attribution is outermost: work a nested segment would charge (a body-wide product forced while
 // one function's segment is open) belongs to the open segment. Work outside every segment is
 // program work, counted only in the phase's whole trace.
+// Parallel dispatch (PERF-PARALLEL-001 T5.3, ruling S5-R74): the request's worker budget and job
+// width travel on this same record for both the retained and the one-shot executor routes. The
+// executor, its query families and trace replay stay on the calling thread; a worker receives a
+// narrowed copy whose charges record into its own QueryWorkRecorder and whose families refuse.
+// `mapCanonical` replays the recorded charges on the caller in canonical input order, so capacity,
+// work totals and the first failure equal the serial execution for every job count.
 namespace Buk.Mir
 
+open System
+open System.Runtime.ExceptionServices
 open System.Threading
 open Buk.Base
 open Buk.Semantics
@@ -64,6 +72,17 @@ type MirWork =
         /// target-independent body compiled for two targets in one request is two products, each
         /// charged by its own compile.
         Unit: string
+        /// The request's execution transport (S5-R74): the shared process worker ceiling, this
+        /// request's job width and its cancellation. Present on both executor routes; job width 1
+        /// keeps every phase on the caller with the original charges.
+        Workers: WorkerBudget
+        Jobs: int
+        Cancellation: CancellationToken
+        /// The (limit, maximum) each unit charge records under, mir-work then verify-work. A
+        /// worker's recorder charges these exact limits so the caller's canonical replay decides
+        /// capacity where the serial charge would have.
+        MirLimit: string * int
+        VerifyLimit: string * int
     }
 
 /// Who a segment's work belongs to: one function's product (by its stable key, R52), or a named
@@ -110,6 +129,11 @@ module MirWork =
     /// computes them in place, charging exactly the same work.
     let ofExecutor (queries: QueryExecutor) (cancellation: CancellationToken) unit check checkVerify =
         { Unit = unit
+          Workers = WorkerBudget.shared
+          Jobs = 1
+          Cancellation = cancellation
+          MirLimit = "mir-work", queries.Limits.MaxMirWork
+          VerifyLimit = "verify-work", queries.Limits.MaxMirWork
           Check = check
           CheckVerify = checkVerify
           Traces =
@@ -141,9 +165,16 @@ module MirWork =
             else
                 inPlace queries.Count }
 
-    /// Work outside a request (tests and tools): the given charges; traces are empty.
+    /// Work outside a request (tests and tools): the given charges; traces are empty. Job width 1
+    /// keeps the given charges on the caller exactly; a caller may widen the record's Jobs field
+    /// to dispatch, accepting recorder charges in place of its own.
     let unmetered check checkVerify =
         { Unit = ""
+          Workers = WorkerBudget.shared
+          Jobs = 1
+          Cancellation = CancellationToken.None
+          MirLimit = "mir-work", Int32.MaxValue
+          VerifyLimit = "verify-work", Int32.MaxValue
           Check = check
           CheckVerify = checkVerify
           Traces =
@@ -200,3 +231,83 @@ module MirWork =
 
     /// The work capability a phase's recorder serves.
     let work (recorder: MirWorkRecorder) = recorder.Work
+
+    // The narrowed work one worker receives: charges record into its own recorder under the
+    // request's exact limits, captures and replays stay inside that recorder, and the executor
+    // families refuse (products are published only on the caller, ruling S5-R74).
+    let private workerWork (work: MirWork) (recorder: QueryWorkRecorder) =
+        let record charges =
+            for charge in charges do
+                recorder.Record(charge.Limit, charge.Maximum, charge.Amount, charge.Calls, charge.Distinct)
+
+        let charge (limit, maximum) () =
+            work.Cancellation.ThrowIfCancellationRequested()
+            recorder.Record(limit, maximum, 1L, 1L, None)
+
+        { work with
+            Check = charge work.MirLimit
+            CheckVerify = charge work.VerifyLimit
+            Traces =
+                { new IMirWorkCapture with
+                    member _.Capture<'T>(compute: unit -> 'T) =
+                        let before = recorder.Take()
+
+                        try
+                            let value = compute ()
+                            let inner = recorder.Take()
+                            record (before @ inner)
+                            value, inner
+                        with error ->
+                            record (before @ recorder.Take())
+                            raise error
+
+                    member _.Replay charges = record charges }
+            Families =
+                { new IMirFamilies with
+                    member _.Retained = false
+
+                    member _.Product<'T>(_: unit -> string, _: unit -> 'T, _: 'T -> ContentHash, ?current: 'T -> bool) =
+                        ignore current
+                        invalidOp "MIR query families are caller-only; a parallel task cannot demand a product"
+
+                    member _.MarkTransient() =
+                        invalidOp "MIR query families are caller-only; a parallel task cannot mark a product transient"
+
+                    member _.Count _ =
+                        invalidOp "MIR query families are caller-only; a parallel task cannot count a statistic" } }
+
+    /// Runs `task` over `inputs` under the request's worker budget at its job width and returns
+    /// the results in input order. At width 1 (or for a single input) the tasks run on the caller
+    /// with the original work, unchanged. Otherwise each task charges a private recorder; the
+    /// caller then replays every task's charges in canonical input order and only then surfaces
+    /// its result or rethrows its failure, so the first capacity crossing, the first failure,
+    /// work totals and results equal the serial execution for every job count. A task must be
+    /// pure apart from its charges: it receives the narrowed worker work above and may read only
+    /// state frozen before dispatch.
+    let mapCanonical (work: MirWork) (inputs: 'T list) (task: MirWork -> 'T -> 'U) : 'U list =
+        if work.Jobs <= 1 || inputs.Length < 2 then
+            inputs |> List.map (task work)
+        else
+            let outcomes =
+                work.Workers.Map(
+                    work.Jobs,
+                    work.Cancellation,
+                    Array.ofList inputs,
+                    fun input ->
+                        let recorder = QueryWorkRecorder()
+
+                        let result =
+                            try
+                                Ok(task (workerWork work recorder) input)
+                            with error ->
+                                Error(ExceptionDispatchInfo.Capture error)
+
+                        result, recorder.Take()
+                )
+
+            [ for result, charges in outcomes do
+                  work.Traces.Replay charges
+
+                  match result with
+                  | Ok value -> yield value
+                  | Error failure -> failure.Throw() ]
