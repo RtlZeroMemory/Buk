@@ -50,6 +50,8 @@ non-census, distinct from frozen513/229/349/164 and actual replay counts.
 402 inputs, authentic TRX/log and all three complete C28 negative captures.
 The compiler-free harness selftests passed with their reported Administrator
 symlink fixture skip. I3 is released. The shared evidence-kind consumer and
-eight missing joined reproduction commands require repair and a new leased
-ledger/consumer selection; no overall qualification or subsequent merge is
-authorized.
+eight missing joined reproduction commands are repaired compiler-free; the
+[I3b request](i3b-request.md) needs a new root GO for expected81 full
+ledger/consumer registrations. [Fresh C28 compound-input facts](i3-c28-current-input-facts.json)
+retain six native42 and three full negative routes on the original first I3
+tuple. No overall qualification or subsequent merge is authorized.

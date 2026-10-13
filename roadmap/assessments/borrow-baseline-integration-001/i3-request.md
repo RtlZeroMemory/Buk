@@ -1,5 +1,12 @@
 # I3 combined CENSUS interaction request
 
+This original request subsequently executed under I3. Its
+[first result](i3-first-results.json) is FAILED97/69/28/0; authorized
+compiler-free harness selftests passed and I3 was explicitly released.
+The current bounded repair request is [I3b](i3b-request.md), expected81
+ledger/raw-consumer registrations, awaiting a new root GO. The preparation
+and original expected selection below remain historical.
+
 Root accepted this selection as **QUEUED, no GO**. L10 is held by MEASUREMENTS;
 the separate H08 lease remains root-owned. No build/test/harness selftest was
 run while preparing this request. No subsequent member merge is permitted

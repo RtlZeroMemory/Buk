@@ -7035,7 +7035,7 @@
         },
         "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
       },
-      "reproductionCommand": null
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\""
     },
     {
       "id": "solver-evidence/production/c05-kill-at-write",
@@ -7061,7 +7061,7 @@
         },
         "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
       },
-      "reproductionCommand": null
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\""
     },
     {
       "id": "solver-evidence/production/c05-divergent-kill",
@@ -7087,7 +7087,7 @@
         },
         "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
       },
-      "reproductionCommand": null
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\""
     },
     {
       "id": "solver-evidence/production/c05-overlap-control",
@@ -7113,7 +7113,7 @@
         },
         "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
       },
-      "reproductionCommand": null
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\""
     },
     {
       "id": "solver-evidence/production/c20-static-field",
@@ -7139,7 +7139,7 @@
         },
         "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
       },
-      "reproductionCommand": null
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\""
     },
     {
       "id": "solver-evidence/production/c20-whole-local",
@@ -7165,7 +7165,7 @@
         },
         "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
       },
-      "reproductionCommand": null
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\""
     },
     {
       "id": "solver-evidence/production/c20-deferred-thunk",
@@ -7191,7 +7191,7 @@
         },
         "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
       },
-      "reproductionCommand": null
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\""
     },
     {
       "id": "solver-evidence/production/c20-take-callable-field",
@@ -7217,7 +7217,7 @@
         },
         "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
       },
-      "reproductionCommand": null
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\""
     },
     {
       "id": "tests/corpus/run/borrow-baseline/conditional-reborrow-disjoint.buk",
@@ -42484,7 +42484,8 @@
         "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
         "verificationPolicy": "Production",
         "route": "raw-contract"
-      }
+      },
+      "evidenceKind": "member-evidence"
     },
     {
       "id": "solver-experiments-l1",
@@ -42522,7 +42523,8 @@
         "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
         "verificationPolicy": "Production",
         "route": "source"
-      }
+      },
+      "evidenceKind": "member-evidence"
     },
     {
       "id": "contracts-l4-cli-source",
@@ -42562,7 +42564,9 @@
       },
       "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
       "identityEvidenceSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
-      "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source."
+      "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source.",
+      "evidenceKind": "member-evidence",
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
     },
     {
       "id": "contracts-l4-service-source",
@@ -42602,7 +42606,9 @@
       },
       "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
       "identityEvidenceSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
-      "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source."
+      "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source.",
+      "evidenceKind": "member-evidence",
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
     },
     {
       "id": "contracts-l4-native",
@@ -42642,7 +42648,9 @@
       },
       "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
       "identityEvidenceSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
-      "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source."
+      "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source.",
+      "evidenceKind": "member-evidence",
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
     },
     {
       "id": "contracts-l4-source-free",
@@ -42682,7 +42690,9 @@
       },
       "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
       "identityEvidenceSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
-      "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source."
+      "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source.",
+      "evidenceKind": "member-evidence",
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
     },
     {
       "id": "contracts-l4-raw-contract",
@@ -42722,7 +42732,9 @@
       },
       "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
       "identityEvidenceSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
-      "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source."
+      "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source.",
+      "evidenceKind": "member-evidence",
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
     },
     {
       "id": "contracts-l7-cli-source",
@@ -42763,7 +42775,9 @@
       "selectedCliHostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
       "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
       "identityEvidenceSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
-      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required."
+      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required.",
+      "evidenceKind": "member-evidence",
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
     },
     {
       "id": "contracts-l7-service-source",
@@ -42804,7 +42818,9 @@
       "selectedCliHostSha256": null,
       "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
       "identityEvidenceSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
-      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required."
+      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required.",
+      "evidenceKind": "member-evidence",
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
     },
     {
       "id": "contracts-l7-native",
@@ -42845,7 +42861,9 @@
       "selectedCliHostSha256": null,
       "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
       "identityEvidenceSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
-      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required."
+      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required.",
+      "evidenceKind": "member-evidence",
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
     },
     {
       "id": "contracts-l7-raw-contract",
@@ -42886,7 +42904,9 @@
       "selectedCliHostSha256": null,
       "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
       "identityEvidenceSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
-      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required."
+      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required.",
+      "evidenceKind": "member-evidence",
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
     },
     {
       "id": "contracts-l7-delta-cli-source",
@@ -42927,7 +42947,9 @@
       "selectedCliHostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
       "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/result.json",
       "identityEvidenceSha256": "f72bc8f4f23245bc15ce883f80964de14735400e92e07d3da7c412f71265bbea",
-      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required."
+      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required.",
+      "evidenceKind": "member-evidence",
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
     },
     {
       "id": "contracts-l7-delta-service-source",
@@ -42968,7 +42990,9 @@
       "selectedCliHostSha256": null,
       "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/result.json",
       "identityEvidenceSha256": "f72bc8f4f23245bc15ce883f80964de14735400e92e07d3da7c412f71265bbea",
-      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required."
+      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required.",
+      "evidenceKind": "member-evidence",
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
     }
   ],
   "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",

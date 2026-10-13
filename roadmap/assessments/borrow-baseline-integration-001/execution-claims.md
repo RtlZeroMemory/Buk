@@ -109,3 +109,17 @@ A coherent shared-kind/sole-join route repair and new ledger/consumer lease
 are required. This failed run is never projected to replay, soundness, review,
 S3 or sprint-completion clearance. Original38 historical observations and
 failed native25 raw records remain unchanged.
+## Compiler-free I3b repair, unexecuted
+
+[I3b request](i3b-request.md) and [repair provenance](i3b-repair-provenance.json)
+record the shared mandatory evidence-kind contract, original generic TRX
+assembly-path/count/identity binding and eight current-method reproduction
+commands. Source-derived expected81=61ledger+20consumers remains unexecuted.
+No PowerShell count owner/strict publication adapter, compiler/Std/verdict,
+source row/status/gap, original consumer/TRX or historical tuple changed.
+The [fresh nine C28 compound-input facts](i3-c28-current-input-facts.json)
+remain evidence from first I3 source09f727df/treeaf4afb, never repair-head
+executions or overall clearance. Physical old-image availability remains a
+historical gap; path metadata does not create a binary proof. Final dedicated
+independent TierC strict-adapter scrutiny remains mandatory. Root GO is
+required for the next bounded build/test, and no member merge is authorized.

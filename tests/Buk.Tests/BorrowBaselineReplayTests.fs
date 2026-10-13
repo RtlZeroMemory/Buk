@@ -254,6 +254,7 @@ module internal BorrowBaselineReplay =
 
             let anchor = JsonObject()
             anchor.["id"] <- JsonValue.Create "test-only/bounded-source-collection-consumer"
+            anchor.["evidenceKind"] <- JsonValue.Create "replay-collection"
 
             for name in
                 [ "sourceCommit"
@@ -445,6 +446,9 @@ type BorrowBaselineReplayConsumerTests() =
     [<InlineData("exit-swapped", "observation raw exitCode ")>]
     [<InlineData("diagnostics-dropped", "observation raw diagnosticIds ")>]
     [<InlineData("run-pin-deleted", "collection anchored evidence ")>]
+    [<InlineData("kind-deleted", "anchor evidence kind ")>]
+    [<InlineData("kind-swapped", "anchor evidence kind ")>]
+    [<InlineData("bindings-deleted", "anchor evidence kind ")>]
     member _.``consumed raw evidence refuses altered facts counts and failed case closure``
         (fault: string, expected: string)
         =
@@ -480,6 +484,21 @@ type BorrowBaselineReplayConsumerTests() =
         | "exit-swapped" -> observation.["exitCode"] <- JsonValue.Create 0
         | "diagnostics-dropped" -> observation.["diagnosticIds"] <- JsonArray()
         | "run-pin-deleted" -> anchor.AsObject().Remove "runEvidencePath" |> ignore
+        | "kind-deleted"
+        | "kind-swapped"
+        | "bindings-deleted" ->
+            if fault = "kind-swapped" then
+                anchor.["evidenceKind"] <- JsonValue.Create "member-evidence"
+            else
+                anchor.AsObject().Remove "evidenceKind" |> ignore
+
+            if fault = "bindings-deleted" then
+                for name in [ "runId"; "runEvidencePath"; "runEvidenceSha256" ] do
+                    anchor.AsObject().Remove name |> ignore
+
+            for name in [ "oracleClass"; "replayResult" ] do
+                observation.AsObject().Remove name |> ignore
+
         | _ -> invalidArg "fault" fault
         // The live owner must independently refuse closure, even when other gaps
         // also remain. Merely obtaining some unrelated validation error is insufficient.

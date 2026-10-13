@@ -53,9 +53,11 @@ remain frozen; corrections belong to this integration branch.
 | INT10 | Measurements dependency | Preserve MEASUREMENTS's BR24 local SOLVER merge separately from INT's own first SOLVER merge. Shared ancestry does not erase either member's original provenance. |
 | INT11 | CENSUS collection versus replay qualification | BR25 permits a passing complete collection while independent replay remains failed. Consume the raw classes/counts, open/suspected rows and exact original tuples; outer passing TRX is never replay/soundness clearance. Preserve both old failed runs and unadjudicated Join(a)/p-let oracle debt. |
 | INT12 | CONTRACT shared registration and immutable inputs | No textual conflict. Retain Contract's compile entry immediately after CorpusTests and Solver's entry immediately after DenseParity, each once, with both narrow affinities. Preserve all Contract before-images, fixtures, archives and failed attempts unchanged. Its gzip binary attribute is scoped to actual compressed historical archives. |
-| INT13 | CENSUS provenance admission | BR26 requires optional-field/raw-case honesty and authentic TRX/count binding at CENSUS's sole consumer owner. Do not convert an outer collection pass to replay success or invent native/source image qualification. CENSUS is not READY or authorized to merge. |
-| INT14 | Shared strict TRX gate | BR27 authorizes CENSUS's minimal `Read-TestRunEvidence` extraction at the existing harness count owner. `Read-TestEvidence` must remain the strict all-pass publication adapter with unchanged summary/error/aborted/timeout/foreign-assembly/receipt checks and output shape. Original assembly provenance is historical, not today's image. No second parser/runner/CLI; final Tier-C review needs a dedicated harness surface. This member has not merged. |
+| INT13 | CENSUS provenance admission | BR26 requires optional-field/raw-case honesty and authentic TRX/count binding at CENSUS's sole consumer owner. Do not convert an outer collection pass to replay success or invent native/source image qualification. This originally pending member later merged as exact frozen4a040328/no-ff0ed545a0; combined qualification stays open after first I3 failure. |
+| INT14 | Shared strict TRX gate | BR27 authorizes CENSUS's minimal `Read-TestRunEvidence` extraction at the existing harness count owner. `Read-TestEvidence` remains the strict all-pass publication adapter with unchanged summary/error/aborted/timeout/foreign-assembly/receipt checks and output shape. Original assembly provenance is historical, not today's image. Exact frozen CENSUS later merged; no second parser/runner/CLI. Dedicated final Tier-C scrutiny remains mandatory. |
 | INT15 | I2 archived package manifests/locks | The canonical lock gate enumerates every tracked `buk.lock`. Historical relocated package inputs are artifacts, not live projects. Root authorized naming only copied manifest/lock pairs `buk.toml.snapshot` and `buk.lock.snapshot`; all 24 rename byte hashes remain identical. Original execution tuples/private paths, actual live locks and strict gate remain unchanged; no passing test rerun. |
+| INT16 | I3 shared evidence-kind repair | Root authorized mandatory member-evidence/replay-collection agreement across current producers/consumer and combined projection. Actual raw JSON facts still bind manifest/snapshot/TRX and refuse failed closure on kind/tag/binding deletion or swap. Generic TRX uses the same sole count owner with original path metadata and retained identity packet; old physical image availability remains a gap. No original packet or tuple is rewritten; I3b expected81 is unexecuted. |
+| INT17 | Eight SOLVER reproduction commands | The sole INT join omitted commands because method-case and member raw-observation keys differ. Current test-method fallback derives the exact bounded method filter; all eight production variants keep original method/source/fixture hashes. Reproduction metadata supplies no new or rewritten execution. |
 
 ## Evidence and impact ledger
 
@@ -327,3 +329,25 @@ No unchanged25/146/40/full-suite/check/S3/timing repeat or further merge is
 authorized. BR29's measured route prices, reviewed numerical policy and future
 T2.14 qualification remain distinct; no final number or broader control proof
 is invented.
+
+## Compiler-free I3b implemented boundary
+
+[I3b](i3b-request.md) requests ordinary build and the full changed ledger /
+raw-consumer boundary, expected81 from current source:61 ledger
+(original55 plus three kind and three generic TRX mutations) and20 consumers
+(original17 plus kind deletion/swap/all-binding deletion). The
+[provenance](i3b-repair-provenance.json) names exact producers, original
+assembly-path metadata, source registration hashes and all eight repaired
+commands. Neither the PowerShell count owner nor strict publication adapter
+changed; no compiler-free harness repeat is requested. No heavy command,
+formatter/check or further merge ran after I3 RELEASE.
+
+The [nine fresh C28 facts](i3-c28-current-input-facts.json) retain current
+canonical compound pre/posts and exact actual passing names on the first I3
+execution source09f727df/treeaf4afb. Six native42 and two SEM202/one earlier
+SEM123 routes remain bounded evidence; the unsafe backedge stays unresolved.
+All549 rows/38 historical observations and original member artifacts remain
+unchanged; current ledger observations remain empty and no gap or status
+closes. Final review, strict-adapter scrutiny, authoritative post-performance
+refresh, all required numerical policy cells, S3 and actual sprint completion
+remain pending. Root GO is required for I3b and a later exact member merge.

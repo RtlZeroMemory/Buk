@@ -88,7 +88,30 @@ to its anchor and the existing evidence file. Each anchor has `sourceCommit`,
 `attempted`, `passed`, `failed`, and `identityBefore`/`identityAfter` with the
 same immutable identity/policy/route fields. Counts name the exact harness
 selection, including expected-negative probes that pass their assertions.
-Before/after records must agree. Consumers may project these fields from
+Before/after records must agree. Every anchor additionally has mandatory
+`evidenceKind`, exactly `member-evidence` or `replay-collection`. The kind
+must agree with the retained container and actual payload schema. Raw JSON
+with schema `buk.borrow-baseline-replay-evidence.v1` remains a collection even
+when a caller removes or changes its kind: kind disagreement is refused and
+its actual raw cases still determine failed-row closure. Deleting all kind/run
+bindings or optional observation tags cannot certify a failed replay.
+
+Generic JSON member evidence keeps the original full identity, input, hash,
+count and portable-evidence checks. A generic member TRX anchor also supplies
+the original `assemblyPath` metadata and hash-pinned `identityEvidencePath` /
+`identityEvidenceSha256`. The same sole harness `Read-TestRunEvidence` checks
+complete counters, definitions and original assembly provenance, then binds
+those counts to the anchor and retained identity packet. This permits an
+authentic historical failed member selection to remain failed evidence. It
+never enters the all-pass publication adapter. Before/after source/tree,
+assembly/driver and exact command also agree with the retained packet.
+Original assembly paths are historical metadata, without loading any image;
+path-only logs do not prove unavailable old physical image bytes. Missing
+physical provenance remains an explicit gap. Repeated route anchors share a
+count read only within one validation and for the exact file/assembly/mode;
+every anchor retains its own hash and identity checks.
+
+Consumers may project these fields from
 retained authentic metadata; original evidence bytes and identities remain
 unchanged. Initially no local execution anchor exists. Missing anchors cannot
 certify an observation.

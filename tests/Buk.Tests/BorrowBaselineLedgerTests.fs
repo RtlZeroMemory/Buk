@@ -147,10 +147,11 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
         else
             Error log
 
-    // A collection anchor binds wrapper -> original run manifest -> snapshot/TRX.
-    // Raw cases determine closure even when projected optional tags are absent.
-    // Other member evidence formats keep their existing consumer contract.
-    let collectionAnchorFacts (anchor: JsonNode) =
+    // The mandatory kind agrees with the retained container/schema. Member TRX
+    // uses the harness count owner and its original assembly-path metadata;
+    // replay JSON binds wrapper -> original manifest -> snapshot/TRX. Raw cases
+    // still determine closure when a caller deletes tags or changes the kind.
+    let anchorFacts (readRun: string -> string -> bool -> Result<JsonNode, string>) (anchor: JsonNode) =
         let problems = ResizeArray<string>()
 
         let check condition problem =
@@ -158,6 +159,10 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                 problems.Add problem
 
         let anchorId = field "id" anchor
+        let evidenceKind = field "evidenceKind" anchor
+        check
+            (List.contains evidenceKind [ "member-evidence"; "replay-collection" ])
+            ("anchor evidence kind " + anchorId)
         let mutable records = []
 
         let pinnedFile (relative: string) (sha: string) =
@@ -166,12 +171,12 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                 || relative.Contains("../")
                 || relative.Contains('\\')
             then
-                invalidOp ("nonportable collection evidence " + anchorId)
+                invalidOp ("nonportable anchored evidence " + anchorId)
 
             let path = Path.Combine(root, relative)
 
             if not (File.Exists path) || hash path <> sha then
-                invalidOp ("collection evidence hash drift " + relative)
+                invalidOp ("anchored evidence hash drift " + relative)
 
             path
 
@@ -179,9 +184,47 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
             let payloadPath =
                 pinnedFile (field "evidencePath" anchor) (field "evidenceSha256" anchor)
 
-            let payload = JsonNode.Parse(File.ReadAllText payloadPath)
+            let payload =
+                if String.Equals(Path.GetExtension payloadPath, ".trx", StringComparison.OrdinalIgnoreCase) then
+                    check (evidenceKind = "member-evidence") ("anchor evidence kind " + anchorId)
 
-            if field "schemaVersion" payload = "buk.borrow-baseline-replay-evidence.v1" then
+                    // These historical paths are supplied from retained member
+                    // metadata. Reading their TRX never loads an old/current image.
+                    let identityPath =
+                        pinnedFile (field "identityEvidencePath" anchor) (field "identityEvidenceSha256" anchor)
+
+                    let identity = JsonNode.Parse(File.ReadAllText identityPath)
+
+                    for boundary in [ "identityBefore"; "identityAfter" ] do
+                        for name in [ "sourceCommit"; "tree"; "assemblySha256"; "driverSha256" ] do
+                            check
+                                (field name identity.[boundary] = field name anchor)
+                                ("member identity " + boundary + " " + name + " " + anchorId)
+
+                    check (field "command" identity = field "command" anchor) ("member command " + anchorId)
+
+                    let counts =
+                        match readRun payloadPath (field "assemblyPath" anchor) false with
+                        | Ok counts -> counts
+                        | Error error -> invalidOp ("member harness evidence " + error)
+
+                    for projected, actual in [ "attempted", "executed"; "passed", "passed"; "failed", "failed" ] do
+                        check
+                            (JsonNode.DeepEquals(anchor.["resultCounts"].[projected], counts.[actual])
+                             && JsonNode.DeepEquals(identity.["resultCounts"].[projected], counts.[actual]))
+                            ("member harness counts " + projected + " " + anchorId)
+
+                    null
+                else
+                    JsonNode.Parse(File.ReadAllText payloadPath)
+
+            let rawReplay = field "schemaVersion" payload = "buk.borrow-baseline-replay-evidence.v1"
+
+            check
+                (rawReplay = (evidenceKind = "replay-collection"))
+                ("anchor evidence kind " + anchorId)
+
+            if rawReplay then
                 records <- items payload.["cases"]
 
                 let manifestPath =
@@ -252,7 +295,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                     check (isNull record.["knownFailure"]) ("collection forbidden raw mark " + field "id" record)
 
                 let actualCounts =
-                    match readHarnessRun (artifact "tests.trx") (field "path" snapshot.["engineBinary"]) false with
+                    match readRun (artifact "tests.trx") (field "path" snapshot.["engineBinary"]) false with
                     | Ok counts -> counts
                     | Error error -> invalidOp ("collection harness evidence " + error)
 
@@ -642,8 +685,22 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
             let collectionCases =
                 Dictionary<string, Map<string, JsonNode>>(StringComparer.Ordinal)
 
+            // Route anchors may share one authentic TRX. Within this validation
+            // only, read each exact file/assembly/mode once through the same owner.
+            let countedRuns = Dictionary<string * string * bool, Result<JsonNode, string>>()
+
+            let readRun trx assembly requirePassing =
+                let key = trx, assembly, requirePassing
+
+                match countedRuns.TryGetValue key with
+                | true, counts -> counts
+                | _ ->
+                    let counts = readHarnessRun trx assembly requirePassing
+                    countedRuns.Add(key, counts)
+                    counts
+
             for anchor in anchors.Values do
-                let records, problems = collectionAnchorFacts anchor
+                let records, problems = anchorFacts readRun anchor
 
                 for problem in problems do
                     errors.Add problem
@@ -1170,6 +1227,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
         let anchor = JsonObject()
         set anchor "id" "structural-fixture"
+        set anchor "evidenceKind" "member-evidence"
 
         for name in
             [ "sourceCommit"
@@ -1370,6 +1428,9 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("evidencePath")>]
     [<InlineData("resultCounts")>]
     [<InlineData("unrelated-case")>]
+    [<InlineData("evidenceKind-deleted")>]
+    [<InlineData("evidenceKind-swapped")>]
+    [<InlineData("evidenceKind-unknown")>]
     member _.``portable observation anchors independently reject identity drift``(fault: string) =
         let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
 
@@ -1384,6 +1445,15 @@ type BorrowBaselineLedgerTests() =
 
         let expected =
             match fault with
+            | "evidenceKind-deleted" ->
+                anchor.AsObject().Remove "evidenceKind" |> ignore
+                "anchor evidence kind "
+            | "evidenceKind-swapped" ->
+                set anchor "evidenceKind" "replay-collection"
+                "anchor evidence kind "
+            | "evidenceKind-unknown" ->
+                set anchor "evidenceKind" "unknown-kind"
+                "anchor evidence kind "
             | "unrelated-case" ->
                 let other =
                     BorrowBaselineLedger.items ledger.["cases"]
@@ -1414,6 +1484,38 @@ type BorrowBaselineLedgerTests() =
             BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
 
         Assert.Contains(failures, fun failure -> failure.StartsWith(expected, StringComparison.Ordinal))
+
+    [<Theory; InlineData("counts"); InlineData("assemblyPath"); InlineData("identityEvidence")>]
+    member _.``historical member TRX retains independent counts assembly provenance and identity evidence``
+        (fault: string)
+        =
+        let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
+        Assert.Empty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
+
+        let anchor =
+            BorrowBaselineLedger.items ledger.["evidenceAnchors"]
+            |> List.find (fun anchor ->
+                BorrowBaselineLedger.field "evidenceKind" anchor = "member-evidence"
+                && Path.GetExtension(BorrowBaselineLedger.field "evidencePath" anchor) = ".trx")
+
+        let expected =
+            match fault with
+            | "counts" ->
+                anchor.["resultCounts"].["passed"] <-
+                    JsonValue.Create(anchor.["resultCounts"].["passed"].GetValue<int>() + 1)
+                "member harness counts "
+            | "assemblyPath" ->
+                anchor.["assemblyPath"] <- JsonValue.Create "/foreign/Buk.Tests.dll"
+                "collection anchored evidence "
+            | "identityEvidence" ->
+                anchor.["identityEvidenceSha256"] <- JsonValue.Create(String.replicate 64 "0")
+                "collection anchored evidence "
+            | _ -> invalidOp "unlisted member evidence fault"
+
+        Assert.Contains(
+            BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value,
+            fun problem -> problem.StartsWith(expected, StringComparison.Ordinal)
+        )
 
     [<Fact>]
     member _.``ordinal permutation preserves counts and empty inventory loses obligations``() =
