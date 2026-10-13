@@ -602,7 +602,8 @@ module internal PackageCompilation =
                                 work.Queries.Measure(
                                     "llvm-emit",
                                     fun () ->
-                                        CompilerBuildIdentity.nativeCurrent work.NativeImages |> ignore
+                                        CompilerBuildIdentity.nativeCurrent "leaf-emit" work.NativeImages
+                                        |> ignore
 
                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
                                             work.Workers
@@ -1222,8 +1223,14 @@ module internal PackageCompilation =
                     work.Cancellation,
                     (fun () -> compileDependency authorities snapshot),
                     (fun _ -> snapshot.Identity),
-                    current = (fun _ -> CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.isOk),
-                    publish = (fun () -> CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.isOk)
+                    current =
+                        (fun _ ->
+                            CompilerBuildIdentity.nativeCurrent "library-current" work.NativeImages
+                            |> Result.isOk),
+                    publish =
+                        (fun () ->
+                            CompilerBuildIdentity.nativeCurrent "library-publish" work.NativeImages
+                            |> Result.isOk)
                 )
                 |> CompilerFailure.ofQueryResult)
 

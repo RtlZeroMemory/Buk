@@ -442,7 +442,7 @@ type internal CompilationDriver
     // One envelope for every phase: a source rejection is an inner, fingerprinted product;
     // cancellation, capacity and compiler failures are outer and never cached. `transience` is
     // `Scope` only for the phase that owns the shared verification catalogs (ruling R95).
-    let evaluateWith transience (physicalCurrent: (unit -> bool) option) name compute =
+    let evaluateWith transience (physicalCurrent: ((unit -> bool) * (unit -> bool)) option) name compute =
         queries.Evaluate(
             QueryKey.create name,
             cancellation,
@@ -461,8 +461,8 @@ type internal CompilationDriver
                 |> fun text -> ContentHash.ofString ("error|" + text)),
             QueryAccounting.Internal,
             transience,
-            ?current = (physicalCurrent |> Option.map (fun check -> fun _ -> check ())),
-            ?publish = physicalCurrent,
+            ?current = (physicalCurrent |> Option.map (fun (check, _) -> fun _ -> check ())),
+            ?publish = (physicalCurrent |> Option.map snd),
             ownsWork = true
         )
         |> CompilerFailure.ofQueryResult
@@ -520,12 +520,18 @@ type internal CompilationDriver
 
     // A phase after Imports: its key binds the imports' identity. Import resolution problems
     // (SEM211, SEM212, ...) are this package's source diagnostics: no binding ran.
-    let phaseWithReuse transience (physicalCurrent: (unit -> bool) option) phase (detail: string list) compute =
+    let phaseWithReuse
+        transience
+        (physicalCurrent: ((unit -> bool) * (unit -> bool)) option)
+        phase
+        (detail: string list)
+        compute
+        =
         imports ()
         |> Result.bind (function
             | Error diagnostics -> Error(UserDiagnostics diagnostics)
             | Ok product ->
-                if physicalCurrent |> Option.forall (fun check -> check ()) then
+                if physicalCurrent |> Option.forall (fun (check, _) -> check ()) then
                     evaluateWith
                         transience
                         physicalCurrent
@@ -805,9 +811,14 @@ type internal CompilationDriver
                   |> Result.defaultValue "unqualified-native" ]
 
             let current () =
-                CompilerBuildIdentity.nativeCurrent inputs.Work.NativeImages |> Result.isOk
+                CompilerBuildIdentity.nativeCurrent "driver-emit-current" inputs.Work.NativeImages
+                |> Result.isOk
 
-            phaseWithReuse QueryTransience.Refuse (Some current) "Emit" detail (fun product ->
+            let publish () =
+                CompilerBuildIdentity.nativeCurrent "driver-emit-publish" inputs.Work.NativeImages
+                |> Result.isOk
+
+            phaseWithReuse QueryTransience.Refuse (Some(current, publish)) "Emit" detail (fun product ->
                 match product.Imports with
                 | LeafImports -> Error(CompilerInvariantFailure "a leaf library has no consumer emission")
                 | ConsumerImports consumer ->
@@ -878,6 +889,7 @@ type internal CompilationDriver
                                                     "llvm-emit",
                                                     fun () ->
                                                         CompilerBuildIdentity.nativeCurrent
+                                                            "driver-emit-backend"
                                                             inputs.Work.NativeImages
                                                         |> ignore
 
@@ -926,6 +938,7 @@ type internal CompilationDriver
                                                         "llvm-emit",
                                                         fun () ->
                                                             CompilerBuildIdentity.nativeCurrent
+                                                                "driver-emit-backend"
                                                                 inputs.Work.NativeImages
                                                             |> ignore
 

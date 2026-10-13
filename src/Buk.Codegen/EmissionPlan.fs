@@ -120,6 +120,27 @@ module EmissionPlan =
                     |> Array.mapi (fun index functions -> partition $"bucket-{index:D3}" (List.ofSeq functions))
                     |> Array.toList) })
 
+    /// The complete admitted-codegen input identity of one verified unit, for
+    /// consumers that must fingerprint the unit without walking it structurally:
+    /// the raw value carries verified-MIR closures the structural fingerprinter
+    /// refuses, so the MIR enters through its own verified fingerprint exactly
+    /// as in create's input above. Builtins are fixed compiler facts within a
+    /// process and need no component; create extends this same component set
+    /// with its symbols, anchors and partition policy.
+    let inputFingerprint (unit: VerifiedCodegenUnit) =
+        let facts = Abi.value unit
+
+        StructuralFingerprint.ofValue (
+            facts.ModuleName,
+            Pipeline.verifiedFingerprint facts.Mir,
+            facts.CExports,
+            facts.Layout,
+            facts.Abi,
+            facts.Runtime,
+            CodegenPolicy.identity facts.Policy,
+            facts.ToolchainObservation |> Option.map ToolchainObservation.value
+        )
+
     let unit plan = plan.Unit
     let symbols plan = plan.Symbols
     let functionSymbols plan = plan.FunctionSymbols

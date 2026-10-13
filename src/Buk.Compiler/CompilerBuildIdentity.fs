@@ -11,6 +11,7 @@ namespace Buk.Compiler
 
 open System
 open System.Runtime.InteropServices
+open System.Threading
 open Buk.Backend.Llvm
 open Buk.Base
 open Buk.Codegen
@@ -19,11 +20,15 @@ open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
 
-/// One request's live native observation and the existing held file lease.
+/// One request's live native observation and the existing held file lease. Its
+/// observation, refusal latch and closure are linearizable: a check never returns
+/// Ok after a peer latched a refusal or after Close, and a closed scope refuses
+/// without touching the lease its owner is about to dispose.
 type internal NativeImageScope =
     { Lease: ToolchainFileLease.Scope
       Identity: Result<ContentHash, string>
-      CheckCurrent: unit -> Result<unit, string> }
+      CheckCurrent: unit -> Result<unit, string>
+      Close: unit -> unit }
 
 module internal CompilerBuildIdentity =
     let private compilerAssemblies =
@@ -187,22 +192,54 @@ module internal CompilerBuildIdentity =
             | :? DllNotFoundException as problem -> Error problem.Message
             | :? EntryPointNotFoundException as problem -> Error problem.Message
 
+    // The one before-check observer (S5-R80): inert fault-injection instrumentation
+    // for isolated test children. Default None constructs no event and allocates
+    // nothing. A callback receives only a constant call-site label and the live
+    // scope, returns unit, and cannot mint, replace, bypass or return authority;
+    // labels never enter keys, receipts or policy, and nothing is retained in a
+    // product or table. Only isolated test children install one, saving and
+    // restoring the previous value in a finally on their own execution context.
+    let private beforeCheck = AsyncLocal<(string -> NativeImageScope -> unit) option>()
+
+    let internal getBeforeCheckObserver () = beforeCheck.Value
+
+    let internal setBeforeCheckObserver (observer: (string -> NativeImageScope -> unit) option) =
+        beforeCheck.Value <- observer
+
     /// Nested native consumers borrow the same caller-owned status and lease.
     /// Only its outer physical consumer acquires/disposes files; workers read the
-    /// frozen status while that caller joins them and completes publication.
-    let nativeCurrent (current: NativeImageScope option ref) =
+    /// frozen status while that caller joins them and completes publication. The
+    /// site label names the actual gate for the before-check observer only.
+    let nativeCurrent (site: string) (current: NativeImageScope option ref) =
         match current.Value with
         | None -> Error "native image scope is not held"
-        | Some scope -> scope.CheckCurrent() |> Result.bind (fun () -> scope.Identity)
+        | Some scope ->
+            match beforeCheck.Value with
+            | Some observe -> observe site scope
+            | None -> ()
+
+            match scope.CheckCurrent() with
+            | Ok() -> scope.Identity
+            | Error reason -> Error reason
 
     let withNativeImages (current: NativeImageScope option ref) action =
         match current.Value with
-        | Some _ -> action (nativeCurrent current)
+        | Some _ -> action (nativeCurrent "entry" current)
         | None ->
-            use scope = ToolchainFileLease.hold ()
+            use lease = ToolchainFileLease.hold ()
 
             let enter identity check =
+                // One scope-owned gate serializes the actual observation, the
+                // sticky refusal latch and closure, so check/latch/lifetime are
+                // linearizable for concurrent callers. The gate is held across
+                // check() itself: a check that observed healthy images can no
+                // longer return Ok after a peer latched a refusal, and Close
+                // waits for an in-flight check before the lease is disposed.
+                // check() reaches only the observation and the lease's own gate,
+                // never back into this one, so the lock order cannot invert.
+                let gate = obj ()
                 let mutable refused = identity |> Result.map ignore
+                let mutable closed = false
                 // The observer is source-qualified; complete hostile/consumer
                 // qualification is still open. R75 keeps physical authority refused.
                 let authority =
@@ -210,32 +247,39 @@ module internal CompilerBuildIdentity =
                     |> Result.bind (fun _ -> Error "complete native consumer qualification is pending")
 
                 let checkCurrent () =
-                    match refused with
-                    | Error _ -> refused
-                    | Ok() ->
-                        match check () with
-                        | Ok() -> Ok()
-                        | Error reason ->
-                            refused <- Error reason
-                            refused
+                    lock gate (fun () ->
+                        if closed then
+                            Error "native image scope is closed"
+                        else
+                            match refused with
+                            | Error _ -> refused
+                            | Ok() ->
+                                match check () with
+                                | Ok() -> Ok()
+                                | Error reason ->
+                                    refused <- Error reason
+                                    refused)
 
-                current.Value <-
-                    Some
-                        { Lease = scope
-                          Identity = authority
-                          CheckCurrent = checkCurrent }
+                let scope =
+                    { Lease = lease
+                      Identity = authority
+                      CheckCurrent = checkCurrent
+                      Close = fun () -> lock gate (fun () -> closed <- true) }
+
+                current.Value <- Some scope
 
                 try
-                    action (nativeCurrent current)
+                    action (nativeCurrent "entry" current)
                 finally
+                    scope.Close()
                     current.Value <- None
 
             match
                 Backend.withNativeImageObservation (fun observation ->
-                    let identity = nativeImageFor scope observation
+                    let identity = nativeImageFor lease observation
 
                     enter identity (fun () ->
-                        nativeImageFor scope observation
+                        nativeImageFor lease observation
                         |> Result.bind (fun actual ->
                             if identity = Ok actual then
                                 Ok()

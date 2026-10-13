@@ -378,7 +378,8 @@ type internal CompilerSession
             let emit unit =
                 this.VerifiesEachLlvmPass()
                 |> Result.bind (fun each ->
-                    CompilerBuildIdentity.nativeCurrent inputs.Work.NativeImages |> ignore
+                    CompilerBuildIdentity.nativeCurrent "session-backend" inputs.Work.NativeImages
+                    |> ignore
 
                     Backend.emitVerifiedObject request.Workers cancellation each unit
                     |> Result.mapError InfrastructureFailure)
@@ -386,7 +387,12 @@ type internal CompilerSession
             match native with
             | Ok _ ->
                 let current () =
-                    CompilerBuildIdentity.nativeCurrent inputs.Work.NativeImages |> Result.isOk
+                    CompilerBuildIdentity.nativeCurrent "session-current" inputs.Work.NativeImages
+                    |> Result.isOk
+
+                let publish () =
+                    CompilerBuildIdentity.nativeCurrent "session-publish" inputs.Work.NativeImages
+                    |> Result.isOk
 
                 queries.Evaluate(
                     QueryKey.create ("ObjectFile:Main@" + identity + snapshotKey.Value),
@@ -394,16 +400,13 @@ type internal CompilerSession
                     (fun () -> this.VerifiedCodegenUnit() |> Result.bind emit),
                     (fun artifact -> NativeObjects.identity artifact.Objects),
                     current = (fun _ -> current ()),
-                    publish = current
+                    publish = publish
                 )
                 |> CompilerFailure.ofQueryResult
             | Error _ ->
                 // Keep the original demand/accounting envelope over semantic preparation,
                 // but neither retain nor replay a native artifact without image authority.
-                query
-                    "ObjectFileInput:Main@unqualified-native"
-                    this.VerifiedCodegenUnit
-                    (Abi.value >> StructuralFingerprint.ofValue)
+                query "ObjectFileInput:Main@unqualified-native" this.VerifiedCodegenUnit EmissionPlan.inputFingerprint
                 |> Result.bind emit)
 
     // The public projection pipeline over the package's prepared imports, with one projection

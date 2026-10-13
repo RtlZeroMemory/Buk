@@ -419,6 +419,1150 @@ type NativeImageTests() =
 
         printfn "NATIVE-IMAGE-PROBE:%s" (NativeImageTests.Emit().Objects |> NativeObjects.identity |> ContentHash.value)
 
+    // Consumer-gate fixture (S5-R80): the before-check observer records the
+    // actual gate sequence and, at one chosen site, mutates one real delay slot
+    // only while it latches the live scope through that scope's own CheckCurrent.
+    // The original bytes and protection are restored before the observer returns,
+    // so later fresh LLVM work never consumes the mutation; the refusal itself
+    // must stay sticky. Expectations branch on whether this source grants native
+    // authority at all, so the same fixture qualifies the guarded tree (site
+    // firing, latching, inertness) and the one unguarded candidate (outcomes).
+    static member private ConsumerProgram(root: string, broken: bool) =
+        let write (relative: string) (text: string) =
+            let path = Path.Combine(root, relative)
+            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+            File.WriteAllText(path, text)
+
+        write "lib/buk.toml" "[package]\nname = \"consumer-native-lib\"\nkind = \"library\"\nroot = \"src\"\n"
+        write "lib/src/lib.buk" "module Native.Image; export func Answer(): i32 { return 42; }"
+
+        write
+            "buk.toml"
+            "[package]\nname = \"consumer-native-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nimage = { path = \"lib\" }\n"
+
+        write
+            "src/main.buk"
+            (if broken then
+                 "module Main; import Native.Image.{Answer}; export func Main(): i32 { return Answer() + Missing(); }"
+             else
+                 "module Main; import Native.Image.{Answer}; export func Main(): i32 { return Answer(); }")
+
+    static member private ConsumerRequest
+        (root: string, cacheName: string, userStore: bool, extra: (string * string) list)
+        =
+        let request = BuildRequest.ofProcess ()
+
+        let variables =
+            Dictionary<string, string>(request.Environment, BuildRequest.environmentComparer)
+
+        variables["BUK_CACHE_DIR"] <- Path.Combine(root, cacheName)
+        variables["BUK_CACHE_KEY_DIR"] <- Path.Combine(root, cacheName + "-keys")
+
+        for name, value in extra do
+            variables[name] <- value
+
+        { request with
+            UserStore = userStore
+            Environment =
+                variables
+                |> Seq.map (fun pair -> pair.Key, pair.Value)
+                |> BuildRequest.environment
+                |> Helpers.get }
+
+    static member private ConsumerBuild(memo, request: BuildRequest, root: string) =
+        NativeBuild.buildWithSessionMeasured
+            memo
+            { Inspect = false }
+            (PackageCompilation.createSessionWithPolicyMeasured
+                request
+                QueryLimits.defaults
+                (Path.Combine(root, "buk.toml"))
+                true)
+            true
+            (Path.Combine(root, "out"))
+            WorkMeasure.Measured
+
+    static member private ConsumerEmissions(queries: QueryExecutor) =
+        queries.PhaseRecords()
+        |> List.filter (fun phase -> phase.Name = "llvm-emit")
+        |> List.sumBy _.CallCount
+
+    static member private ConsumerEntries(root: string, cacheName: string) =
+        let entries = LibraryArtifactStore.entriesDirectory (Path.Combine(root, cacheName))
+
+        if Directory.Exists entries then
+            Directory.GetFiles(entries, "*.entry").Length
+        else
+            0
+
+    static member private ConsumerSlot() =
+        Backend.withNativeImageObservation (fun observation ->
+            let binding =
+                observation.Bindings |> List.find (fun row -> row.Kind = NativeImportKind.Delay)
+
+            let source =
+                observation.Files |> List.find (fun file -> file.Path = binding.SourcePath)
+
+            let provider =
+                observation.Files |> List.find (fun file -> file.Path = binding.ProviderPath)
+
+            let replacement = NativeLibrary.GetExport(provider.Address, "SHGetFolderPathW")
+            Assert.NotEqual(provider.Address + nativeint binding.TargetRva, replacement)
+            source.Address + nativeint binding.IatRva, replacement)
+        |> Helpers.get
+
+    static member private ConsumerObserver
+        (slot: nativeint, replacement: nativeint, target: (string * int) option, throwing: exn option)
+        =
+        let sites = ResizeArray<string>()
+        let counts = Dictionary<string, int>()
+        let gate = obj ()
+        let mutable poisoned = 0
+        let previous = CompilerBuildIdentity.getBeforeCheckObserver ()
+
+        let observe (site: string) (scope: NativeImageScope) =
+            let ordinal =
+                lock gate (fun () ->
+                    sites.Add site
+
+                    let next =
+                        match counts.TryGetValue site with
+                        | true, seen -> seen + 1
+                        | false, _ -> 1
+
+                    counts[site] <- next
+                    next)
+
+            match target with
+            | Some(wanted, at) when site = wanted && ordinal = at ->
+                match throwing with
+                | Some failure -> raise failure
+                | None ->
+                    Interlocked.Increment(&poisoned) |> ignore
+
+                    let bytes =
+                        if IntPtr.Size = 8 then
+                            BitConverter.GetBytes(replacement.ToInt64())
+                        else
+                            BitConverter.GetBytes(replacement.ToInt32())
+
+                    NativeImageTests.ChangeMapped(slot, bytes, fun () -> Assert.True((scope.CheckCurrent()).IsError))
+
+                    Assert.True((scope.CheckCurrent()).IsError)
+            | _ -> ()
+
+        CompilerBuildIdentity.setBeforeCheckObserver (Some observe)
+
+        let restore =
+            { new IDisposable with
+                member _.Dispose() =
+                    CompilerBuildIdentity.setBeforeCheckObserver previous }
+
+        restore, sites, (fun () -> Volatile.Read(&poisoned))
+
+    static member private ConsumerQualified() =
+        CompilerBuildIdentity.withNativeImages (ref None) (fun status -> status.IsOk)
+
+    static member private ConsumerRun42(path: string) =
+        use execution =
+            Process.Start(ProcessStartInfo(path, UseShellExecute = false, CreateNoWindow = true))
+
+        Assert.True(execution.WaitForExit 10000)
+        Assert.Equal(42, execution.ExitCode)
+
+    member _.ConsumerProbe(mode: string, directory: string) =
+        let slot, replacement = NativeImageTests.ConsumerSlot()
+        let qualified = NativeImageTests.ConsumerQualified()
+        let root = Path.Combine(directory, "consumer")
+        let broken = mode = "source-error"
+        NativeImageTests.ConsumerProgram(root, broken)
+
+        let expect qualifiedValue guardedValue =
+            if qualified then qualifiedValue else guardedValue
+
+        let build memo cacheName =
+            NativeImageTests.ConsumerBuild(memo, NativeImageTests.ConsumerRequest(root, cacheName, true, []), root)
+            |> Helpers.get
+
+        let hashOf (artifact: BuildArtifact) =
+            ContentHash.ofBytes (File.ReadAllBytes artifact.ExecutablePath)
+
+        // Partitions of one tiny package (support plus one bucket), from the
+        // same emission the isolated runner compares at the end of every probe.
+        let leaves = (NativeObjects.entries (NativeImageTests.Emit().Objects)).Length
+
+        let oracle =
+            lazy
+                (let memo = LibraryCompilationMemo.create 64
+                 let artifact, work = build memo "oracle-cache"
+
+                 {| Hash = hashOf artifact
+                    Work = work.RequestWorkTotal "mir-work"
+                    Entries = NativeImageTests.ConsumerEntries(root, "oracle-cache")
+                    Count = LibraryCompilationMemo.count memo |})
+
+        let countLinks action =
+            let links = [| 0 |]
+
+            NativeBuild.linkHook <-
+                fun event _ ->
+                    if event = "linked" then
+                        Interlocked.Increment(&links[0]) |> ignore
+
+            try
+                action ()
+                links[0]
+            finally
+                NativeBuild.linkHook <- fun _ _ -> ()
+
+        // One poisoned cold build against the unpoisoned oracle. Entries and
+        // memo counts are the exact published prefix before the poisoned gate;
+        // after it the request only emits fresh and publishes nothing further.
+        let cold
+            (site: string, ordinal: int)
+            firesGuarded
+            entriesQualified
+            memoQualified
+            linksQualified
+            checkSites
+            (followup: (LibraryCompilationMemo.LibraryMemo -> unit) option)
+            =
+            let oracle = oracle.Value
+            let memo = LibraryCompilationMemo.create 64
+
+            let restore, sites, poisoned =
+                NativeImageTests.ConsumerObserver(slot, replacement, Some(site, ordinal), None)
+
+            use _ = restore
+
+            let links =
+                countLinks (fun () ->
+                    let artifact, work = build memo "case-cache"
+                    printfn "SITES-%s:%s" mode (String.concat "," sites)
+                    Assert.Equal(expect 1 (if firesGuarded then 1 else 0), poisoned ())
+                    Assert.Equal(2L, NativeImageTests.ConsumerEmissions work)
+                    Assert.Equal(oracle.Hash, hashOf artifact)
+                    Assert.Equal(oracle.Work, work.RequestWorkTotal "mir-work")
+
+                    Assert.Equal(expect entriesQualified 0, NativeImageTests.ConsumerEntries(root, "case-cache"))
+
+                    Assert.Equal(expect memoQualified 0, LibraryCompilationMemo.count memo)
+                    checkSites (List.ofSeq sites)
+                    NativeImageTests.ConsumerRun42 artifact.ExecutablePath)
+
+            // The link hook fires only on the receipt-publishing route, which
+            // a latched scope (or the guard) never takes.
+            Assert.Equal(expect linksQualified 0, links)
+            followup |> Option.iter (fun check -> check memo)
+
+        // Cold population without an observer, then one poisoned warm build.
+        // Disk rows use a fresh memo over the populated store; memo rows reuse
+        // the populating memo. Emissions count the warm build only.
+        let warm
+            freshMemo
+            (site: string, ordinal: int)
+            firesGuarded
+            emissionsQualified
+            entriesAfter
+            memoAfter
+            checkSites
+            =
+            let oracle = oracle.Value
+            let memo = LibraryCompilationMemo.create 64
+            let coldArtifact, coldWork = build memo "case-cache"
+            Assert.Equal(2L, NativeImageTests.ConsumerEmissions coldWork)
+            Assert.Equal(oracle.Hash, hashOf coldArtifact)
+            let entriesBefore = NativeImageTests.ConsumerEntries(root, "case-cache")
+            let memo = if freshMemo then LibraryCompilationMemo.create 64 else memo
+
+            let restore, sites, poisoned =
+                NativeImageTests.ConsumerObserver(slot, replacement, Some(site, ordinal), None)
+
+            use _ = restore
+
+            let artifact, work = build memo "case-cache"
+            printfn "SITES-%s:%s" mode (String.concat "," sites)
+            Assert.Equal(expect 1 (if firesGuarded then 1 else 0), poisoned ())
+            Assert.Equal(expect emissionsQualified 2L, NativeImageTests.ConsumerEmissions work)
+            Assert.Equal(oracle.Hash, hashOf artifact)
+            Assert.Equal(oracle.Work, work.RequestWorkTotal "mir-work")
+            Assert.Equal(expect entriesAfter entriesBefore, NativeImageTests.ConsumerEntries(root, "case-cache"))
+            Assert.Equal(expect memoAfter 0, LibraryCompilationMemo.count memo)
+            checkSites (List.ofSeq sites)
+            NativeImageTests.ConsumerRun42 artifact.ExecutablePath
+            memo
+
+        match mode with
+        | "observe-only" ->
+            let memo = LibraryCompilationMemo.create 64
+            let cold, coldWork = build memo "oracle-cache"
+            let oracleEntries = NativeImageTests.ConsumerEntries(root, "oracle-cache")
+            let oracleCount = LibraryCompilationMemo.count memo
+            Assert.Equal(2L, NativeImageTests.ConsumerEmissions coldWork)
+            let memo = LibraryCompilationMemo.create 64
+
+            let restore, sites, poisoned =
+                NativeImageTests.ConsumerObserver(slot, replacement, None, None)
+
+            use _ = restore
+
+            let seen, seenWork = build memo "seen-cache"
+            printfn "SITES-COLD:%s" (String.concat "," sites)
+            Assert.Equal(0, poisoned ())
+            Assert.Equal(2L, NativeImageTests.ConsumerEmissions seenWork)
+            Assert.Equal(oracleEntries, NativeImageTests.ConsumerEntries(root, "seen-cache"))
+            Assert.Equal(oracleCount, LibraryCompilationMemo.count memo)
+
+            Assert.Equal(
+                ContentHash.ofBytes (File.ReadAllBytes cold.ExecutablePath),
+                ContentHash.ofBytes (File.ReadAllBytes seen.ExecutablePath)
+            )
+
+            Assert.Equal(coldWork.RequestWorkTotal "mir-work", seenWork.RequestWorkTotal "mir-work")
+            sites.Clear()
+            let warm, warmWork = build memo "seen-cache"
+            printfn "SITES-WARM:%s" (String.concat "," sites)
+
+            Assert.Equal(expect 0L 2L, NativeImageTests.ConsumerEmissions warmWork)
+
+            Assert.Equal(
+                ContentHash.ofBytes (File.ReadAllBytes cold.ExecutablePath),
+                ContentHash.ofBytes (File.ReadAllBytes warm.ExecutablePath)
+            )
+
+            Assert.Equal(coldWork.RequestWorkTotal "mir-work", warmWork.RequestWorkTotal "mir-work")
+            sites.Clear()
+            let diskMemo = LibraryCompilationMemo.create 64
+            let _, diskWork = build diskMemo "seen-cache"
+            printfn "SITES-DISK:%s" (String.concat "," sites)
+
+            Assert.Equal(expect 0L 2L, NativeImageTests.ConsumerEmissions diskWork)
+
+            Assert.Equal(coldWork.RequestWorkTotal "mir-work", diskWork.RequestWorkTotal "mir-work")
+            NativeImageTests.ConsumerRun42 warm.ExecutablePath
+        | "cold-entry" -> cold ("entry", 1) true 0 0 0 ignore None
+        | "cold-memo-key" -> cold ("memo-key", 1) true 0 0 0 ignore None
+        | "cold-leaf-emit" -> cold ("leaf-emit", 1) true 0 0 0 ignore None
+        | "cold-driver-backend" -> cold ("driver-emit-backend", 1) true (leaves + 1) 1 0 ignore None
+        | "cold-executable-reuse" -> cold ("memo-executable-reuse", 1) true (leaves + 1) 1 0 ignore None
+        | "cold-publish-leaf" -> cold ("memo-publish-leaf", 2) false 1 0 0 ignore None
+        | "cold-publish-root" ->
+            cold
+                ("memo-publish-root", 1)
+                false
+                leaves
+                0
+                0
+                ignore
+                (Some(fun memo ->
+                    // Leaves without their root receipt serve nothing: the
+                    // next build compiles both packages again and completes
+                    // the store exactly as the oracle did.
+                    let artifact, work = build memo "case-cache"
+                    Assert.Equal(2L, NativeImageTests.ConsumerEmissions work)
+                    Assert.Equal(oracle.Value.Hash, hashOf artifact)
+                    Assert.Equal(oracle.Value.Entries, NativeImageTests.ConsumerEntries(root, "case-cache"))))
+        | "cold-retained" ->
+            cold
+                ("memo-retained", 1)
+                false
+                (leaves + 1)
+                0
+                0
+                ignore
+                (Some(fun memo ->
+                    // The completely published library prefix is genuinely
+                    // servable: only the root emits again, then both retain.
+                    let artifact, work = build memo "case-cache"
+                    Assert.Equal(expect 1L 2L, NativeImageTests.ConsumerEmissions work)
+                    Assert.Equal(oracle.Value.Hash, hashOf artifact)
+                    Assert.Equal(oracle.Value.Entries, NativeImageTests.ConsumerEntries(root, "case-cache"))
+                    Assert.Equal(expect 2 0, LibraryCompilationMemo.count memo)))
+        | "cold-link-store" ->
+            cold
+                ("memo-link-store", 1)
+                true
+                (oracle.Value.Entries - 1)
+                2
+                0
+                (fun sites ->
+                    Assert.DoesNotContain("link-select", sites)
+                    Assert.DoesNotContain("link-publish", sites))
+                None
+        | "cold-link-select" ->
+            cold
+                ("link-select", 1)
+                false
+                (oracle.Value.Entries - 1)
+                2
+                0
+                (fun sites -> Assert.DoesNotContain("link-publish", sites))
+                None
+        | "cold-link-publish" ->
+            cold
+                ("link-publish", 1)
+                false
+                (oracle.Value.Entries - 1)
+                2
+                1
+                ignore
+                (Some(fun memo ->
+                    // No receipt was published, so the next build links again
+                    // (served objects, no emission) and publishes it then.
+                    let links =
+                        countLinks (fun () ->
+                            let artifact, work = build memo "case-cache"
+                            Assert.Equal(expect 0L 2L, NativeImageTests.ConsumerEmissions work)
+                            Assert.Equal(oracle.Value.Hash, hashOf artifact))
+
+                    Assert.Equal(expect 1 0, links)
+                    Assert.Equal(oracle.Value.Entries, NativeImageTests.ConsumerEntries(root, "case-cache"))))
+        | "cold-throw" ->
+            let oracle = oracle.Value
+            let memo = LibraryCompilationMemo.create 64
+            let failure = IOException "consumer observer failure"
+
+            let thrown =
+                let restore, sites, _ =
+                    NativeImageTests.ConsumerObserver(slot, replacement, Some("leaf-emit", 1), Some failure)
+
+                use _ = restore
+
+                let caught = Record.Exception(fun () -> build memo "case-cache" |> ignore)
+
+                printfn "SITES-%s:%s" mode (String.concat "," sites)
+                caught
+
+            Assert.Same(failure, thrown)
+            Assert.Equal(0, NativeImageTests.ConsumerEntries(root, "case-cache"))
+            // The gate and scope released: the same memo builds cleanly after.
+            let artifact, work = build memo "case-cache"
+            Assert.Equal(expect 2L 2L, NativeImageTests.ConsumerEmissions work)
+            Assert.Equal(oracle.Hash, hashOf artifact)
+            Assert.Equal(oracle.Entries, NativeImageTests.ConsumerEntries(root, "case-cache"))
+            NativeImageTests.ConsumerRun42 artifact.ExecutablePath
+        | "source-error" ->
+            let render result =
+                match result with
+                | Ok _ -> failwith "broken consumer program built"
+                | Error(UserDiagnostics diagnostics, _)
+                | Error(PackageDiagnostics(_, diagnostics), _) ->
+                    diagnostics |> List.map Diagnostics.render |> String.concat "\n"
+                | Error(InfrastructureFailure message, _) -> "infrastructure:" + message
+                | Error(CompilerInvariantFailure message, _) -> "invariant:" + message
+                | Error(CompilationCancelled, _) -> "cancelled"
+                | Error(CompilationCapacity _, _) -> "capacity"
+
+            let oracleDiagnostics =
+                NativeImageTests.ConsumerBuild(
+                    LibraryCompilationMemo.create 64,
+                    NativeImageTests.ConsumerRequest(root, "oracle-cache", true, []),
+                    root
+                )
+                |> render
+
+            let memo = LibraryCompilationMemo.create 64
+
+            let restore, sites, poisoned =
+                NativeImageTests.ConsumerObserver(slot, replacement, Some("entry", 1), None)
+
+            use _ = restore
+
+            let diagnostics =
+                NativeImageTests.ConsumerBuild(
+                    memo,
+                    NativeImageTests.ConsumerRequest(root, "case-cache", true, []),
+                    root
+                )
+                |> render
+
+            printfn "SITES-%s:%s" mode (String.concat "," sites)
+            Assert.Equal(1, poisoned ())
+            Assert.Equal(oracleDiagnostics, diagnostics)
+            Assert.Equal(0, NativeImageTests.ConsumerEntries(root, "case-cache"))
+            Assert.Equal(0, LibraryCompilationMemo.count memo)
+        | "warm-serve" ->
+            warm false ("memo-serve", 1) false 2L oracle.Value.Entries 2 (fun sites ->
+                Assert.DoesNotContain("memo-replay", sites))
+            |> ignore
+        | "warm-replay" ->
+            warm false ("memo-replay", 1) false 2L oracle.Value.Entries 2 (fun sites ->
+                if qualified then
+                    Assert.Contains("memo-serve", sites))
+            |> ignore
+        | "warm-produce" ->
+            warm true ("memo-produce", 1) false 2L oracle.Value.Entries 0 (fun sites ->
+                Assert.DoesNotContain("memo-store-lookup", sites))
+            |> ignore
+        | "warm-store-lookup" ->
+            warm true ("memo-store-lookup", 1) false 2L oracle.Value.Entries 0 ignore
+            |> ignore
+        | "warm-store-leaf" ->
+            warm true ("memo-store-leaf", 2) false 2L oracle.Value.Entries 0 ignore
+            |> ignore
+        | "warm-store-serve" ->
+            let memo = warm true ("memo-store-serve", 1) false 1L oracle.Value.Entries 0 ignore
+            // The store still serves both packages to this same memo once the
+            // poisoned request is over; only then are they retained.
+            let artifact, work = build memo "case-cache"
+            Assert.Equal(expect 0L 2L, NativeImageTests.ConsumerEmissions work)
+            Assert.Equal(oracle.Value.Hash, hashOf artifact)
+            Assert.Equal(expect 2 0, LibraryCompilationMemo.count memo)
+        | "warm-publish-served" ->
+            let oracle = oracle.Value
+            let memo = LibraryCompilationMemo.create 64
+            let _, coldWork = build memo "store-a"
+            Assert.Equal(2L, NativeImageTests.ConsumerEmissions coldWork)
+            Assert.Equal(oracle.Entries, NativeImageTests.ConsumerEntries(root, "store-a"))
+
+            let restore, sites, poisoned =
+                NativeImageTests.ConsumerObserver(slot, replacement, Some("memo-publish-served", 1), None)
+
+            use _ = restore
+
+            let artifact, work = build memo "store-b"
+            printfn "SITES-%s:%s" mode (String.concat "," sites)
+            Assert.Equal(expect 1 0, poisoned ())
+            Assert.Equal(expect 0L 2L, NativeImageTests.ConsumerEmissions work)
+            Assert.Equal(oracle.Hash, hashOf artifact)
+            Assert.Equal(0, NativeImageTests.ConsumerEntries(root, "store-b"))
+            // Unpoisoned, the same memo hit fills a third store completely.
+            let filled, filledWork = build memo "store-c"
+            Assert.Equal(expect 0L 2L, NativeImageTests.ConsumerEmissions filledWork)
+            Assert.Equal(oracle.Hash, hashOf filled)
+            Assert.Equal(oracle.Entries, NativeImageTests.ConsumerEntries(root, "store-c"))
+            NativeImageTests.ConsumerRun42 artifact.ExecutablePath
+        | "warm-link-lookup" ->
+            let links =
+                countLinks (fun () -> warm false ("link-lookup", 1) false 0L oracle.Value.Entries 2 ignore |> ignore)
+
+            Assert.Equal(expect 2 0, links)
+        | "warm-link-current" ->
+            let links =
+                countLinks (fun () -> warm false ("link-current", 1) false 0L oracle.Value.Entries 2 ignore |> ignore)
+
+            Assert.Equal(expect 2 0, links)
+        | _ -> failwith "unknown consumer mode"
+
+        printfn "NATIVE-IMAGE-PROBE:%s" (NativeImageTests.Emit().Objects |> NativeObjects.identity |> ContentHash.value)
+
+    // Retained-query gates: the outer physical LibraryCompilation envelope, the
+    // driver Emit product and the ExecutableCompilation product each refuse a
+    // hit or a retention when the mapped mutation latches at their own current
+    // or publish predicate, while semantic siblings keep hitting on the same
+    // executor and fresh results stay byte- and work-identical.
+    member _.QueryProbe(mode: string, directory: string) =
+        let slot, replacement = NativeImageTests.ConsumerSlot()
+        let qualified = NativeImageTests.ConsumerQualified()
+
+        let expect qualifiedValue guardedValue =
+            if qualified then qualifiedValue else guardedValue
+
+        let root = Path.Combine(directory, "consumer")
+        NativeImageTests.ConsumerProgram(root, false)
+
+        let dispositions (queries: QueryExecutor) (prefix: string) =
+            queries.Records()
+            |> List.filter (fun row -> row.Key.StartsWith(prefix, StringComparison.Ordinal))
+            |> List.map _.Disposition
+
+        match mode with
+        | "library-publish"
+        | "library-current" ->
+            let runCase suffix poisonFirst poisonSecond =
+                let request =
+                    { BuildRequest.ofProcess () with
+                        UserStore = false }
+
+                let session, _ =
+                    PackageCompilation.createSessionWithPolicyMeasured
+                        request
+                        QueryLimits.defaults
+                        (Path.Combine(root, "buk.toml"))
+                        true
+                    |> Helpers.get
+
+                let work =
+                    CompilationHost.compilationWorkMeasured request QueryLimits.defaults true
+                    |> Helpers.get
+
+                let work = { work with BoundAggregateWork = true }
+                let memo = LibraryCompilationMemo.create 64
+                let staging = Path.Combine(root, "staging-" + suffix)
+                Directory.CreateDirectory staging |> ignore
+                let library = session.Snapshot.Dependencies |> List.exactlyOne |> snd
+                let authorities = PackageCompilation.captureAuthorities work session.Snapshot
+
+                let compileOnce poison =
+                    let restore, sites, poisoned =
+                        NativeImageTests.ConsumerObserver(slot, replacement, poison, None)
+
+                    use _ = restore
+
+                    let _, _, compile =
+                        PackageCompilation.libraryCompiler memo work session.Snapshot staging authorities
+
+                    let compiled =
+                        CompilerBuildIdentity.withNativeImages work.NativeImages (fun status ->
+                            Assert.Equal(qualified, status.IsOk)
+                            compile library |> Helpers.get)
+
+                    compiled, List.ofSeq sites, poisoned ()
+
+                let emissions () =
+                    work.Queries.PhaseRecords()
+                    |> List.filter (fun row -> row.Name = "llvm-emit")
+                    |> List.sumBy _.CallCount
+
+                let first, _, firstPoisoned = compileOnce poisonFirst
+                Assert.Equal(1L, emissions ())
+                Assert.True(work.NativeImages.Value.IsNone)
+                let firstWork = work.Queries.RequestWorkTotal "mir-work"
+                work.Queries.BeginRequest()
+                let second, sites, secondPoisoned = compileOnce poisonSecond
+                printfn "SITES-%s-%s:%s" mode suffix (String.concat "," sites)
+                let secondWork = work.Queries.RequestWorkTotal "mir-work"
+                Assert.True(firstWork > 0L)
+                Assert.Equal(firstWork, secondWork)
+
+                {| Emissions = emissions ()
+                   Hits =
+                    dispositions work.Queries "LibraryCompilation:"
+                    |> List.contains CacheDisposition.Hit
+                   BindHit = dispositions work.Queries "Bind:" |> List.contains CacheDisposition.Hit
+                   Bundle = File.ReadAllBytes second.BundlePath
+                   BundleFirst = File.ReadAllBytes first.BundlePath
+                   Images = second.ObjectPaths |> List.map (File.ReadAllBytes >> ContentHash.ofBytes)
+                   ImagesFirst = first.ObjectPaths |> List.map (File.ReadAllBytes >> ContentHash.ofBytes)
+                   FirstPoisoned = firstPoisoned
+                   SecondPoisoned = secondPoisoned
+                   MemoCount = LibraryCompilationMemo.count memo |}
+
+            let oracle = runCase "oracle" None None
+            Assert.Equal(expect 1L 2L, oracle.Emissions)
+            Assert.Equal(qualified, oracle.Hits)
+            Assert.True oracle.BindHit
+
+            let poison, onFirst =
+                if mode = "library-publish" then
+                    Some("library-publish", 1), true
+                else
+                    Some("library-current", 1), false
+
+            let case =
+                if onFirst then
+                    runCase "case" poison None
+                else
+                    runCase "case" None poison
+
+            Assert.Equal(2L, case.Emissions)
+            Assert.False case.Hits
+            Assert.True case.BindHit
+
+            Assert.Equal(
+                expect 1 (if onFirst then 1 else 0),
+                if onFirst then case.FirstPoisoned else case.SecondPoisoned
+            )
+
+            Assert.Equal<byte>(oracle.Bundle, case.Bundle)
+            Assert.Equal<byte>(case.BundleFirst, case.Bundle)
+            Assert.Equal<ContentHash list>(oracle.Images, case.Images)
+            Assert.Equal<ContentHash list>(case.ImagesFirst, case.Images)
+            Assert.Equal(expect 0 0, case.MemoCount)
+        | "driver-publish"
+        | "driver-current"
+        | "executable-publish"
+        | "executable-current" ->
+            let build memo cacheName =
+                NativeImageTests.ConsumerBuild(memo, NativeImageTests.ConsumerRequest(root, cacheName, true, []), root)
+                |> Helpers.get
+
+            let retainedMemo () =
+                let memo = LibraryCompilationMemo.create 0
+                LibraryCompilationMemo.retainWorkspaces memo 4
+                memo
+
+            let hashOf (artifact: BuildArtifact) =
+                ContentHash.ofBytes (File.ReadAllBytes artifact.ExecutablePath)
+
+            let runCase cacheName poisonFirst poisonSecond =
+                let memo = retainedMemo ()
+
+                let once poison =
+                    let restore, sites, poisoned =
+                        NativeImageTests.ConsumerObserver(slot, replacement, poison, None)
+
+                    use _ = restore
+                    let artifact, work = build memo cacheName
+
+                    {| Hash = hashOf artifact
+                       Emissions = NativeImageTests.ConsumerEmissions work
+                       Work = work.RequestWorkTotal "mir-work"
+                       Emit = dispositions work "Emit:"
+                       Executable = dispositions work "ExecutableCompilation:"
+                       BindHit = dispositions work "Bind:" |> List.contains CacheDisposition.Hit
+                       Sites = List.ofSeq sites
+                       Poisoned = poisoned () |}
+
+                let first = once poisonFirst
+                let second = once poisonSecond
+                first, second
+
+            let oracleFirst, oracleSecond = runCase "oracle-cache" None None
+            Assert.Equal(2L, oracleFirst.Emissions)
+            Assert.Equal(expect 0L 2L, oracleSecond.Emissions)
+            Assert.Equal(oracleFirst.Hash, oracleSecond.Hash)
+            Assert.Equal(oracleFirst.Work, oracleSecond.Work)
+
+            if qualified then
+                Assert.Contains(CacheDisposition.Hit, oracleSecond.Executable)
+
+            let firstPoison, secondPoison =
+                match mode with
+                | "driver-publish" -> Some("driver-emit-publish", 1), None
+                | "driver-current" -> Some("executable-publish", 1), Some("driver-emit-current", 2)
+                | "executable-publish" -> Some("executable-publish", 1), None
+                | _ -> None, Some("executable-current", 1)
+
+            let first, second = runCase "case-cache" firstPoison secondPoison
+            printfn "SITES-%s-1:%s" mode (String.concat "," first.Sites)
+            printfn "SITES-%s-2:%s" mode (String.concat "," second.Sites)
+            Assert.Equal(oracleFirst.Hash, first.Hash)
+            Assert.Equal(oracleFirst.Hash, second.Hash)
+            Assert.Equal(oracleFirst.Work, second.Work)
+
+            match mode with
+            | "driver-publish" ->
+                Assert.Equal(expect 1 0, first.Poisoned)
+                Assert.Equal(expect 1L 2L, second.Emissions)
+                Assert.DoesNotContain(CacheDisposition.Hit, second.Emit)
+                Assert.True second.BindHit
+            | "driver-current" ->
+                Assert.Equal(expect 1 0, first.Poisoned)
+                Assert.Equal(expect 1 0, second.Poisoned)
+                Assert.Equal(expect 1L 2L, second.Emissions)
+                Assert.DoesNotContain(CacheDisposition.Hit, second.Emit)
+                Assert.True second.BindHit
+            | "executable-publish" ->
+                Assert.Equal(expect 1 0, first.Poisoned)
+                Assert.Equal(expect 0L 2L, second.Emissions)
+                Assert.DoesNotContain(CacheDisposition.Hit, second.Executable)
+
+                if qualified then
+                    Assert.Contains(CacheDisposition.Hit, second.Emit)
+
+                Assert.True second.BindHit
+            | _ ->
+                Assert.Equal(expect 1 0, second.Poisoned)
+                Assert.Equal(expect 0L 2L, second.Emissions)
+                Assert.DoesNotContain(CacheDisposition.Hit, second.Executable)
+        | _ -> failwith "unknown query mode"
+
+        printfn "NATIVE-IMAGE-PROBE:%s" (NativeImageTests.Emit().Objects |> NativeObjects.identity |> ContentHash.value)
+
+    // The direct session ObjectFile consumer: its own current/publish gates and
+    // the backend call refuse retention after a latched mutation, and a
+    // cancellation raised at the backend gate stays the request's outcome.
+    member _.SessionProbe(mode: string, directory: string) =
+        let slot, replacement = NativeImageTests.ConsumerSlot()
+        let qualified = NativeImageTests.ConsumerQualified()
+
+        let expect qualifiedValue guardedValue =
+            if qualified then qualifiedValue else guardedValue
+
+        let root = Path.Combine(directory, "consumer")
+        NativeImageTests.ConsumerProgram(root, false)
+
+        let newSession (request: BuildRequest) =
+            PackageCompilation.createSessionWithPolicyMeasured
+                request
+                QueryLimits.defaults
+                (Path.Combine(root, "buk.toml"))
+                true
+            |> Helpers.get
+            |> fst
+
+        let plainRequest () =
+            { BuildRequest.ofProcess () with
+                UserStore = false }
+
+        let identityOf (artifact: BackendArtifact) =
+            NativeObjects.identity artifact.Objects, artifact.CodegenIdentity
+
+        let oracleSession = newSession (plainRequest ())
+        let oracle = oracleSession.ObjectFile() |> Helpers.get |> identityOf
+
+        match mode with
+        | "session-backend"
+        | "session-publish"
+        | "session-current" ->
+            let demandTwice poisonFirst poisonSecond =
+                let session = newSession (plainRequest ())
+
+                let demand poison =
+                    let restore, sites, poisoned =
+                        NativeImageTests.ConsumerObserver(slot, replacement, poison, None)
+
+                    use _ = restore
+                    let artifact = session.ObjectFile() |> Helpers.get
+
+                    let hits =
+                        session.Queries.Records()
+                        |> List.filter (fun row -> row.Key.StartsWith("ObjectFile", StringComparison.Ordinal))
+                        |> List.exists (fun row -> row.Disposition = CacheDisposition.Hit)
+
+                    identityOf artifact, hits, List.ofSeq sites, poisoned ()
+
+                let first = demand poisonFirst
+                session.Queries.BeginRequest()
+                let second = demand poisonSecond
+                first, second
+
+            let oracleFirst, oracleSecond = demandTwice None None
+            Assert.Equal(oracle, oracleFirst |> (fun (identity, _, _, _) -> identity))
+            Assert.Equal(qualified, oracleSecond |> (fun (_, hits, _, _) -> hits))
+
+            let poisonFirst, poisonSecond, firstFires, secondFires =
+                match mode with
+                | "session-backend" -> Some("session-backend", 1), None, true, false
+                | "session-publish" -> Some("session-publish", 1), None, false, false
+                | _ -> None, Some("session-current", 1), false, false
+
+            let first, second = demandTwice poisonFirst poisonSecond
+            let firstIdentity, _, firstSites, firstPoisoned = first
+            let secondIdentity, secondHits, secondSites, secondPoisoned = second
+            printfn "SITES-%s-1:%s" mode (String.concat "," firstSites)
+            printfn "SITES-%s-2:%s" mode (String.concat "," secondSites)
+            Assert.Equal(oracle, firstIdentity)
+            Assert.Equal(oracle, secondIdentity)
+            Assert.False secondHits
+            Assert.Equal(expect (if poisonFirst.IsSome then 1 else 0) (if firstFires then 1 else 0), firstPoisoned)
+
+            Assert.Equal(expect (if poisonSecond.IsSome then 1 else 0) (if secondFires then 1 else 0), secondPoisoned)
+        | "session-cancel" ->
+            use cancellation = new CancellationTokenSource()
+
+            let request = BuildRequest.withCancellation cancellation.Token (plainRequest ())
+
+            let session = newSession request
+            let previous = CompilerBuildIdentity.getBeforeCheckObserver ()
+
+            let mutable fired = 0
+
+            CompilerBuildIdentity.setBeforeCheckObserver (
+                Some(fun site _ ->
+                    if site = "session-backend" && Interlocked.Increment(&fired) = 1 then
+                        cancellation.Cancel())
+            )
+
+            let first =
+                try
+                    session.ObjectFile()
+                finally
+                    CompilerBuildIdentity.setBeforeCheckObserver previous
+
+            Assert.Equal(1, Volatile.Read(&fired))
+
+            match first with
+            | Error CompilationCancelled -> ()
+            | Ok artifact -> Assert.Equal(oracle, identityOf artifact)
+            | Error failure -> failwith $"unexpected session failure {failure}"
+
+            // The cancelled token remains this session's outcome on redemand;
+            // a fresh session emits the identical object set afterwards.
+            Assert.Equal(Error CompilationCancelled, session.ObjectFile())
+            let retry = newSession (plainRequest ())
+            Assert.Equal(oracle, retry.ObjectFile() |> Helpers.get |> identityOf)
+        | _ -> failwith "unknown session mode"
+
+        printfn "NATIVE-IMAGE-PROBE:%s" (NativeImageTests.Emit().Objects |> NativeObjects.identity |> ContentHash.value)
+
+    // Check/latch/lifetime linearizability of the one scope-owned gate, plus
+    // the allocation-free None observer branch on a latched scope.
+    member _.ConcurrentProbe(_mode: string, _directory: string) =
+        let slot, replacement = NativeImageTests.ConsumerSlot()
+
+        let replacementBytes =
+            if IntPtr.Size = 8 then
+                BitConverter.GetBytes(replacement.ToInt64())
+            else
+                BitConverter.GetBytes(replacement.ToInt32())
+
+        let runAll (scope: NativeImageScope) rounds =
+            Array.init 8 (fun _ -> Task.Run(fun () -> Array.init rounds (fun _ -> scope.CheckCurrent())))
+            |> Task.WhenAll
+            |> fun tasks -> tasks.GetAwaiter().GetResult()
+            |> Array.concat
+
+        let captured: NativeImageScope option ref = ref None
+        let current = ref None
+
+        CompilerBuildIdentity.withNativeImages current (fun _ ->
+            let scope = current.Value.Value
+            captured.Value <- Some scope
+            Assert.True((runAll scope 3 |> Array.forall Result.isOk))
+
+            NativeImageTests.ChangeMapped(
+                slot,
+                replacementBytes,
+                fun () -> Assert.True((runAll scope 1 |> Array.forall Result.isError))
+            )
+
+            Assert.True((runAll scope 2 |> Array.forall Result.isError))
+
+            // Allocation: the latched check on this live scope must not grow
+            // when an observer is installed, and constructs nothing when None.
+            let measure () =
+                for _ in 1..100 do
+                    CompilerBuildIdentity.nativeCurrent "alloc" current |> ignore
+
+                let before = GC.GetAllocatedBytesForCurrentThread()
+
+                for _ in 1..10000 do
+                    CompilerBuildIdentity.nativeCurrent "alloc" current |> ignore
+
+                GC.GetAllocatedBytesForCurrentThread() - before
+
+            let withoutObserver = measure ()
+            let previous = CompilerBuildIdentity.getBeforeCheckObserver ()
+            CompilerBuildIdentity.setBeforeCheckObserver (Some(fun _ _ -> ()))
+
+            let withObserver =
+                try
+                    measure ()
+                finally
+                    CompilerBuildIdentity.setBeforeCheckObserver previous
+
+            Assert.InRange(withoutObserver, 0L, 1024L)
+            Assert.Equal(withoutObserver, withObserver))
+        |> ignore
+
+        Assert.True(current.Value.IsNone)
+        let closed = captured.Value.Value
+        Assert.True((runAll closed 2 |> Array.forall Result.isError))
+
+        // Race net on a fresh scope: once any check has returned the latched
+        // refusal, no check started after that return may report Ok.
+        let raceCurrent = ref None
+
+        CompilerBuildIdentity.withNativeImages raceCurrent (fun _ ->
+            let scope = raceCurrent.Value.Value
+            let results = System.Collections.Concurrent.ConcurrentQueue<int64 * int64 * bool>()
+            let mutable sequence = 0L
+            let mutable firstErrorEnd = Int64.MaxValue
+            let mutable completed = 0
+
+            let workers =
+                Array.init 8 (fun _ ->
+                    Task.Run(fun () ->
+                        for _ in 1..24 do
+                            let started = Interlocked.Increment(&sequence)
+                            let outcome = scope.CheckCurrent()
+                            let ended = Interlocked.Increment(&sequence)
+                            results.Enqueue(started, ended, Result.isOk outcome)
+
+                            if Result.isError outcome then
+                                let mutable seen = Volatile.Read(&firstErrorEnd)
+
+                                while ended < seen
+                                      && Interlocked.CompareExchange(&firstErrorEnd, ended, seen) <> seen do
+                                    seen <- Volatile.Read(&firstErrorEnd)
+
+                            Interlocked.Increment(&completed) |> ignore))
+
+            // Mutate once some checks are in flight, restore once the latch
+            // has been observed; both bounds keep the child finite.
+            let mutable spins = 0
+
+            while Volatile.Read(&completed) < 8 && spins < 2000000 do
+                spins <- spins + 1
+                Thread.SpinWait 64
+
+            Assert.True(Volatile.Read(&completed) >= 8)
+
+            NativeImageTests.ChangeMapped(
+                slot,
+                replacementBytes,
+                fun () ->
+                    let mutable waits = 0
+
+                    while Volatile.Read(&firstErrorEnd) = Int64.MaxValue && waits < 2000000 do
+                        waits <- waits + 1
+                        Thread.SpinWait 64
+
+                    Assert.True(Volatile.Read(&firstErrorEnd) < Int64.MaxValue)
+            )
+
+            Task.WhenAll(workers).GetAwaiter().GetResult() |> ignore
+            let firstError = Volatile.Read(&firstErrorEnd)
+            Assert.True(firstError < Int64.MaxValue)
+
+            for started, _, ok in results do
+                Assert.False(ok && started > firstError)
+
+            Assert.True((scope.CheckCurrent()).IsError))
+        |> ignore
+
+        // Restoration is per scope: a fresh scope over the restored mapping is
+        // healthy again while the latched ones above stay refused.
+        let fresh = ref None
+
+        CompilerBuildIdentity.withNativeImages fresh (fun _ -> Assert.Equal(Ok(), fresh.Value.Value.CheckCurrent()))
+        |> ignore
+
+        Assert.True((closed.CheckCurrent()).IsError)
+
+        printfn "NATIVE-IMAGE-PROBE:%s" (NativeImageTests.Emit().Objects |> NativeObjects.identity |> ContentHash.value)
+
+    // The actual after-wait gate: the owner's observer holds its compile
+    // inside the memo gate at the leaf-emit site while a second request waits
+    // on the same key; the waiter's own serve/replay check then decides.
+    member _.AfterWaitProbe(mode: string, directory: string) =
+        let slot, replacement = NativeImageTests.ConsumerSlot()
+        let qualified = NativeImageTests.ConsumerQualified()
+        let root = Path.Combine(directory, "consumer")
+        NativeImageTests.ConsumerProgram(root, false)
+
+        let request =
+            { BuildRequest.ofProcess () with
+                UserStore = false }
+
+        let session, _ =
+            PackageCompilation.createSessionWithPolicyMeasured
+                request
+                QueryLimits.defaults
+                (Path.Combine(root, "buk.toml"))
+                true
+            |> Helpers.get
+
+        let memo = LibraryCompilationMemo.create 64
+        let library = session.Snapshot.Dependencies |> List.exactlyOne |> snd
+
+        let newWork () =
+            let work =
+                CompilationHost.compilationWorkMeasured request QueryLimits.defaults true
+                |> Helpers.get
+
+            { work with BoundAggregateWork = true }
+
+        // Each request stages into its own directory, as production builds do;
+        // the two requests contend only on the memo gate under test.
+        let compileWith (work: CompilationHost.CompilationWork) (stagingName: string) =
+            let authorities = PackageCompilation.captureAuthorities work session.Snapshot
+            let staging = Path.Combine(root, stagingName)
+            Directory.CreateDirectory staging |> ignore
+
+            let _, _, compile =
+                PackageCompilation.libraryCompiler memo work session.Snapshot staging authorities
+
+            CompilerBuildIdentity.withNativeImages work.NativeImages (fun _ -> compile library)
+
+        let emissions (work: CompilationHost.CompilationWork) =
+            work.Queries.PhaseRecords()
+            |> List.filter (fun row -> row.Name = "llvm-emit")
+            |> List.sumBy _.CallCount
+
+        let started = new ManualResetEventSlim(false)
+        let release = new ManualResetEventSlim(false)
+        let failure = IOException "after-wait observer failure"
+        let waiterSites = ResizeArray<string>()
+        let ownerWork = newWork ()
+        let waiterWork = newWork ()
+
+        let owner =
+            Task.Run(fun () ->
+                let previous = CompilerBuildIdentity.getBeforeCheckObserver ()
+
+                CompilerBuildIdentity.setBeforeCheckObserver (
+                    Some(fun site _ ->
+                        if site = "leaf-emit" && not started.IsSet then
+                            started.Set()
+                            Assert.True(release.Wait(TimeSpan.FromSeconds 30.0)))
+                )
+
+                try
+                    compileWith ownerWork "staging-owner"
+                finally
+                    CompilerBuildIdentity.setBeforeCheckObserver previous)
+
+        try
+            Assert.True(started.Wait(TimeSpan.FromSeconds 30.0))
+
+            let waiter =
+                Task.Run(fun () ->
+                    let restore, sites, poisoned =
+                        NativeImageTests.ConsumerObserver(
+                            slot,
+                            replacement,
+                            Some("memo-replay", 1),
+                            if mode = "throw" then Some failure else None
+                        )
+
+                    use _ = restore
+
+                    let outcome =
+                        try
+                            Ok(compileWith waiterWork "staging-waiter")
+                        with problem ->
+                            Error problem
+
+                    lock waiterSites (fun () -> waiterSites.AddRange sites)
+                    outcome, poisoned ())
+
+            if qualified then
+                // The waiter cannot finish while the owner holds the gate;
+                // after a bounded settle it must still be waiting, and its
+                // recorded memo-replay site proves the after-wait serve path.
+                for _ in 1..200000 do
+                    Thread.SpinWait 256
+
+                Assert.False waiter.IsCompleted
+
+            release.Set()
+            let ownerResult = owner.GetAwaiter().GetResult() |> Helpers.get
+            let waiterOutcome, waiterPoisoned = waiter.GetAwaiter().GetResult()
+            printfn "SITES-after-wait-%s:%s" mode (String.concat "," waiterSites)
+            Assert.Equal(1L, emissions ownerWork)
+
+            match mode with
+            | "throw" ->
+                match waiterOutcome with
+                | Error problem -> Assert.Same(failure, problem)
+                | Ok _ when not qualified -> ()
+                | Ok _ -> failwith "throwing after-wait observer was swallowed"
+
+                // The acquired gate released despite the throw: a third
+                // request obtains the owner's product without emitting.
+                let thirdWork = newWork ()
+                let third = compileWith thirdWork "staging-third" |> Helpers.get
+                Assert.Equal((if qualified then 0L else 1L), emissions thirdWork)
+
+                Assert.Equal<byte>(File.ReadAllBytes ownerResult.BundlePath, File.ReadAllBytes third.BundlePath)
+            | _ ->
+                let waiterResult =
+                    match waiterOutcome with
+                    | Ok result -> result |> Helpers.get
+                    | Error problem -> raise problem
+
+                Assert.Equal((if qualified then 1 else 0), waiterPoisoned)
+                Assert.Equal(1L, emissions waiterWork)
+
+                Assert.Equal<byte>(File.ReadAllBytes ownerResult.BundlePath, File.ReadAllBytes waiterResult.BundlePath)
+
+                Assert.Equal<ContentHash list>(
+                    ownerResult.ObjectPaths |> List.map (File.ReadAllBytes >> ContentHash.ofBytes),
+                    waiterResult.ObjectPaths |> List.map (File.ReadAllBytes >> ContentHash.ofBytes)
+                )
+
+                Assert.Equal(
+                    ownerWork.Queries.RequestWorkTotal "mir-work",
+                    waiterWork.Queries.RequestWorkTotal "mir-work"
+                )
+        finally
+            release.Set()
+
+        printfn "NATIVE-IMAGE-PROBE:%s" (NativeImageTests.Emit().Objects |> NativeObjects.identity |> ContentHash.value)
+
     // This public method is called only by the isolated FSI child below. It is
     // deliberately not another discovered test or production initialization API.
     member _.Probe(mode: string, directory: string) =
@@ -647,10 +1791,10 @@ type NativeImageTests() =
                         binding.SourcePath,
                         binding.IatRva,
                         replacement,
-                        fun () -> Assert.True((CompilerBuildIdentity.nativeCurrent current).IsError)
+                        fun () -> Assert.True((CompilerBuildIdentity.nativeCurrent "test-probe" current).IsError)
                     )
 
-                    Assert.True((CompilerBuildIdentity.nativeCurrent current).IsError))
+                    Assert.True((CompilerBuildIdentity.nativeCurrent "test-probe" current).IsError))
                 |> Helpers.get)
 
             Backend.withNativeImageObservation (fun observation ->
@@ -801,7 +1945,7 @@ type NativeImageTests() =
 
         let underScope action =
             CompilerBuildIdentity.withNativeImages current (fun status ->
-                let observed = CompilerBuildIdentity.nativeCurrent current
+                let observed = CompilerBuildIdentity.nativeCurrent "test-probe" current
                 let scope = current.Value.Value.Lease
                 captured.Value <- Some scope
                 Assert.Equal(status, observed)
@@ -971,3 +2115,56 @@ type NativeImageTests() =
     [<Fact>]
     member _.``refused native library query recomputes physical envelope and retains semantic siblings``() =
         NativeImageTests.RunIsolated("LibraryQueryProbe", "prior")
+
+    [<Theory;
+      InlineData("observe-only");
+      InlineData("cold-entry");
+      InlineData("cold-memo-key");
+      InlineData("cold-leaf-emit");
+      InlineData("cold-driver-backend");
+      InlineData("cold-executable-reuse");
+      InlineData("cold-publish-leaf");
+      InlineData("cold-publish-root");
+      InlineData("cold-retained");
+      InlineData("cold-link-store");
+      InlineData("cold-link-select");
+      InlineData("cold-link-publish");
+      InlineData("cold-throw");
+      InlineData("source-error");
+      InlineData("warm-serve");
+      InlineData("warm-replay");
+      InlineData("warm-produce");
+      InlineData("warm-store-lookup");
+      InlineData("warm-store-leaf");
+      InlineData("warm-store-serve");
+      InlineData("warm-publish-served");
+      InlineData("warm-link-lookup");
+      InlineData("warm-link-current")>]
+    member _.``actual native consumer gates refuse only after a latched mapped mutation``(mode: string) =
+        NativeImageTests.RunIsolated("ConsumerProbe", mode)
+
+    [<Theory;
+      InlineData("library-publish");
+      InlineData("library-current");
+      InlineData("driver-publish");
+      InlineData("driver-current");
+      InlineData("executable-publish");
+      InlineData("executable-current")>]
+    member _.``actual native query gates refuse hits and retention after a latched mapped mutation``(mode: string) =
+        NativeImageTests.RunIsolated("QueryProbe", mode)
+
+    [<Theory;
+      InlineData("session-backend");
+      InlineData("session-publish");
+      InlineData("session-current");
+      InlineData("session-cancel")>]
+    member _.``actual native session gates refuse retention after a latched mapped mutation``(mode: string) =
+        NativeImageTests.RunIsolated("SessionProbe", mode)
+
+    [<Fact>]
+    member _.``native image scope check latch and closure are linearizable``() =
+        NativeImageTests.RunIsolated("ConcurrentProbe", "concurrent")
+
+    [<Theory; InlineData("poison"); InlineData("throw")>]
+    member _.``actual after-wait native gate decides on the waiting request``(mode: string) =
+        NativeImageTests.RunIsolated("AfterWaitProbe", mode)
