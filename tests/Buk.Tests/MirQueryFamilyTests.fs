@@ -223,7 +223,7 @@ type MirLoweredIdentityProductTests() =
 
         let missing (program: HirProgram) =
             { program with
-                SourceCoordinates = Map.empty }
+                SourceCoordinates = BodyReuse.emptySourceCoordinates }
 
         let retained = QueryExecutor(retained = true)
         let first = MirFamilyRun.compileWithHir missing retained Production source

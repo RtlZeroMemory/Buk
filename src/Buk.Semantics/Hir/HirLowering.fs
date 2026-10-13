@@ -948,7 +948,7 @@ module internal HirLowering =
 
     let createUnchecked context moduleName main types bodies =
         { Context = context
-          SourceCoordinates = Map.empty
+          SourceCoordinates = BodyReuse.emptySourceCoordinates
           ModuleName = moduleName
           IdentityPackage = "buk.source"
           AuthenticatedTypes = Map.empty

@@ -1259,16 +1259,18 @@ module ImportedGenericHir =
             // Application aliases relocate only applications. Keep descriptors on the actual
             // declaration/generated headers, then derive completed applications from templates.
             let sourceCoordinates =
-                if hir.SourceCoordinates.IsEmpty then
-                    Map.empty
+                if hir.SourceCoordinates.Own.IsEmpty then
+                    BodyReuse.emptySourceCoordinates
                 else
                     let declarations =
                         hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body)
                         |> List.map _.FunctionId
                         |> Set.ofList
 
-                    hir.SourceCoordinates
-                    |> Map.filter (fun identity _ -> declarations.Contains identity)
+                    { hir.SourceCoordinates with
+                        Own =
+                            hir.SourceCoordinates.Own
+                            |> Map.filter (fun identity _ -> declarations.Contains identity) }
                     |> BodyReuse.withApplications (
                         applications
                         |> Seq.filter (fun application -> templatesById.ContainsKey application.TemplateFunctionId)

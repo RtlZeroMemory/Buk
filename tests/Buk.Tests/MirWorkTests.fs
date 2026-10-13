@@ -171,7 +171,7 @@ module internal MirWorkCheck =
 
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
-        Assert.NotEmpty((Hir.value hir).SourceCoordinates)
+        Assert.NotEmpty((Hir.value hir).SourceCoordinates.Own)
         let retained = retainedExecutor maximum
 
         lowering maximum 0L (Some retained) builtins hir

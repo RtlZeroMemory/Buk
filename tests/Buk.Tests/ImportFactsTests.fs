@@ -526,11 +526,11 @@ type ImportFactsTests() =
                 ImportedGenericHir.complete warm.Prepared program (Hir.lower program)
                 |> Helpers.get
 
-            Assert.NotEmpty completed.Hir.SourceCoordinates
+            Assert.NotEmpty completed.Hir.SourceCoordinates.Own
             Assert.NotEmpty completed.Hir.ImportedFunctionTemplateBodyIds
 
             for identity in completed.Hir.ImportedFunctionTemplateBodyIds do
-                Assert.False(completed.Hir.SourceCoordinates.ContainsKey identity))
+                Assert.False(completed.Hir.SourceCoordinates.Own.ContainsKey identity))
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``whole import layer keys isolate closure selection root authority and admission``() =
