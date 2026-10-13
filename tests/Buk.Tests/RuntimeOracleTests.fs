@@ -1,0 +1,277 @@
+// What this file is:
+// Native runtime-oracle controls and request/identity regressions.
+// What it does:
+// Runs ordinary source through paired requests and native fixtures through the emitted
+// LlvmStorage helpers, retaining exact outputs and artifact identities for the baseline census.
+// Why and how:
+// Each request and fixture is isolated. Native fixtures consume the real emitted allocator;
+// they do not implement quarantine, and an observed clean run only establishes non-detection.
+namespace Buk.Tests
+
+open System
+open System.Diagnostics
+open System.IO
+open System.Security.Cryptography
+open System.Text
+open System.Text.Json
+open Buk.Base
+open Buk.Compiler
+open Buk.Codegen
+open Buk.Backend.Llvm
+open Buk.Mir
+open Buk.Semantics
+open Xunit
+
+[<Trait("Slice", "native"); Trait("Category", "RuntimeOracle")>]
+type RuntimeOracleTests() =
+    let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+    let digest bytes = Convert.ToHexString(SHA256.HashData(bytes: byte array)).ToLowerInvariant()
+    let request mode = BuildRequest.ofProcess () |> BuildRequest.withRuntimeInstrumentation mode
+
+    let observe (root: string) (case: string) (mode: string) (source: string) (identity: string) (objectPaths: string list) (executable: string) =
+        let start = ProcessStartInfo(executable, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true)
+        use child = Process.Start start
+        let stdout = child.StandardOutput.ReadToEndAsync()
+        let stderr = child.StandardError.ReadToEndAsync()
+        if not (child.WaitForExit(TimeSpan.FromMinutes 2.0)) then
+            child.Kill true
+            failwith "runtime oracle fixture timed out"
+        let output = stdout.Result
+        let error = stderr.Result
+        let observation =
+            {| phase = "provisional"
+               caseId = case
+               inputSha256 = digest (Encoding.UTF8.GetBytes source)
+               tree = Environment.GetEnvironmentVariable "BUK_ORACLE_TREE"
+               compilerSha256 = digest (Encoding.UTF8.GetBytes CompilerBuildIdentity.physicalImage.Value)
+               assemblySha256 = digest (File.ReadAllBytes typeof<RuntimeOracleTests>.Assembly.Location)
+               driverSha256 = digest (File.ReadAllBytes(Path.Combine(repository, "tests/Buk.Tests/RuntimeOracleTests.fs")))
+               verificationPolicy = BuildRequest.verification (request mode) |> Helpers.get |> VerificationPolicy.name
+               route = "native"
+               command = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMAND"
+               outcome = "non-detection"
+               diagnosticIds = Array.empty<string>
+               stage = "native"
+               exitCode = child.ExitCode
+               evidencePath = root
+               classificationArgument = Option<string>.None
+               instrumentation = mode
+               codegenIdentity = identity
+               objects = objectPaths |> List.map (fun path -> {| path = path; sha256 = digest (File.ReadAllBytes path) |})
+               stdout = output
+               stderr = error |}
+        File.WriteAllText(Path.Combine(root, "observation.json"), JsonSerializer.Serialize(observation, JsonSerializerOptions(WriteIndented = true)))
+        child.ExitCode
+
+    let build mode source =
+        let root = Helpers.tempKernelSourcePackage source
+        Service.buildWithOptionsFor (request mode) { Inspect = true } "baseline" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) |> Helpers.get
+
+    let assertMode mode (artifact: BuildArtifact) =
+        Assert.Contains("|" + mode + "|", artifact.CodegenIdentity)
+        let text = artifact.LlvmText.Value |> Helpers.get
+        if mode = "poison-quarantine-v1" then Assert.Contains("buk_oracle_allocate_v1", text)
+        else Assert.DoesNotContain("buk_oracle_allocate_v1", text)
+
+    let native mode name body =
+        let source = "@link(test) module Main; export extern unsafe func oracle_probe(): i32 [noalloc, no_panic, no_trap]; export func Main(): i32 { unsafe \"native oracle fixture controls raw storage lifetime\" { return oracle_probe(); } }"
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+        let authority = Ffi.grantRawFfi true "Buk.Tests" (Set.singleton "Main") "same-owner oracle native fixture" |> Helpers.get
+        let program = source |> Helpers.parse |> Binding.bindFfiModule "Buk.Tests" authority context |> Result.bind (EntryPoint.validateExecutable builtins) |> Helpers.get
+        let ready = program |> Hir.lower |> Hir.verify builtins |> Helpers.get |> Helpers.admittedMir builtins
+        let ordinary = Abi.plan Helpers.target ready |> Helpers.get
+        let planned = { ordinary with Policy = { ordinary.Policy with Instrumentation = mode } } |> Abi.admit |> Option.get
+        let artifact = Backend.emitVerifiedInspectedObject false planned |> Helpers.get
+        Assert.Contains("|" + mode + "|", artifact.CodegenIdentity)
+        let root = Helpers.testArtifactRoot ("oracle-native-" + name + "-" + mode)
+        let bukObject = Path.Combine(root, "buk.obj")
+        let cObject = Path.Combine(root, "probe.obj")
+        let cSource = Path.Combine(root, "probe.c")
+        let executable = Path.Combine(root, "probe.exe")
+        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let declarations =
+            "typedef unsigned long long U; __declspec(dllimport) void* GetProcessHeap(void); __declspec(dllimport) void* HeapAlloc(void*,unsigned int,U); __declspec(dllimport) void* HeapReAlloc(void*,unsigned int,void*,U); __declspec(dllimport) int HeapFree(void*,unsigned int,void*);\n"
+            + (if mode = "poison-quarantine-v1" then
+                "void* buk_oracle_allocate_v1(void*,U); void buk_oracle_retire_v1(void*); void* buk_oracle_resize_v1(void*,void*,U); void* buk_oracle_region_enter_v1(U); void* buk_oracle_region_child_v1(void*,U); void buk_oracle_region_end_v1(void*);\n#define alloc(n) ((unsigned char*)buk_oracle_allocate_v1(GetProcessHeap(),(n)))\n#define release(p) buk_oracle_retire_v1(p)\n#define resize(p,n) ((unsigned char*)buk_oracle_resize_v1(GetProcessHeap(),(p),(n)))\n#define ORACLE 1\n"
+              else "#define alloc(n) ((unsigned char*)HeapAlloc(GetProcessHeap(),0,(n)))\n#define release(p) HeapFree(GetProcessHeap(),0,(p))\n#define resize(p,n) ((unsigned char*)HeapReAlloc(GetProcessHeap(),0,(p),(n)))\n#define ORACLE 0\n")
+        let creator = if mode = "poison-quarantine-v1" then "static unsigned char* ended_creator(void) { unsigned char* p=buk_oracle_region_enter_v1(64); unsigned char* c=buk_oracle_region_child_v1(p,8); c[0]=42; buk_oracle_region_end_v1(p); return c; }\n" else ""
+        let nativeSource = declarations + creator + "int oracle_probe(void) { " + body + " }\n"
+        File.WriteAllText(cSource, nativeSource)
+        File.WriteAllText(Path.Combine(root, "emitted.ll"), artifact.Inspection.Value.RawLlvmText)
+        let run tool arguments =
+            let start = ProcessStartInfo(tool, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true)
+            arguments |> List.iter start.ArgumentList.Add
+            use child = Process.Start start
+            let output = child.StandardOutput.ReadToEndAsync()
+            let error = child.StandardError.ReadToEndAsync()
+            child.WaitForExit()
+            Assert.True(child.ExitCode = 0, output.Result + error.Result)
+        run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
+        let plan = Service.createLinkPlanMany Helpers.target (Helpers.nativeLinker ()) [bukObject; cObject] executable |> Service.verifyLinkPlan |> Helpers.get |> LinkPlan.value
+        run plan.LinkerPath plan.Arguments
+        observe root name mode nativeSource artifact.CodegenIdentity [bukObject; cObject] executable
+
+    let observedScratch mode source =
+        let root = Helpers.tempKernelSourcePackage source
+        let observer = "__declspec(dllimport) void* GetStdHandle(unsigned int); __declspec(dllimport) int WriteFile(void*,const void*,unsigned int,unsigned int*,void*); int oracle_observe(int value){ char out[9]; unsigned int bits=(unsigned int)value; const char hex[]=\"0123456789abcdef\"; for(int i=0;i<8;i++) out[i]=hex[(bits >> ((7-i)*4)) & 15]; out[8]='\\n'; unsigned int written=0; WriteFile(GetStdHandle((unsigned int)-11),out,9,&written,0); return value; }"
+        NativeSupport.compileWindowsProbe Helpers.target.Triple root observer |> ignore
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, $"\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n[native.oracle_observe.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"observer\" }}]\n[native.oracle_observe.targets.\"{Helpers.target.Triple}\".inputs.observer]\nkind = \"object\"\npath = \"probe.obj\"\n")
+        Service.grantResolvedAuthority manifest ["test"] |> Helpers.get |> ignore
+        Service.buildWithOptionsFor (request mode) { Inspect = true } "baseline" manifest (Path.Combine(root, "out")) |> Helpers.get
+
+    [<Fact>]
+    member _.``request mode is snapshotted closed and keyed through normal oracle normal``() =
+        let source = "module Main; export func Main(): i32 { return 42; }"
+        let root = Helpers.tempSourcePackage source
+        let compile mode output = Service.buildWithOptionsFor (request mode) { Inspect = true } "baseline" (Path.Combine(root, "buk.toml")) (Path.Combine(root, output))
+        let normal = compile "none" "normal" |> Helpers.get
+        let oracle = compile "poison-quarantine-v1" "oracle" |> Helpers.get
+        let warm = compile "poison-quarantine-v1" "warm" |> Helpers.get
+        let again = compile "none" "again" |> Helpers.get
+        for artifact in [normal; again] do assertMode "none" artifact; Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        for artifact in [oracle; warm] do assertMode "poison-quarantine-v1" artifact; Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.NotEqual(normal.CodegenIdentity, oracle.CodegenIdentity)
+        Assert.Equal(oracle.CodegenIdentity, warm.CodegenIdentity)
+        match compile "misspelled-oracle" "invalid" with
+        | Error(InfrastructureFailure message) -> Assert.Contains("CGN004", message)
+        | Error _ -> Assert.Fail("unknown instrumentation failed outside its owning boundary")
+        | Ok _ -> Assert.Fail("unknown instrumentation was admitted")
+        let retained = request "none"
+        let other = request "poison-quarantine-v1"
+        Assert.Equal("none", BuildRequest.runtimeInstrumentation retained)
+        Assert.Equal("poison-quarantine-v1", BuildRequest.runtimeInstrumentation other)
+
+    [<Theory; InlineData(0); InlineData(1); InlineData(16); InlineData(255)>]
+    member _.``valid raw owner allocations preserve output and balance``(size: int) =
+        if OperatingSystem.IsWindows() then
+            let body = $"unsigned char* p=alloc({size}); if(!p) return 2; if({size}>0) {{ p[0]=42; if(p[0]!=42) return 3; }} release(p); return 42;"
+            for mode in ["none"; "poison-quarantine-v1"] do Assert.Equal(42, native mode ("O04-" + string size) body)
+
+    [<Fact>]
+    member _.``raw free then read authentic paired control``() =
+        if OperatingSystem.IsWindows() then
+            let body = "unsigned char* p=alloc(128); p[64]=42; release(p); return ((volatile unsigned char*)p)[64];"
+            Assert.Equal(42, native "none" "O02-free-read" body)
+            Assert.Equal(221, native "poison-quarantine-v1" "O02-free-read" body)
+
+    [<Theory; InlineData("p[0]=7;"); InlineData("p[-1]=7;"); InlineData("p[8]=7;")>]
+    member _.``retired payload and both guards affect the process verdict``(write: string) =
+        if OperatingSystem.IsWindows() then
+            Assert.Equal(125, native "poison-quarantine-v1" "O07-stale-write" ("unsigned char* p=alloc(8); release(p); " + write + " return 42;"))
+
+    [<Theory; InlineData(256); InlineData(128); InlineData(64); InlineData(0)>]
+    member _.``every successful resize moves preserves the prefix and retires old storage``(size: int) =
+        if OperatingSystem.IsWindows() then
+            let body = $"unsigned char* p=alloc(128); p[0]=42; unsigned char* q=resize(p,{size}); if(!q) return 2; if(ORACLE && q==p) return 3; if({size}>0 && q[0]!=42) return 4; if(ORACLE && ((volatile unsigned char*)p)[0]!=221) return 5; release(q); return 42;"
+            for mode in ["none"; "poison-quarantine-v1"] do Assert.Equal(42, native mode ("O10-O11-" + string size) body)
+
+    [<Fact>]
+    member _.``failed moving resize leaves the original alive``() =
+        if OperatingSystem.IsWindows() then
+            let body = "unsigned char* p=alloc(128); p[0]=42; unsigned char* q=resize(p,~(U)0); if(q) return 2; int result=p[0]; release(p); return result;"
+            for mode in ["none"; "poison-quarantine-v1"] do Assert.Equal(42, native mode "O05-failed-resize" body)
+
+    [<Fact>]
+    member _.``quarantine forbids reuse across intervening allocations``() =
+        if OperatingSystem.IsWindows() then
+            Assert.Equal(42, native "poison-quarantine-v1" "O08-reuse" "unsigned char* p=alloc(64); release(p); for(int i=0;i<100;i++){ unsigned char* q=alloc(64); if(p==q) return 2; release(q); } return ((volatile unsigned char*)p)[0]==221 ? 42 : 3;")
+
+    [<Theory; InlineData("release(p); release(p);"); InlineData("unsigned char other; release(&other);")>]
+    member _.``duplicate and unknown reclamations fail at the oracle boundary``(operation: string) =
+        if OperatingSystem.IsWindows() then Assert.Equal(125, native "poison-quarantine-v1" "O09-hostile-reclaim" ("unsigned char* p=alloc(8); " + operation + " return 42;"))
+
+    [<Fact>]
+    member _.``same owner region end retires children preserves siblings and reentry``() =
+        if OperatingSystem.IsWindows() then
+            Assert.Equal(42, native "poison-quarantine-v1" "O18-O19-region" "unsigned char* a=buk_oracle_region_enter_v1(64); unsigned char* b=buk_oracle_region_enter_v1(64); unsigned char* c=buk_oracle_region_child_v1(a,8); b[0]=42; c[0]=42; buk_oracle_region_end_v1(a); if(c[0]!=221 || b[0]!=42) return 2; unsigned char* d=buk_oracle_region_enter_v1(64); if(d==a) return 3; buk_oracle_region_end_v1(b); buk_oracle_region_end_v1(d); return 42;")
+            Assert.Equal(221, native "poison-quarantine-v1" "O18-returned-creator" "unsigned char* p=ended_creator(); return ((volatile unsigned char*)p)[0];")
+            Assert.Equal(125, native "poison-quarantine-v1" "O18-region-write" "unsigned char* a=buk_oracle_region_enter_v1(64); unsigned char* c=buk_oracle_region_child_v1(a,8); buk_oracle_region_end_v1(a); ((volatile unsigned char*)c)[0]=7; return 42;")
+
+    [<Fact>]
+    member _.``unobserved and self compared stale reads document non detection``() =
+        if OperatingSystem.IsWindows() then
+            for body in ["unsigned char* p=alloc(8); release(p); (void)((volatile unsigned char*)p)[0]; return 42;"; "unsigned char* p=alloc(8); release(p); return ((volatile unsigned char*)p)[0]==((volatile unsigned char*)p)[0] ? 42 : 2;"] do
+                Assert.Equal(42, native "poison-quarantine-v1" "O06-read-limit" body)
+
+    [<Theory>]
+    [<InlineData("scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); return Consume(take v); }", 42)>]
+    [<InlineData("var total = 0; scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); total = Consume(take v); } return total;", 42)>]
+    [<InlineData("var total = 0; while true { scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); total = Consume(take v); break; } } return total;", 42)>]
+    [<InlineData("scratch 4 as outer { let left = try Box[i32].Create(20, in: outer); scratch 4 as inner { let right = try Box[i32].Create(22, in: inner); let n = Consume(take right); } return Consume(take left) + 22; }", 42)>]
+    [<InlineData("if false { scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); let n = Consume(take v); } } fail 7;", 7)>]
+    [<InlineData("var i = 0; while i < 2 { scratch 4 as temp { let v = try Box[i32].Create(21, in: temp); i = i + 1; if i == 1 { continue; } return Consume(take v) + 21; } } return 0;", 42)>]
+    [<InlineData("scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); let n = Consume(take v); fail 7; }", 7)>]
+    [<InlineData("scratch 3 as temp { let v = try Box[i32].Create(42, in: temp); return Consume(take v); }", 101)>]
+    [<InlineData("scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); let n = Consume(take v); panic; }", 101)>]
+    member _.``scratch exits preserve return failure continue and controlled panic``(body: string, expected: int) =
+        let source = "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Run(): i32 fails i32 | AllocError { " + body + " } export func Main(): i32 { return Run() catch { value: i32 => value, _ => 0, }; }"
+        for mode in ["none"; "poison-quarantine-v1"] do
+            let artifact = build mode source
+            assertMode mode artifact
+            Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
+
+    [<Fact>]
+    member _.``H08 production sibling rejects and isolated control image exposes stale resize``() =
+        let source = File.ReadAllText(Path.Combine(repository, "tests/corpus/fail/memory-safety/call-access-callable-local.buk"))
+        let root = Helpers.tempKernelSourcePackage source
+        let compile mode output = Service.buildWithOptionsFor (request mode) { Inspect = true } "baseline" (Path.Combine(root, "buk.toml")) (Path.Combine(root, output))
+        if Environment.GetEnvironmentVariable "BUK_ORACLE_CONTROL_EXPECTED" = "1" then
+            let ordinary = compile "none" "normal" |> Helpers.get
+            let oracle = compile "poison-quarantine-v1" "oracle" |> Helpers.get
+            assertMode "none" ordinary
+            assertMode "poison-quarantine-v1" oracle
+            Assert.Equal(42, observe (Path.GetDirectoryName ordinary.ObjectPath) "O01-H08" "none" source ordinary.CodegenIdentity [ordinary.ObjectPath] ordinary.ExecutablePath)
+            Assert.Equal(221, observe (Path.GetDirectoryName oracle.ObjectPath) "O01-H08" "poison-quarantine-v1" source oracle.CodegenIdentity [oracle.ObjectPath] oracle.ExecutablePath)
+        else
+            for mode in ["none"; "poison-quarantine-v1"] do
+                match compile mode mode with
+                | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+                | Error _ -> Assert.Fail("H08 failed outside the borrow contract")
+                | Ok _ -> Assert.Fail("the production compiler lost H08 CALL-ACCESS rejection")
+
+    [<Theory; InlineData("c1"); InlineData("c3")>]
+    member _.``C33 original probes retain contract unsoundness independently of detection``(case: string) =
+        let source = File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/" + case + ".buk"))
+        for mode in ["none"; "poison-quarantine-v1"] do
+            let artifact = build mode source
+            assertMode mode artifact
+            let result = observe (Path.GetDirectoryName artifact.ObjectPath) ("O20-O21-" + case) mode source artifact.CodegenIdentity [artifact.ObjectPath] artifact.ExecutablePath
+            if mode = "none" then Assert.Equal(42, result)
+
+    [<Fact>]
+    member _.``C33 read through escaped scratch claim authentic paired control``() =
+        if OperatingSystem.IsWindows() then
+            let source = File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/c1-read.buk"))
+            let ordinary = observedScratch "none" source
+            let oracle = observedScratch "poison-quarantine-v1" source
+            assertMode "none" ordinary
+            assertMode "poison-quarantine-v1" oracle
+            let run mode (artifact: BuildArtifact) =
+                let directory = Path.GetDirectoryName artifact.ObjectPath
+                let exit = observe directory "O03-c1-read" mode source artifact.CodegenIdentity [artifact.ObjectPath] artifact.ExecutablePath
+                use record = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
+                exit, record.RootElement.GetProperty("stdout").GetString()
+            let normalExit, normalOutput = run "none" ordinary
+            let oracleExit, oracleOutput = run "poison-quarantine-v1" oracle
+            Assert.Equal(42, normalExit)
+            Assert.Equal("00000028\n", normalOutput.Replace("\r\n", "\n"))
+            Assert.Equal("dddddddd\n", oracleOutput.Replace("\r\n", "\n"))
+            Assert.Equal(125, oracleExit)
+
+    [<Fact>]
+    member _.``callee using caller scratch preserves the callers active reservation``() =
+        let source = "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Child(in storage: Allocator): i32 fails AllocError { let value = try Box[i32].Create(21); return Consume(take value); } func Run(): i32 fails AllocError { scratch 8 as temp { return try Child(in: temp) + try Child(in: temp); } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+        for mode in ["none"; "poison-quarantine-v1"] do
+            let artifact = build mode source
+            assertMode mode artifact
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact>]
+    member _.``C33 safe stable backing neighbour retains exact cleanup``() =
+        let source = File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/c1-safe.buk"))
+        for mode in ["none"; "poison-quarantine-v1"] do
+            let artifact = build mode source
+            assertMode mode artifact
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)

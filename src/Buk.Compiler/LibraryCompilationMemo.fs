@@ -209,6 +209,7 @@ module internal LibraryCompilationMemo =
 
         // Products of different verification policies never share an entry (ruling R6).
         field "verification" (VerificationPolicy.name work.Verification)
+        field "instrumentation" (BuildRequest.runtimeInstrumentation work.Request)
 
         for closureMember in closure do
             let vector = closureMember.Vector
