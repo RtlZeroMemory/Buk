@@ -308,6 +308,35 @@ build and focus packets remain unchanged. L8c is released. H08 remains an
 unexecuted distinct compiler-image control and guaranteed ordinary restoration
 window; post-performance refresh and final qualification remain dependent.
 
+The [first H08 window](evidence/H08-window-001/index.json) failed before any
+control commit, control build or native execution. Its changed-path guard mixed
+Git stdout and stderr; the authentic execution printed CRLF warnings, and the
+actual changed-path list was not retained before the guard. No control image or
+paired native outcome is claimed. Finally restored the exact Mir project and
+original fixture bytes at `e50976d8a2481cdebbebdf5c74aa2505ea6c694b`, actual tree
+`d1d8d870726e2179554c5534cc149af3eedb3b09`, equal to the actual before tree.
+Ordinary build passed and the loaded compiler/test/driver image matched before.
+The exact normal row passed1/1 with stable identities and actual SEM202 in both
+modes, with no native execution. The raw window's failed/incomplete flags remain
+unchanged. A [separate restoration audit](evidence/H08-window-001/restoration-audit.json)
+establishes ordinary restoration from the genuine bytes, module image and TRX.
+
+That audit traces two explicit representation boundaries. VerificationPolicy.name
+records canonical `production`, while the wrapper labels its ordinary default
+`Production`. The original fixture SHA256 is
+`e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd`;
+the actual generated compiler main is
+`27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691`.
+Helpers.tempKernelSourcePackage inserts only its existing missing-name import
+for CapacityError, DisjointIndexError and Never after `module Main;`; removal of
+that one insertion matches every remaining fixture byte. Native observeSource
+hashes its original source argument and copies the generated main separately;
+normal rejection records hash the generated main. These actual fields keep their
+distinct meanings. Observe also appends `-source` to the native anchor. Fresh
+private guards must retain separate Git streams and validate both generated
+inputs against the exact original fixture/driver/helper recipe linkage. H08
+control acceptance remains required under a fresh, separately authorized window.
+
 Executed successful evidence includes raw free/read 42 versus221, native same-owner
 region/end 42 and ended creator221, region stale-write125 with the exact marker,
 clean expected125 without marker versus a stale-write125 collision, moving resize,

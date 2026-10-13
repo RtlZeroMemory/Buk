@@ -6,7 +6,7 @@ binds its original source/image tuple and 50 attempted /44 passed /6 failed rows
 
 | ID | Obligation | Disposition | Evidence / open acceptance |
 | --- | --- | --- | --- |
-| O01 | H08 exact source / distinct control image | IMPLEMENTED | L2-001 ordinary SEM202 sibling passed; distinct control image and paired42/221 execution pending. |
+| O01 | H08 exact source / distinct control image | IMPLEMENTED | L2-001 ordinary SEM202 sibling passed. H08-window-001 failed before control commit/build/native; immutable failure plus separate audit establishes exact ordinary source/project/image restoration and normal1/1 two-mode SEM202 at e50976d8/d1d8d870. Original fixture versus existing-helper-generated compiler input and canonical production versus wrapper Production stay separately pinned. Distinct control image and paired42/221 execution remain required under a fresh lease. |
 | O02 | raw free/read paired control | IMPLEMENTED | L2-001 actual HeapAlloc/HeapFree42 versus emitted owner221 passed with retained native source/objects/outputs. |
 | O03 | c1 escaped-claim payload read | IMPLEMENTED | PRJ002/PRJ032/SYN004/HIR054 and L8-002 pre-run witness attempts retained. L8-003 exact one-row delta passed connected emitted pointer/layout and inline disconnected/replaced witness checks. Ordinary42/stdout00000028, oracle125/stdoutdddddddd/exact marker; complete main/dependency/FFI pins retained. Recipe/canonical @must_drop unchanged; C33 stays contract-unsound. |
 | O04 | valid sizes 0/1/alignment/multiple blocks | IMPLEMENTED | L2-001 native size matrix four rows and intervening-allocation row passed; authentic paired objects/outputs retained. |
