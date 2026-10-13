@@ -28,6 +28,7 @@ type EmissionPlan =
           Symbols: Map<FunctionId, string>
           FunctionSymbols: Map<FunctionId, string>
           EmitStartup: bool
+          UsesSystemAllocator: bool
           ProvidedAnchor: string option
           RequiredAnchors: string list
           OrderedFunctions: MirFunction list
@@ -90,7 +91,9 @@ module EmissionPlan =
             // the backend reads; each partition adds its own full bodies, so
             // a one-body edit changes only its owning bucket (and support
             // when the edit flips the system-allocator fact only support
-            // emission reads).
+            // emission reads). This scan is the one owner of that fact: the
+            // sealed plan carries it to both the support identity below and
+            // backend lowering, so the two can never disagree.
             let usesSystemAllocator =
                 mir.Functions
                 |> List.exists (fun function' ->
@@ -112,6 +115,7 @@ module EmissionPlan =
                     facts.Builtins,
                     CodegenPolicy.identity facts.Policy,
                     symbols,
+                    functionSymbols,
                     PolicyVersion,
                     count
                 )
@@ -136,6 +140,7 @@ module EmissionPlan =
               Symbols = symbols
               FunctionSymbols = functionSymbols
               EmitStartup = emitStartup
+              UsesSystemAllocator = usesSystemAllocator
               ProvidedAnchor = provided
               RequiredAnchors = required
               OrderedFunctions = orderedFunctions
@@ -170,6 +175,7 @@ module EmissionPlan =
     let symbols plan = plan.Symbols
     let functionSymbols plan = plan.FunctionSymbols
     let emitStartup plan = plan.EmitStartup
+    let usesSystemAllocator plan = plan.UsesSystemAllocator
     let providedAnchor plan = plan.ProvidedAnchor
     let requiredAnchors plan = plan.RequiredAnchors
     let orderedFunctions plan = plan.OrderedFunctions

@@ -90,17 +90,9 @@ module internal LlvmLowering =
             |> List.map (fun function' -> function'.FunctionId, function')
             |> Map.ofList
 
-        let usesSystemAllocator =
-            mir.Functions
-            |> List.exists (fun function' ->
-                (function'.Parameters
-                 |> List.exists (fun parameter -> parameter.Type = unit.Builtins.Allocator))
-                || (function'.Blocks
-                    |> List.exists (fun block ->
-                        match block.Terminator with
-                        | Some(MirSystemBoxAllocate _)
-                        | Some(MirSystemListReserve _) -> true
-                        | _ -> false)))
+        // The sealed plan owns the system-allocator scan; lowering consumes
+        // the same value the support identity binds.
+        let usesSystemAllocator = EmissionPlan.usesSystemAllocator plan
 
         let mirTypes =
             mir.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
