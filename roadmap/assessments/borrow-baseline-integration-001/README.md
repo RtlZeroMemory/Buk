@@ -20,5 +20,8 @@ they do not replace or retroactively repin historical execution.
 
 The first exact frozen [SOLVER member](../borrow-baseline-solver-evidence-001/README.md)
 is integrated through a separate no-ff commit. Its original 146/146 focus,
-8/8 complete-fact replay and member check stay provisional inputs. The current
-integration build and interaction selection await the root's host lease.
+8/8 complete-fact replay and member check stay provisional inputs. Under root
+lease I1, the integration build and actual 146/146 focus (including all eight
+production probes) passed with stable source/images/inputs. The
+[portable results](i1-results.json) and [bounded execution claims](execution-claims.md)
+retain the whole authentic evidence and qualification limits.

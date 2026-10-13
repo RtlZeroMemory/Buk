@@ -27,7 +27,7 @@ execution. No later rebuilt binary supplies a missing historical image tuple.
 
 | Order / member | Original frozen head | Original actual tree | Merge commit / parents / tree | Status |
 | --- | --- | --- | --- | --- |
-| 1 SOLVER | `a269bfef0f9746bfd4e259628bbfe70f8805d3e8` | `0e5fbf48f151f52f5ed3b90a7523b93c6b44aee4` | `c7492db382988fee81b27b00af3b7eeb887b428e`; parents `4ed844647356000f0019ff97749812846bc46d55` and `a269bfef0f9746bfd4e259628bbfe70f8805d3e8`; actual tree `7240efa3eee5fef8edd7a359760c0b86c7afcb3d` | separate no-ff; no textual conflict; build/interaction pending root lease |
+| 1 SOLVER | `a269bfef0f9746bfd4e259628bbfe70f8805d3e8` | `0e5fbf48f151f52f5ed3b90a7523b93c6b44aee4` | `c7492db382988fee81b27b00af3b7eeb887b428e`; parents `4ed844647356000f0019ff97749812846bc46d55` and `a269bfef0f9746bfd4e259628bbfe70f8805d3e8`; actual tree `7240efa3eee5fef8edd7a359760c0b86c7afcb3d` | separate no-ff; no textual conflict; I1 build PASS and interaction 146/146 at exact later source/tree below |
 | CENSUS | not authorized | not authorized | none | active member; preserve sole schema |
 | ORACLE | not authorized | not authorized | none | active member; shared consumer patch joins here |
 | CONTRACT | not authorized | not authorized | none | active member; captures/truth/proposals pending |
@@ -51,11 +51,11 @@ remain frozen; corrections belong to this integration branch.
 | INT08 | T1.10 public decisions | Publish exactly Reclaimed disposition, remainder-reclaim rule and generic-Panic design gate as proposed. Explicit owner ratification is required; no auto-ratification or semantic implementation. |
 | INT09 | Combined truth and advancement | Evidence-backed canonical repairs are INT-owned. Lane C, CONTEXT lane table and project nextGoal wait for actual sprint completion; no source edit or provisional pass promotes capability truth. |
 | INT10 | Measurements dependency | Preserve MEASUREMENTS's BR24 local SOLVER merge separately from INT's own first SOLVER merge. Shared ancestry does not erase either member's original provenance. |
+| INT11 | CENSUS collection versus replay qualification | BR25 permits a passing complete collection while independent replay remains failed. Consume the raw classes/counts, open/suspected rows and exact original tuples; outer passing TRX is never replay/soundness clearance. Preserve both old failed runs and unadjudicated Join(a)/p-let oracle debt. |
 
 ## Evidence and impact ledger
 
-No INT build, test, format, check, benchmark or native execution has occurred.
-The root has supplied no heavy host GO to INT. The authorized no-ff merge
+The authorized no-ff merge
 preserves all 62 SOLVER paths unchanged. A source-only comparison against its
 frozen head reports no differences under `src/`, `tests/` or
 `development/test-affinity.json`. This is source inspection, not executed
@@ -80,19 +80,41 @@ tuples. The original member check executed at commit
 and ten tracked locks. It is not a check on this integration tree. Earlier
 failed/non-qualifying results remain in the original evidence history.
 
-The pending first INT lease requests, in this worktree only:
+Root authorized I1 after CONTRACT released the host. The following commands
+completed in this worktree only, at committed source
+`622f2baf76a01e35a99941799eaae9833978e7de`, actual tree
+`96b6b46b0eb1575344a7a069f234a7d2db87d713`:
 
 ```powershell
 pwsh ./tools/buk.ps1 build
 pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment"
 ```
 
-After build and before test, record the committed source/actual tree and actual
-loaded compiler/test/driver image bytes; repeat the same source/image snapshot
-after test and bind authentic TRX/log counts/hashes. The selection's original
-member count was 146; the actual INT count must be read from its own TRX.
-Capture variables stay unset. No benchmark/time-gate claim, full rebuild,
-processor cap or additional member merge is included in this lease request.
+The ordinary build automatically initialized the fresh checkout with its full
+Release build and exited zero with zero warnings/errors. The focus reused the
+build and passed **146/146 actual TRX rows**, zero failed/skipped, including all
+**eight** production experiments. Harness compiler-image initialization during
+the test command is retained as supplemental ReadyToRun evidence; these probe
+rows use the pre-pinned in-process assemblies, not a subprocess compiler route.
+
+[I1 results](i1-results.json) retain the whole authentic TRX/log, all eight whole
+emitted phase files, the before/after tuple and copied compiler-image metadata.
+The actual source/tree, 128 output-image hashes and 22 owning-source/fixture/
+golden/driver input hashes matched exactly before/after. Both parity capture
+flags and BUK_VERIFY were absent; the test policy was Production with the
+production experiments' independent Paranoid admission prerequisite. Loaded
+compiler hash was `25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15`,
+test assembly hash `660620dd32d8fbf8d7e43658626de7535145e09c3e4d8d0ab2a41f00c3cdd1f0`,
+and driver hash `ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1`.
+Whole TRX SHA-256 is
+`d04158224d76f0309dfa997eb4f645e219dd713c84b3766f737065f11bf3ea04`.
+
+I1 was explicitly released once all heavy processes ended. No next member
+merge was included. No full test suite, final check, benchmark/time-gate,
+processor cap, S3 or native-runtime clearance occurred. The
+[execution claims](execution-claims.md) state the limits, BR25 consumer boundary
+and empty harness truth mapping; documentation retention does not repin the
+execution to a new candidate.
 
 Current performance path intersections are preparation analysis. Actual landed
 diff/reviews/assessment, all impacted owner inputs, compiler/cache identity,

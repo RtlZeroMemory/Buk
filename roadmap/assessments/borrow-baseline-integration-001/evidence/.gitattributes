@@ -1,0 +1,3 @@
+# Preserve immutable execution artifact bytes; keep text differences reviewable.
+* -text whitespace=cr-at-eol
+*.log whitespace=cr-at-eol,-blank-at-eol
