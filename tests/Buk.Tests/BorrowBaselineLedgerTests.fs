@@ -1151,7 +1151,7 @@ type BorrowBaselineLedgerTests() =
         Assert.Equal(1, BorrowBaselineLedger.items projection.["cases"] |> List.length)
         Assert.Matches("^[0-9a-f]{40}$", BorrowBaselineLedger.field "sourceTree" projection)
 
-        Assert.NotEqual(
+        Assert.NotEqual<string>(
             BorrowBaselineLedger.field "sourceCommit" projection,
             BorrowBaselineLedger.field "sourceTree" projection
         )
