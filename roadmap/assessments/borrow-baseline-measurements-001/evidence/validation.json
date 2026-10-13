@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "buk.borrow-measurement-validation.v1",
+  "status": "provisional member qualification; check pending",
+  "focusRuns": [
+    {
+      "sourceCommit": "243f6f42c0791a2eae2c1b7172ee6496dc2583b3",
+      "sourceTree": "a409ffffd020a06caf6973c92b9cb31abe2973cb",
+      "trx": "history/focus-l10-r1.trx",
+      "total": 53,
+      "passed": 29,
+      "failed": 24,
+      "notExecuted": 0,
+      "cause": "SEM041 reserved type View before new fixture admission",
+      "snapshotsStable": true,
+      "artifacts": 77
+    },
+    {
+      "sourceCommit": "542a04d09581e98f8f0d3f6730be4e5a1017ad62",
+      "sourceTree": "b7a34585e762c507264a4246f5a3c22eb5092604",
+      "trx": "history/focus-l10-r2.trx",
+      "total": 24,
+      "passed": 24,
+      "failed": 0,
+      "notExecuted": 0,
+      "selection": "Category=BorrowBaselineMeasurement",
+      "snapshotsStable": true,
+      "artifacts": 77
+    }
+  ],
+  "harnessRuns": [
+    {
+      "sourceCommit": "542a04d09581e98f8f0d3f6730be4e5a1017ad62",
+      "sourceTree": "b7a34585e762c507264a4246f5a3c22eb5092604",
+      "exitCode": 1,
+      "log": "history/l10-r2-harness-test-failed.log",
+      "cause": "Selftest hash mock outlived the failure-envelope block and intercepted real drift check",
+      "resolution": "Confinement to child script scope at 127a9f7029796e734954bb01f06096de52d8c773"
+    },
+    {
+      "sourceCommit": "127a9f7029796e734954bb01f06096de52d8c773",
+      "sourceTree": "974120ada4c203a915c0b75054bdfb811eba0e45",
+      "exitCode": 0,
+      "log": "history/l10-r3-harness-test.log",
+      "command": "pwsh ./tools/buk.ps1 harness-test",
+      "withCompiler": false,
+      "fixtureEquality": 24,
+      "fileSymlinkCheck": "skipped: Administrator privilege unavailable; authentic log retained",
+      "publicationReceipts": "temporary isolated fixture records only"
+    }
+  ],
+  "check": {
+    "state": "pending"
+  },
+  "limits": [
+    "No combined 53/53 repaired-tuple claim",
+    "No native workload execution or time/memory measurement",
+    "No numeric gate freeze or actual repository S3/publication"
+  ]
+}

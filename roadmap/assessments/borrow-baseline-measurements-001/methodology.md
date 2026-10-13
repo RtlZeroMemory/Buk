@@ -26,11 +26,16 @@ statement-growth fit mislabels loans or SCC membership.
 All successful native fixtures must exit 42. The scale runner times compilation
 separately from that native oracle. Production fact observations use the frozen
 SOLVER test support without copying its producer or reimplementing its solver.
-The expected actual L/width assertions are still unexecuted; source-only counts
-are never accepted as measured L. Each execution writes JSON counts and the
+L10 qualified actual L/width assertions for the 15 pinned zero/one/8/32/64
+cases; see the [assessment](README.md) and retained producer facts. These are
+provisional cardinalities, not performance measurements. Source-only counts
+are never accepted as measured L. Each loan execution writes JSON counts and the
 existing complete input/solution rendering under
 `.buk/borrow-baseline-measurements/workload-facts/`. Preserve these artifacts
 and source/assembly/compiler identities before claiming cardinalities.
+The eight summary pins separately passed actual GraphComponents histogram,
+Verified member-state and ordinary instantiation checks. Exact inference prices,
+native exit 42 and final combined-candidate dimensions remain pending.
 
 The generator defaults to loan source counts 8/32/64 and SCC declarations
 2/8/32. Pins additionally cover loan zero/one and SCC one. Source parameters

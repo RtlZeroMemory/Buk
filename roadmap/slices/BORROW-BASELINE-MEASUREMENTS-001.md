@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Parent | [BORROW-BASELINE-001](BORROW-BASELINE-001.md), T1.2 and T1.6 |
-| Status | provisional implementation; execution and numerical freeze pending |
+| Status | provisional focused/tool qualification; final measurements and numerical freeze pending |
 | Base | fetched main `f542889c50698bcf42873b74bb2dd5ba39918eeb` |
 | Dependency | frozen [SOLVER evidence member](BORROW-BASELINE-SOLVER-EVIDENCE-001.md), merged without squashing at `a269bfef0f9746bfd4e259628bbfe70f8805d3e8` |
 | Minimum review tier | C with the parent integration |
