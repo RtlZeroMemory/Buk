@@ -192,18 +192,16 @@ type BorrowBaselineProductionTests() =
         String.concat "\n\n" fields
 
     let functionEvidence (function': MirFunction) =
-        let (RelationDescriptor relations) = function'.Relations
-        let (AccessSummary accesses) = function'.AccessSummary
-
-        [ sprintf
-              "Function=%A\nStableKey=%s\nExecution=%s"
-              function'.FunctionId
-              (printed "StableKey" function'.StableKey)
-              (printed "Execution" function'.Execution)
-          rows "Relations" relations
-          rows "AccessSummary" accesses
-          rows "Parameters" function'.Parameters
-          rows "AwaitPlan" function'.AwaitPlan
+        [ yield
+              sprintf
+                  "Function=%A\nStableKey=%s\nExecution=%s"
+                  function'.FunctionId
+                  (printed "StableKey" function'.StableKey)
+                  (printed "Execution" function'.Execution)
+          yield rows "Relations" (RelationDescriptor.relations function'.Relations)
+          yield rows "AccessSummary" (AccessSummary.accesses function'.AccessSummary)
+          yield rows "Parameters" function'.Parameters
+          yield rows "AwaitPlan" function'.AwaitPlan
           for block in function'.Blocks do
               yield sprintf "Block=%A" block.Id
               yield rows "Instructions" block.Instructions
@@ -234,14 +232,22 @@ type BorrowBaselineProductionTests() =
                     sprintf "%s\nProductionSolveScheduled=%b\n\n%s" header scheduled (relationEvidence input solution))
             |> String.concat "\n\n"
 
-        let functions = body.Functions |> List.map functionEvidence |> String.concat "\n\n"
+        let functions (body: UncheckedMir) =
+            body.Functions |> List.map functionEvidence |> String.concat "\n\n"
+
+        let readyFunctions =
+            match ready with
+            | Ok readyBody -> functions readyBody
+            | Error rejection -> "Rejected=" + printed "CodegenReady rejection" rejection
 
         let text =
             context
             + $"\n\nCompleteBoundaryFacts count={facts.Length} inputFields=27 solutionFields=6\n"
             + boundary
             + "\n\nSemanticGenericFunctions\n"
-            + functions
+            + functions body
+            + "\n\nCodegenReadyFunctions\n"
+            + readyFunctions
 
         File.WriteAllText(Path.Combine(directory, name + ".txt"), text)
 
