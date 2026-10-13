@@ -10,6 +10,8 @@
 | Profile | foundation |
 | Status | queued (bug stub) |
 
+> **Programme (proposed, BORROW-FINAL-PLAN-001):** Absorbed by proposed BORROW-SOLVER-HARDEN-001 (Final Borrow Checker Sprint 1; audit claim C08/C11). If the programme is not approved, this stub keeps its own scope.
+
 ## Goal
 
 A program whose borrow relations exceed `Relations.solve`'s admitted budget gets a

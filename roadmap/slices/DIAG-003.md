@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued |
 
+> **Programme (proposed, BORROW-FINAL-PLAN-001):** Proposed Final Borrow Checker Sprint 9 member, sequenced with BORROW-DIAG-WITNESS-001; items already discharged in this spec's own text (17, 19-22, 24, 26) are not programme scope.
+
 ## Goal
 
 Split from DIAG-002 under W4. A file with a syntax error still gets its

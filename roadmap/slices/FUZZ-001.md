@@ -10,6 +10,8 @@
 | Profile | foundation |
 | Status | queued |
 
+> **Programme (proposed, BORROW-FINAL-PLAN-001):** Proposed Final Borrow Checker Sprint 10 (borrow-first realization): oracles come from BORROW-BASELINE-001; borrow targets are relation-input mutation with an independent small-input oracle, structure-aware Buk program generation, `.bki`/descriptor mutation, and native differential execution (audit claim C27). Acceptance for the borrow part: recorded soak budgets complete with zero unresolved crashes; every minimized finding lands as a regression. The general parser/mir scope of this spec is unchanged.
+
 ## Goal
 
 Find verifier and admission holes mechanically before review. S20's blocking

@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued |
 
+> **Programme (proposed, BORROW-FINAL-PLAN-001):** Proposed Final Borrow Checker Sprint 3 (see [programme plan](../borrow-final-plan.md); audit claim C15 — survivor 2 is verified only under the type-mention reading with both carve-outs).
+
 ## Goal
 
 A `var` that first holds a directly held write token and is later reassigned to a

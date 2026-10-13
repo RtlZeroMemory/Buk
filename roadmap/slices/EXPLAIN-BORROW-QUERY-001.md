@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued; explicit owner-priority second carry |
 
+> **Programme (proposed, BORROW-FINAL-PLAN-001):** Proposed Final Borrow Checker Sprint 9 member, sequenced after BORROW-DIAG-WITNESS-001 so it reuses stabilised witnesses (audit claim C24); its golden-first rule is unchanged.
+
 ## Goal
 
 Serve borrow explanation through the same retained workspace executor and

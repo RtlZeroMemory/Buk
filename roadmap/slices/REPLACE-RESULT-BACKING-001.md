@@ -11,6 +11,8 @@
 | Status | queued |
 | Deferral verdict | NEW; needs the owner's relation-atom decision; ERA1 final review ruling D6 (9 October 2026) |
 
+> **Programme (proposed, BORROW-FINAL-PLAN-001):** Proposed Final Borrow Checker Sprint 5; its owner relation-atom decision is proposed as FN2 in the [decision log](../../development/decision-log.md) (explicit owner ratification). Audit claim C16: under canonical semantics as written, today's SEM202 is correct until FN2 lands.
+
 ## Problem
 
 `slot.Replace(take incoming)` moves the old payload out of the token's referent and

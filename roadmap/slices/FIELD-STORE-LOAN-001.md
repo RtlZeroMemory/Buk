@@ -11,6 +11,8 @@
 | Status | queued |
 | Deferral verdict | NEW (a field-store loan mechanism); ERA1 final review ruling D6 (9 October 2026) |
 
+> **Programme (proposed, BORROW-FINAL-PLAN-001):** Proposed Final Borrow Checker Sprint 2 (see [programme plan](../borrow-final-plan.md); audit claim C14). Programme order adds BORROW-SOLVER-HARDEN-001 before this slice; acceptance unchanged, with one correction found by the audit: `fail/box-take/assign-field-write` must move to SEM202 at the write under this slice's own mechanism, not keep SEM351.
+
 ## Goal
 
 Storing a view into a field of a local holder (`h.S = a.AsSpan()`,

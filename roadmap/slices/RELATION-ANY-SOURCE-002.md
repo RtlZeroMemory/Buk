@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued (partly fixed; remainder in its last section) |
 
+> **Programme (proposed, BORROW-FINAL-PLAN-001):** Proposed trim (Final Borrow Checker programme): the BA11/SEM356 EL1 transfer item moves to BORROW-BA11-TRANSFER-001; all other remainders, including the MIR006 ICE, stay here (audit claim C17).
+
 ## Goal
 
 RELATION-ANY-SOURCE-001 located a return outside a pinned relation (SEM358) and
