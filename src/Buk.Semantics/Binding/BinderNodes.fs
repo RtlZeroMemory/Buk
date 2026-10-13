@@ -1150,16 +1150,15 @@ module internal BinderNodes =
                             | true, key -> assignedBefore.Contains key
                             | _ -> false
 
-                        state.Layers.FreshReplay(fun () ->
-                            replayCore
-                                id
-                                skipWrites
-                                (keepingReferences layer (Dictionary<obj, FunctionId>(HashIdentity.Reference)))
-                                state
-                                target
-                                product.Header
-                                product
-                                task.Spelled))
+                        replayCore
+                            id
+                            skipWrites
+                            (keepingReferences layer (Dictionary<obj, FunctionId>(HashIdentity.Reference)))
+                            state
+                            target
+                            product.Header
+                            product
+                            task.Spelled)
 
                 state.Errors.AddRange task.Errors
                 Some(merged, constantWork)

@@ -147,19 +147,23 @@ and [<AllowNullLiteral>] LayerScope() =
     let mutable logWrites = false
     let mutable detached = false
     let mutable attached = 0
-    let mutable freshReplay = false
+    let mutable attributing: OverlayEntry = null
     let createdHere = HashSet<IdentityClaim>()
     let mutable unreplayable: string option = None
 
+    // The event list a touch or write belongs to: the entry being created, else the
+    // entry a `Within` consequence attaches to, else the body frame itself.
     let append event =
         if creating.Count > 0 then
             creating.Peek().Events.Add event
+        elif not (isNull attributing) then
+            attributing.Events.Add event
         else
             body.Add event
 
     let touch entry =
-        if creating.Count > 0 then
-            creating.Peek().Events.Add(Referenced entry)
+        if creating.Count > 0 || not (isNull attributing) then
+            append (Referenced entry)
         elif touched.Add entry then
             body.Add(Referenced entry)
 
@@ -246,34 +250,27 @@ and [<AllowNullLiteral>] LayerScope() =
         finally
             detached <- previous
 
-    /// Runs `action` as a same-binding merge replay (T5.2): a replayed `MapAdd` whose key
-    /// this binding already holds is skipped. Such an add is a consequence of creating an
-    /// entry an earlier body of this binding already created (an adoption's attached
-    /// writes, a first-record-wins ledger entry) — a fresh bind at this position would
-    /// have found the key present and not added — while a retained replay from another
-    /// request must always add, so this mode is never set there.
-    member _.FreshReplay(action: unit -> 'T) =
-        let previous = freshReplay
-        freshReplay <- true
-
-        try
-            action ()
-        finally
-            freshReplay <- previous
-
-    /// Whether a same-binding merge replay is applying writes (see `FreshReplay`).
-    member internal _.IsFreshReplay = freshReplay
 
     /// Runs `action` as part of creating the entry whose primary identity is `primary`, when this
     /// body frame created that entry: writes the creation implies later in the body (adopting a
-    /// generated application) are then the entry's consequences, not shared writes of the body.
+    /// generated application) are then the entry's consequences, not shared writes of the body,
+    /// and are logged inside that entry (after its creation events) so a replay applies or
+    /// skips them with it.
     member _.Within(primary: IdentityClaim, action: unit -> 'T) =
         if not (isNull body) && createdHere.Contains primary then
             attached <- attached + 1
 
+            let previous = attributing
+
+            attributing <-
+                match entries.TryGetValue primary with
+                | true, entry -> entry
+                | _ -> previous
+
             try
                 action ()
             finally
+                attributing <- previous
                 attached <- attached - 1
         else
             action ()
@@ -733,11 +730,7 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
 
         member this.Replay(write, translate) =
             match write with
-            | MapAdd(_, key, value) ->
-                let key = unbox<'K> (translate key)
-
-                if not (scope.IsFreshReplay && table.ContainsKey key) then
-                    this.Add(key, unbox<'V> (translate value))
+            | MapAdd(_, key, value) -> this.Add(unbox<'K> (translate key), unbox<'V> (translate value))
             | MapSet(_, key, value) -> this[unbox<'K> (translate key)] <- unbox<'V> (translate value)
             | MapRemove(_, key) -> this.Remove(unbox<'K> (translate key)) |> ignore
             | MapOffer(_, key, value) -> this.Offer(unbox<'K> (translate key), unbox<'V> (translate value))
