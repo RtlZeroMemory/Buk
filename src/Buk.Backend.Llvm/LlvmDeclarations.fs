@@ -149,7 +149,7 @@ module internal LlvmDeclarations =
             asyncAbiAnchor.IsGlobalConstant <- true
             asyncAbiAnchor.Initializer <- LLVMValueRef.CreateConstInt(context.Int8Type, 0UL, false))
 
-        let instrumentationAnchor = "__buk_runtime_instrumentation_" + unit.Policy.Instrumentation.Replace('-', '_')
+        let instrumentationAnchor = RuntimeInstrumentation.anchor unit.Policy.Instrumentation
         if emitStartup then
             let mutable anchor = llvmModule.AddGlobal(context.Int8Type, instrumentationAnchor)
             anchor.IsGlobalConstant <- true

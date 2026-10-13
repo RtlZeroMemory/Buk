@@ -115,6 +115,26 @@ module internal LlvmStorage =
             builder.PositionAtEnd succeeded
 
 
+    /// Emits the ABI-planned process error write; startup and oracle violations share
+    /// this sink, including the target's existing native imports and handle convention.
+    let writeProcessError (context: LLVMContextRef) (llvmModule: LLVMModuleRef) sink
+        (builder: LLVMBuilderRef) address bytes =
+        let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
+        let status n = LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 n), false)
+        let declare symbol ty =
+            let existing = llvmModule.GetNamedFunction symbol
+            if existing.Handle = IntPtr.Zero then llvmModule.AddFunction(symbol, ty) else existing
+        match sink with
+        | WindowsErrorSink(getName, writeName) ->
+            let getType = LLVMTypeRef.CreateFunction(pointerType, [| context.Int32Type |], false)
+            let handle = builder.BuildCall2(getType, declare getName getType, [| status -12 |], "stderr_handle")
+            let writeType = LLVMTypeRef.CreateFunction(context.Int32Type, [| pointerType; pointerType; context.Int32Type; pointerType; pointerType |], false)
+            let written = builder.BuildAlloca(context.Int32Type, "stderr_written")
+            builder.BuildCall2(writeType, declare writeName writeType, [| handle; address; status bytes; written; LLVMValueRef.CreateConstNull pointerType |], "stderr_write") |> ignore
+        | PosixErrorSink writeName ->
+            let writeType = LLVMTypeRef.CreateFunction(context.Int64Type, [| context.Int32Type; pointerType; context.Int64Type |], false)
+            builder.BuildCall2(writeType, declare writeName writeType, [| status 2; address; LLVMValueRef.CreateConstInt(context.Int64Type, uint64 bytes, false) |], "stderr_write") |> ignore
+
     // One process-wide native oracle owns physical reservations. Library objects declare
     // these symbols; the executable defines them, so source-free dependencies share the
     // same quarantine. Metadata is outside usable storage and no dead stack address survives.
@@ -213,6 +233,15 @@ module internal LlvmStorage =
             use builder = context.CreateBuilder()
             let entry fn = builder.PositionAtEnd(context.AppendBasicBlock(fn, "entry"))
             entry fail
+            let bytes = Text.Encoding.UTF8.GetBytes(RuntimeInstrumentation.violationMarker + "\n")
+            let ty = LLVMTypeRef.CreateArray2(context.Int8Type, uint64 bytes.Length)
+            let mutable message = llvmModule.AddGlobal(ty, "__buk_oracle_violation_message")
+            message.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+            message.IsGlobalConstant <- true
+            message.Initializer <- LLVMValueRef.CreateConstArray(context.Int8Type, bytes |> Array.map (fun byte -> LLVMValueRef.CreateConstInt(context.Int8Type, uint64 byte, false)))
+            let zero = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
+            let address = LLVMValueRef.CreateConstInBoundsGEP2(ty, message, [| zero; zero |])
+            writeProcessError context llvmModule unit.Abi.ProcessErrorSink builder address bytes.Length
             match unit.Abi.ProcessExitSymbol with
             | Some symbol ->
                 let exitType = LLVMTypeRef.CreateFunction(context.VoidType, [| context.Int32Type |], false)
@@ -410,7 +439,7 @@ module internal LlvmStorage =
         let freeHeap (builder: LLVMBuilderRef) _ backing = builder.BuildCall2(retireType, retire, [| backing |], "") |> ignore
         allocateHeap, resizeHeap, freeHeap
 
-    let oracleEnabled (unit: CodegenUnit) = unit.Policy.Instrumentation = "poison-quarantine-v1"
+    let oracleEnabled (unit: CodegenUnit) = unit.Policy.Instrumentation = RuntimeInstrumentation.poisonQuarantine
 
     let sweepOracle (context: LLVMContextRef) (builder: LLVMBuilderRef) =
         let ty = LLVMTypeRef.CreateFunction(context.VoidType, Array.empty, false)

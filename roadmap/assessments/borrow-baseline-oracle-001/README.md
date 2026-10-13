@@ -11,8 +11,8 @@ metadata is published through one process list. Native libraries declare the
 same helpers, and the executable defines them. No quarantined block is returned
 to the OS. Existing user outstanding-count increment/decrement and `storage_leaked`
 remain independent of physical quarantine. An exit sweep verifies guards and every
-retired payload; a violation exits 125 through the target's existing process-exit
-ABI. Poison-observing read controls produce actual changed output, not synthetic
+retired payload; a violation emits the exact reserved stderr marker and exits 125
+through the target's process error/exit ABI on Windows. Poison-observing read controls produce actual changed output, not synthetic
 reports. Read detection is bounded: unused, self-compared or eliminated reads can
 escape observation.
 
@@ -37,3 +37,17 @@ S3 remain dependency(PERF-PARALLEL-001).
 Region acceptance remains QUESTION: same-owner native evidence must pass and final
 INT review must accept its bounded reservation/end proof. There is no Arena API
 implementation or source-run claim in this member.
+
+O09's provider/context injection is a REPAIR of missing test evidence against the
+existing captured-capability authentication invariant, not a NEW mechanism. Its
+producer experiment places the actual caller capability in a local fixed array,
+passes only its bounded mutable span pointer through ordinary
+`Reinterpret[C.Void]` to an audited native function, then calls ordinary
+`Box.Create(in: capabilities[0])`. The native function corrupts provider=0,
+context=0, a wrong-ABI table, or a valid-ABI table with no operation. It neither
+allocates nor redirects storage. LlvmStorage's existing
+`authenticatedAllocatorProvider` and `allocatorOperation` remain the owners.
+Source admission, actual indirect guard reach and paired trap outcomes are
+unresolved until execution; a missing fixture or a source assertion supplies no
+unproducible conclusion. Invalid nonzero context pointers retain their prior
+unsafe ABI behavior; this member does not create stronger authentication semantics.

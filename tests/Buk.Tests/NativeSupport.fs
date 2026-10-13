@@ -84,10 +84,14 @@ module internal NativeSupport =
     let private suiteOracleRequest = lazy (BuildRequest.ofProcess () |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1")
     let oracleRequest () = suiteOracleRequest.Value
 
+    let hasRuntimeOracleViolation (stderr: string) =
+        stderr.Replace("\r\n", "\n").Split('\n')
+        |> Array.exists (fun line -> line = RuntimeInstrumentation.violationMarker)
+
     /// Captures actual emitted mode and ordered object bytes before a corpus/matrix launch.
     /// A native source-free object without this mode is failed evidence, never silent reuse.
     let recordRuntimeInstrumentation (mode: string) (objectPaths: string list) (executable: string) (directory: string) =
-        let anchor = "__buk_runtime_instrumentation_" + mode.Replace('-', '_')
+        let anchor = RuntimeInstrumentation.anchor mode
         let hash bytes = Convert.ToHexString(SHA256.HashData(bytes: byte array)).ToLowerInvariant()
         let objects =
             objectPaths

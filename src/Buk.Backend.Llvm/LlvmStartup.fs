@@ -275,14 +275,6 @@ module internal LlvmStartup =
         let status code =
             LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 code), false)
 
-        let declare (symbol: string) (functionType: LLVMTypeRef) =
-            let existing = llvmModule.GetNamedFunction symbol
-
-            if existing.Handle = IntPtr.Zero then
-                llvmModule.AddFunction(symbol, functionType)
-            else
-                existing
-
         let reportTypeName (plan: StartupFailurePlan) =
             let bytes = System.Text.Encoding.UTF8.GetBytes("error: " + plan.TypeName + "\n")
             let arrayType = LLVMTypeRef.CreateArray2(context.Int8Type, uint64 bytes.Length)
@@ -302,51 +294,7 @@ module internal LlvmStartup =
             let address =
                 LLVMValueRef.CreateConstInBoundsGEP2(arrayType, literal, [| zero; zero |])
 
-            match plan.Sink with
-            | WindowsErrorSink(getName, writeName) ->
-                let getType =
-                    LLVMTypeRef.CreateFunction(pointerType, [| context.Int32Type |], false)
-
-                let handle =
-                    builder.BuildCall2(getType, declare getName getType, [| status -12 |], "stderr_handle")
-
-                let writeType =
-                    LLVMTypeRef.CreateFunction(
-                        context.Int32Type,
-                        [| pointerType; pointerType; context.Int32Type; pointerType; pointerType |],
-                        false
-                    )
-
-                let written = builder.BuildAlloca(context.Int32Type, "stderr_written")
-
-                builder.BuildCall2(
-                    writeType,
-                    declare writeName writeType,
-                    [| handle
-                       address
-                       status bytes.Length
-                       written
-                       LLVMValueRef.CreateConstNull pointerType |],
-                    "stderr_write"
-                )
-                |> ignore
-            | PosixErrorSink writeName ->
-                let writeType =
-                    LLVMTypeRef.CreateFunction(
-                        context.Int64Type,
-                        [| context.Int32Type; pointerType; context.Int64Type |],
-                        false
-                    )
-
-                builder.BuildCall2(
-                    writeType,
-                    declare writeName writeType,
-                    [| status 2
-                       address
-                       LLVMValueRef.CreateConstInt(context.Int64Type, uint64 bytes.Length, false) |],
-                    "stderr_write"
-                )
-                |> ignore
+            LlvmStorage.writeProcessError context llvmModule unit.Abi.ProcessErrorSink builder address bytes.Length
 
         let invokeOwned target (failure: LLVMValueRef) =
             let targetFunction, targetType = functions[target]
