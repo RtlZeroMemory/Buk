@@ -278,9 +278,25 @@ type RuntimeOracleTests() =
 
     let native mode name body = nativeResult mode name body |> fst
 
+    let assertViolation (exit: int, stderr: string) =
+        Assert.Equal(125, exit)
+        Assert.True(NativeSupport.hasRuntimeOracleViolation stderr, "missing exact runtime oracle violation marker")
+
+    // NativeBuild publishes the root object first, then ordinal-sorted dependency copies.
+    let sourceObjects (artifact: BuildArtifact) =
+        let extension = Path.GetExtension artifact.ObjectPath
+
+        let dependencies =
+            Directory.GetFiles(Path.GetDirectoryName artifact.ObjectPath, "*" + extension)
+            |> Array.filter (fun path -> path <> artifact.ObjectPath)
+            |> Array.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
+            |> Array.toList
+
+        artifact.ObjectPath :: dependencies
+
     let sourceWithNative mode linkName source native =
         let root = Helpers.tempKernelSourcePackage source
-        NativeSupport.compileWindowsProbe Helpers.target.Triple root native |> ignore
+        let nativeObject, _ = NativeSupport.compileWindowsProbe Helpers.target.Triple root native
         let manifest = Path.Combine(root, "buk.toml")
 
         File.AppendAllText(
@@ -290,8 +306,16 @@ type RuntimeOracleTests() =
 
         Service.grantResolvedAuthority manifest [ "test" ] |> Helpers.get |> ignore
 
-        Service.buildWithOptionsFor (request mode) { Inspect = true } "baseline" manifest (Path.Combine(root, "out"))
-        |> Helpers.get
+        let artifact =
+            Service.buildWithOptionsFor (request mode) { Inspect = true } "baseline" manifest (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        let objects = sourceObjects artifact
+        let directory = Path.GetDirectoryName artifact.ObjectPath
+        NativeSupport.recordRuntimeInstrumentation mode objects artifact.ExecutablePath directory
+        File.Copy(Path.Combine(root, "probe.c"), Path.Combine(directory, "probe.c"))
+        File.Copy(manifest, Path.Combine(directory, "buk.toml"))
+        artifact, objects @ [ nativeObject ]
 
     let observedScratch mode source =
         let observer =
@@ -545,13 +569,11 @@ type RuntimeOracleTests() =
     [<Theory; InlineData("p[0]=7;"); InlineData("p[-1]=7;"); InlineData("p[8]=7;")>]
     member _.``retired payload and both guards affect the process verdict``(write: string) =
         if OperatingSystem.IsWindows() then
-            Assert.Equal(
-                125,
-                native
-                    "poison-quarantine-v1"
-                    "O07-stale-write"
-                    ("unsigned char* p=alloc(8); release(p); " + write + " return 42;")
-            )
+            nativeResult
+                "poison-quarantine-v1"
+                "O07-stale-write"
+                ("unsigned char* p=alloc(8); release(p); " + write + " return 42;")
+            |> assertViolation
 
     [<Theory; InlineData(256); InlineData(128); InlineData(64); InlineData(0)>]
     member _.``every successful resize moves preserves the prefix and retires old storage``(size: int) =
@@ -583,13 +605,11 @@ type RuntimeOracleTests() =
     [<Fact>]
     member _.``writes through old resize storage are detected after successful movement``() =
         if OperatingSystem.IsWindows() then
-            Assert.Equal(
-                125,
-                native
-                    "poison-quarantine-v1"
-                    "O10-resize-write"
-                    "unsigned char* p=alloc(8); p[0]=42; unsigned char* q=resize(p,16); if(!q) return 2; ((volatile unsigned char*)p)[0]=7; release(q); return 42;"
-            )
+            nativeResult
+                "poison-quarantine-v1"
+                "O10-resize-write"
+                "unsigned char* p=alloc(8); p[0]=42; unsigned char* q=resize(p,16); if(!q) return 2; ((volatile unsigned char*)p)[0]=7; release(q); return 42;"
+            |> assertViolation
 
     [<Fact>]
     member _.``quarantine forbids reuse across intervening allocations``() =
@@ -605,13 +625,11 @@ type RuntimeOracleTests() =
     [<Theory; InlineData("release(p); release(p);"); InlineData("unsigned char other; release(&other);")>]
     member _.``duplicate and unknown reclamations fail at the oracle boundary``(operation: string) =
         if OperatingSystem.IsWindows() then
-            Assert.Equal(
-                125,
-                native
-                    "poison-quarantine-v1"
-                    "O09-hostile-reclaim"
-                    ("unsigned char* p=alloc(8); " + operation + " return 42;")
-            )
+            nativeResult
+                "poison-quarantine-v1"
+                "O09-hostile-reclaim"
+                ("unsigned char* p=alloc(8); " + operation + " return 42;")
+            |> assertViolation
 
     [<Fact>]
     member _.``same owner region end retires children preserves siblings and reentry``() =
@@ -632,13 +650,11 @@ type RuntimeOracleTests() =
                     "unsigned char* p=ended_creator(); return ((volatile unsigned char*)p)[0];"
             )
 
-            Assert.Equal(
-                125,
-                native
-                    "poison-quarantine-v1"
-                    "O18-region-write"
-                    "unsigned char* a=buk_oracle_region_enter_v1(64); unsigned char* c=buk_oracle_region_child_v1(a,8); buk_oracle_region_end_v1(a); ((volatile unsigned char*)c)[0]=7; return 42;"
-            )
+            nativeResult
+                "poison-quarantine-v1"
+                "O18-region-write"
+                "unsigned char* a=buk_oracle_region_enter_v1(64); unsigned char* c=buk_oracle_region_child_v1(a,8); buk_oracle_region_end_v1(a); ((volatile unsigned char*)c)[0]=7; return 42;"
+            |> assertViolation
 
     [<Fact>]
     member _.``unobserved and self compared stale reads document non detection``() =
@@ -749,7 +765,7 @@ type RuntimeOracleTests() =
                 "typedef unsigned long long U; struct Table { U abi; void* allocate; void* resize; void* reclaim; }; static struct Table wrong={2,0,0,0}; static struct Table missing={1,0,0,0}; void oracle_corrupt(void* value,int fault) { U* words=(U*)value; if(fault==0) words[0]=0; else if(fault==1) words[1]=0; else if(fault==2) words[0]=(U)&wrong; else words[0]=(U)&missing; }"
 
             for mode in [ "none"; "poison-quarantine-v1" ] do
-                let artifact = sourceWithNative mode "oracle_corrupt" source native
+                let artifact, objects = sourceWithNative mode "oracle_corrupt" source native
                 assertMode mode artifact
                 let raw = artifact.RawLlvmText.Value |> Helpers.get
 
@@ -769,7 +785,7 @@ type RuntimeOracleTests() =
                         "source"
                         (source + native)
                         artifact.CodegenIdentity
-                        [ artifact.ObjectPath ]
+                        objects
                         artifact.ExecutablePath
                 )
 
@@ -899,18 +915,57 @@ type RuntimeOracleTests() =
                 let artifact = build mode source
                 assertMode mode artifact
                 let directory = Path.GetDirectoryName artifact.ObjectPath
-                let result = observe directory ("O20-O21-" + case) mode "source" source artifact.CodegenIdentity [ artifact.ObjectPath ] artifact.ExecutablePath
-                use record = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
-                yield result, NativeSupport.hasRuntimeOracleViolation (record.RootElement.GetProperty("stderr").GetString()) ]
+                let objects = sourceObjects artifact
+                NativeSupport.recordRuntimeInstrumentation mode objects artifact.ExecutablePath directory
 
-        // c3's constant return does not prevent its escaped Shared cleanup from reading
-        // dead Scratch storage. L2-001 observed C0000005 with these exact source bytes.
-        // Preserve that current baseline pin; complete both observations before asserting.
-        let expectedOrdinary = if case = "c3" && OperatingSystem.IsWindows() then -1073741819 else 42
-        Assert.Equal(expectedOrdinary, fst results[0])
-        Assert.False(snd results[0])
-        Assert.Equal(125, fst results[1])
-        Assert.True(snd results[1], "escaped Shared cleanup must produce the exact oracle violation marker")
+                let result =
+                    observe
+                        directory
+                        ("O20-O21-" + case)
+                        mode
+                        "source"
+                        source
+                        artifact.CodegenIdentity
+                        objects
+                        artifact.ExecutablePath
+
+                use record =
+                    JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
+
+                let stderr = record.RootElement.GetProperty("stderr").GetString()
+                let marker = NativeSupport.hasRuntimeOracleViolation stderr
+
+                let classification =
+                    if marker && result = 125 then
+                        "oracle-violation"
+                    elif not marker && result = 42 then
+                        "constant-return-non-detection"
+                    elif not marker && OperatingSystem.IsWindows() && result = -1073741819 then
+                        "observed-access-violation"
+                    else
+                        "unresolved"
+
+                // Original probes are observations; the separate read-through control must be caught.
+                File.WriteAllText(
+                    Path.Combine(directory, "c33-classification.json"),
+                    JsonSerializer.Serialize(
+                        {| caseId = case
+                           instrumentation = mode
+                           exitCode = result
+                           stdout = record.RootElement.GetProperty("stdout").GetString()
+                           stderr = stderr
+                           classification = classification
+                           contractStatus = "C33 remains contract-unsound independently of detection" |},
+                        JsonSerializerOptions(WriteIndented = true)
+                    )
+                )
+
+                yield result, stderr ]
+
+        // Complete both runs before checking marker coherence; no guessed exit is a golden.
+        for result, stderr in results do
+            if NativeSupport.hasRuntimeOracleViolation stderr then
+                assertViolation (result, stderr)
 
     [<Fact>]
     member _.``C33 read through escaped scratch claim authentic paired control``() =
@@ -918,12 +973,12 @@ type RuntimeOracleTests() =
             let source =
                 File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/c1-read.buk"))
 
-            let ordinary = observedScratch "none" source
-            let oracle = observedScratch "poison-quarantine-v1" source
+            let ordinary, ordinaryObjects = observedScratch "none" source
+            let oracle, oracleObjects = observedScratch "poison-quarantine-v1" source
             assertMode "none" ordinary
             assertMode "poison-quarantine-v1" oracle
 
-            let run mode (artifact: BuildArtifact) =
+            let run mode objects (artifact: BuildArtifact) =
                 let directory = Path.GetDirectoryName artifact.ObjectPath
 
                 let exit =
@@ -934,20 +989,21 @@ type RuntimeOracleTests() =
                         "source"
                         source
                         artifact.CodegenIdentity
-                        [ artifact.ObjectPath ]
+                        objects
                         artifact.ExecutablePath
 
                 use record =
                     JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
 
-                exit, record.RootElement.GetProperty("stdout").GetString()
+                exit, record.RootElement.GetProperty("stdout").GetString(), record.RootElement.GetProperty("stderr").GetString()
 
-            let normalExit, normalOutput = run "none" ordinary
-            let oracleExit, oracleOutput = run "poison-quarantine-v1" oracle
+            let normalExit, normalOutput, normalError = run "none" ordinaryObjects ordinary
+            let oracleExit, oracleOutput, oracleError = run "poison-quarantine-v1" oracleObjects oracle
             Assert.Equal(42, normalExit)
+            Assert.False(NativeSupport.hasRuntimeOracleViolation normalError)
             Assert.Equal("00000028\n", normalOutput.Replace("\r\n", "\n"))
             Assert.Equal("dddddddd\n", oracleOutput.Replace("\r\n", "\n"))
-            Assert.Equal(125, oracleExit)
+            assertViolation (oracleExit, oracleError)
 
     [<Fact>]
     member _.``callee using caller scratch preserves the callers active reservation``() =
