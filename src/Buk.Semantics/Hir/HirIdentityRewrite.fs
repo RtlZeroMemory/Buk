@@ -247,7 +247,7 @@ module HirIdentityRewrite =
     let bodyWithDeclarations declarations (mapping: IdentityMapping) (value: HirBody) =
         let pending = Stack<unit -> unit>()
 
-        let rec pattern (value: HirPattern) accept =
+        let rec pattern declarations (value: HirPattern) accept =
             let steps = ResizeArray<unit -> unit>()
 
             let rewritten =
@@ -264,11 +264,12 @@ module HirIdentityRewrite =
                 | HirScalarPattern(typeId, lower, upper) ->
                     fun () -> HirScalarPattern(mapping.Type typeId, lower, upper)
                 | HirCasePattern(typeId, caseId, payload) ->
-                    let payload = children steps pattern payload
+                    let payload = children steps (pattern declarations) payload
                     fun () -> HirCasePattern(mapping.Type typeId, mapping.Case caseId, payload ())
                 | HirProductPattern(typeId, fields) ->
                     let fields =
-                        fields |> List.map (fun (field, value) -> field, child steps pattern value)
+                        fields
+                        |> List.map (fun (field, value) -> field, child steps (pattern declarations) value)
 
                     fun () ->
                         HirProductPattern(
@@ -276,13 +277,18 @@ module HirIdentityRewrite =
                             fields |> List.map (fun (field, get) -> mapping.Field field, get ())
                         )
                 | HirAlternativePattern members ->
-                    let members = children steps pattern members
-                    fun () -> HirAlternativePattern(members ())
+                    let branch = BoundRewrite.alternativeDeclarations declarations
+
+                    let members =
+                        members |> List.map (fun member' -> child steps (pattern (branch ())) member')
+
+                    fun () -> HirAlternativePattern(members |> List.map (fun get -> get ()))
 
             complete pending steps rewritten accept
 
         and expression (value: HirExpression) accept =
             let steps = ResizeArray<unit -> unit>()
+            let pattern = pattern declarations
             let nested = child steps expression
             let many = children steps expression
 

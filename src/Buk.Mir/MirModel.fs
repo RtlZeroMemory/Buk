@@ -2070,6 +2070,8 @@ type UncheckedMir =
       // only: MIR locals are numbered per function (T4.5), and a new MIR local comes from its
       // function's own space (MirFunctionLocals.next).
       Context: SemanticContext
+      // Explicit source owners transported from HIR; absent descriptors refuse retained replay.
+      SourceCoordinates: Map<FunctionId, BodyReuse.Coordinates>
       Phase: MirPhase
       ModuleName: string
       // The package key of native private symbols (HirProgram.IdentityPackage).
@@ -2085,6 +2087,8 @@ type UncheckedMir =
       StableTypeKeys: Map<TypeId, string>
       // The program's interface keys (HirProgram.StableInterfaceKeys), for instance keys.
       StableInterfaceKeys: Map<InterfaceId, string>
+      // Declaration keys transported from HIR; applications use their existing StableKey.
+      StableFunctionKeys: Map<FunctionId, FunctionKey>
       TypeTemplates: MirTypeTemplate list
       TypeApplications: MirTypeApplication list
       TypeConstructors: MirTypeConstructor list

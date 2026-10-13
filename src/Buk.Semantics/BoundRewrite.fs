@@ -13,6 +13,7 @@
 // sees). SemanticIdentity's typed record rewrites delegate their shared leaves here.
 namespace Buk.Semantics
 
+open System.Collections.Generic
 open Buk.Base
 
 /// One identity mapping per dense domain.
@@ -60,6 +61,28 @@ type IdentityDeclarations =
 
 [<RequireQualifiedAccess>]
 module BoundRewrite =
+    // Alternatives name one binding in several branches. Observe that declaration once
+    // across branches, but leave duplicate claims within one branch visible to the owner.
+    let alternativeDeclarations (declarations: IdentityDeclarations option) =
+        match declarations with
+        | None -> fun () -> None
+        | Some observations ->
+            let shared = HashSet<LocalId>()
+
+            fun () ->
+                let branch = HashSet<LocalId>()
+
+                Some
+                    { observations with
+                        Local =
+                            fun local role ->
+                                if
+                                    role <> IdentityLocalDeclaration.PatternValue
+                                    || not (branch.Add local)
+                                    || shared.Add local
+                                then
+                                    observations.Local local role }
+
     let declaredLocal declarations role (mapping: IdentityMapping) local =
         let mapped = mapping.Local local
 
@@ -302,7 +325,9 @@ module BoundRewrite =
                 fields
                 |> List.map (fun (field, item) -> mapping.Field field, pattern declarations mapping item)
             )
-        | BoundAlternativePattern items -> BoundAlternativePattern(List.map (pattern declarations mapping) items)
+        | BoundAlternativePattern items ->
+            let branch = alternativeDeclarations declarations
+            BoundAlternativePattern(items |> List.map (fun item -> pattern (branch ()) mapping item))
 
     let rec private expressionWithDeclarations declarations mapping (value: BoundExpression) : BoundExpression =
         let expression' = expressionWithDeclarations declarations mapping

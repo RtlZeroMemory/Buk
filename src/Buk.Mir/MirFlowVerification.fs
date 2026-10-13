@@ -3606,40 +3606,6 @@ module internal MirFlowVerification =
                     )
                 | None, None -> Ok()
 
-    // The order in which a function's values share objects: each value in a deterministic walk is
-    // numbered on first visit and named by that number on a later one. Two structurally equal
-    // function lists with equal digests share exactly alike; analyses keyed by value identity
-    // observe sharing, so the Verified(function) key binds it.
-    let private sharingDigest (functions: MirFunction list) =
-        let seen = Dictionary<MirValue, int>(HashIdentity.Reference)
-        let order = ResizeArray<int>()
-        let pending = Stack<MirValue>()
-
-        let visit (value: MirValue) =
-            pending.Push value
-
-            while pending.Count > 0 do
-                let value = pending.Pop()
-
-                match seen.TryGetValue value with
-                | true, index -> order.Add index
-                | false, _ ->
-                    seen.Add(value, seen.Count)
-                    order.Add -1
-
-                    for child in List.rev (MirValue.children value) do
-                        pending.Push child
-
-        for function' in functions do
-            order.Add -2
-            MirFacts.functionValues function' |> List.iter visit
-
-        order
-        |> Seq.map string
-        |> String.concat ","
-        |> ContentHash.ofString
-        |> ContentHash.value
-
     /// The fingerprint of the catalogs every SemanticGeneric function's verification reads besides its
     /// own slice: the body-free FlowEnvironment and the borrow environment. It forces the shared
     /// boundary-loan program at this fixed point, before any function is verified, so whether a
@@ -3708,7 +3674,7 @@ module internal MirFlowVerification =
                     environment.Value,
                     function',
                     closureRows,
-                    sharingDigest (function' :: List.choose id closureRows),
+                    MirFacts.sharingDigest (function' :: List.choose id closureRows),
                     slice
                 )
                 |> ContentHash.value

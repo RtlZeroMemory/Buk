@@ -136,6 +136,262 @@ type HirIdentityCatalogTests() =
         )
 
     [<Fact>]
+    member _.``actual alternative patterns retain their shared declared binding owner``() =
+        let program =
+            bind
+                "module Main; func Read(pair: (i32, i32)): i32 { return match pair { (v, 1) | (1, v) => v, _ => 0, }; } export func Main(): i32 { return Read((41, 1)) + 1; }"
+
+        let builtins = Helpers.builtins program.Module.Context
+        let hir = Hir.lower program
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let catalog = HirIdentityCatalog.prepareHir builtins hir
+
+        let boundCatalog = HirIdentityCatalog.prepareBound builtins program.Module
+
+        for function' in program.Module.Functions do
+            let scope = HirIdentityCatalog.boundScope boundCatalog function' |> Helpers.get
+
+            let normalized, references =
+                HirIdentityCatalog.capture scope BoundRewrite.function' function' |> Helpers.get
+
+            Assert.Equal<BoundFunction>(
+                function',
+                HirIdentityCatalog.recommit scope BoundRewrite.function' normalized references
+                |> Helpers.get
+            )
+
+        for body in hir.Bodies do
+            let declarations = ResizeArray<LocalId * IdentityLocalDeclaration>()
+            let ordinaryCalls, observedCalls = ResizeArray<LocalId>(), ResizeArray<LocalId>()
+
+            let counting (calls: ResizeArray<LocalId>) =
+                { BoundRewrite.identity with
+                    Local =
+                        fun local ->
+                            calls.Add local
+                            local }
+
+            let observations: IdentityDeclarations =
+                { Local = fun local role -> declarations.Add(local, role)
+                  Cleanup = fun _ _ -> () }
+
+            Assert.Equal<HirBody>(
+                HirIdentityRewrite.body (counting ordinaryCalls) body,
+                HirIdentityRewrite.bodyWithDeclarations (Some observations) (counting observedCalls) body
+            )
+
+            Assert.Equal<LocalId list>(List.ofSeq ordinaryCalls, List.ofSeq observedCalls)
+
+            let scope =
+                HirIdentityCatalog.hirScope catalog body
+                |> Result.defaultWith (fun refusal ->
+                    failwithf "scope %A declarations %A" refusal (List.ofSeq declarations))
+
+            let normalized, references =
+                HirIdentityCatalog.capture scope HirIdentityRewrite.body body |> Helpers.get
+
+            Assert.Equal<HirBody>(
+                body,
+                HirIdentityCatalog.recommit scope HirIdentityRewrite.body normalized references
+                |> Helpers.get
+            )
+
+        let body = hir.Bodies |> List.find (fun body -> body.Name = "Read")
+
+        let invalid =
+            match body.Statements with
+            | [ HirReturn(local, ({ Kind = HirMatch(subject, subjectLocal, arms, result) } as value), origin) ] ->
+                match arms.Head.Pattern with
+                | HirAlternativePattern [ HirProductPattern(typeId, [ first, binding; second, _ ]); other ] ->
+                    let pattern =
+                        HirAlternativePattern [ HirProductPattern(typeId, [ first, binding; second, binding ]); other ]
+
+                    let arms = { arms.Head with Pattern = pattern } :: arms.Tail
+
+                    { body with
+                        Statements =
+                            [ HirReturn(
+                                  local,
+                                  { value with
+                                      Kind = HirMatch(subject, subjectLocal, arms, result) },
+                                  origin
+                              ) ] }
+                | other -> failwithf "expected an actual tuple alternative, got %A" other
+            | other -> failwithf "expected an actual returned match, got %A" other
+
+        Assert.Equal(Error HirIdentityCatalog.AmbiguousOwner, HirIdentityCatalog.hirScope catalog invalid)
+
+    [<Theory>]
+    [<InlineData("swapped")>]
+    [<InlineData("many")>]
+    [<InlineData("nested")>]
+    member _.``actual alternative groups recommit nested swapped and many branches across shifted owners``
+        (shape: string)
+        =
+        let parameter, pattern, argument =
+            match shape with
+            | "swapped" -> "(i32, i32)", "(1, v) | (v, 1)", "(41, 1)"
+            | "many" -> "(i32, i32)", "(v, 1) | (1, v) | (v, 2)", "(41, 1)"
+            | "nested" -> "((i32, i32), i32)", "((v, 1) | (1, v), 7)", "((41, 1), 7)"
+            | _ -> invalidOp "unknown alternative fixture"
+
+        let source =
+            "module Main; func Earlier(): i32 { return 0; } func Read(pair: "
+            + parameter
+            + "): i32 { return match pair { "
+            + pattern
+            + " => v, _ => 0, }; } export func Main(): i32 { return Read("
+            + argument
+            + ") + 1; }"
+
+        let before = bind source
+
+        let after =
+            bind (source.Replace("return 0;", "let a = 0; let b = 1; _ = a; _ = b; return 0;"))
+
+        let oldBuiltins, newBuiltins =
+            Helpers.builtins before.Module.Context, Helpers.builtins after.Module.Context
+
+        let oldBound, newBound =
+            before.Module.Functions |> List.find (fun value -> value.Name = "Read"),
+            after.Module.Functions |> List.find (fun value -> value.Name = "Read")
+
+        let oldCatalog, newCatalog =
+            HirIdentityCatalog.prepareBound oldBuiltins before.Module,
+            HirIdentityCatalog.prepareBound newBuiltins after.Module
+
+        let oldScope, newScope =
+            HirIdentityCatalog.boundScope oldCatalog oldBound |> Helpers.get,
+            HirIdentityCatalog.boundScope newCatalog newBound |> Helpers.get
+
+        let normalized, references =
+            HirIdentityCatalog.capture oldScope BoundRewrite.function' oldBound
+            |> Helpers.get
+
+        Assert.Equal<BoundFunction>(
+            newBound,
+            HirIdentityCatalog.recommit newScope BoundRewrite.function' normalized references
+            |> Helpers.get
+        )
+
+        let calls, observed = ResizeArray<LocalId>(), ResizeArray<LocalId>()
+
+        let counting (rows: ResizeArray<LocalId>) =
+            { BoundRewrite.identity with
+                Local =
+                    fun local ->
+                        rows.Add local
+                        local }
+
+        let observations: IdentityDeclarations =
+            { Local = fun _ _ -> ()
+              Cleanup = fun _ _ -> () }
+
+        Assert.Equal<BoundFunction>(
+            BoundRewrite.function' (counting calls) oldBound,
+            BoundRewrite.functionWithDeclarations (Some observations) (counting observed) oldBound
+        )
+
+        Assert.Equal<LocalId list>(List.ofSeq calls, List.ofSeq observed)
+
+        let oldHir, newHir = Hir.lower before, Hir.lower after
+        Hir.verify oldBuiltins oldHir |> Helpers.get |> ignore
+        Hir.verify newBuiltins newHir |> Helpers.get |> ignore
+
+        let oldBody, newBody =
+            oldHir.Bodies |> List.find (fun value -> value.Name = "Read"),
+            newHir.Bodies |> List.find (fun value -> value.Name = "Read")
+
+        let oldScope, newScope =
+            HirIdentityCatalog.hirScope (HirIdentityCatalog.prepareHir oldBuiltins oldHir) oldBody
+            |> Helpers.get,
+            HirIdentityCatalog.hirScope (HirIdentityCatalog.prepareHir newBuiltins newHir) newBody
+            |> Helpers.get
+
+        let normalized, references =
+            HirIdentityCatalog.capture oldScope HirIdentityRewrite.body oldBody
+            |> Helpers.get
+
+        let fresh, freshReferences =
+            HirIdentityCatalog.capture newScope HirIdentityRewrite.body newBody
+            |> Helpers.get
+
+        Assert.Equal<HirBody>(fresh, normalized)
+
+        Assert.Equal(
+            HirIdentityCatalog.referenceFingerprint freshReferences,
+            HirIdentityCatalog.referenceFingerprint references
+        )
+
+        Assert.Equal<HirBody>(
+            newBody,
+            HirIdentityCatalog.recommit newScope HirIdentityRewrite.body normalized references
+            |> Helpers.get
+        )
+
+        Assert.NotEqual<HirStatement list>(oldBody.Statements, newBody.Statements)
+
+        let localCalls body =
+            let calls = ResizeArray<LocalId>()
+            HirIdentityRewrite.body (counting calls) body |> ignore
+            List.ofSeq calls
+
+        Assert.NotEqual<LocalId list>(localCalls oldBody, localCalls newBody)
+
+    [<Fact>]
+    member _.``actual separate alternative groups and conflicting declaration roles still refuse``() =
+        let program =
+            bind
+                "module Main; func Read(pair: (i32, i32)): i32 { let first = match pair { (v, 1) | (1, v) => v, _ => 0, }; return match pair { (w, 2) | (2, w) => w, _ => first, }; } export func Main(): i32 { return Read((41, 1)) + 1; }"
+
+        let builtins = Helpers.builtins program.Module.Context
+        let hir = Hir.lower program
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let catalog = HirIdentityCatalog.prepareHir builtins hir
+        let body = hir.Bodies |> List.find (fun value -> value.Name = "Read")
+        HirIdentityCatalog.hirScope catalog body |> Helpers.get |> ignore
+        let declarations = ResizeArray<LocalId * IdentityLocalDeclaration>()
+
+        let observations: IdentityDeclarations =
+            { Local = fun local role -> declarations.Add(local, role)
+              Cleanup = fun _ _ -> () }
+
+        HirIdentityRewrite.bodyWithDeclarations (Some observations) BoundRewrite.identity body
+        |> ignore
+
+        let patterns =
+            declarations
+            |> Seq.filter (snd >> (=) IdentityLocalDeclaration.PatternValue)
+            |> Seq.map fst
+            |> Seq.toList
+
+        Assert.Equal(2, patterns.Length)
+
+        let defined =
+            declarations
+            |> Seq.find (snd >> (=) IdentityLocalDeclaration.DefinedValue)
+            |> fst
+
+        for conflicting in [ patterns[1]; defined ] do
+            let mapping =
+                { BoundRewrite.identity with
+                    Local = fun local -> if local = conflicting then patterns.Head else local }
+
+            Assert.Equal(
+                Error HirIdentityCatalog.AmbiguousOwner,
+                HirIdentityCatalog.hirScope catalog (HirIdentityRewrite.body mapping body)
+            )
+
+            let bound = program.Module.Functions |> List.find (fun value -> value.Name = "Read")
+
+            Assert.Equal(
+                Error HirIdentityCatalog.AmbiguousOwner,
+                HirIdentityCatalog.boundScope
+                    (HirIdentityCatalog.prepareBound builtins program.Module)
+                    (BoundRewrite.function' mapping bound)
+            )
+
+    [<Fact>]
     member _.``complete HIR metadata and admitted Copy identities recommit across shifted owners``() =
         let oldInputs, oldRow = fixture 0
         let newInputs, newRow = fixture 123

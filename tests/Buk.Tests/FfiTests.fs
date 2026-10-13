@@ -251,10 +251,16 @@ type FfiTests() =
                 { work with
                     Families =
                         { new IMirFamilies with
+                            member _.Retained = work.Families.Retained
+
                             member _.Product<'T>
-                                (key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash)
-                                =
-                                work.Families.Product(key, compute, fingerprint)
+                                (
+                                    key: unit -> string,
+                                    compute: unit -> 'T,
+                                    fingerprint: 'T -> ContentHash,
+                                    ?current: 'T -> bool
+                                ) =
+                                work.Families.Product(key, compute, fingerprint, ?current = current)
 
                             member _.MarkTransient() = work.Families.MarkTransient()
 

@@ -13,6 +13,30 @@ open Xunit
 // Lowering through the MirLowered(function) family on a given executor (PERF-IDENTITY-001 T4.8):
 // one request, inside a query that declares the transient scope, as the driver's phases are.
 module internal QueryLowering =
+    /// Fresh HIR reuse fixtures observe source owners through the production binder.
+    /// The empty retained binder is released before MIR and never warms another request.
+    let bound source =
+        let binder = QueryExecutor(retained = true)
+        binder.BeginRequest()
+        let context = Helpers.semanticContext ()
+
+        let reuse: BodyReuseInputs =
+            { Queries = binder
+              Cancellation = CancellationToken.None
+              Package = "query-lowering-tests"
+              Environment = "fresh-observed-hir" }
+
+        try
+            Assert.Empty(binder.Records())
+            Assert.Equal(0L, binder.Statistics().CacheHits)
+
+            Helpers.parse source
+            |> Binding.bindPackageModuleObserving (fun _ _ -> ()) (Some reuse) "" None context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+        finally
+            binder.Release()
+
     /// The SemanticGeneric body and how many bodies this request lowered (the others were reused).
     let lowerOn (queries: QueryExecutor) builtins hir =
         let mutable lowered = 0L
@@ -23,8 +47,16 @@ module internal QueryLowering =
             { work with
                 Families =
                     { new IMirFamilies with
-                        member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
-                            work.Families.Product(key, compute, fingerprint)
+                        member _.Retained = work.Families.Retained
+
+                        member _.Product<'T>
+                            (
+                                key: unit -> string,
+                                compute: unit -> 'T,
+                                fingerprint: 'T -> ContentHash,
+                                ?current: 'T -> bool
+                            ) =
+                            work.Families.Product(key, compute, fingerprint, ?current = current)
 
                         member _.MarkTransient() = work.Families.MarkTransient()
 
@@ -473,7 +505,11 @@ type QueryTests() =
                 Sources = sources
                 Identity = Text.hash admitted }
 
-        let cold = session.Candidate(snapshot, QueryExecutor(measure = true))
+        let cold =
+            session.Candidate(snapshot, QueryExecutor(measure = true, retained = true))
+
+        Assert.Equal(0, cold.Queries.Statistics().CacheEntries)
+        Assert.Equal(0L, cold.Queries.Statistics().CacheHits)
         Assert.Equal(0L, session.Queries.Statistics().ExecutedQueries)
         session.CodegenUnit() |> Helpers.get |> ignore
         let originalBytes = session.ObjectFile() |> Helpers.get |> _.ObjectBytes
@@ -498,6 +534,9 @@ type QueryTests() =
         Assert.Equal<Map<string, int64>>(cold.Queries.Statistics().RequestWork, seededWork)
         Assert.Equal(1L, seededCounters["functions-lowered"])
         let coldCounters = cold.Queries.Counters() |> Map.ofList
+        Assert.Equal(4L, coldCounters["functions-lowered"])
+        Assert.Equal(coldCounters["bodies-demanded"], coldCounters["bodies-bound"])
+        Assert.Equal(0L, coldCounters |> Map.tryFind "bodies-replayed" |> Option.defaultValue 0L)
         Assert.True(seededCounters["functions-verified"] < coldCounters["functions-verified"])
         Assert.Equal(4, (Pipeline.value seededReady).Functions.Length)
         Pipeline.tryAdmitCodegenReadyUnchecked id seededReady |> Helpers.get
@@ -679,7 +718,7 @@ type QueryTests() =
         let source =
             "module Main; func Pair(left: i32, right: i32): i32 [pure, noalloc, no_panic, no_trap] { return left; } func Identity[T](value: T, other: i32): T [pure, noalloc, no_panic, no_trap] requires T: Copy { Pair(other, other); return value; } func Buffered(value: i32): i32 [pure, noalloc, no_panic, no_trap] { return Pair(value, Identity[i32](value, value)); } func Later(value: i32): i32 [pure, noalloc, no_panic, no_trap] { return Pair(value, value); } export func Main(): i32 { return Buffered(42); }"
 
-        let bound = Helpers.bind source |> Helpers.get
+        let bound = QueryLowering.bound source
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
 
@@ -748,8 +787,7 @@ type QueryTests() =
 
         let changed =
             source.Replace("return Pair(value, Identity[i32](value, value));", "return value;")
-            |> Helpers.bind
-            |> Helpers.get
+            |> QueryLowering.bound
             |> Hir.lower
 
         let changedBody = changed.Bodies |> List.find (fun body -> body.Name = "Buffered")
@@ -822,7 +860,7 @@ type QueryTests() =
             "module Main; struct Cell { Value: i32; } func First(value: i32): i32 { return value; } func Stay(value: i32): i32 { return value + 1; } export func Main(): i32 { return Stay(41); }"
 
         let hirOf source =
-            let bound = Helpers.bind source |> Helpers.get
+            let bound = QueryLowering.bound source
             let builtins = Helpers.builtins bound.Module.Context
             builtins, Hir.lower bound |> Hir.verify builtins |> Helpers.get
 

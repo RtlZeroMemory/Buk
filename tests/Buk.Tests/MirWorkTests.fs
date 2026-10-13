@@ -129,9 +129,13 @@ module internal MirWorkCheck =
         { work with
             Families =
                 { new IMirFamilies with
-                    member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                    member _.Retained = work.Families.Retained
+
+                    member _.Product<'T>
+                        (key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash, ?current: 'T -> bool)
+                        =
                         demands.Value <- demands.Value + 1
-                        work.Families.Product(key, compute, fingerprint)
+                        work.Families.Product(key, compute, fingerprint, ?current = current)
 
                     member _.MarkTransient() = work.Families.MarkTransient()
                     member _.Count name = work.Families.Count name } }
@@ -143,9 +147,31 @@ module internal MirWorkCheck =
     /// lowering under a request capped at `maximum` (a replay keeps the cap it was recorded under,
     /// so a seed and its reuse share the request limits, as one host's requests do, R74).
     let seeded source =
-        let bound = Helpers.bind source |> Helpers.get
+        let binder = QueryExecutor(retained = true)
+        binder.BeginRequest()
+        let context = Helpers.semanticContext ()
+
+        let reuse: BodyReuseInputs =
+            { Queries = binder
+              Cancellation = CancellationToken.None
+              Package = "mir-work-tests"
+              Environment = "fresh-observed-hir" }
+
+        let bound =
+            try
+                Assert.Empty(binder.Records())
+                Assert.Equal(0L, binder.Statistics().CacheHits)
+
+                Helpers.parse source
+                |> Binding.bindPackageModuleObserving (fun _ _ -> ()) (Some reuse) "" None context
+                |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+                |> Helpers.get
+            finally
+                binder.Release()
+
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        Assert.NotEmpty((Hir.value hir).SourceCoordinates)
         let retained = retainedExecutor maximum
 
         lowering maximum 0L (Some retained) builtins hir

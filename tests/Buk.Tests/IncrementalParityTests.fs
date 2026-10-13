@@ -409,8 +409,11 @@ module internal IncrementalParityCases =
 
 [<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
 type IncrementalParityTests() =
-    [<Theory; InlineData(false); InlineData(true)>]
-    member _.``ordinary retained body edits match fresh capacity boundaries retry and recovery``(aggregate: bool) =
+
+    [<Theory; InlineData(false, "inference-work"); InlineData(true, "inference-work"); InlineData(true, "mir-work")>]
+    member _.``ordinary retained body edits match fresh capacity boundaries retry and recovery``
+        (aggregate: bool, limit: string)
+        =
         let measure =
             if aggregate then
                 WorkMeasure.Aggregate
@@ -452,7 +455,7 @@ type IncrementalParityTests() =
               Edits = [ IncrementalParity.Replace("src/main.buk", cheap, expensive) ]
               Regrant = false }
 
-        let suffix = if aggregate then "aggregate" else "measured"
+        let suffix = (if aggregate then "aggregate" else "measured") + "-" + limit
 
         let measured =
             IncrementalParity.runWithLimits
@@ -462,7 +465,7 @@ type IncrementalParityTests() =
                 [ edit; IncrementalParityPins.revertStep ]
 
         let total (observation: IncrementalParity.Observation) =
-            observation.Work |> List.find (fst >> (=) "inference-work") |> snd
+            observation.Work |> List.find (fst >> (=) limit) |> snd
 
         let originalWork = total measured.Head.Retained
         let editedWork = total measured[1].Retained
@@ -476,8 +479,12 @@ type IncrementalParityTests() =
             let pin = package (suffix + "-" + string maximum)
 
             let limits =
-                { QueryLimits.defaults with
-                    MaxInferenceWork = int maximum }
+                if limit = "mir-work" then
+                    { QueryLimits.defaults with
+                        MaxMirWork = int maximum }
+                else
+                    { QueryLimits.defaults with
+                        MaxInferenceWork = int maximum }
 
             let outputs = Collections.Generic.List<(string * string) list>()
             let counters = Collections.Generic.List<Map<string, int64>>()
@@ -542,7 +549,7 @@ type IncrementalParityTests() =
                         |> Option.defaultWith (fun () -> failwith "lost typed capacity")
 
                     Assert.Equal(report.Clean.Capacity, Some capacity)
-                    Assert.Equal("inference-work", capacity.Limit)
+                    Assert.Equal(limit, capacity.Limit)
                     Assert.Equal(int maximum, capacity.Maximum)
                     Assert.Equal(maximum + 1L, capacity.Observed)
                     Assert.Equal(maximum + 1L, total report.Retained)

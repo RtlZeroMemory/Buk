@@ -3,6 +3,8 @@
 // application local maps it relies on. `MirLocalNumberingTests` is an xUnit class of the MIR
 // domain.
 // What it does:
+// Also pins total typed MIR identity translation through semantic constant/atomic/unsafe
+// leaves, function headers, cleanup and continuation metadata, and source coordinates.
 // Pins that a template-to-copy local map fails closed: a template local without a copy (or a
 // copy without a template local) is an invariant failure at every owner that maps through an
 // application (instantiation's body rewrite, the boundary-loan program, borrow diagnostics),
@@ -16,6 +18,8 @@
 namespace Buk.Tests
 
 open System
+open System.IO
+open Buk.Compiler
 open Buk.Base
 open Buk.Mir
 open Buk.Semantics
@@ -811,4 +815,1315 @@ type MirLocalNumberingTests() =
                     candidate)
 
         Assert.Throws<InvalidOperationException>(fun () -> program forged |> ignore)
+        |> ignore
+
+[<Trait("Slice", "mir"); Trait("Category", "MirIdentity")>]
+type MirFunctionKeyTransportTests() =
+    // Coordinate fixtures use the ordinary observing binder with an independently empty
+    // retained executor. Releasing its products leaves only the returned immutable module.
+    static let bindCoordinates source =
+        let queries = QueryExecutor(retained = true)
+        queries.BeginRequest()
+        let context = Helpers.semanticContext ()
+
+        let reuse: BodyReuseInputs =
+            { Queries = queries
+              Cancellation = Threading.CancellationToken.None
+              Package = "coordinate-tests"
+              Environment = "coordinate-tests" }
+
+        try
+            Helpers.parse source
+            |> Binding.bindPackageModuleObserving (fun _ _ -> ()) (Some reuse) "coordinate-tests" None context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+        finally
+            queries.Release()
+
+    static let key path =
+        StableKey.create path |> Helpers.get |> FunctionKeys.declared
+
+    static let imported (prototype: BoundFunction) id path : ImportedFunction =
+        { FunctionId = FunctionId.create id
+          BodyId = prototype.BodyId
+          Name = "Value"
+          DeclarationKey = path
+          LinkName = "shared_link_symbol"
+          Ffi = None
+          UnsafeCallerObligation = prototype.UnsafeCallerObligation
+          OwnerTypeId = None
+          ConcurrencyPrimitive = None
+          RuntimeLinkRole = None
+          IsCleanup = false
+          HasReceiver = false
+          ParameterNames = []
+          ParameterRoles = []
+          ParameterModes = []
+          ParameterTypes = []
+          TakeFailureDispositions = []
+          ResultType = prototype.ResultType
+          FailureType = prototype.FailureType
+          Pure = prototype.Pure
+          NoAlloc = prototype.NoAlloc
+          NonBlocking = prototype.NonBlocking
+          Effects = prototype.Effects
+          Blocking = prototype.Blocking
+          MayPanic = not prototype.NoPanic
+          MayTrap = not prototype.NoTrap
+          ActualExecution = prototype.ActualExecution
+          Execution = prototype.PublishedExecution
+          EntersRuntimeHost = prototype.EntersRuntimeHost
+          AsyncAbiDigest = None
+          Relations = prototype.Relations
+          LockOrder = LockOrderSummary.empty
+          AccessSummary = prototype.AccessSummary
+          OpaqueAccess = None }
+
+    [<Fact>]
+    member _.``imported declaration keys distinguish packages despite equal names and link symbols``() =
+        let program = Helpers.bind Helpers.canonical |> Helpers.get
+        let prototype = List.head program.Module.Functions
+        let first = imported prototype 100 "first/Module/function/Value"
+        let second = imported prototype 101 "second/Module/function/Value"
+
+        let module' =
+            { program.Module with
+                ImportedFunctions = [ first; second ]
+                ImportedFunctionTemplates = [ first ] }
+
+        let keys = FunctionKeys.programFunctionKeys module'
+        Assert.Equal(key first.DeclarationKey, keys[first.FunctionId])
+        Assert.Equal(key second.DeclarationKey, keys[second.FunctionId])
+        Assert.NotEqual(keys[first.FunctionId], keys[second.FunctionId])
+        Assert.Equal((FunctionKeys.localKeys module').Count + 2, keys.Count)
+
+        let reordered =
+            { module' with
+                ImportedFunctions = [ second; first ]
+                ImportedFunctionTemplates = [ second; first ] }
+
+        Assert.Equal<Map<FunctionId, FunctionKey>>(keys, FunctionKeys.programFunctionKeys reordered)
+
+    [<Fact>]
+    member _.``complete function map refuses conflicting local import and repeated claims``() =
+        let program = Helpers.bind Helpers.canonical |> Helpers.get
+        let prototype = List.head program.Module.Functions
+        let first = imported prototype 100 "first/Module/function/Value"
+
+        let conflict =
+            { first with
+                DeclarationKey = "second/Module/function/Value" }
+
+        let refuses module' =
+            let error =
+                Assert.Throws<InvalidOperationException>(fun () -> FunctionKeys.programFunctionKeys module' |> ignore)
+
+            Assert.Contains("BKI216", error.Message)
+
+        refuses
+            { program.Module with
+                ImportedFunctions = [ first ]
+                ImportedFunctionTemplates = [ conflict ] }
+
+        refuses
+            { program.Module with
+                ImportedFunctions =
+                    [ { first with
+                          FunctionId = prototype.FunctionId } ] }
+
+        refuses
+            { program.Module with
+                Functions = [ prototype; { prototype with Name = "Other" } ] }
+
+        let keys =
+            FunctionKeys.withFunctionKeys [ first.FunctionId, key first.DeclarationKey ] Map.empty
+
+        Assert.Equal<Map<FunctionId, FunctionKey>>(
+            keys,
+            FunctionKeys.withFunctionKeys [ first.FunctionId, key first.DeclarationKey ] keys
+        )
+
+        Assert.Throws<InvalidOperationException>(fun () ->
+            FunctionKeys.withFunctionKeys [ first.FunctionId, key conflict.DeclarationKey ] keys
+            |> ignore)
+        |> ignore
+
+    [<Fact>]
+    member _.``generated template and slot keys survive HIR completion MIR lowering and shifted IDs``() =
+        let declarations =
+            "interface Gate { func Check(self): i32; } type Work = func(): i32; func Apply(value: i32): i32 { var offset = value + 1; let add: Work = [copy offset] || offset + 1; defer { offset = 0; } return add(); } func Keep[T](take value: T): T { let kept = value; return kept; } export func Main(): i32 { return Apply(Keep(40)); }"
+
+        let lower inserted =
+            let program = bindCoordinates ("module Main; " + inserted + declarations)
+
+            let expected = FunctionKeys.programFunctionKeys program.Module
+            let hir = Helpers.lowerHir program
+            Assert.Equal<Map<FunctionId, FunctionKey>>(expected, hir.StableFunctionKeys)
+
+            let bodies = hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body)
+
+            Assert.True(
+                bodies
+                |> List.exists (fun body -> (FunctionKeys.text body.StableKey).Contains "/closure/")
+            )
+
+            Assert.True(
+                bodies
+                |> List.exists (fun body -> (FunctionKeys.text body.StableKey).Contains "/defer/")
+            )
+
+            Assert.NotEmpty hir.FunctionTemplates
+            Assert.NotEmpty hir.FunctionApplications
+            Assert.NotEmpty hir.Interfaces
+
+            for body in bodies do
+                Assert.Equal(body.StableKey, hir.StableFunctionKeys[body.FunctionId])
+
+            for interface' in hir.Interfaces do
+                for method' in interface'.Methods do
+                    Assert.Equal(method'.StableKey, hir.StableFunctionKeys[method'.FunctionId])
+
+            let builtins = Helpers.builtins program.Module.Context
+            let admitted = Hir.verify builtins hir |> Helpers.get
+            let mir = MirLowering.lower builtins admitted
+            Assert.Equal<Map<FunctionId, FunctionKey>>(hir.StableFunctionKeys, mir.StableFunctionKeys)
+            Assert.Equal<Map<FunctionId, BodyReuse.Coordinates>>(hir.SourceCoordinates, mir.SourceCoordinates)
+
+            for body in bodies do
+                Assert.True(
+                    hir.SourceCoordinates.ContainsKey body.FunctionId,
+                    "known local/generated body lost its explicit source owner"
+                )
+
+            for application in hir.FunctionApplications do
+                Assert.Equal(
+                    hir.SourceCoordinates[application.TemplateFunctionId],
+                    hir.SourceCoordinates[application.FunctionId]
+                )
+
+            mir.StableFunctionKeys
+
+        let before = lower ""
+        let after = lower "func Inserted(): i32 { return 0; } "
+
+        let byKey keys =
+            keys |> Map.toList |> List.map (fun (id, key) -> key, id) |> Map.ofList
+
+        let shifted = byKey after
+        Assert.True(before |> Map.exists (fun id key -> shifted[key] <> id), "the fixture shifted no function IDs")
+
+        for KeyValue(_, key) in before do
+            Assert.True(shifted.ContainsKey key)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``imported generic completion transports declaration keys and source-free execution``() =
+        let library =
+            CapsuleChains.library
+                "key-probe"
+                []
+                "module Probe; export func Keep[T](take value: T): T { return value; } export func Value(): i32 { return 42; }"
+
+        let consumer =
+            "module Main; import Probe.{Keep, Value}; export func Main(): i32 { return Keep(Value()); }"
+
+        let root, output, built =
+            CapsuleChains.build [ library ] consumer [ "key-probe" ] []
+
+        let artifact = built |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let session, _ =
+            PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let bound = session.BindModule() |> Helpers.get
+        let hir = session.HirBody() |> Helpers.get
+        Assert.NotEmpty hir.ImportedFunctions
+        Assert.NotEmpty hir.ImportedFunctionTemplates
+        Assert.NotEmpty hir.ImportedFunctionTemplateBodyIds
+
+        for function' in bound.ImportedFunctions @ bound.ImportedFunctionTemplates do
+            Assert.Equal(key function'.DeclarationKey, hir.StableFunctionKeys[function'.FunctionId])
+
+        for template in hir.FunctionTemplates do
+            Assert.Equal(template.Body.StableKey, hir.StableFunctionKeys[template.Body.FunctionId])
+
+        let _, mir =
+            ApplicationLocalsShape.parts (box (session.MirGeneric() |> Helpers.get))
+
+        Assert.Equal<Map<FunctionId, FunctionKey>>(hir.StableFunctionKeys, mir.StableFunctionKeys)
+        Assert.Equal<Map<FunctionId, BodyReuse.Coordinates>>(hir.SourceCoordinates, mir.SourceCoordinates)
+
+        for function' in bound.ImportedFunctions @ bound.ImportedFunctionTemplates do
+            Assert.False(
+                hir.SourceCoordinates.ContainsKey function'.FunctionId,
+                "source-free import acquired fabricated source coordinates"
+            )
+
+        CapsuleChains.deleteSources root [ library ]
+
+        let compiled =
+            CapsuleChains.sourceFree output [ "key-probe", true ] consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact>]
+    member _.``relocating an application leaves the colliding declaration key on its declaration``() =
+        let program =
+            bindCoordinates
+                "module Main; func Keep[T](take value: T): T { return value; } export func Main(): i32 { return Keep(42); }"
+
+        let hir = Hir.lower program
+        let main = hir.MainFunctionId |> Option.get
+        let application = List.head hir.FunctionApplications
+
+        let rewrite =
+            function
+            | HirReturn(local, value, origin) ->
+                match value.Kind with
+                | HirCall(target, failure, edge, arguments) when target = application.FunctionId ->
+                    HirReturn(
+                        local,
+                        { value with
+                            Kind = HirCall(main, failure, edge, arguments) },
+                        origin
+                    )
+                | _ -> invalidOp "fixture's Main return is not the application call"
+            | _ -> invalidOp "fixture's Main has an unexpected statement"
+
+        let colliding =
+            { hir with
+                FunctionApplications = [ { application with FunctionId = main } ]
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = main then
+                            { body with
+                                Statements = List.map rewrite body.Statements }
+                        else
+                            body) }
+
+        let contracts: ImportedContractSet =
+            { Contracts = []
+              TypeApplications = []
+              FixedArrays = []
+              Conformances = []
+              Relations = []
+              Generics = []
+              GenericAuthorities = []
+              CanonicalDisjointFunctionKeys = Set.empty
+              Names = ImportedNameSelection.empty }
+
+        let prepared =
+            ImportedDeclarations.prepare (ImportedTypeCatalog.prepare [] contracts Set.empty) contracts []
+            |> Helpers.get
+            |> ImportedGenericHir.prepare
+
+        let completed =
+            ImportedGenericHir.complete prepared program colliding |> Helpers.get |> _.Hir
+
+        Assert.NotEqual(main, (List.head completed.FunctionApplications).FunctionId)
+        Assert.True(completed.StableFunctionKeys.ContainsKey main, "relocation moved the declaration's stable key")
+        Assert.Equal<Map<FunctionId, FunctionKey>>(hir.StableFunctionKeys, completed.StableFunctionKeys)
+        let builtins = Helpers.builtins program.Module.Context
+        let admitted = Hir.verify builtins completed |> Helpers.get
+        let mir = MirLowering.lower builtins admitted
+        Assert.Equal<Map<FunctionId, FunctionKey>>(completed.StableFunctionKeys, mir.StableFunctionKeys)
+        Assert.Equal<Map<FunctionId, BodyReuse.Coordinates>>(completed.SourceCoordinates, mir.SourceCoordinates)
+        Assert.Equal(hir.SourceCoordinates[main], completed.SourceCoordinates[main])
+        let completedApplication = List.head completed.FunctionApplications
+
+        Assert.Equal(
+            completed.SourceCoordinates[completedApplication.TemplateFunctionId],
+            completed.SourceCoordinates[completedApplication.FunctionId]
+        )
+
+    [<Fact>]
+    member _.``shifted source coordinates translate HIR and MIR source points to the fresh lowering``() =
+        let lower earlier =
+            let program =
+                bindCoordinates (
+                    "module Main; func Earlier(): i32 { "
+                    + earlier
+                    + " return 0; } export func Main(): i32 { return 42; }"
+                )
+
+            let hir = Hir.lower program
+
+            let main =
+                hir.Bodies |> List.find (fun body -> Some body.FunctionId = hir.MainFunctionId)
+
+            let builtins = Helpers.builtins program.Module.Context
+            let admitted = Hir.verify builtins hir |> Helpers.get
+            let mir = MirLowering.lower builtins admitted
+            Assert.Equal<Map<FunctionId, BodyReuse.Coordinates>>(hir.SourceCoordinates, mir.SourceCoordinates)
+            hir, main, mir, mir.Functions |> List.find (fun body -> body.FunctionId = main.FunctionId)
+
+        let before, oldBody, oldMir, oldFunction = lower ""
+
+        let after, newBody, newMir, newFunction =
+            lower "let value = 1; let more = 2; _ = value + more;"
+
+        let oldCoordinate, newCoordinate =
+            before.SourceCoordinates[oldBody.FunctionId], after.SourceCoordinates[newBody.FunctionId]
+
+        Assert.NotEqual(oldBody.Origin.Start, newBody.Origin.Start)
+
+        let local (body: HirBody) =
+            match body.Statements with
+            | [ HirReturn(local, _, _) ] -> local
+            | _ -> invalidOp "fixture Main return"
+
+        Assert.NotEqual(local oldBody, local newBody)
+
+        let range (range: TextRange) =
+            let position value =
+                BodyReuse.encode oldCoordinate.Spans oldCoordinate.Own value
+                |> Option.map (BodyReuse.decode newCoordinate.Spans newCoordinate.Own)
+                |> Option.defaultWith (fun () -> invalidOp "unrepresentable source coordinate")
+
+            TextRange.create (position range.Start) (position (TextRange.finish range) - position range.Start)
+
+        let functionId id =
+            if id = oldBody.FunctionId then
+                newBody.FunctionId
+            else
+                invalidOp "unmapped fixture function"
+
+        let bodyId id =
+            if id = oldBody.BodyId then
+                newBody.BodyId
+            else
+                invalidOp "unmapped fixture body"
+
+        let hirMapping =
+            { BoundRewrite.identity with
+                Function = functionId
+                Body = bodyId
+                Local =
+                    fun id ->
+                        if id = local oldBody then
+                            local newBody
+                        else
+                            invalidOp "unmapped fixture local"
+                Range = range }
+
+        Assert.Equal<HirBody>(newBody, HirIdentityRewrite.body hirMapping oldBody)
+        // MIR's existing per-function local/block numbering is already identical here.
+        let mirMapping =
+            { BoundRewrite.identity with
+                Function = functionId
+                Body = bodyId
+                Range = range }
+
+        Assert.Equal<MirFunction>(newFunction, MirIdentityRename.function' mirMapping id oldFunction)
+
+        let points (body: UncheckedMir) functionId =
+            body.SourcePoints |> List.filter (fun point -> point.FunctionId = functionId)
+
+        Assert.Equal<MirSourcePoint list>(
+            points newMir newFunction.FunctionId,
+            points oldMir oldFunction.FunctionId
+            |> List.map (MirIdentityRename.sourcePoint mirMapping id)
+        )
+
+// Raw metadata transport carries every embedded identity without granting HIR or Copy admission.
+[<Trait("Slice", "hir"); Trait("Category", "MirIdentity")>]
+type HirIdentityMetadataTests() =
+    static let t = TypeId.create
+    static let f = FieldId.create
+    static let c = CaseId.create
+
+    static let mapping =
+        { BoundRewrite.identity with
+            Type = TypeId.value >> ((+) 100) >> TypeId.create
+            Field = FieldId.value >> ((+) 200) >> FieldId.create
+            Case = CaseId.value >> ((+) 300) >> CaseId.create
+            Interface = InterfaceId.value >> ((+) 400) >> InterfaceId.create }
+
+    static let callable offset : CallableContract =
+        { UnsafeCallerObligation = true
+          Scoped = true
+          Escaping = false
+          MustDrop = true
+          NoAlloc = false
+          NonBlocking = false
+          Effects = Set.empty
+          Blocking = NonBlocking
+          NoPanic = true
+          NoTrap = false
+          Invocation = Take
+          ParameterModes = [ Look; Take ]
+          ParameterTypes = [ t (1 + offset); t (2 + offset) ]
+          ResultType = t (3 + offset)
+          FailureType = Some(t (4 + offset))
+          Execution = Direct
+          EntersRuntimeHost = false
+          Relations = RelationDescriptor.independent
+          AccessSummary = AccessSummary.independent }
+
+    static let field offset : HirFieldDefinition =
+        { FieldId = f (1 + 2 * offset)
+          Name = "Payload"
+          Type = t (2 + offset) }
+
+    static let case offset : HirCaseDefinition =
+        { CaseId = c (3 + 3 * offset)
+          Name = "Ready"
+          Fields = [ field offset ]
+          DiscriminantBits = Some 17UL
+          FlagsRole = FlagsComposite }
+
+    static let definition offset kind : HirTypeDefinition =
+        { TypeId = t (5 + offset)
+          Name = "Metadata"
+          Kind = kind
+          Representation = Some(PackedCRepresentation 2)
+          Sealed = true
+          InlineOpaque = true
+          ModuleOwned = true
+          MoveOnlyRoot = true
+          MustDropRoot = true
+          NoSendRoot = true
+          NoSuspendRoot = true
+          EmptyCaseUpdateEligible = true
+          Fields = [ field offset ]
+          Cases = [ case offset ]
+          FiniteScalar =
+            Some
+                { IntegerType = t (6 + offset)
+                  Signed = false
+                  Width = 16
+                  Kind = FlagsDomain 17UL } }
+
+    [<Fact>]
+    member _.``HIR metadata transports every type kind and preserves nonidentity facts``() =
+        let rows =
+            [ HirStruct, HirStruct
+              HirViewStruct, HirViewStruct
+              HirEnum, HirEnum
+              HirFlagsEnum, HirFlagsEnum
+              HirUnion, HirUnion
+              HirFailureSet [ t 1; t 2 ], HirFailureSet [ t 101; t 102 ]
+              HirTuple [ t 1; t 2 ], HirTuple [ t 101; t 102 ]
+              HirOpaque(t 1), HirOpaque(t 101)
+              HirErasedInterface(InterfaceId.create 1), HirErasedInterface(InterfaceId.create 401)
+              HirBox(t 1), HirBox(t 101)
+              HirView(t 1), HirView(t 101)
+              HirMutView(t 1), HirMutView(t 101)
+              HirSpan(t 1), HirSpan(t 101)
+              HirMutableSpan(t 1), HirMutableSpan(t 101)
+              HirList(t 1), HirList(t 101)
+              HirSmallList(t 1, t 2, KnownExtent 17UL), HirSmallList(t 101, t 102, KnownExtent 17UL)
+              HirSmallList(t 1, t 2, DependentExtent(t 3)), HirSmallList(t 101, t 102, DependentExtent(t 103))
+              HirSmallListIterator(t 1), HirSmallListIterator(t 101)
+              HirOwnedArray(t 1), HirOwnedArray(t 101)
+              HirShared(t 1), HirShared(t 101)
+              HirWeak(t 1), HirWeak(t 101)
+              HirAtomic(t 1), HirAtomic(t 101)
+              HirRawPointer(NullableMutablePointer, t 1), HirRawPointer(NullableMutablePointer, t 101)
+              HirCFunctionPointer(WinApi, [ t 1; t 2 ], t 3), HirCFunctionPointer(WinApi, [ t 101; t 102 ], t 103)
+              HirCallable(callable 0), HirCallable(callable 100) ]
+
+        for original, expected in rows do
+            Assert.Equal(definition 100 expected, HirIdentityRewrite.typeDefinition mapping (definition 0 original))
+
+        Assert.Equal(field 100, HirIdentityRewrite.fieldDefinition mapping (field 0))
+        Assert.Equal(case 100, HirIdentityRewrite.caseDefinition mapping (case 0))
+
+        let noScalar =
+            { definition 0 HirStruct with
+                FiniteScalar = None }
+
+        Assert.True((HirIdentityRewrite.typeDefinition mapping noScalar).FiniteScalar.IsNone)
+
+    [<Fact>]
+    member _.``HIR application transport maps both member domains and exact extents``() =
+        let application: HirTypeApplication =
+            { TypeId = t 1
+              TemplateTypeId = t 2
+              Arguments = [ t 3; t 4 ]
+              FieldIds = [ f 5, f 6; f 7, f 8 ]
+              CaseIds = [ c 9, c 10 ]
+              Concrete = false }
+
+        let expected =
+            { application with
+                TypeId = t 101
+                TemplateTypeId = t 102
+                Arguments = [ t 103; t 104 ]
+                FieldIds = [ f 205, f 206; f 207, f 208 ]
+                CaseIds = [ c 309, c 310 ] }
+
+        Assert.Equal(expected, HirIdentityRewrite.typeApplication mapping application)
+
+        for original, expected in
+            [ KnownExtent 0UL, KnownExtent 0UL
+              KnownExtent 17UL, KnownExtent 17UL
+              DependentExtent(t 3), DependentExtent(t 103) ] do
+            let array: HirFixedArray =
+                { TypeId = t 1
+                  ElementTypeId = t 2
+                  Length = original }
+
+            let expectedArray: HirFixedArray =
+                { TypeId = t 101
+                  ElementTypeId = t 102
+                  Length = expected }
+
+            Assert.Equal(expectedArray, HirIdentityRewrite.fixedArray mapping array)
+
+        let failure = InvalidOperationException "missing extent owner"
+
+        let refusing =
+            { mapping with
+                Type =
+                    fun identity ->
+                        if identity = t 3 then
+                            raise failure
+                        else
+                            mapping.Type identity }
+
+        let array: HirFixedArray =
+            { TypeId = t 1
+              ElementTypeId = t 2
+              Length = DependentExtent(t 3) }
+
+        Assert.Same(
+            failure,
+            Assert.Throws<InvalidOperationException>(fun () -> HirIdentityRewrite.fixedArray refusing array |> ignore)
+        )
+
+    [<Fact>]
+    member _.``callable leaf preserves callback order counts and every other signature field``() =
+        let calls = ResizeArray<TypeId>()
+
+        let observing =
+            { mapping with
+                Type =
+                    fun identity ->
+                        calls.Add identity
+                        mapping.Type identity }
+
+        Assert.Equal(callable 100, BoundRewrite.callable observing (callable 0))
+        Assert.Equal<TypeId>([ t 1; t 2; t 3; t 4 ], calls)
+
+    [<Fact>]
+    member _.``Copy bounds transport is total injective and carries only admitted subjects``() =
+        let constraints =
+            [ for identity in [ 1; 2; 3 ] ->
+                  { Subject = t identity
+                    InterfaceId = BuiltinPredicateIdentity.copyInterfaceId
+                    Arguments = [] } ]
+
+        let bounds = GenericBounds.copyBounds constraints
+        let calls = ResizeArray<TypeId>()
+
+        let transport identity =
+            calls.Add identity
+            mapping.Type identity
+
+        let mapped = CopyBounds.map transport bounds
+        Assert.Equal<TypeId>([ t 1; t 2; t 3 ], calls)
+
+        for identity in [ 101; 102; 103 ] do
+            Assert.True(CopyBounds.proves (t identity) mapped)
+
+        for identity in [ 1; 2; 3; 104 ] do
+            Assert.False(CopyBounds.proves (t identity) mapped)
+
+        calls.Clear()
+        CopyBounds.map transport CopyBounds.concrete |> ignore
+        Assert.Empty calls
+
+        let failure = InvalidOperationException "missing Copy subject"
+
+        let missing identity =
+            if identity = t 2 then
+                raise failure
+            else
+                mapping.Type identity
+
+        Assert.Same(
+            failure,
+            Assert.Throws<InvalidOperationException>(fun () -> CopyBounds.map missing bounds |> ignore)
+        )
+
+        Assert.Throws<InvalidOperationException>(fun () -> CopyBounds.map (fun _ -> t 100) bounds |> ignore)
+        |> ignore
+
+        Assert.True(CopyBounds.proves (t 2) bounds)
+        Assert.True(CopyBounds.proves (t 102) (CopyBounds.map mapping.Type bounds))
+
+// MIR product translation must visit semantic leaves as well as locals. These raw shapes
+// assert exact rewritten operands; a roundtrip alone could hide an identity missed both ways.
+[<Trait("Slice", "mir"); Trait("Category", "MirIdentity")>]
+type MirIdentityTranslationTests() =
+    static let prototype =
+        lazy
+            (let bound = Helpers.bind Helpers.canonical |> Helpers.get
+             let builtins = Helpers.builtins bound.Module.Context
+             let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+             let _, body = ApplicationLocalsShape.parts (box (Pipeline.lower builtins hir))
+             List.head body.Functions)
+
+    static let withRoots roots terminator =
+        { prototype.Value with
+            Blocks =
+                [ { Id = BlockId.create 0
+                    Instructions = roots
+                    Terminator = Some terminator } ] }
+
+    static let mapping =
+        { BoundRewrite.identity with
+            Type = TypeId.value >> ((+) 100) >> TypeId.create
+            Field = FieldId.value >> ((+) 200) >> FieldId.create
+            Case = CaseId.value >> ((+) 300) >> CaseId.create
+            Function = FunctionId.value >> ((+) 400) >> FunctionId.create
+            Body = BodyId.value >> ((+) 500) >> BodyId.create
+            Local = LocalId.value >> ((+) 600) >> LocalId.create
+            Cleanup = CleanupId.value >> ((+) 700) >> CleanupId.create
+            Interface = InterfaceId.value >> ((+) 800) >> InterfaceId.create
+            Range = fun range -> { range with Start = range.Start + 900 } }
+
+    static let block = BlockId.value >> ((+) 1000) >> BlockId.create
+
+    static let item kind typeId : MirValue =
+        { Kind = kind
+          Type = TypeId.create typeId }
+
+    static let local = item (MirLoadLocal(LocalId.create 1)) 2
+    static let translatedLocal = item (MirLoadLocal(LocalId.create 601)) 102
+
+    static let evidence start =
+        { Site = UnsafeSiteId.create "Main" "Value" AssumeAlignment (TextRange.create start 3)
+          Reason = "aligned by caller"
+          AssertedProofClasses = Set.singleton AlignmentProof }
+
+    [<Fact>]
+    member _.``ordinary iterative MIR value walk preserves callback order and repeated occurrences``() =
+        let calls = ResizeArray<string>()
+
+        let observe name raw value =
+            calls.Add(name + string (raw value))
+            value
+
+        let observing =
+            { BoundRewrite.identity with
+                Type = observe "type:" TypeId.value
+                Local = observe "local:" LocalId.value
+                Cleanup = observe "cleanup:" CleanupId.value
+                Function = observe "function:" FunctionId.value }
+
+        let shared = item (MirPass(0, Take, false, Some(CleanupId.create 9), local)) 3
+        let root = item (MirBinary(shared, MirScopeSpawn(FunctionId.create 7), shared)) 4
+        let rewritten = MirIdentityRename.value observing id root
+        Assert.Equal(root, rewritten)
+
+        Assert.Equal<string list>(
+            [ "cleanup:9"
+              "local:1"
+              "type:2"
+              "type:3"
+              "function:7"
+              "cleanup:9"
+              "local:1"
+              "type:2"
+              "type:3"
+              "type:4" ],
+            List.ofSeq calls
+        )
+
+        match rewritten.Kind with
+        | MirBinary(left, _, right) -> Assert.False(obj.ReferenceEquals(left, right))
+        | _ -> failwith "lost binary"
+
+    [<Fact>]
+    member _.``retained MIR translation preserves aliases across every root and distinct equal values``() =
+        let distinct = item local.Kind 2
+        Assert.Equal(local, distinct)
+        Assert.False(obj.ReferenceEquals(local, distinct))
+        let tree = item (MirBinary(local, MirAdd, local)) 2
+
+        let raw =
+            withRoots
+                [ MirEvaluate tree
+                  MirStoreLocal(LocalId.create 3, tree)
+                  MirReserveArgument(0, local)
+                  MirEvaluate distinct ]
+                (MirReturn tree)
+
+        let rewritten = MirIdentityRename.functionWithSharing mapping block raw
+        Assert.Equal(MirIdentityRename.function' mapping block raw, rewritten)
+        Assert.Equal(MirFacts.sharingDigest [ raw ], MirFacts.sharingDigest [ rewritten ])
+
+        match rewritten.Blocks.Head.Instructions, rewritten.Blocks.Head.Terminator with
+        | [ MirEvaluate first; MirStoreLocal(_, second); MirReserveArgument(_, operand); MirEvaluate other ],
+          Some(MirReturn returned) ->
+            Assert.True(obj.ReferenceEquals(first, second))
+            Assert.True(obj.ReferenceEquals(first, returned))
+            Assert.False(obj.ReferenceEquals(first, tree))
+            Assert.False(obj.ReferenceEquals(operand, other))
+
+            match first.Kind with
+            | MirBinary(left, _, right) ->
+                Assert.True(obj.ReferenceEquals(left, right))
+                Assert.True(obj.ReferenceEquals(left, operand))
+            | _ -> failwith "lost binary"
+        | _ -> failwith "lost roots"
+
+        let ordinary = MirIdentityRename.function' mapping block raw
+        Assert.NotEqual<string>(MirFacts.sharingDigest [ raw ], MirFacts.sharingDigest [ ordinary ])
+
+    [<Fact>]
+    member _.``retained MIR identity contexts never leak between function owners or mappings``() =
+        let raw = withRoots [ MirEvaluate local ] (MirReturn local)
+        let first = MirIdentityRename.functionWithSharing mapping block raw
+        let second = MirIdentityRename.functionWithSharing BoundRewrite.identity id raw
+        Assert.Equal(MirIdentityRename.function' mapping block raw, first)
+        Assert.Equal(raw, second)
+
+        match first.Blocks.Head.Terminator, second.Blocks.Head.Terminator with
+        | Some(MirReturn left), Some(MirReturn right) ->
+            Assert.False(obj.ReferenceEquals(left, right))
+            Assert.Equal(TypeId.create 102, left.Type)
+            Assert.Equal(TypeId.create 2, right.Type)
+        | _ -> failwith "lost return"
+        // A shared child spanning two function owners is outside the per-function contract.
+        let other =
+            { raw with
+                FunctionId = FunctionId.create 900
+                BodyId = BodyId.create 901 }
+
+        let before = MirFacts.sharingDigest [ raw; other ]
+
+        let after =
+            MirFacts.sharingDigest
+                [ MirIdentityRename.functionWithSharing BoundRewrite.identity id raw
+                  MirIdentityRename.functionWithSharing BoundRewrite.identity id other ]
+
+        Assert.NotEqual<string>(before, after)
+
+    [<Fact>]
+    member _.``iterative MIR translation handles deep mixed values without nesting the CLR stack``() =
+        let depth = 20000
+        let mutable root = local
+
+        for index in 1..depth do
+            root <-
+                if index % 2 = 0 then
+                    item (MirAwait root) 2
+                else
+                    item (MirBinary(root, MirAdd, item (MirInt32Constant index) 2)) 2
+
+        let raw = withRoots [ MirEvaluate root ] (MirReturn root)
+        let rewritten = MirIdentityRename.functionWithSharing mapping block raw
+        Assert.Equal(MirFacts.sharingDigest [ raw ], MirFacts.sharingDigest [ rewritten ])
+
+        let mutable current =
+            match rewritten.Blocks.Head.Terminator with
+            | Some(MirReturn value) -> value
+            | _ -> failwith "lost return"
+
+        for index in depth .. -1 .. 1 do
+            Assert.Equal(TypeId.create 102, current.Type)
+
+            match current.Kind with
+            | MirAwait child when index % 2 = 0 -> current <- child
+            | MirBinary(child, MirAdd, right) when index % 2 = 1 ->
+                Assert.Equal(MirInt32Constant index, right.Kind)
+                Assert.Equal(TypeId.create 102, right.Type)
+                current <- child
+            | _ -> failwith "changed deep value"
+
+        Assert.Equal(translatedLocal, current)
+        let ordinary = MirIdentityRename.value mapping block root
+
+        match ordinary.Kind with
+        | MirAwait _ -> ()
+        | _ -> failwith "lost deep ordinary value"
+
+    [<Fact>]
+    member _.``retained cyclic MIR refuses and a later fresh scope can retry``() =
+        let cyclic = item MirUnitConstant 2
+        // F# rejects cyclic immutable union construction; this hostile raw value deliberately
+        // forges the record's sole kind field, outside every production identity/admission owner.
+        let fields =
+            typeof<MirValue>
+                .GetFields(
+                    Reflection.BindingFlags.Instance
+                    ||| Reflection.BindingFlags.Public
+                    ||| Reflection.BindingFlags.NonPublic
+                )
+            |> Array.filter (fun field -> field.FieldType = typeof<MirValueKind>)
+
+        Assert.Equal(1, fields.Length)
+        fields[0].SetValue(cyclic, MirAwait cyclic)
+
+        let raw = withRoots [] (MirReturn cyclic)
+
+        let failure =
+            Assert.Throws<InvalidOperationException>(fun () ->
+                MirIdentityRename.functionWithSharing BoundRewrite.identity id raw |> ignore)
+
+        Assert.Equal("cyclic MIR value in retained identity translation", failure.Message)
+        let valid = withRoots [ MirEvaluate local ] (MirReturn local)
+        let rewritten = MirIdentityRename.functionWithSharing mapping block valid
+        Assert.Equal(MirIdentityRename.function' mapping block valid, rewritten)
+
+    [<Theory; InlineData(false); InlineData(true)>]
+    member _.``actual admitted lowering preserves the complete function template and closure alias graph``
+        (generic: bool)
+        =
+        let source =
+            if generic then
+                File.ReadAllText(
+                    Path.Combine(
+                        Helpers.repositoryRoot AppContext.BaseDirectory,
+                        "tests",
+                        "corpus",
+                        "run",
+                        "mir-identity",
+                        "generic-use-cleanup-guarded-alternatives.buk"
+                    )
+                )
+            else
+                Helpers.canonical
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let lowered = Pipeline.lower builtins hir
+        let _, raw = ApplicationLocalsShape.parts (box lowered)
+
+        let combined (body: UncheckedMir) =
+            body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+
+        let rewrite (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (MirIdentityRename.functionWithSharing BoundRewrite.identity id)
+                FunctionTemplates =
+                    body.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Function = MirIdentityRename.functionWithSharing BoundRewrite.identity id template.Function }) }
+
+        let translated = rewrite raw
+        Assert.Equal(StructuralFingerprint.ofValue raw, StructuralFingerprint.ofValue translated)
+        Assert.Equal<string>(MirFacts.sharingDigest (combined raw), MirFacts.sharingDigest (combined translated))
+        Assert.Equal(Ok(), Pipeline.tryAdmitSemanticGenericUnchecked rewrite lowered)
+        let instantiated = Pipeline.instantiate lowered |> Helpers.get
+        Assert.Equal(Ok(), Pipeline.tryAdmitInstantiatedUnchecked rewrite instantiated)
+
+    [<Fact>]
+    member _.``MIR semantic operands include constant atomic unsafe and callable leaves``() =
+        let constant subject interfaceId argument parameter valueType =
+            { ValueType = TypeId.create valueType
+              Expression =
+                ScalarBinary(
+                    { ValueType = TypeId.create valueType
+                      Expression =
+                        ScalarAssociatedConstant
+                            { Subject = TypeId.create subject
+                              Interface = InterfaceId.create interfaceId
+                              Arguments = [ TypeId.create argument ]
+                              Name = "Length" } },
+                    BoundAdd,
+                    { ValueType = TypeId.create valueType
+                      Expression = ScalarParameter(TypeId.create parameter) }
+                ) }
+
+        let atomic exchanged mismatch spurious =
+            { Orders = [ AtomicAcquireRelease; AtomicAcquire ]
+              ResultCases =
+                Some
+                    { Exchanged = CaseId.create exchanged
+                      Mismatch = CaseId.create mismatch
+                      Spurious = Some(CaseId.create spurious) } }
+
+        let rows =
+            [ MirConstantParameter(TypeId.create 3), MirConstantParameter(TypeId.create 103)
+              MirScalarConstantRecipe(constant 3 4 5 6 7), MirScalarConstantRecipe(constant 103 804 105 106 107)
+              MirFunctionAddress(FunctionId.create 3), MirFunctionAddress(FunctionId.create 403)
+              MirInterfaceMethodAddress(TypeId.create 3, InterfaceId.create 4, FunctionId.create 5, [ TypeId.create 6 ]),
+              MirInterfaceMethodAddress(
+                  TypeId.create 103,
+                  InterfaceId.create 804,
+                  FunctionId.create 405,
+                  [ TypeId.create 106 ]
+              )
+              MirInterfaceCall(
+                  TypeId.create 3,
+                  InterfaceId.create 4,
+                  FunctionId.create 5,
+                  [ local ],
+                  [ TypeId.create 6 ]
+              ),
+              MirInterfaceCall(
+                  TypeId.create 103,
+                  InterfaceId.create 804,
+                  FunctionId.create 405,
+                  [ translatedLocal ],
+                  [ TypeId.create 106 ]
+              )
+              MirUnary(MirViewFromRaw(evidence 10), local), MirUnary(MirViewFromRaw(evidence 910), translatedLocal)
+              MirBinary(local, MirSpanFromRaw(evidence 11), local),
+              MirBinary(translatedLocal, MirSpanFromRaw(evidence 911), translatedLocal)
+              MirUnary(MirFailureSetTest [ TypeId.create 3; TypeId.create 4 ], local),
+              MirUnary(MirFailureSetTest [ TypeId.create 103; TypeId.create 104 ], translatedLocal)
+              MirUnary(MirProcessArgument(FunctionId.create 3), local),
+              MirUnary(MirProcessArgument(FunctionId.create 403), translatedLocal)
+              MirBinary(local, MirScopeSpawn(FunctionId.create 3), local),
+              MirBinary(translatedLocal, MirScopeSpawn(FunctionId.create 403), translatedLocal)
+              MirAtomicOperation(AtomicCompareExchangeWeak, atomic 3 4 5, [ local ]),
+              MirAtomicOperation(AtomicCompareExchangeWeak, atomic 303 304 305, [ translatedLocal ])
+              MirProduct(TypeId.create 3, [ FieldId.create 4, local ]),
+              MirProduct(TypeId.create 103, [ FieldId.create 204, translatedLocal ])
+              MirSumCase(TypeId.create 3, CaseId.create 4, [ local ]),
+              MirSumCase(TypeId.create 103, CaseId.create 304, [ translatedLocal ])
+              MirCasePayload(local, CaseId.create 3, FieldId.create 4, true),
+              MirCasePayload(translatedLocal, CaseId.create 303, FieldId.create 204, true)
+              MirFixedArrayRepeat(local, DependentExtent(TypeId.create 3)),
+              MirFixedArrayRepeat(translatedLocal, DependentExtent(TypeId.create 103))
+              MirScratchAllocator(LocalId.create 3, DependentExtent(TypeId.create 4)),
+              MirScratchAllocator(LocalId.create 603, DependentExtent(TypeId.create 104))
+              MirInvokeSuccess(BlockId.create 3), MirInvokeSuccess(BlockId.create 1003)
+              MirInvokeFailure(BlockId.create 3), MirInvokeFailure(BlockId.create 1003) ]
+
+        for original, expected in rows do
+            Assert.Equal(item expected 102, MirIdentityRename.value mapping block (item original 2))
+
+    [<Fact>]
+    member _.``MIR cleanup and continuation metadata translate every nested identity``() =
+        let place root owner field typeId : MirRollbackPlace =
+            { Root = LocalId.create root
+              FieldPath = [ TypeId.create owner, FieldId.create field ]
+              Type = TypeId.create typeId }
+
+        let rawPlace = place 1 2 3 4
+        let mappedPlace = place 601 102 203 104
+
+        let rawAction = MirStaticPlaceCleanup(rawPlace, FunctionId.create 5)
+        let mappedAction = MirStaticPlaceCleanup(mappedPlace, FunctionId.create 405)
+
+        let cancellation rollback action : MirCancellationPlan =
+            { Origins = [ MirCanonicalPlaceCleanup rollback, action ]
+              Actions = [ action ]
+              ReclaimOrigins = [ rollback ]
+              Reclaims = [ rollback ] }
+
+        let rawPlan = cancellation rawPlace rawAction
+        let mappedPlan = cancellation mappedPlace mappedAction
+
+        let closure target field typeId cleanup : MirClosureCleanupPlan =
+            let action =
+                MirClosureStaticCleanup(FieldId.create field, TypeId.create typeId, FunctionId.create target)
+
+            { Origins = [ MirRegisteredCleanup(CleanupId.create cleanup), action ]
+              Actions = [ action ]
+              Reclaims = [ FieldId.create field, TypeId.create typeId ] }
+
+        let rawClosure =
+            MirClosedThunk(
+                FunctionId.create 5,
+                [ FieldId.create 3, local ],
+                TypeId.create 2,
+                Some(TypeId.create 4),
+                closure 5 3 2 6
+            )
+
+        let mappedClosure =
+            MirClosedThunk(
+                FunctionId.create 405,
+                [ FieldId.create 203, translatedLocal ],
+                TypeId.create 102,
+                Some(TypeId.create 104),
+                closure 405 203 102 706
+            )
+
+        Assert.Equal(item mappedClosure 102, MirIdentityRename.value mapping block (item rawClosure 2))
+
+        let instructions =
+            [ MirDeclareLocal(LocalId.create 1, true, TypeId.create 2),
+              MirDeclareLocal(LocalId.create 601, true, TypeId.create 102)
+              MirStoreField(LocalId.create 1, [ TypeId.create 2, FieldId.create 3 ], local),
+              MirStoreField(LocalId.create 601, [ TypeId.create 102, FieldId.create 203 ], translatedLocal)
+              MirRegisterCleanup(CleanupId.create 6, rawAction), MirRegisterCleanup(CleanupId.create 706, mappedAction)
+              MirStorageReclaim rawPlace, MirStorageReclaim mappedPlace
+              MirSuspendPoint(
+                  7,
+                  Some(BlockId.create 8),
+                  [ LocalId.create 1 ],
+                  [ LocalId.create 9 ],
+                  rawPlan,
+                  Some rawPlan
+              ),
+              MirSuspendPoint(
+                  7,
+                  Some(BlockId.create 1008),
+                  [ LocalId.create 601 ],
+                  [ LocalId.create 609 ],
+                  mappedPlan,
+                  Some mappedPlan
+              ) ]
+
+        for original, expected in instructions do
+            Assert.Equal(expected, MirIdentityRename.instruction mapping block original)
+
+        let terms =
+            [ MirInvokeFailurePanic(
+                  FunctionId.create 5,
+                  [ local ],
+                  BlockId.create 6,
+                  BlockId.create 7,
+                  BlockId.create 8
+              ),
+              MirInvokeFailurePanic(
+                  FunctionId.create 405,
+                  [ translatedLocal ],
+                  BlockId.create 1006,
+                  BlockId.create 1007,
+                  BlockId.create 1008
+              )
+              MirBoxCreate(
+                  TypeId.create 2,
+                  TypeId.create 3,
+                  [ local ],
+                  BlockId.create 6,
+                  BlockId.create 7,
+                  Some
+                      { Initializer = FunctionId.create 5
+                        Panic = Some(BlockId.create 8) }
+              ),
+              MirBoxCreate(
+                  TypeId.create 102,
+                  TypeId.create 103,
+                  [ translatedLocal ],
+                  BlockId.create 1006,
+                  BlockId.create 1007,
+                  Some
+                      { Initializer = FunctionId.create 405
+                        Panic = Some(BlockId.create 1008) }
+              )
+              MirCheckedBinaryFailure(
+                  local,
+                  MirAdd,
+                  local,
+                  TypeId.create 2,
+                  TypeId.create 3,
+                  CaseId.create 4,
+                  CaseId.create 5,
+                  BlockId.create 6,
+                  BlockId.create 7,
+                  Some local,
+                  Some local
+              ),
+              MirCheckedBinaryFailure(
+                  translatedLocal,
+                  MirAdd,
+                  translatedLocal,
+                  TypeId.create 102,
+                  TypeId.create 103,
+                  CaseId.create 304,
+                  CaseId.create 305,
+                  BlockId.create 1006,
+                  BlockId.create 1007,
+                  Some translatedLocal,
+                  Some translatedLocal
+              ) ]
+
+        for original, expected in terms do
+            Assert.Equal(expected, MirIdentityRename.terminator mapping block original)
+
+    [<Fact>]
+    member _.``complete function and source-point translation use the same mappings``() =
+        let bound =
+            Helpers.bind "module Main; export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let _, lowered = ApplicationLocalsShape.parts (box (Pipeline.lower builtins hir))
+        let original = lowered.Functions.Head
+
+        let roles typeOffset fieldOffset caseOffset : RuntimeHostSemanticRoles =
+            { ConfigType = TypeId.create (1 + typeOffset)
+              ConfigRepresentationType = TypeId.create (2 + typeOffset)
+              ConfigRepresentationField = FieldId.create (3 + fieldOffset)
+              WorkerCountField = FieldId.create (4 + fieldOffset)
+              QueueCapacityField = FieldId.create (5 + fieldOffset)
+              FrameCapacityField = FieldId.create (6 + fieldOffset)
+              FrameBytesField = FieldId.create (7 + fieldOffset)
+              RunErrorType = TypeId.create (8 + typeOffset)
+              StartErrorCase = CaseId.create (9 + caseOffset)
+              StartErrorField = FieldId.create (10 + fieldOffset)
+              BodyErrorCase = CaseId.create (11 + caseOffset)
+              BodyErrorField = FieldId.create (12 + fieldOffset)
+              CapacityErrorCase = CaseId.create (13 + caseOffset)
+              CapacityErrorField = FieldId.create (14 + fieldOffset)
+              PanicErrorCase = CaseId.create (15 + caseOffset)
+              PanicErrorField = FieldId.create (16 + fieldOffset)
+              CapacityErrorType = TypeId.create (17 + typeOffset)
+              FrameSlotsExhaustedCase = CaseId.create (18 + caseOffset)
+              FrameTooLargeCase = CaseId.create (19 + caseOffset) }
+
+        Assert.Equal(roles 100 200 300, MirIdentityRename.runtimeHost mapping (roles 0 0 0))
+
+        let awaitPoint localOffset cleanupOffset blockOffset : MirAwaitPoint =
+            let origins =
+                [ MirRegisteredCleanup(CleanupId.create (6 + cleanupOffset)),
+                  MirCallableCleanup(LocalId.create (4 + localOffset), TypeId.create 2) ]
+
+            let plan: MirCancellationPlan =
+                { Origins = origins
+                  Actions = []
+                  ReclaimOrigins = []
+                  Reclaims = [] }
+
+            { Point = 1
+              BlockId = BlockId.create (10 + blockOffset)
+              InstructionIndex = 0
+              InvokeBlockId = Some(BlockId.create (11 + blockOffset))
+              LiveLocals = [ LocalId.create (4 + localOffset) ]
+              PendingLiveLocals = [ LocalId.create (5 + localOffset) ]
+              FrameClosureSites =
+                [ { Block = BlockId.create (10 + blockOffset)
+                    Position = 0
+                    Ordinal = 2 } ]
+              Cancellation = plan
+              InvokeCancellation = Some plan }
+
+        let expectedAwait =
+            let point = awaitPoint 600 700 1000
+
+            let plan =
+                { point.Cancellation with
+                    Origins =
+                        [ MirRegisteredCleanup(CleanupId.create 706),
+                          MirCallableCleanup(LocalId.create 604, TypeId.create 102) ] }
+
+            { point with
+                Cancellation = plan
+                InvokeCancellation = Some plan }
+
+        let raw =
+            { original with
+                FunctionId = FunctionId.create 1
+                BodyId = BodyId.create 2
+                OwnerTypeId = Some(TypeId.create 3)
+                RuntimeHostRoles = Some(roles 0 0 0)
+                AwaitPlan = [ awaitPoint 0 0 0 ]
+                Parameters =
+                    [ { LocalId = LocalId.create 4
+                        Role = Ordinary
+                        Mode = Take
+                        Type = TypeId.create 5 } ]
+                ResultType = TypeId.create 6
+                FailureType = Some(TypeId.create 7)
+                TakeFailureDispositions = [ 0, [ Transferred(TypeId.create 8); Discharged(FunctionId.create 9) ] ]
+                Blocks =
+                    [ { Id = BlockId.create 10
+                        Instructions = []
+                        Terminator = Some(MirReturn local) } ] }
+
+        let expected =
+            { raw with
+                FunctionId = FunctionId.create 401
+                BodyId = BodyId.create 502
+                OwnerTypeId = Some(TypeId.create 103)
+                RuntimeHostRoles = Some(roles 100 200 300)
+                AwaitPlan = [ expectedAwait ]
+                Parameters =
+                    [ { LocalId = LocalId.create 604
+                        Role = Ordinary
+                        Mode = Take
+                        Type = TypeId.create 105 } ]
+                ResultType = TypeId.create 106
+                FailureType = Some(TypeId.create 107)
+                TakeFailureDispositions = [ 0, [ Transferred(TypeId.create 108); Discharged(FunctionId.create 409) ] ]
+                Blocks =
+                    [ { Id = BlockId.create 1010
+                        Instructions = []
+                        Terminator = Some(MirReturn translatedLocal) } ] }
+
+        Assert.Equal(expected, MirIdentityRename.function' mapping block raw)
+        Assert.Equal(raw, MirIdentityRename.function' BoundRewrite.identity id raw)
+
+        let point: MirSourcePoint =
+            { FunctionId = FunctionId.create 1
+              BlockId = BlockId.create 2
+              Index = 3
+              Origin = TextRange.create 4 5 }
+
+        Assert.Equal(
+            { point with
+                FunctionId = FunctionId.create 401
+                BlockId = BlockId.create 1002
+                Origin = TextRange.create 904 5 },
+            MirIdentityRename.sourcePoint mapping block point
+        )
+
+    [<Fact>]
+    member _.``an unmapped nested MIR identity cannot silently remain dense``() =
+        let rejecting =
+            { BoundRewrite.identity with
+                Type =
+                    fun typeId ->
+                        if typeId = TypeId.create 2 then
+                            typeId
+                        else
+                            invalidOp "unmapped type" }
+
+        let original = item (MirFixedArrayRepeat(local, DependentExtent(TypeId.create 3))) 2
+
+        Assert.Throws<InvalidOperationException>(fun () -> MirIdentityRename.value rejecting id original |> ignore)
+        |> ignore
+
+    [<Fact>]
+    member _.``MIR source coordinates share the body declaration layer owner and refuse another body``() =
+        let before = BodyReuse.spans [ 10, 30; 40, 60 ]
+        let after = BodyReuse.spans [ 10, 60; 70, 90 ]
+
+        let translate position =
+            BodyReuse.encode before (Some(40, 60)) position
+            |> Option.map (BodyReuse.decode after (Some(70, 90)))
+            |> Option.defaultWith (fun () -> invalidOp "unrepresentable source coordinate")
+
+        let mapping =
+            { BoundRewrite.identity with
+                Range =
+                    fun range ->
+                        TextRange.create
+                            (translate range.Start)
+                            (translate (TextRange.finish range) - translate range.Start) }
+
+        let point: MirSourcePoint =
+            { FunctionId = FunctionId.create 1
+              BlockId = BlockId.create 2
+              Index = 3
+              Origin = TextRange.create 45 3 }
+
+        Assert.Equal(
+            { point with
+                Origin = TextRange.create 75 3 },
+            MirIdentityRename.sourcePoint mapping id point
+        )
+
+        Assert.Equal(65, translate 35)
+
+        Assert.Throws<InvalidOperationException>(fun () ->
+            MirIdentityRename.sourcePoint
+                mapping
+                id
+                { point with
+                    Origin = TextRange.create 15 2 }
+            |> ignore)
         |> ignore

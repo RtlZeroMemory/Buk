@@ -138,4 +138,4 @@ type OwnershipDefinitionGateTests() =
     // constraints. Only a qualified retained-product walker may call it in production.
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``CopyBounds transport is used only by the qualified identity owners``() =
-        gate "CopyBounds.map call sites" @"\bCopyBounds\.map\b" (fun _ -> true) []
+        gate "CopyBounds.map call sites" @"\bCopyBounds\.map\b" (fun _ -> true) [ "src/Buk.Mir/MirLowering.fs", 1 ]

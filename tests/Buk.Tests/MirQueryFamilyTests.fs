@@ -26,6 +26,29 @@ open Xunit
 module internal MirFamilyRun =
     let private maximum = 100000000
 
+    // Every MIR oracle gets independently fresh observed HIR, including source descriptors.
+    // The binder executor starts empty and is released before MIR; its products never warm.
+    let private freshBound source =
+        let binder = QueryExecutor(retained = true)
+        binder.BeginRequest()
+        let context = Helpers.semanticContext ()
+
+        let reuse: BodyReuseInputs =
+            { Queries = binder
+              Cancellation = CancellationToken.None
+              Package = "mir-family-tests"
+              Environment = "fresh-observed-hir" }
+
+        try
+            Assert.Equal(0L, binder.Statistics().CacheHits)
+
+            Helpers.parse source
+            |> Binding.bindPackageModuleObserving (fun _ _ -> ()) (Some reuse) "" None context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+        finally
+            binder.Release()
+
     /// The outcome of one request: the admitted body or its rejection, the request's work, and the
     /// Verified(function) computes (all, and the transient ones).
     type Outcome =
@@ -39,10 +62,10 @@ module internal MirFamilyRun =
             Contracts: int64
         }
 
-    let compile (queries: QueryExecutor) policy (source: string) =
-        let bound = Helpers.bind source |> Helpers.get
+    let compileWithHir rewrite (queries: QueryExecutor) policy (source: string) =
+        let bound = freshBound source
         let builtins = Helpers.builtins bound.Module.Context
-        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let hir = Hir.lower bound |> rewrite |> Hir.verify builtins |> Helpers.get
         let mutable verified = 0L
         let mutable transient = 0L
         let mutable lowered = 0L
@@ -61,8 +84,16 @@ module internal MirFamilyRun =
             { work with
                 Families =
                     { new IMirFamilies with
-                        member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
-                            work.Families.Product(key, compute, fingerprint)
+                        member _.Retained = work.Families.Retained
+
+                        member _.Product<'T>
+                            (
+                                key: unit -> string,
+                                compute: unit -> 'T,
+                                fingerprint: 'T -> ContentHash,
+                                ?current: 'T -> bool
+                            ) =
+                            work.Families.Product(key, compute, fingerprint, ?current = current)
 
                         member _.MarkTransient() = work.Families.MarkTransient()
 
@@ -93,10 +124,12 @@ module internal MirFamilyRun =
           Lowered = lowered
           Contracts = contracts }
 
+    let compile queries policy source = compileWithHir id queries policy source
+
     /// One request that compiles `source` to CodegenReady through `chain` (MirPhaseChain) under
     /// `policy`: the admitted body or its rejection, the request's work, and every family count.
     let ready (queries: QueryExecutor) policy chain (source: string) =
-        let bound = Helpers.bind source |> Helpers.get
+        let bound = freshBound source
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
         let counts = Collections.Generic.Dictionary<string, int64>()
@@ -119,8 +152,16 @@ module internal MirFamilyRun =
             { work with
                 Families =
                     { new IMirFamilies with
-                        member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
-                            work.Families.Product(key, compute, fingerprint)
+                        member _.Retained = work.Families.Retained
+
+                        member _.Product<'T>
+                            (
+                                key: unit -> string,
+                                compute: unit -> 'T,
+                                fingerprint: 'T -> ContentHash,
+                                ?current: 'T -> bool
+                            ) =
+                            work.Families.Product(key, compute, fingerprint, ?current = current)
 
                         member _.MarkTransient() = work.Families.MarkTransient()
                         member _.Count name = counts[name] <- count name + 1L } }
@@ -148,8 +189,121 @@ module internal MirFamilyRun =
         let retained = QueryExecutor(retained = true)
         let first = compile retained policy original
         let reused = compile retained policy edited
-        let clean = compile (QueryExecutor()) policy edited
+        let clean = compile (QueryExecutor(retained = true)) policy edited
         first, reused, clean
+
+[<Trait("Slice", "mir")>]
+type MirLoweredIdentityProductTests() =
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``actual MirLowered prepared application members recommit with current source owners``() =
+        let source =
+            "module Main; struct Envelope[T] { Value: T; } func Earlier(): i32 { return 0; } func Read(box: Envelope[i32]): i32 { return box.Value; } export func Main(): i32 { let box = Envelope[i32] { Value: 42 }; return Read(box); }"
+
+        let edited =
+            source.Replace("return 0;", "let first = 0; let second = 1; _ = first; _ = second; return 0;")
+
+        let retained = QueryExecutor(retained = true)
+        let first = MirFamilyRun.compile retained Production source
+        let reused = MirFamilyRun.compile retained Production edited
+        let freshExecutor = QueryExecutor(retained = true)
+        Assert.Empty(freshExecutor.Records())
+        let fresh = MirFamilyRun.compile freshExecutor Production edited
+        Assert.True(Result.isOk first.Body && Result.isOk reused.Body && Result.isOk fresh.Body)
+        Assert.Equal(1L, reused.Lowered)
+        Assert.Equal(3L, fresh.Lowered)
+        Assert.Equal<Map<string, int64>>(fresh.Work, reused.Work)
+        Assert.Equal(Pipeline.fingerprint (Helpers.get fresh.Body), Pipeline.fingerprint (Helpers.get reused.Body))
+        retained.Release()
+        freshExecutor.Release()
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``actual MirLowered missing source owners refuse without replay or retained products``() =
+        let source =
+            "module Main; func Read(value: i32): i32 { return value; } export func Main(): i32 { return Read(42); }"
+
+        let missing (program: HirProgram) =
+            { program with
+                SourceCoordinates = Map.empty }
+
+        let retained = QueryExecutor(retained = true)
+        let first = MirFamilyRun.compileWithHir missing retained Production source
+        let again = MirFamilyRun.compileWithHir missing retained Production source
+        let freshExecutor = QueryExecutor(retained = true)
+        let fresh = MirFamilyRun.compileWithHir missing freshExecutor Production source
+        Assert.True(Result.isOk first.Body && Result.isOk again.Body && Result.isOk fresh.Body)
+        Assert.Equal(2L, again.Lowered)
+        Assert.Equal(fresh.Lowered, again.Lowered)
+        Assert.Equal<Map<string, int64>>(fresh.Work, again.Work)
+        Assert.Equal(Pipeline.fingerprint (Helpers.get fresh.Body), Pipeline.fingerprint (Helpers.get again.Body))
+
+        Assert.DoesNotContain(
+            retained.Records(),
+            fun row -> row.Key.StartsWith("MirLowered:", StringComparison.Ordinal)
+        )
+
+        retained.Release()
+        freshExecutor.Release()
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``actual MirLowered recommits shifted source and HIR locals against new empty retained MIR``() =
+        let original =
+            "module Main; func Earlier(): i32 { return 0; } func Stay(): i32 { let kept = 42; return kept; } export func Main(): i32 { return Stay(); }"
+
+        let edited =
+            original.Replace("return 0;", "let first = 0; let second = 1; _ = first; _ = second; return 0;")
+
+        let retained = QueryExecutor(retained = true)
+        let first = MirFamilyRun.compile retained Production original
+        let reused = MirFamilyRun.compile retained Production edited
+        let freshExecutor = QueryExecutor(retained = true)
+        Assert.Equal(0L, freshExecutor.Statistics().CacheHits)
+        let fresh = MirFamilyRun.compile freshExecutor Production edited
+        Assert.True(Result.isOk first.Body && Result.isOk reused.Body && Result.isOk fresh.Body)
+        Assert.Equal(1L, reused.Lowered)
+        Assert.Equal(3L, fresh.Lowered)
+        Assert.Equal<Map<string, int64>>(fresh.Work, reused.Work)
+        Assert.Equal(Pipeline.fingerprint (Helpers.get fresh.Body), Pipeline.fingerprint (Helpers.get reused.Body))
+        Assert.Contains(retained.Records(), fun row -> row.Key.StartsWith("MirLowered:", StringComparison.Ordinal))
+        retained.Release()
+        freshExecutor.Release()
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``actual MirLowered rejects a changed HIR to MIR numbering relation``() =
+        let source =
+            "module Main; func Value(first: i32, second: i32): i32 { return first; } export func Main(): i32 { return Value(42, 0); }"
+
+        let swap (program: HirProgram) =
+            let target = program.Bodies |> List.find (fun body -> body.Name = "Value")
+            let first, second = target.Parameters[0].LocalId, target.Parameters[1].LocalId
+
+            let mapping =
+                { BoundRewrite.identity with
+                    Local =
+                        fun identity ->
+                            if identity = first then second
+                            elif identity = second then first
+                            else identity }
+
+            { program with
+                Bodies =
+                    program.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = target.FunctionId then
+                            HirIdentityRewrite.body mapping body
+                        else
+                            body) }
+
+        let retained = QueryExecutor(retained = true)
+        let first = MirFamilyRun.compile retained Production source
+        let reused = MirFamilyRun.compileWithHir swap retained Production source
+        let freshExecutor = QueryExecutor(retained = true)
+        let fresh = MirFamilyRun.compileWithHir swap freshExecutor Production source
+        Assert.True(Result.isOk first.Body && Result.isOk reused.Body && Result.isOk fresh.Body)
+        Assert.Equal(1L, reused.Lowered)
+        Assert.Equal<Map<string, int64>>(fresh.Work, reused.Work)
+        Assert.Equal(Pipeline.fingerprint (Helpers.get fresh.Body), Pipeline.fingerprint (Helpers.get reused.Body))
+        retained.Release()
+        freshExecutor.Release()
 
 [<Trait("Slice", "mir")>]
 type MirQueryFamilyTests() =
@@ -170,6 +324,38 @@ type MirQueryFamilyTests() =
         "module Main; "
         + leaf
         + " func Caller(value: i32): i32 { return Leaf(value); } func Other(value: i32): i32 { return value * 2; } export func Main(): i32 { return Caller(41) + Other(0); }"
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``actual lowered generic and closure graphs match fresh before further transforms``() =
+        let builtins, hir, seed = MirWorkCheck.seeded (useCleanup 13)
+
+        let fresh, freshWork =
+            MirWorkCheck.lowering MirWorkCheck.maximum 0L None builtins hir |> Helpers.get
+
+        let reused, reusedWork =
+            MirWorkCheck.lowering MirWorkCheck.maximum 0L seed builtins hir |> Helpers.get
+
+        let combined body =
+            let mutable functions = []
+
+            let observe (raw: UncheckedMir) =
+                functions <- raw.Functions @ (raw.FunctionTemplates |> List.map _.Function)
+                raw
+
+            Assert.Equal(Ok(), Pipeline.tryAdmitSemanticGenericUnchecked observe body)
+            functions
+
+        Assert.Equal(freshWork, reusedWork)
+        Assert.Equal(Pipeline.workTrace fresh, Pipeline.workTrace reused)
+        Assert.Equal(Pipeline.fingerprint fresh, Pipeline.fingerprint reused)
+        Assert.Equal(MirFacts.sharingDigest (combined fresh), MirFacts.sharingDigest (combined reused))
+
+        Assert.Equal(
+            Pipeline.fingerprint (Pipeline.instantiate fresh |> Helpers.get),
+            Pipeline.fingerprint (Pipeline.instantiate reused |> Helpers.get)
+        )
+
+        seed.Value.Release()
 
     [<Theory; Trait("Category", "MirFamily")>]
     [<InlineData("use-cleanup")>]
@@ -646,6 +832,13 @@ entry = \"src/main.buk\"
               rejected ] do
             let oneShot = QueryExecutor(measure = true)
             let retained = QueryExecutor(measure = true, retained = true)
+
+            let familiesOf queries =
+                (MirWork.ofExecutor queries CancellationToken.None "test" ignore ignore).Families
+
+            Assert.False((familiesOf oneShot).Retained)
+            Assert.True((familiesOf retained).Retained)
+            Assert.False((MirWork.unmetered ignore ignore).Families.Retained)
             let once, onceWork, onceCounts = MirFamilyRun.ready oneShot Production chain source
             let kept, keptWork, keptCounts = MirFamilyRun.ready retained Production chain source
 
@@ -739,3 +932,260 @@ entry = \"src/main.buk\"
         Assert.True(Result.isOk first.Body)
         let again = MirFamilyRun.compile retained Production source
         Assert.Equal<Map<string, int64>>(first.Work, again.Work)
+
+// The family adapter uses Query's existing validity, dependency and work owners. These
+// small captures test the forwarding boundary independently of incomplete stable MIR maps.
+[<Trait("Slice", "mir"); Trait("Category", "MirFamily")>]
+type MirFamilyValidityTests() =
+    let token = CancellationToken.None
+    let productName = "MirLowered:validity@test/body@input"
+
+    let workOf (queries: QueryExecutor) cancellation maximum =
+        MirWork.ofExecutor
+            queries
+            cancellation
+            "test"
+            (fun () -> queries.CheckWork(cancellation, "mir-work", maximum))
+            ignore
+
+    [<Fact>]
+    member _.``one-shot and unmetered families invoke no retained callbacks``() =
+        let queries = QueryExecutor()
+
+        for work in [ workOf queries token 10; MirWork.unmetered ignore ignore ] do
+            Assert.False work.Families.Retained
+
+            let value =
+                work.Families.Product(
+                    (fun () -> invalidOp "one-shot key preparation"),
+                    (fun () -> 42),
+                    (fun _ -> invalidOp "one-shot fingerprint preparation"),
+                    current = (fun _ -> invalidOp "one-shot validity preparation")
+                )
+
+            Assert.Equal(42, value)
+
+        Assert.Empty(queries.Records())
+        queries.Release()
+
+    [<Fact>]
+    member _.``family validity checks positive absent and unsupported reads before replay``() =
+        let queries = QueryExecutor(measure = true, retained = true)
+        let mutable environment = Map.ofList [ "value", 42 ]
+        let mutable owners = Set.ofList [ "value"; "optional" ]
+        let mutable computes = 0
+        let mutable validations = 0
+        let mutable scope = 0
+
+        let run () =
+            queries.BeginRequest()
+            scope <- scope + 1
+            let work = workOf queries token 10
+
+            let result =
+                queries.EvaluateOrRaise(
+                    QueryKey.create<int> ("validity-scope/" + string scope),
+                    token,
+                    (fun () ->
+                        work.Families.Product(
+                            (fun () -> productName),
+                            (fun () ->
+                                computes <- computes + 1
+                                work.Check()
+                                work.Check()
+
+                                let reads =
+                                    [ "value"; "optional" ]
+                                    |> List.map (fun key -> key, Map.tryFind key environment)
+
+                                if reads |> List.exists (fun (key, _) -> not (owners.Contains key)) then
+                                    work.Families.Count "identity-refused"
+                                    work.Families.MarkTransient()
+
+                                (reads |> List.sumBy (snd >> Option.defaultValue 0)), reads),
+                            StructuralFingerprint.ofValue,
+                            current =
+                                (fun (_, reads) ->
+                                    validations <- validations + 1
+
+                                    reads
+                                    |> List.forall (fun (key, value) ->
+                                        owners.Contains key && Map.tryFind key environment = value))
+                        )
+                        |> fst),
+                    StructuralFingerprint.ofValue,
+                    QueryAccounting.Internal,
+                    QueryTransience.Scope
+                )
+
+            Assert.Equal(2L, queries.Statistics().RequestWork["mir-work"])
+            queries.RetainCurrent()
+            result
+
+        Assert.Equal(42, run ())
+        Assert.Equal(1, computes)
+        Assert.Equal(0, validations)
+        Assert.Equal(42, run ())
+        Assert.Equal(1, computes)
+        Assert.True(validations > 0)
+
+        environment <- Map.add "optional" 3 environment
+        Assert.Equal(45, run ())
+        Assert.Equal(2, computes)
+
+        environment <- Map.remove "value" environment
+        Assert.Equal(3, run ())
+        Assert.Equal(3, computes)
+        Assert.Equal(3, run ())
+        Assert.Equal(3, computes)
+
+        owners <- Set.remove "optional" owners
+        Assert.Equal(3, run ())
+        Assert.Equal(4, computes)
+        Assert.Equal(None, queries.TryPeekCompleted(QueryKey.create<int * (string * int option) list> productName))
+        Assert.Contains(queries.Counters(), fun (name, count) -> name = "identity-refused" && count = 1L)
+
+        owners <- Set.add "optional" owners
+        Assert.Equal(3, run ())
+        Assert.Equal(5, computes)
+        Assert.Equal(3, run ())
+        Assert.Equal(5, computes)
+        queries.Release()
+
+    [<Fact>]
+    member _.``current forwarding preserves dependency invalidation cancellation exceptions and retry``() =
+        let queries = QueryExecutor(retained = true)
+        let dependency = QueryKey.create<int> "validity-dependency"
+        let mutable input = 42
+        let mutable computes = 0
+        let mutable raiseValidation = false
+        let mutable raiseCompute = false
+
+        let run cancellation =
+            queries.BeginRequest()
+            let work = workOf queries cancellation 10
+
+            work.Families.Product(
+                (fun () -> productName),
+                (fun () ->
+                    computes <- computes + 1
+
+                    if raiseCompute then
+                        invalidOp "private compute failure"
+
+                    queries.EvaluateOrRaise(
+                        dependency,
+                        cancellation,
+                        (fun () -> input),
+                        StructuralFingerprint.ofValue,
+                        QueryAccounting.Internal,
+                        QueryTransience.Propagate
+                    )),
+                StructuralFingerprint.ofValue,
+                current =
+                    (fun old ->
+                        if raiseValidation then
+                            invalidOp "private validity failure"
+
+                        old = input)
+            )
+
+        Assert.Equal(42, run token)
+        Assert.Contains("validity-dependency", queries.Dependencies(QueryKey.create<int> productName))
+        Assert.Equal(42, run token)
+        Assert.Equal(1, computes)
+
+        // Even an unchanged accepted value retains its original dependency edge.
+        queries.Invalidate dependency
+        Assert.Equal(42, run token)
+        Assert.Equal(2, computes)
+
+        raiseValidation <- true
+
+        let invalid =
+            Assert.Throws<InvalidOperationException>(fun () -> run token |> ignore)
+
+        Assert.Equal("private validity failure", invalid.Message)
+        raiseValidation <- false
+        Assert.Equal(42, run token)
+        Assert.Equal(2, computes)
+
+        use cancelled = new CancellationTokenSource()
+        cancelled.Cancel()
+
+        Assert.Throws<OperationCanceledException>(fun () -> run cancelled.Token |> ignore)
+        |> ignore
+
+        Assert.Equal(42, run token)
+        Assert.Equal(2, computes)
+
+        input <- 43
+        queries.Invalidate dependency
+        raiseCompute <- true
+        let failed = Assert.Throws<InvalidOperationException>(fun () -> run token |> ignore)
+        Assert.Equal("private compute failure", failed.Message)
+        raiseCompute <- false
+        Assert.Equal(43, run token)
+        Assert.Equal(4, computes)
+        queries.Release()
+
+    [<Fact>]
+    member _.``valid and refused products preserve the fresh capacity owner and partial work``() =
+        let limits =
+            { QueryLimits.defaults with
+                MaxMirWork = 2 }
+
+        let run (queries: QueryExecutor) prefix accept =
+            queries.BeginRequest()
+            let work = workOf queries token limits.MaxMirWork
+
+            let result: Result<int, QueryError<string>> =
+                queries.Evaluate(
+                    QueryKey.create<int> "validity-capacity-phase",
+                    token,
+                    (fun () ->
+                        for _ in 1..prefix do
+                            work.Check()
+
+                        work.Families.Product(
+                            (fun () -> productName),
+                            (fun () ->
+                                work.Check()
+                                work.Check()
+                                42),
+                            StructuralFingerprint.ofValue,
+                            current = (fun _ -> accept)
+                        )
+                        |> Ok),
+                    StructuralFingerprint.ofValue,
+                    QueryAccounting.Internal,
+                    QueryTransience.Scope,
+                    current = (fun _ -> false),
+                    ownsWork = true
+                )
+
+            result, queries.Statistics().RequestWork
+
+        let retained = QueryExecutor(limits, retained = true)
+        Assert.Equal<Result<int, QueryError<string>>>(Ok 42, fst (run retained 0 true))
+        let fresh = QueryExecutor limits
+        let expected, expectedWork = run fresh 1 true
+
+        match expected with
+        | Error(Capacity capacity) ->
+            Assert.Equal("validity-capacity-phase", capacity.Key)
+            Assert.Equal("mir-work", capacity.Limit)
+            Assert.Equal(2, capacity.Maximum)
+            Assert.Equal(3L, capacity.Observed)
+        | _ -> invalidOp "fixture did not cross MIR work"
+
+        Assert.Equal(3L, expectedWork["mir-work"])
+
+        for accepted in [ true; false ] do
+            let outcome, work = run retained 1 accepted
+            Assert.Equal(expected, outcome)
+            Assert.Equal<Map<string, int64>>(expectedWork, work)
+            Assert.Equal<Result<int, QueryError<string>>>(Ok 42, fst (run retained 0 true))
+
+        retained.Release()
+        fresh.Release()

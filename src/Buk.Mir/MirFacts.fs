@@ -3,6 +3,8 @@
 // What it does:
 // Shares raw block catalogs, point graphs, dominance and ordered source observations;
 // derives header-local storage activations and current type/call observations separately.
+// Owns the deterministic complete function/closure value-sharing fingerprint consumed by
+// flow verification and retained identity translation.
 // Why and how:
 // Value and type queries share immutable catalogs. Exact conformance-list references share only ordered index facts through weak keys; matching, crossing and normalization scratch retain each invocation's lifetime.
 // Exact ordered block-list references share only pure CFG products through weak keys.
@@ -893,6 +895,38 @@ module internal MirFacts =
                   yield! MirInstruction.argumentWindow instruction |> Option.bind snd |> Option.toList
 
               yield! MirTerminator.blockValues block.Terminator ]
+
+    // Number first value visits and later aliases in actual deterministic root order. This
+    // binds the reference-based facts consumed by verification and retained translation.
+    let sharingDigest (functions: MirFunction list) =
+        let seen = Dictionary<MirValue, int>(HashIdentity.Reference)
+        let order = ResizeArray<int>()
+        let pending = Stack<MirValue>()
+
+        let visit (value: MirValue) =
+            pending.Push value
+
+            while pending.Count > 0 do
+                let value = pending.Pop()
+
+                match seen.TryGetValue value with
+                | true, index -> order.Add index
+                | false, _ ->
+                    seen.Add(value, seen.Count)
+                    order.Add -1
+
+                    for child in List.rev (MirValue.children value) do
+                        pending.Push child
+
+        for function' in functions do
+            order.Add -2
+            functionValues function' |> List.iter visit
+
+        order
+        |> Seq.map string
+        |> String.concat ","
+        |> ContentHash.ofString
+        |> ContentHash.value
 
     /// The closures a function creates (its closed thunks' targets, sorted): the rows a reading
     /// of its body may walk whole (BorrowRecovery reads their bodies), so the family keys of
