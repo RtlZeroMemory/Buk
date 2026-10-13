@@ -14,11 +14,11 @@ bytes, package members, routes and normalization. No compiler verdict changes.
 
 | Assignment | Current disposition | Evidence / remaining obligation |
 | --- | --- | --- |
-| CM06 SEM202/349/351/354/356/410 | Nine deterministic capture tests passed provisionally; 27 inspected before-images installed | [L4 capture](evidence/l4/capture.json) retains complete cascades, order, ranges, labels/advice and DTO label loss; checked comparison/drift qualification pending |
-| CM07 C28 probes | Nine original fixtures failed syntax; reserved identifiers corrected coherently | Original failures retained; no current borrow classification. Repaired native/rejection execution pending; safe rejection remains census-open |
+| CM06 SEM202/349/351/354/356/410 | Nine deterministic captures and nine checked comparisons passed provisionally; seven deliberate drift mutations and full-package input integrity passed | [L4 capture](evidence/l4/capture.json) and [L7 comparison](evidence/l7/comparison.json) retain complete cascades, order, ranges, labels/advice and DTO label loss; tests cannot update the 27 inspected tracked files |
+| CM07 C28 probes | Six native 42 acceptances, two exact SEM202 rejections, one earlier SEM123 binding rejection | [Safety/twin matrix](probes.md), [original L7](evidence/l7/comparison.json), [one-case recheck](evidence/l7-delta/result.json); intended unsafe borrow-backedge reach remains unresolved because SEM123 pre-empts it |
 | CM08 BA13 | Constant-index native 42 and runtime-index SEM168 assertion passed provisionally | [L4 capture](evidence/l4/capture.json); runtime indices keep may-Panic; INT publishes only the bounded effect-table rule with final evidence |
 | CM09 EDGE-RECLAIM | Both exact aggregate native 42/storage-balance shapes passed provisionally | [L4 capture](evidence/l4/capture.json); remove only disproven aggregate-leak blocker through INT |
-| CM10 MS003 | Failed own S3 gap and three authentic later receipts/TRXs retained | [Original envelopes](evidence/historical-receipts.json); integrity tests pending. No retroactive replacement or current receipt clearance |
+| CM10 MS003 | Failed own S3 gap and three authentic later receipts/TRXs retained; three integrity tests passed provisionally | [Original envelopes](evidence/historical-receipts.json), [L7](evidence/l7/comparison.json). No retroactive replacement or current receipt clearance |
 | CM11 EL1 / liveness | Seven existing CallableIdentity tests passed provisionally | [L4 capture](evidence/l4/capture.json); completed-reading scope only, missing rule 3 retains spelling identity; no general path/presence-correlation claim |
 | CM12 Reclaimed | Private three-option draft supplied to INT | Conservative narrow schema recommendation; production remains current; explicit owner ratification required |
 | CM13 partial-owner remainder | Private three-option draft supplied to INT | Obligation-free field-wise remainder only; existing whole-owner rule remains current; explicit owner ratification required |
@@ -46,3 +46,20 @@ JSON receiver, and the second on ambiguous chained JSON-node index syntax.
 Both owning fixture expressions were corrected before the third ordinary build
 passed with zero warnings/errors. Format/build attempts are retained alongside
 the original focus result. No explicit Full build or performance claim was made.
+
+L7's bounded selection at `adf014e8fb251ad3aa7e61cb5a1daea33fd31937`, tree
+`cb0a1d2a13ffb458b02799feaf8fea69862b06da`, executed 29/28 passed/1 failed,
+zero skipped. The sole mismatch was a bootstrap SEM202 expectation against the
+actual earlier SEM123. The exact observed SEM123 @13:5 header and complete
+negative route capture passed a one-case recheck at
+`fde60248f5d27445511193b4c2e1b8f1e15b83f1`, tree
+`25a6c6bb22cb2a02c6b67ca935317cb750f72d2d`: 1/1 passed, zero failed/skipped.
+No previous successful selection was repeated. The new test assembly hash is
+bound only to that later recheck; older evidence retains its original images.
+
+The original L7 global wrapper misnamed the `bukc.exe` client hash as its CLI
+apphost. It remains unchanged and nonqualifying for CLI. All nine authentic
+comparison request records separately pin the real selected `bukc-host.exe`,
+loaded IL/ReadyToRun compiler, test/driver, Production policy and source tree
+before/after. The one-case recheck correctly distinguishes client and host.
+Final integration still replays affected evidence after the performance landing.

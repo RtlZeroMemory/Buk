@@ -1,16 +1,6 @@
 {
   "phase": "provisional",
   "publicationOwner": "INT",
-  "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
-  "evidenceSha256": "774c1c3bd6fbec24d4838ededca55b8e2422e1bacb3508da81f5dca5d46d84c0",
-  "sourceCommit": "3bfc1db32000b9453225371cc53ba581c7166a95",
-  "tree": "1418ec93c202654fd0dc688338a47370c8d59773",
-  "selectionCounts": {
-    "attempted": 29,
-    "passed": 20,
-    "failed": 9,
-    "skipped": 0
-  },
   "claims": [
     {
       "id": "contracts.diagnostic-determinism",
@@ -72,12 +62,90 @@
         "contracts-l4-source-free",
         "contracts-l4-raw-contract"
       ]
+    },
+    {
+      "id": "contracts.checked-diagnostic-qualification",
+      "scope": "Nine complete checked comparisons, seven deliberate drift mutations and all package-member input hashes",
+      "testNames": [
+        "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-access\", family: \"SEM356\", relative: \"tests/corpus/fail/borrow-fix-g2b1/generic-member-e\"···, sourceHash: \"de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"message\")",
+        "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"notes\")",
+        "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-multi-member\", family: \"SEM356\", relative: \"tests/corpus/fail/borrow-baseline/multi-member-wit\"···, sourceHash: \"59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem410\", family: \"SEM410\", relative: \"tests/corpus/fail/opaque-admission/mixed-explicit-\"···, sourceHash: \"24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd1\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem354\", family: \"SEM354\", relative: \"tests/corpus/fail/box-element-access/temporary-out\"···, sourceHash: \"3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b5299\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.diagnostic input identities include every package member",
+        "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"label\")",
+        "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"order\")",
+        "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"severity\")",
+        "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem349\", family: \"SEM349\", relative: \"tests/corpus/fail/memory-safety/await-nested-gener\"···, sourceHash: \"3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae7709\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"range\")",
+        "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem351\", family: \"SEM351\", relative: \"tests/corpus/fail/memory-safety/take-transfer-loca\"···, sourceHash: \"869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"related\")",
+        "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-retains\", family: \"SEM356\", relative: \"tests/corpus/fail/memory-safety/carried-loan-confo\"···, sourceHash: \"2685e8c206fb636e76571baa1089efa3673e23fffcffa23630\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem202\", family: \"SEM202\", relative: \"tests/corpus/fail/borrow-fix-g2b1/default-result-c\"···, sourceHash: \"e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356\", family: \"SEM356\", relative: \"tests/corpus/fail/relations/forwarded-relation-und\"···, sourceHash: \"5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabb\"···)"
+      ],
+      "anchorRefs": [
+        "contracts-l7-cli-source",
+        "contracts-l7-service-source",
+        "contracts-l7-raw-contract"
+      ]
+    },
+    {
+      "id": "contracts.C28",
+      "scope": "Six exact native42 acceptances, two exact SEM202 source rejections and one earlier binding SEM123 rejection; no borrow-backedge reach or general correlation claim",
+      "testNames": [
+        "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-disjoint.\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-ended.buk\")",
+        "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/conditional-reborrow-live.buk\")",
+        "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/conditional-reborrow-loop-car\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-loop-ende\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-found.buk\")",
+        "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/get-or-insert-live-view-write\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-missing.buk\")",
+        "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-option-join.buk\")"
+      ],
+      "anchorRefs": [
+        "contracts-l7-native",
+        "contracts-l7-service-source",
+        "contracts-l7-delta-service-source",
+        "contracts-l7-delta-cli-source"
+      ]
+    },
+    {
+      "id": "contracts.historical-artifact-integrity",
+      "scope": "Archive/raw byte hashes, original receipt-bound TRX counts/native rows only; no current receipt clearance",
+      "testNames": [
+        "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-products-001\")",
+        "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-verify-001\")",
+        "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-identity-001\")"
+      ],
+      "anchorRefs": [
+        "contracts-l7-raw-contract"
+      ]
     }
   ],
   "limitations": [
-    "Mixed selection failed nine invalid C28 fixtures; no C28 borrow verdict claimed.",
-    "Provisional passed rows are not final qualifying clearance.",
+    "L4 nine invalid fixture failures and L7 one bootstrap expectation mismatch are retained as original failures.",
+    "Every passed row and one-case recheck retains its exact original source/tree/test images, without repinning.",
+    "C28 loop-carried is rejected earlier by binding SEM123; intended borrow-backedge reach stays unresolved.",
+    "Two unchanged SEM202 C28 cases have prior strict ID/count evidence; newly registered full-route capture awaits final integration affected run.",
+    "Provisional member evidence is not final qualifying clearance.",
     "Canonical evidenceClaims and lane/nextGoal edits require INT post-performance admission.",
-    "Historical receipt hashes/ancestry supplement historical MS003 only; its original failed S3 remains failed."
-  ]
+    "Historical receipt hashes/ancestry supplement historical MS003 only; its original failed S3 remains failed and raw bytes unavailable."
+  ],
+  "historicalInitialCapture": {
+    "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+    "evidenceSha256": "774c1c3bd6fbec24d4838ededca55b8e2422e1bacb3508da81f5dca5d46d84c0",
+    "sourceCommit": "3bfc1db32000b9453225371cc53ba581c7166a95",
+    "tree": "1418ec93c202654fd0dc688338a47370c8d59773",
+    "selectionCounts": {
+      "attempted": 29,
+      "passed": 20,
+      "failed": 9,
+      "skipped": 0
+    }
+  },
+  "evidenceAnchorContract": "roadmap/assessments/borrow-baseline-contracts-001/consumer-records.json",
+  "executionSeparation": "Each claim binds its named anchor original source/tree/image/command/route/count tuple. Different executions are not repinned or combined into a fictitious passing selection."
 }

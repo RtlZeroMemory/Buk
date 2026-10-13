@@ -205,6 +205,252 @@
       "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
       "identityEvidenceSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
       "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source."
+    },
+    {
+      "id": "contracts-l7-cli-source",
+      "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+      "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+      "compilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "routeDetail": "CLI selected bukc-host.exe / ReadyToRun compiler",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+      "evidenceSha256": "9e30a081f6c77ce06c1c1fb2510bff5e4f682f3bfa1e6d8784a6b0f8ca79a367",
+      "resultCounts": {
+        "attempted": 29,
+        "passed": 28,
+        "failed": 1
+      },
+      "identityBefore": {
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "compilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "verificationPolicy": "Production",
+        "route": "source"
+      },
+      "identityAfter": {
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "compilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "verificationPolicy": "Production",
+        "route": "source"
+      },
+      "selectedCliHostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+      "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
+      "identityEvidenceSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
+      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required."
+    },
+    {
+      "id": "contracts-l7-service-source",
+      "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+      "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+      "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "routeDetail": "in-process loaded compiler",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+      "evidenceSha256": "9e30a081f6c77ce06c1c1fb2510bff5e4f682f3bfa1e6d8784a6b0f8ca79a367",
+      "resultCounts": {
+        "attempted": 29,
+        "passed": 28,
+        "failed": 1
+      },
+      "identityBefore": {
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "verificationPolicy": "Production",
+        "route": "source"
+      },
+      "identityAfter": {
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "verificationPolicy": "Production",
+        "route": "source"
+      },
+      "selectedCliHostSha256": null,
+      "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
+      "identityEvidenceSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
+      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required."
+    },
+    {
+      "id": "contracts-l7-native",
+      "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+      "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+      "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "native",
+      "routeDetail": "in-process loaded compiler",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+      "evidenceSha256": "9e30a081f6c77ce06c1c1fb2510bff5e4f682f3bfa1e6d8784a6b0f8ca79a367",
+      "resultCounts": {
+        "attempted": 29,
+        "passed": 28,
+        "failed": 1
+      },
+      "identityBefore": {
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "verificationPolicy": "Production",
+        "route": "native"
+      },
+      "identityAfter": {
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "verificationPolicy": "Production",
+        "route": "native"
+      },
+      "selectedCliHostSha256": null,
+      "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
+      "identityEvidenceSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
+      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required."
+    },
+    {
+      "id": "contracts-l7-raw-contract",
+      "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+      "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+      "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "routeDetail": "in-process loaded compiler",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+      "evidenceSha256": "9e30a081f6c77ce06c1c1fb2510bff5e4f682f3bfa1e6d8784a6b0f8ca79a367",
+      "resultCounts": {
+        "attempted": 29,
+        "passed": 28,
+        "failed": 1
+      },
+      "identityBefore": {
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "verificationPolicy": "Production",
+        "route": "raw-contract"
+      },
+      "identityAfter": {
+        "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+        "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "verificationPolicy": "Production",
+        "route": "raw-contract"
+      },
+      "selectedCliHostSha256": null,
+      "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
+      "identityEvidenceSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
+      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required."
+    },
+    {
+      "id": "contracts-l7-delta-cli-source",
+      "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+      "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+      "compilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "routeDetail": "CLI selected bukc-host.exe / ReadyToRun compiler",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~C28 source probes&DisplayName~conditional-reborrow-loop-car\"",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/focus.trx",
+      "evidenceSha256": "3d778fe87ff915d1252d7d6d7bc8cfbd6f9186bdde943b3db8582eb4900f49cc",
+      "resultCounts": {
+        "attempted": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "identityBefore": {
+        "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+        "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+        "compilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "verificationPolicy": "Production",
+        "route": "source"
+      },
+      "identityAfter": {
+        "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+        "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+        "compilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "verificationPolicy": "Production",
+        "route": "source"
+      },
+      "selectedCliHostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+      "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/result.json",
+      "identityEvidenceSha256": "f72bc8f4f23245bc15ce883f80964de14735400e92e07d3da7c412f71265bbea",
+      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required."
+    },
+    {
+      "id": "contracts-l7-delta-service-source",
+      "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+      "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+      "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "routeDetail": "in-process loaded compiler",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~C28 source probes&DisplayName~conditional-reborrow-loop-car\"",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/focus.trx",
+      "evidenceSha256": "3d778fe87ff915d1252d7d6d7bc8cfbd6f9186bdde943b3db8582eb4900f49cc",
+      "resultCounts": {
+        "attempted": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "identityBefore": {
+        "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+        "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "verificationPolicy": "Production",
+        "route": "source"
+      },
+      "identityAfter": {
+        "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+        "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+        "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "verificationPolicy": "Production",
+        "route": "source"
+      },
+      "selectedCliHostSha256": null,
+      "identityEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/result.json",
+      "identityEvidenceSha256": "f72bc8f4f23245bc15ce883f80964de14735400e92e07d3da7c412f71265bbea",
+      "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required."
     }
   ],
   "diagnosticCaptures": [
@@ -246,7 +492,17 @@
         }
       ],
       "captureKind": "two fresh packages and one retained package, three complete actual routes",
-      "qualification": "deterministic capture passed; comparison and deliberate drift pending"
+      "qualification": "Deterministic capture and checked complete comparison passed at their original tuples; seven drift mutations and package-input integrity passed. Final refresh pending.",
+      "comparison": {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem202\", family: \"SEM202\", relative: \"tests/corpus/fail/borrow-fix-g2b1/default-result-c\"···, sourceHash: \"e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe\"···)",
+        "outcome": "Passed",
+        "anchorRefs": [
+          "contracts-l7-cli-source",
+          "contracts-l7-service-source"
+        ],
+        "identityRecordPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/identity-before.json",
+        "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem202/identity-after.json"
+      }
     },
     {
       "id": "sem349",
@@ -286,7 +542,17 @@
         }
       ],
       "captureKind": "two fresh packages and one retained package, three complete actual routes",
-      "qualification": "deterministic capture passed; comparison and deliberate drift pending"
+      "qualification": "Deterministic capture and checked complete comparison passed at their original tuples; seven drift mutations and package-input integrity passed. Final refresh pending.",
+      "comparison": {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem349\", family: \"SEM349\", relative: \"tests/corpus/fail/memory-safety/await-nested-gener\"···, sourceHash: \"3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae7709\"···)",
+        "outcome": "Passed",
+        "anchorRefs": [
+          "contracts-l7-cli-source",
+          "contracts-l7-service-source"
+        ],
+        "identityRecordPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/identity-before.json",
+        "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem349/identity-after.json"
+      }
     },
     {
       "id": "sem351",
@@ -326,7 +592,17 @@
         }
       ],
       "captureKind": "two fresh packages and one retained package, three complete actual routes",
-      "qualification": "deterministic capture passed; comparison and deliberate drift pending"
+      "qualification": "Deterministic capture and checked complete comparison passed at their original tuples; seven drift mutations and package-input integrity passed. Final refresh pending.",
+      "comparison": {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem351\", family: \"SEM351\", relative: \"tests/corpus/fail/memory-safety/take-transfer-loca\"···, sourceHash: \"869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c\"···)",
+        "outcome": "Passed",
+        "anchorRefs": [
+          "contracts-l7-cli-source",
+          "contracts-l7-service-source"
+        ],
+        "identityRecordPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/identity-before.json",
+        "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem351/identity-after.json"
+      }
     },
     {
       "id": "sem354",
@@ -368,7 +644,17 @@
         }
       ],
       "captureKind": "two fresh packages and one retained package, three complete actual routes",
-      "qualification": "deterministic capture passed; comparison and deliberate drift pending"
+      "qualification": "Deterministic capture and checked complete comparison passed at their original tuples; seven drift mutations and package-input integrity passed. Final refresh pending.",
+      "comparison": {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem354\", family: \"SEM354\", relative: \"tests/corpus/fail/box-element-access/temporary-out\"···, sourceHash: \"3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b5299\"···)",
+        "outcome": "Passed",
+        "anchorRefs": [
+          "contracts-l7-cli-source",
+          "contracts-l7-service-source"
+        ],
+        "identityRecordPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/identity-before.json",
+        "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem354/identity-after.json"
+      }
     },
     {
       "id": "sem356",
@@ -408,7 +694,17 @@
         }
       ],
       "captureKind": "two fresh packages and one retained package, three complete actual routes",
-      "qualification": "deterministic capture passed; comparison and deliberate drift pending"
+      "qualification": "Deterministic capture and checked complete comparison passed at their original tuples; seven drift mutations and package-input integrity passed. Final refresh pending.",
+      "comparison": {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356\", family: \"SEM356\", relative: \"tests/corpus/fail/relations/forwarded-relation-und\"···, sourceHash: \"5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabb\"···)",
+        "outcome": "Passed",
+        "anchorRefs": [
+          "contracts-l7-cli-source",
+          "contracts-l7-service-source"
+        ],
+        "identityRecordPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/identity-before.json",
+        "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356/identity-after.json"
+      }
     },
     {
       "id": "sem356-retains",
@@ -448,7 +744,17 @@
         }
       ],
       "captureKind": "two fresh packages and one retained package, three complete actual routes",
-      "qualification": "deterministic capture passed; comparison and deliberate drift pending"
+      "qualification": "Deterministic capture and checked complete comparison passed at their original tuples; seven drift mutations and package-input integrity passed. Final refresh pending.",
+      "comparison": {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-retains\", family: \"SEM356\", relative: \"tests/corpus/fail/memory-safety/carried-loan-confo\"···, sourceHash: \"2685e8c206fb636e76571baa1089efa3673e23fffcffa23630\"···)",
+        "outcome": "Passed",
+        "anchorRefs": [
+          "contracts-l7-cli-source",
+          "contracts-l7-service-source"
+        ],
+        "identityRecordPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/identity-before.json",
+        "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-retains/identity-after.json"
+      }
     },
     {
       "id": "sem356-access",
@@ -488,7 +794,17 @@
         }
       ],
       "captureKind": "two fresh packages and one retained package, three complete actual routes",
-      "qualification": "deterministic capture passed; comparison and deliberate drift pending"
+      "qualification": "Deterministic capture and checked complete comparison passed at their original tuples; seven drift mutations and package-input integrity passed. Final refresh pending.",
+      "comparison": {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-access\", family: \"SEM356\", relative: \"tests/corpus/fail/borrow-fix-g2b1/generic-member-e\"···, sourceHash: \"de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02\"···)",
+        "outcome": "Passed",
+        "anchorRefs": [
+          "contracts-l7-cli-source",
+          "contracts-l7-service-source"
+        ],
+        "identityRecordPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/identity-before.json",
+        "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-access/identity-after.json"
+      }
     },
     {
       "id": "sem410",
@@ -528,7 +844,17 @@
         }
       ],
       "captureKind": "two fresh packages and one retained package, three complete actual routes",
-      "qualification": "deterministic capture passed; comparison and deliberate drift pending"
+      "qualification": "Deterministic capture and checked complete comparison passed at their original tuples; seven drift mutations and package-input integrity passed. Final refresh pending.",
+      "comparison": {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem410\", family: \"SEM410\", relative: \"tests/corpus/fail/opaque-admission/mixed-explicit-\"···, sourceHash: \"24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd1\"···)",
+        "outcome": "Passed",
+        "anchorRefs": [
+          "contracts-l7-cli-source",
+          "contracts-l7-service-source"
+        ],
+        "identityRecordPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/identity-before.json",
+        "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem410/identity-after.json"
+      }
     },
     {
       "id": "sem356-multi-member",
@@ -576,7 +902,17 @@
         }
       ],
       "captureKind": "two fresh packages and one retained package, three complete actual routes",
-      "qualification": "deterministic capture passed; comparison and deliberate drift pending"
+      "qualification": "Deterministic capture and checked complete comparison passed at their original tuples; seven drift mutations and package-input integrity passed. Final refresh pending.",
+      "comparison": {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-multi-member\", family: \"SEM356\", relative: \"tests/corpus/fail/borrow-baseline/multi-member-wit\"···, sourceHash: \"59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1\"···)",
+        "outcome": "Passed",
+        "anchorRefs": [
+          "contracts-l7-cli-source",
+          "contracts-l7-service-source"
+        ],
+        "identityRecordPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/identity-before.json",
+        "identityAfterPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/sem356-multi-member/identity-after.json"
+      }
     }
   ],
   "truthProbes": [
@@ -588,7 +924,7 @@
       "anchorRef": "contracts-l4-native",
       "compilerOutcome": "accepted",
       "nativeExitCode": 42,
-      "diagnosticIds": null,
+      "diagnosticIds": [],
       "claimBoundary": "Only compile-time constant [0,N) checked fixed-array indexing is panic-free."
     },
     {
@@ -599,7 +935,7 @@
       "anchorRef": "contracts-l4-native",
       "compilerOutcome": "accepted",
       "nativeExitCode": 42,
-      "diagnosticIds": null,
+      "diagnosticIds": [],
       "claimBoundary": "Only this aggregate StorageReclaim shape and its storage-balance trap/native 42."
     },
     {
@@ -610,7 +946,7 @@
       "anchorRef": "contracts-l4-native",
       "compilerOutcome": "accepted",
       "nativeExitCode": 42,
-      "diagnosticIds": null,
+      "diagnosticIds": [],
       "claimBoundary": "Only this aggregate StorageReclaim shape and its storage-balance trap/native 42."
     },
     {
@@ -621,7 +957,9 @@
       "anchorRef": "contracts-l4-service-source",
       "compilerOutcome": "rejected",
       "nativeExitCode": null,
-      "diagnosticIds": "SEM168",
+      "diagnosticIds": [
+        "SEM168"
+      ],
       "claimBoundary": "Runtime indexing retains may-Panic/SEM168."
     }
   ],
@@ -709,93 +1047,451 @@
     {
       "path": "tests/corpus/run/borrow-baseline/conditional-reborrow-disjoint.buk",
       "sourceSha256": "ca443f0a5199e475d0436c8f76ff070e1d7f0978c22cb71f812764fa8c905eaf",
-      "disposition": "pending-valid-source-execution",
-      "headerAuthority": "bootstrap intended hypothesis until valid-source execution",
+      "disposition": "accepted-native42",
+      "headerAuthority": "Observed exact current corpus expectation, not a compiler behavior change",
       "classificationArgumentPath": "roadmap/assessments/borrow-baseline-contracts-001/probes.md",
-      "observations": [],
-      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx"
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "opening loan, field-sensitive places and non-lexical liveness rules",
+        "text": "This exact source executes native42 under the named safety/unsafe-twin argument in probes.md; no general correlation claim."
+      },
+      "observations": [
+        {
+          "phase": "provisional",
+          "anchorId": "contracts-l7-native",
+          "caseId": "contracts/C28/conditional-reborrow-disjoint",
+          "inputSha256": "ca443f0a5199e475d0436c8f76ff070e1d7f0978c22cb71f812764fa8c905eaf",
+          "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+          "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+          "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+          "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "verificationPolicy": "Production",
+          "route": "native",
+          "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+          "outcome": "accepted",
+          "diagnosticIds": [],
+          "stage": null,
+          "exitCode": 42,
+          "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+          "classificationArgument": "This exact source executes native42 under the named safety/unsafe-twin argument in probes.md; no general correlation claim.",
+          "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-disjoint.\"···)"
+        }
+      ],
+      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "openGaps": [
+        "post-performance refresh"
+      ],
+      "fullDiagnosticCapturePath": null,
+      "unsafeTwinRefs": [
+        "contracts/C28/conditional-reborrow-live"
+      ]
     },
     {
       "path": "tests/corpus/run/borrow-baseline/conditional-reborrow-ended.buk",
       "sourceSha256": "d85b4ce5a95d96701f6de0f5a63b66376a27adc8d633dd319f3f1e9a9cd8094f",
-      "disposition": "pending-valid-source-execution",
-      "headerAuthority": "bootstrap intended hypothesis until valid-source execution",
+      "disposition": "accepted-native42",
+      "headerAuthority": "Observed exact current corpus expectation, not a compiler behavior change",
       "classificationArgumentPath": "roadmap/assessments/borrow-baseline-contracts-001/probes.md",
-      "observations": [],
-      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx"
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "opening loan, field-sensitive places and non-lexical liveness rules",
+        "text": "This exact source executes native42 under the named safety/unsafe-twin argument in probes.md; no general correlation claim."
+      },
+      "observations": [
+        {
+          "phase": "provisional",
+          "anchorId": "contracts-l7-native",
+          "caseId": "contracts/C28/conditional-reborrow-ended",
+          "inputSha256": "d85b4ce5a95d96701f6de0f5a63b66376a27adc8d633dd319f3f1e9a9cd8094f",
+          "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+          "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+          "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+          "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "verificationPolicy": "Production",
+          "route": "native",
+          "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+          "outcome": "accepted",
+          "diagnosticIds": [],
+          "stage": null,
+          "exitCode": 42,
+          "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+          "classificationArgument": "This exact source executes native42 under the named safety/unsafe-twin argument in probes.md; no general correlation claim.",
+          "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-ended.buk\")"
+        }
+      ],
+      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "openGaps": [
+        "post-performance refresh"
+      ],
+      "fullDiagnosticCapturePath": null,
+      "unsafeTwinRefs": [
+        "contracts/C28/conditional-reborrow-live"
+      ]
     },
     {
       "path": "tests/corpus/fail/borrow-baseline/conditional-reborrow-live.buk",
       "sourceSha256": "0af7aedba0cbff6ed19ca70f99979cc7a63cf1457211141a07ca039f07f3ba0a",
-      "disposition": "pending-valid-source-execution",
-      "headerAuthority": "bootstrap intended hypothesis until valid-source execution",
+      "disposition": "rejected-SEM202",
+      "headerAuthority": "Observed exact current corpus expectation, not a compiler behavior change",
       "classificationArgumentPath": "roadmap/assessments/borrow-baseline-contracts-001/probes.md",
-      "observations": [],
-      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx"
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "opening loan, field-sensitive places and non-lexical liveness rules",
+        "text": "Strict Corpus.compareErrors observed exactly one SEM202 for this overlapping live-child/root-write source. The ended/disjoint safe siblings passed native42."
+      },
+      "observations": [
+        {
+          "phase": "provisional",
+          "anchorId": "contracts-l7-service-source",
+          "caseId": "contracts/C28/conditional-reborrow-live",
+          "inputSha256": "0af7aedba0cbff6ed19ca70f99979cc7a63cf1457211141a07ca039f07f3ba0a",
+          "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+          "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+          "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+          "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "verificationPolicy": "Production",
+          "route": "source",
+          "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM202"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+          "classificationArgument": "Strict Corpus.compareErrors observed exactly one SEM202 for this overlapping live-child/root-write source. The ended/disjoint safe siblings passed native42.",
+          "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/conditional-reborrow-live.buk\")"
+        }
+      ],
+      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "openGaps": [
+        "Supplemental complete CLI/service capture newly registered but not repeated for this unchanged passed case; final affected integration will execute it",
+        "post-performance refresh"
+      ],
+      "fullDiagnosticCapturePath": null,
+      "unsafeTwinRefs": []
     },
     {
       "path": "tests/corpus/fail/borrow-baseline/conditional-reborrow-loop-carried.buk",
-      "sourceSha256": "b68ddd62590f502b7d0d54b312afe12ca4412989ea0cbd7b90ff54c8c8068644",
-      "disposition": "pending-valid-source-execution",
-      "headerAuthority": "bootstrap intended hypothesis until valid-source execution",
+      "sourceSha256": "ace2f05d25a7203e191debabd5de2ad04c7058846ca9ee8a4d75635fde5c4cf9",
+      "disposition": "rejected-SEM123-earlier-binding-gate",
+      "headerAuthority": "Observed exact current corpus expectation, not a compiler behavior change",
       "classificationArgumentPath": "roadmap/assessments/borrow-baseline-contracts-001/probes.md",
-      "observations": [],
-      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx"
+      "contractArgument": {
+        "path": "language/ownership.md",
+        "section": "opening move and loop rules",
+        "text": "The second-iteration moving match retires outer held without restoration on a loop continuation. SEM123 binding rejects before borrow-backedge reach. The safe ended sibling returns from that path and passed native42. The intended borrow-backedge conflict remains unreached."
+      },
+      "observations": [
+        {
+          "phase": "provisional",
+          "anchorId": "contracts-l7-delta-service-source",
+          "caseId": "contracts/C28/conditional-reborrow-loop-carried",
+          "inputSha256": "ace2f05d25a7203e191debabd5de2ad04c7058846ca9ee8a4d75635fde5c4cf9",
+          "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+          "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+          "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+          "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "verificationPolicy": "Production",
+          "route": "source",
+          "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~C28 source probes&DisplayName~conditional-reborrow-loop-car\"",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM123"
+          ],
+          "stage": "binding",
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/focus.trx",
+          "classificationArgument": "The second-iteration moving match retires outer held without restoration on a loop continuation. SEM123 binding rejects before borrow-backedge reach. The safe ended sibling returns from that path and passed native42. The intended borrow-backedge conflict remains unreached.",
+          "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/conditional-reborrow-loop-car\"···)"
+        }
+      ],
+      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "openGaps": [
+        "Intended unsafe borrow-backedge reach unresolved: SEM123 pre-empts borrow checking",
+        "post-performance refresh"
+      ],
+      "fullDiagnosticCapturePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/cli.json",
+      "unsafeTwinRefs": []
     },
     {
       "path": "tests/corpus/run/borrow-baseline/conditional-reborrow-loop-ended.buk",
       "sourceSha256": "d4f230884821994c88425de8ed4838c7ecafdb34f967ac8b57e479bdce599adf",
-      "disposition": "pending-valid-source-execution",
-      "headerAuthority": "bootstrap intended hypothesis until valid-source execution",
+      "disposition": "accepted-native42",
+      "headerAuthority": "Observed exact current corpus expectation, not a compiler behavior change",
       "classificationArgumentPath": "roadmap/assessments/borrow-baseline-contracts-001/probes.md",
-      "observations": [],
-      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx"
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "opening loan, field-sensitive places and non-lexical liveness rules",
+        "text": "This exact source executes native42 under the named safety/unsafe-twin argument in probes.md; no general correlation claim."
+      },
+      "observations": [
+        {
+          "phase": "provisional",
+          "anchorId": "contracts-l7-native",
+          "caseId": "contracts/C28/conditional-reborrow-loop-ended",
+          "inputSha256": "d4f230884821994c88425de8ed4838c7ecafdb34f967ac8b57e479bdce599adf",
+          "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+          "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+          "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+          "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "verificationPolicy": "Production",
+          "route": "native",
+          "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+          "outcome": "accepted",
+          "diagnosticIds": [],
+          "stage": null,
+          "exitCode": 42,
+          "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+          "classificationArgument": "This exact source executes native42 under the named safety/unsafe-twin argument in probes.md; no general correlation claim.",
+          "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-loop-ende\"···)"
+        }
+      ],
+      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "openGaps": [
+        "post-performance refresh"
+      ],
+      "fullDiagnosticCapturePath": null,
+      "unsafeTwinRefs": [
+        "contracts/C28/conditional-reborrow-loop-carried"
+      ]
     },
     {
       "path": "tests/corpus/run/borrow-baseline/get-or-insert-found.buk",
       "sourceSha256": "79c2fc7035beb0225054da4c885e2f69da686a833cacb67339182c6419a20418",
-      "disposition": "pending-valid-source-execution",
-      "headerAuthority": "bootstrap intended hypothesis until valid-source execution",
+      "disposition": "accepted-native42",
+      "headerAuthority": "Observed exact current corpus expectation, not a compiler behavior change",
       "classificationArgumentPath": "roadmap/assessments/borrow-baseline-contracts-001/probes.md",
-      "observations": [],
-      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx"
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "opening loan, field-sensitive places and non-lexical liveness rules",
+        "text": "This exact source executes native42 under the named safety/unsafe-twin argument in probes.md; no general correlation claim."
+      },
+      "observations": [
+        {
+          "phase": "provisional",
+          "anchorId": "contracts-l7-native",
+          "caseId": "contracts/C28/get-or-insert-found",
+          "inputSha256": "79c2fc7035beb0225054da4c885e2f69da686a833cacb67339182c6419a20418",
+          "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+          "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+          "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+          "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "verificationPolicy": "Production",
+          "route": "native",
+          "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+          "outcome": "accepted",
+          "diagnosticIds": [],
+          "stage": null,
+          "exitCode": 42,
+          "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+          "classificationArgument": "This exact source executes native42 under the named safety/unsafe-twin argument in probes.md; no general correlation claim.",
+          "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-found.buk\")"
+        }
+      ],
+      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "openGaps": [
+        "post-performance refresh"
+      ],
+      "fullDiagnosticCapturePath": null,
+      "unsafeTwinRefs": [
+        "contracts/C28/get-or-insert-live-view-write"
+      ]
     },
     {
       "path": "tests/corpus/fail/borrow-baseline/get-or-insert-live-view-write.buk",
       "sourceSha256": "34401bffe8ace916d920c8719bddb0f56634ab5ad9aa083b1df20a2b53abf3be",
-      "disposition": "pending-valid-source-execution",
-      "headerAuthority": "bootstrap intended hypothesis until valid-source execution",
+      "disposition": "rejected-SEM202",
+      "headerAuthority": "Observed exact current corpus expectation, not a compiler behavior change",
       "classificationArgumentPath": "roadmap/assessments/borrow-baseline-contracts-001/probes.md",
-      "observations": [],
-      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx"
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "opening loan, field-sensitive places and non-lexical liveness rules",
+        "text": "Strict Corpus.compareErrors observed exactly one SEM202 for this overlapping live-child/root-write source. The ended/disjoint safe siblings passed native42."
+      },
+      "observations": [
+        {
+          "phase": "provisional",
+          "anchorId": "contracts-l7-service-source",
+          "caseId": "contracts/C28/get-or-insert-live-view-write",
+          "inputSha256": "34401bffe8ace916d920c8719bddb0f56634ab5ad9aa083b1df20a2b53abf3be",
+          "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+          "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+          "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+          "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "verificationPolicy": "Production",
+          "route": "source",
+          "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM202"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+          "classificationArgument": "Strict Corpus.compareErrors observed exactly one SEM202 for this overlapping live-child/root-write source. The ended/disjoint safe siblings passed native42.",
+          "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/get-or-insert-live-view-write\"···)"
+        }
+      ],
+      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "openGaps": [
+        "Supplemental complete CLI/service capture newly registered but not repeated for this unchanged passed case; final affected integration will execute it",
+        "post-performance refresh"
+      ],
+      "fullDiagnosticCapturePath": null,
+      "unsafeTwinRefs": []
     },
     {
       "path": "tests/corpus/run/borrow-baseline/get-or-insert-missing.buk",
       "sourceSha256": "103b9e86e248785eb941ac9804c7e331a694d85af8309e859e9fe7813cee13b8",
-      "disposition": "pending-valid-source-execution",
-      "headerAuthority": "bootstrap intended hypothesis until valid-source execution",
+      "disposition": "accepted-native42",
+      "headerAuthority": "Observed exact current corpus expectation, not a compiler behavior change",
       "classificationArgumentPath": "roadmap/assessments/borrow-baseline-contracts-001/probes.md",
-      "observations": [],
-      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx"
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "opening loan, field-sensitive places and non-lexical liveness rules",
+        "text": "This exact source executes native42 under the named safety/unsafe-twin argument in probes.md; no general correlation claim."
+      },
+      "observations": [
+        {
+          "phase": "provisional",
+          "anchorId": "contracts-l7-native",
+          "caseId": "contracts/C28/get-or-insert-missing",
+          "inputSha256": "103b9e86e248785eb941ac9804c7e331a694d85af8309e859e9fe7813cee13b8",
+          "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+          "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+          "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+          "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "verificationPolicy": "Production",
+          "route": "native",
+          "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+          "outcome": "accepted",
+          "diagnosticIds": [],
+          "stage": null,
+          "exitCode": 42,
+          "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+          "classificationArgument": "This exact source executes native42 under the named safety/unsafe-twin argument in probes.md; no general correlation claim.",
+          "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-missing.buk\")"
+        }
+      ],
+      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "openGaps": [
+        "post-performance refresh"
+      ],
+      "fullDiagnosticCapturePath": null,
+      "unsafeTwinRefs": [
+        "contracts/C28/get-or-insert-live-view-write"
+      ]
     },
     {
       "path": "tests/corpus/run/borrow-baseline/get-or-insert-option-join.buk",
       "sourceSha256": "a882418bb06c0045a3c515e50a99cbe45d0c3e955f8374c91fd1abdc7f814f5c",
-      "disposition": "pending-valid-source-execution",
-      "headerAuthority": "bootstrap intended hypothesis until valid-source execution",
+      "disposition": "accepted-native42",
+      "headerAuthority": "Observed exact current corpus expectation, not a compiler behavior change",
       "classificationArgumentPath": "roadmap/assessments/borrow-baseline-contracts-001/probes.md",
-      "observations": [],
-      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx"
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "opening loan, field-sensitive places and non-lexical liveness rules",
+        "text": "This exact source executes native42 under the named safety/unsafe-twin argument in probes.md; no general correlation claim."
+      },
+      "observations": [
+        {
+          "phase": "provisional",
+          "anchorId": "contracts-l7-native",
+          "caseId": "contracts/C28/get-or-insert-option-join",
+          "inputSha256": "a882418bb06c0045a3c515e50a99cbe45d0c3e955f8374c91fd1abdc7f814f5c",
+          "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+          "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+          "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+          "assemblySha256": "8265d0e6124f60d682d2db52739b3e5aae4fdcd9e4ce7953a1b231fe1079684d",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "verificationPolicy": "Production",
+          "route": "native",
+          "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt\"",
+          "outcome": "accepted",
+          "diagnosticIds": [],
+          "stage": null,
+          "exitCode": 42,
+          "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+          "classificationArgument": "This exact source executes native42 under the named safety/unsafe-twin argument in probes.md; no general correlation claim.",
+          "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-option-join.buk\")"
+        }
+      ],
+      "priorInvalidSourceEvidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "openGaps": [
+        "post-performance refresh"
+      ],
+      "fullDiagnosticCapturePath": null,
+      "unsafeTwinRefs": [
+        "contracts/C28/get-or-insert-live-view-write"
+      ]
     }
   ],
   "historicalReceiptInputsPath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/historical-receipts.json",
   "openGaps": [
-    "corrected C28 execution/classification",
-    "checked comparison and drift/input/historical integrity qualification",
     "member check",
     "post-performance re-anchor and affected evidence",
     "independent reviews and S3",
     "explicit owner ratification of exactly three T1.10 proposals",
-    "MS003 original failed S3 raw TRX bytes unavailable"
-  ]
+    "MS003 original failed S3 raw TRX bytes unavailable",
+    "Intended unsafe C28 borrow-backedge reach unresolved behind SEM123",
+    "New supplemental complete route capture for two unchanged SEM202 C28 cases awaits integration affected run"
+  ],
+  "comparisonQualification": {
+    "passedChecks": [
+      {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"message\")",
+        "outcome": "Passed"
+      },
+      {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"notes\")",
+        "outcome": "Passed"
+      },
+      {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-products-001\")",
+        "outcome": "Passed"
+      },
+      {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.diagnostic input identities include every package member",
+        "outcome": "Passed"
+      },
+      {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"label\")",
+        "outcome": "Passed"
+      },
+      {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"order\")",
+        "outcome": "Passed"
+      },
+      {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"severity\")",
+        "outcome": "Passed"
+      },
+      {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"range\")",
+        "outcome": "Passed"
+      },
+      {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"related\")",
+        "outcome": "Passed"
+      },
+      {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-verify-001\")",
+        "outcome": "Passed"
+      },
+      {
+        "testName": "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-identity-001\")",
+        "outcome": "Passed"
+      }
+    ],
+    "anchorRef": "contracts-l7-raw-contract"
+  }
 }
