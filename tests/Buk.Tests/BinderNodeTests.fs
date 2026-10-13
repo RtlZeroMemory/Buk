@@ -187,6 +187,57 @@ type BinderNodeTests() =
         | Ok _ -> []
         | Error problems -> problems |> List.map (fun problem -> problem.Id, problem.Message)
 
+    // A balanced addition tree of `leaves` ones: evaluating it charges the constant
+    // budget about two visits per leaf at a depth the evaluator admits, and its value
+    // is `leaves`, so `tree - (leaves - 1)` is an expensive way to write 1.
+    let sumTree leaves =
+        let rec build count =
+            if count = 1 then
+                "1"
+            else
+                $"({build (count / 2)} + {build (count - count / 2)})"
+
+        build leaves
+
+    // One bind at `jobs` observing the canonical constant-budget balance (the Meta
+    // owner's Remaining) after each committed body: the trajectory the R87 proof
+    // compares across widths, beside the result fingerprint and diagnostic ids.
+    // `merges` counts canonical work replays, one per accepted worker merge, so a
+    // width run that silently refused every task cannot pass for the wrong reason.
+    let bindBalances (jobs: int) (source: string) =
+        let tree =
+            Helpers.parse ((prefix + source).Replace("module Main;", "module Std.Kernel;"))
+
+        let trajectory = ResizeArray<string * int>()
+        let mutable merges = 0
+
+        let execution: BodyExecutionInputs =
+            { Workers = WorkerBudget.shared
+              Jobs = jobs
+              Cancellation = System.Threading.CancellationToken.None
+              CheckWork = ignore
+              WorkerWork =
+                BodyExecutionInputs.workerWork "inference-work" 1000000 System.Threading.CancellationToken.None
+              ReplayWork = fun _ -> merges <- merges + 1 }
+
+        let result =
+            Binding.bindPackageModuleObservingWithWork
+                (fun state product ->
+                    trajectory.Add(product.Header.Name, (ConstantBinding.budget state.ConstantState).Remaining))
+                None
+                execution
+                "Buk.Std.Kernel"
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                (Helpers.semanticContext ())
+                tree
+
+        let errors =
+            match result with
+            | Ok _ -> []
+            | Error problems -> problems |> List.map (fun problem -> problem.Id)
+
+        StructuralFingerprint.ofValue result, errors, List.ofSeq trajectory, merges
+
     let readA =
         "func ReadA(code: i32): i32 fails ReadError { if code < 0 { fail ReadError.Missing; } return code; } "
 
@@ -596,6 +647,194 @@ type BinderNodeTests() =
             )
 
             bindWith jobs System.Threading.CancellationToken.None |> Helpers.get |> ignore
+
+    // RF-1 oracle (R87, REVFRONT-r1): the canonical constant-budget balance after each
+    // committed body, the result fingerprint and the diagnostics are the serial bind's at
+    // every job count, under the constant demands that could duplicate work. Module and
+    // inherent constants are completed before bodies, so forks inherit their values; a
+    // concrete associated constant is evaluated at its first demanding body, a shared
+    // write outside an entry, so that body is unreplayable at every width and binds fresh
+    // canonically (Plain and Main are its only merges); mergeable bodies charge this
+    // budget only through per-demand walks a serial bind also makes at every body (a
+    // constant-argument request walks its term before the catalog memo). The expected
+    // merges make each mechanism's presence, not just the equality, part of the proof.
+    [<Fact>]
+    member _.``canonical constant balance is job independent under shared constant demands``() =
+        let associated =
+            "interface Sized { const Capacity: usize; } struct Owner {} "
+            + $"conform Owner to Sized {{ const Capacity: usize = {sumTree 2048} - 2047; }} "
+            + "func Plain(): i32 { return 1; } "
+            + "func First(): i32 { let values: [i32; Owner.Capacity] = [20; Owner.Capacity]; return values[0]; } "
+            + "func Second(): i32 { let values: [i32; Owner.Capacity] = [20; Owner.Capacity]; return values[0]; } "
+            + "func Third(): i32 { let values: [i32; Owner.Capacity] = [20; Owner.Capacity]; return values[0]; } "
+            + "func Fourth(): i32 { let values: [i32; Owner.Capacity] = [20; Owner.Capacity]; return values[0]; } "
+            + "export func Main(): i32 { return Plain() + First() + Second() + Third() + Fourth(); }"
+
+        let pressureFunctions =
+            [ 0..7 ]
+            |> List.map (fun index ->
+                $"func Body{index}(): i32 {{ let big: i64 = 1; return Use([[[[[[[big; Count]; Count]; Count]; Count]; Count]; Count]; Count]); }}")
+            |> String.concat " "
+
+        let pressure =
+            "const Count: usize = 1; func Use[T](value: T): i32 { return 42; } "
+            + pressureFunctions
+            + " export func Main(): i32 { return Body0() + Body7(); }"
+
+        let constant =
+            "const Count: usize = 2; const Width: usize = Count + 1; func Keep[T](take value: T): T { return value; } "
+            + "func First(): i32 { let values = [Keep(20); Count]; return values[0]; } "
+            + "func Second(): i32 { let values = [Keep(1); Width]; return values[0] + First(); } "
+            + "export func Main(): i32 { return Second() + 1; }"
+
+        let constGeneric =
+            "struct FixedVec[const N: usize] { V: i32; } func Plain(): i32 { return 1; } "
+            + $"func First(): i32 {{ let a = FixedVec[{sumTree 256} - 255] {{ V: 1 }}; return a.V; }} "
+            + $"func Second(): i32 {{ let a = FixedVec[{sumTree 256} - 255] {{ V: 2 }}; return a.V; }} "
+            + $"func Third(): i32 {{ let a = FixedVec[{sumTree 256} - 255] {{ V: 3 }}; return a.V; }} "
+            + "export func Main(): i32 { return Plain() + First() + Second() + Third(); }"
+
+        // The merges each scenario must achieve at width (None: every body).
+        let scenarios: (string * string * int option) list =
+            [ "associated", associated, Some 2
+              "constpressure", pressure, None
+              "constant", constant, None
+              "constgeneric", constGeneric, None ]
+
+        for name, source, expectedMerges in scenarios do
+            let serialFingerprint, serialErrors, serialTrajectory, _ = bindBalances 1 source
+
+            let expectedMerges = expectedMerges |> Option.defaultValue serialTrajectory.Length
+
+            for jobs in [ 2; 8 ] do
+                let actualFingerprint, actualErrors, actualTrajectory, merges =
+                    bindBalances jobs source
+
+                Assert.True(
+                    merges >= expectedMerges,
+                    $"{name} at jobs {jobs} merged {merges} of {serialTrajectory.Length} bodies (expected at least {expectedMerges}), so the balance oracle is vacuous"
+                )
+
+                Assert.True(
+                    (serialFingerprint, serialErrors, serialTrajectory) =
+                        (actualFingerprint, actualErrors, actualTrajectory),
+                    $"{name} at jobs {jobs}: serial balances {serialTrajectory} vs jobs {jobs} {actualTrajectory}"
+                )
+
+        // Non-vacuity: serially, First pays the shared associated evaluation and Second
+        // reuses the cached result, and each const-generic body pays its own argument
+        // walks, so this oracle would notice a duplicate charge of either kind.
+        let _, errors, trajectory, _ = bindBalances 1 associated
+        Assert.True(List.isEmpty errors, $"serial associated bind failed: {errors}")
+
+        let after name =
+            trajectory |> List.find (fun (candidate, _) -> candidate = name) |> snd
+
+        let sharedEvaluation = after "Plain" - after "First"
+
+        Assert.True(sharedEvaluation > 1000, $"first associated demand charged only {sharedEvaluation}: {trajectory}")
+
+        Assert.True(
+            after "First" - after "Second" < sharedEvaluation / 4,
+            $"second associated demand was not a cache hit: {trajectory}"
+        )
+
+        let _, genericErrors, genericTrajectory, _ = bindBalances 1 constGeneric
+
+        Assert.True(List.isEmpty genericErrors, $"serial const-generic bind failed: {genericErrors}")
+
+        let genericAfter name =
+            genericTrajectory |> List.find (fun (candidate, _) -> candidate = name) |> snd
+
+        Assert.True(
+            genericAfter "Plain" - genericAfter "First" > 1000
+            && genericAfter "First" - genericAfter "Second" > 1000,
+            $"const-generic argument walks were not charged per body: {genericTrajectory}"
+        )
+
+    // RF-1 crossings: the serial spend lands within one duplicate of the 65,536 limit,
+    // under both charge shapes. Associated: several bodies demand one shared associated
+    // constant (one serial evaluation), then distinct associated constants spend the
+    // rest, so one duplicated evaluation would flip a later distinct evaluation to
+    // SEM324. Const-generic: merged bodies replay one large receipt each, so the final
+    // body serially fits only because no receipt was charged twice.
+    [<Fact>]
+    member _.``canonical constant balance is job independent at the exhaustion crossing``() =
+        let distinct letter =
+            $"interface Sized{letter} {{ const Capacity: usize; }} struct Owner{letter} {{}} "
+            + $"conform Owner{letter} to Sized{letter} {{ const Capacity: usize = {sumTree 2048} - 2047; }} "
+
+        let demanding name owner =
+            $"func {name}(): i32 {{ let values: [i32; {owner}.Capacity] = [20; {owner}.Capacity]; return values[0]; }} "
+
+        let associated =
+            "interface Sized { const Capacity: usize; } struct Owner {} "
+            + $"conform Owner to Sized {{ const Capacity: usize = {sumTree 8192} - 8191; }} "
+            + distinct "A"
+            + distinct "B"
+            + distinct "C"
+            + "func Plain(): i32 { return 1; } "
+            + demanding "D0" "Owner"
+            + demanding "D1" "Owner"
+            + demanding "D2" "Owner"
+            + demanding "D3" "Owner"
+            + demanding "T0" "OwnerA"
+            + demanding "T1" "OwnerB"
+            + demanding "T2" "OwnerC"
+            + "export func Main(): i32 { return D0() + D3() + T0() + T1() + T2(); }"
+
+        let constGenericBody name =
+            $"func {name}(): i32 {{ let a = FixedVec[{sumTree 2048} - 2047] {{ V: 1 }}; return a.V; }} "
+
+        let constGeneric =
+            "struct FixedVec[const N: usize] { V: i32; } func Plain(): i32 { return 1; } "
+            + constGenericBody "D0"
+            + constGenericBody "D1"
+            + constGenericBody "D2"
+            + "export func Main(): i32 { return Plain() + D0() + D1() + D2(); }"
+
+        // The merges each crossing must achieve at width (None: every body), and the
+        // one-duplicate amount, read off the serial trajectory: the shared evaluation
+        // the second demanding body does not repeat (associated), or one whole body
+        // receipt (const-generic).
+        let crossings: (string * string * int option * ((string -> int) -> int)) list =
+            [ "associated", associated, Some 2, (fun after -> after "Plain" - after "D0" - (after "D0" - after "D1"))
+              "constgeneric", constGeneric, None, (fun after -> after "D0" - after "D1") ]
+
+        for name, source, expectedMerges, duplicate in crossings do
+            let serialFingerprint, serialErrors, serialTrajectory, _ = bindBalances 1 source
+
+            Assert.True(List.isEmpty serialErrors, $"serial {name} crossing bind failed: {serialErrors}")
+
+            let after name =
+                serialTrajectory |> List.find (fun (candidate, _) -> candidate = name) |> snd
+
+            let duplicate = duplicate after
+            let finalBalance = serialTrajectory |> List.last |> snd
+
+            Assert.True(duplicate > 1000, $"{name} duplicate amount only {duplicate}: {serialTrajectory}")
+
+            Assert.True(
+                finalBalance >= 0 && finalBalance < duplicate,
+                $"{name} serial final balance {finalBalance} is not within one duplicate {duplicate} of exhaustion: {serialTrajectory}"
+            )
+
+            let expectedMerges = expectedMerges |> Option.defaultValue serialTrajectory.Length
+
+            for jobs in [ 2; 8 ] do
+                let actualFingerprint, actualErrors, actualTrajectory, merges =
+                    bindBalances jobs source
+
+                Assert.True(
+                    merges >= expectedMerges,
+                    $"{name} crossing at jobs {jobs} merged {merges} of {serialTrajectory.Length} bodies (expected at least {expectedMerges}), so the balance oracle is vacuous"
+                )
+
+                Assert.True(
+                    (serialFingerprint, serialErrors, serialTrajectory) =
+                        (actualFingerprint, actualErrors, actualTrajectory),
+                    $"{name} crossing at jobs {jobs} (errors {actualErrors}): serial balances {serialTrajectory} vs jobs {jobs} {actualTrajectory}"
+                )
 
     [<Fact>]
     member _.``nonretained reuse inputs retain observer capture without body queries``() =

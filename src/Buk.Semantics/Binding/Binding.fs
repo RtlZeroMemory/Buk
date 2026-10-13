@@ -1994,6 +1994,32 @@ module Binding =
             context
             tree
 
+    /// The observing route under a caller-supplied body execution: the observer reads each
+    /// committed product and the canonical state behind it at whatever width the execution
+    /// binds the bodies, so canonical balances can be asserted job-independent (T5.2).
+    /// Products observed at width are the canonical merged products, not a serial bind's
+    /// own; the re-commit oracle keeps the serial route above.
+    let internal bindPackageModuleObservingWithWork
+        observeBody
+        reuse
+        execution
+        rawFfiPackage
+        canonicalStdAuthority
+        context
+        tree
+        =
+        bindModuleCore
+            (Some observeBody)
+            reuse
+            execution
+            BindingImports.empty
+            rawFfiPackage
+            None
+            None
+            canonicalStdAuthority
+            context
+            tree
+
     let bindModule context tree =
         bindModuleCore None None (BodyExecutionInputs.serial ignore) BindingImports.empty "" None None None context tree
 

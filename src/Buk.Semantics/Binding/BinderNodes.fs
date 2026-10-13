@@ -1366,9 +1366,10 @@ module internal BinderNodes =
                     |> not))
             |> Seq.toList
 
-        // Workers run only at a real width over real fan-out, and never under the
-        // re-commit observer, whose products must be a serial bind's own.
-        let concurrent = execution.Jobs > 1 && headers.Length > 1 && observe.IsNone
+        // Workers run only at a real width over real fan-out. The re-commit observer's
+        // route supplies a serial execution, so its products stay a serial bind's own;
+        // an observer at width reads the committed canonical (merged) products.
+        let concurrent = execution.Jobs > 1 && headers.Length > 1
 
         let privateTasks () =
             let inputs = Array.ofList headers
@@ -1404,11 +1405,14 @@ module internal BinderNodes =
                             tasks |> Map.find header.FunctionId |> mergeTask execution state layer target
 
                     match merged with
-                    | Some(product, _) -> commit state bodies product
+                    | Some(product, _) ->
+                        commit state bodies product
+                        observe |> Option.iter (fun observer -> observer state product)
                     | None ->
                         match body true moduleState bindInitializer header with
                         | Ok product ->
                             commit state bodies product
+                            observe |> Option.iter (fun observer -> observer state product)
                             registerFresh target (spellProduct state product)
                             target.Cursor <- state.Context
                         | Error problems ->
