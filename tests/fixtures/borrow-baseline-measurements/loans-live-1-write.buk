@@ -1,3 +1,4 @@
+// corpus: check
 module Main;
 view struct View { Value: i32; }
 struct Cell { Value: i32; }

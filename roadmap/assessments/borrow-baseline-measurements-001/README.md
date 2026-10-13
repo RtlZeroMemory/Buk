@@ -18,12 +18,25 @@ Read [methodology.md](methodology.md), [gate-table.md](gate-table.md),
 [source-fixtures.json](source-fixtures.json). Every numerical measurement and
 budget remains pending until actual post-performance INT execution/review.
 
-The only executed preparation was compiler-free source generation: PowerShell's
+The original checkpoint's only executed preparation was compiler-free source generation: PowerShell's
 AST selected the existing `Get-BorrowWorkloadSource` definition, which wrote
 23 LF/UTF-8 fixture pins and one write-conflict twin. No compiler was invoked.
 The fixture manifest hashes those actual bytes. The harness self-test will later
 compare generator output against those pins; production tests will separately
 observe actual input/solution facts. The two obligations are distinct.
+
+Compiler-free consumer inspection after `e0a41365` found that the reused
+`PrimitiveParity.caseSession` parses corpus headers. The generator and all
+24 pins were repaired by ordinary source edits to add `// corpus: check`, and
+the manifest hashes were refreshed. These are edited source-preparation bytes;
+no second AST-extracted generator execution or generate-only command was added.
+The existing L10 harness-test must establish actual generator/pin byte equality.
+The old unexecuted checkpoint remains in history.
+
+The [calibration contract](calibration.md) separates Sprint 1 numeric budget
+setting from Sprint 2 generator/reference/mutant qualification. It records exact
+existing selections, absent or conditional controls and the limits of each proxy.
+No measurement or reviewed inapplicability is invented by that research.
 
 Reviewer entry points are `New-BorrowPrograms`, `Measure-Pathology`,
 `Get-PathologyTelemetrySummary`, `Assert-ColdFixtureRoute`, the real

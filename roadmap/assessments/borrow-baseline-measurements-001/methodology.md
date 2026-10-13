@@ -126,13 +126,21 @@ establishes source success. If attribution/refutation fails, T1.6 remains
 incomplete and T2.6's time-to-refusal half waits.
 
 Future T2.14 target names are `relation`, `borrow-program`, `bki-relation`.
-There is no borrow fuzz CLI today. Sprint 1 supplies methodology and pending
-budget cells, not generators or fictional commands. Count unique attempted
-inputs, classify admission/rejection/crash/hang/disagreement, pin seed/version
-and minimized findings, and record first detecting case/time for each settled
-test-only mutant. Soak must define and satisfy both case and time dimensions
-with an explicit termination rule. Calibrate repeated first-detection samples
-before review chooses numeric budgets.
+There is no borrow fuzz CLI today. Sprint 1 sets numeric resource/effort budgets
+from post-performance fixed-seed/control prices and explicit reviewer policy;
+it does not wait for the future generator or qualify its throughput/detection.
+The [calibration contract](calibration.md) names supported current selections
+and precisely limits what they prove. This corrects the earlier draft's extra
+requirement to measure future-mutant first detection before setting a budget.
+FN1/T1.2 require numbers before T2.14; T2.14 later proves its command, independent
+reference and applicable controls within those numbers. A miss fails that
+qualification; changing the frozen number needs the existing FN1 decision row.
+
+Future execution counts unique attempted inputs, classifies
+admission/rejection/crash/hang/disagreement, pins seed/version/minimized findings
+and records first detecting case/time for each settled test-only mutant. The
+reviewed table must state an exact soak case/time termination rule before freeze.
+Current fixed prices are calibration proxies, never a passed generated soak.
 
 Relation controls are exclusive-write removal and, after T2.2, authority-liveness
 conjunct removal against an independent bounded reference. Borrow-program

@@ -14,12 +14,13 @@ dependency. Nothing is READY or authoritative baseline evidence yet.
 | Chained-generics workload | Existing pathology generator and cold runner, authentic raw projections and failed streams | Implementation reused; N5, stage, memory and C11 pending post-performance |
 | Large-function workload | Existing chained/independent/repeat shapes and successful-only growth owner | Implementation reused; N5 growth/outcomes/footprint pending post-performance |
 | bsum / Rift | Existing dogfood ordinary/client/host/scenario/setup/runtime owners; code unchanged | Exact settled source closure and all numeric observations pending post-performance |
-| relation target | Independent-reference/mutant/seed/counting/detection protocol specified | Future T2.14 command and calibration dependency; budgets pending; no Sprint2 generator |
-| borrow-program target | Production-reachable mutant/oracle/stage/instance counting protocol specified | Future T2.14 and separate C05 experiment dependency; budgets pending |
-| bki-relation target | Named structural-gate mutation/source-deleted-valid-twin protocol and FN7 scope specified | Future T2.14 command/calibration dependency; budgets pending |
+| relation target | [Fixed R1/R2 calibration and policy contract](calibration.md), with independent reference and check-removal qualification explicitly absent today | S1 must set numeric budgets after actual fixed prices/review; T2.14 later qualifies them; no Sprint2 generator dependency for setting numbers |
+| borrow-program target | Fixed P1/P2 source/native prices; H08 callable-access image distinguished from exclusive-write mutant; conditional C05 remains unresolved | S1 numeric budget setting pending final prices/review; required mutant qualification at T2.14; no invented production witness |
+| bki-relation target | Fixed B1/B2 named codec/source-free controls; genuine admission/violating consumer and FN7 scope distinguished | S1 numeric budget setting pending final prices/review; required named structural mutant qualification at T2.14 |
 | oracle suite | Identical-population paired TRX wall/test-seconds protocol and all three controls specified | ORACLE supplies actual control/region/resize/overhead data; ceiling pending INT/review |
 | Retained request/heap metrics | Existing session/performance retention lifecycle remains owning mechanism; host lifetime peak distinguished from request footprint | Re-anchor settled PERF-PARALLEL retention evidence; no copied harness or cache-policy change |
 | Member publication | Linked spec, fixture manifest, source-only checkpoint, reviewer entry points | Focus/check and exact executable source identities pending lease; no member review/S3/landing |
+| Header consumer repair | Existing generator and 24 pins now include the corpus header required by frozen caseSession; refreshed source hashes | Ordinary compiler-free source edits only; L10 harness-test must validate actual generation equality; e0 checkpoint retained |
 
 Required focused lease: `format`; `build`; `test -Filter
 'Category=BorrowBaselineMeasurement'`; existing narrowed summary/core coverage

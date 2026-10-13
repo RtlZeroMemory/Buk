@@ -1255,7 +1255,7 @@ function New-PathologyPrograms {
 # can establish materialized loan counts and simultaneous liveness.
 function Get-BorrowWorkloadSource([ValidateSet('loans-live', 'loans-sequential', 'loans-disjoint', 'summary-ring', 'summary-chain')] [string] $Shape, [ValidateRange(0, 1024)] [int] $Count) {
     $builder = [Text.StringBuilder]::new()
-    $null = $builder.Append("module Main;`nview struct View { Value: i32; }`n")
+    $null = $builder.Append("// corpus: check`nmodule Main;`nview struct View { Value: i32; }`n")
     if ($Shape.StartsWith('loans-', [StringComparison]::Ordinal)) {
         $null = $builder.Append("struct Cell { Value: i32; }`nfunc Borrow(source: Cell): View [borrows(result, source)] { return View { Value: source.Value }; }`n")
         $null = $builder.Append("export func Main(): i32`n{`n    var total: i32 = 0;`n")
