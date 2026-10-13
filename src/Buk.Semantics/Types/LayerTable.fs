@@ -111,6 +111,16 @@ and [<AllowNullLiteral>] OverlayEntry(key: OverlayKey) =
     member _.Key = key
     member val Events = ResizeArray<OverlayEvent>()
 
+    /// The entry's primary identity: its first claim. A store write of its creation may
+    /// precede that claim in `Events`, so the primary is never just the first event.
+    member this.PrimaryClaim =
+        this.Events
+        |> Seq.tryPick (function
+            | Claimed claim -> Some claim
+            | Created _
+            | Referenced _
+            | Wrote _ -> None)
+
 and OverlayEvent =
     | Claimed of IdentityClaim
     | Created of OverlayEntry
@@ -272,8 +282,8 @@ and [<AllowNullLiteral>] LayerScope() =
         | ShapeKey
         | OwnedKey _ -> ()
 
-        match Seq.tryHead entry.Events with
-        | Some(Claimed primary) -> entries[primary] <- entry
+        match entry.PrimaryClaim with
+        | Some primary -> entries[primary] <- entry
         | _ -> ()
 
     /// Whether a body frame is recording its touch sequence.
@@ -359,8 +369,8 @@ and [<AllowNullLiteral>] LayerScope() =
             | DerivedKey(role, subjects) -> derived[(role, subjects)] <- entry
             | _ -> ()
 
-            match Seq.tryHead entry.Events with
-            | Some(Claimed primary) -> entries[primary] <- entry
+            match entry.PrimaryClaim with
+            | Some primary -> entries[primary] <- entry
             | _ ->
                 match entry.Key with
                 | DerivedKey _ -> ()
@@ -369,8 +379,8 @@ and [<AllowNullLiteral>] LayerScope() =
 
             created.Add entry
 
-            match Seq.tryHead entry.Events with
-            | Some(Claimed primary) -> createdHere.Add primary |> ignore
+            match entry.PrimaryClaim with
+            | Some primary -> createdHere.Add primary |> ignore
             | _ -> ()
 
             touched.Add entry |> ignore

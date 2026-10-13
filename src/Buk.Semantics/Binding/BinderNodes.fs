@@ -989,8 +989,8 @@ module internal BinderNodes =
 
             let existing (entry: OverlayEntry) =
                 let found =
-                    match Seq.tryHead entry.Events, entry.Key with
-                    | Some(Claimed primary), _ -> state.Layers.TryEntry(claim primary)
+                    match entry.PrimaryClaim, entry.Key with
+                    | Some primary, _ -> state.Layers.TryEntry(claim primary)
                     | _, DerivedKey(role, subjects) -> state.Layers.TryDerived(role, List.map claim subjects)
                     | _ -> None
 
