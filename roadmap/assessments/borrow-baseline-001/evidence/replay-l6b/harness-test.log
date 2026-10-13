@@ -1,0 +1,32 @@
+CLEAN dry-run (retention 72h; cutoff 2026-10-10T16:56:57.4705985Z)
+  .buk/test-artifacts: 2 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+  artifacts/tests: 1 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+  .buk/test-results: 3 directories, 2 older than retention, 1 receipt-protected; 0.0 MiB
+  .buk/linux-lane: 1 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+  .buk/compiler: 3 directories, 3 older than retention, 2 receipt-protected; 0.0 MiB
+  .buk/verify-shadow: 2 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+CLEAN dry run only; re-run with -Apply to delete the eligible directories.
+CLEAN apply (retention 72h; cutoff 2026-10-10T16:56:57.5415067Z)
+  .buk/test-artifacts: 2 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  .buk/test-artifacts: removed 1
+  artifacts/tests: 1 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  artifacts/tests: removed 1
+  .buk/test-results: 3 directories, 2 older than retention, 1 receipt-protected; size: pass -Measure
+  .buk/test-results: removed 1
+  .buk/linux-lane: 1 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  .buk/linux-lane: removed 1
+  .buk/compiler: 3 directories, 3 older than retention, 2 receipt-protected; size: pass -Measure
+  .buk/compiler: removed 1
+  .buk/verify-shadow: 2 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  .buk/verify-shadow: removed 1
+PASS scalars: lib/Std.Kernel/src/scalars.buk is current
+SCALARS regenerated lib/Std.Kernel/src/scalars.buk
+VERIFY-SHADOW 0 program(s), 0 record(s) with a later-only rejection -> C:\Users\k3nig\AppData\Local\Temp\buk-harness-verify-shadow-e4157a9ee7844970b409e74e5c6831b9\failed-run.json (raw: C:\Users\k3nig\AppData\Local\Temp\buk-harness-verify-shadow-e4157a9ee7844970b409e74e5c6831b9\shadow-runs\61edb087f4754e23819933161134c4cc)
+PASS shadow-assert routing
+PASS scale host edits: per-round and per-program distinct edits, premise table, memory hits only for warm-process rows, work-less edits refused
+PASS scale routes: client one-shot (every call BUK_HOST=0), informative direct bsum, historical direct, host samples only from a serving host
+PASS compile-scale self-test
+PASS trx-summary self-test
+PASS user compiler reference catalogs: transitive/diamond closure, unrelated cutoff, own-ref cutoff and missing-image refusal
+PASS user compiler: exact bytes/file set, schema, path, host, client, manifest copy and linked-parent refusal
+buk harness-test failed: test affinity misclassified 'roadmap/plan.md, language/ownership.md, status/stdlib-capabilities.json, tools/buk.ps1, development/test-affinity.json': filter 'Category=BorrowBaselineLedger', wide 0
