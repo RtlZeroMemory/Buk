@@ -16,8 +16,9 @@ Line numbers are those of `2d5e2a3b`; re-anchor by function name.
 
 ## Goal
 
-Every programme-owned false rejection in the Sprint-1 census is accepted, and
-every unsafe twin stays rejected. Ratified-but-unimplemented BA11 is
+Every programme-owned false rejection assigned to a retained member is
+accepted, and every unsafe twin stays rejected. Ejected rows stay open and
+block Sprint-5 qualification. Ratified-but-unimplemented BA11 is
 implemented. Replace results follow the prior payload (FN2). Each
 out-of-programme census row gets a REPAIR-versus-NEW verdict, and REPAIR rows
 are repaired here. Boundary summaries join only for the classes the owner
@@ -30,7 +31,7 @@ ratifies at FN3 stage 2.
 | PLACES | [FIELD-STORE-LOAN-001](FIELD-STORE-LOAN-001.md), then [BORROW-PRECISION-SURVIVORS-001](BORROW-PRECISION-SURVIVORS-001.md) |
 | RELATIONS | T4.1 (BA11), [REPLACE-RESULT-BACKING-001](REPLACE-RESULT-BACKING-001.md) (FN2), [RELATION-ANY-SOURCE-002](RELATION-ANY-SOURCE-002.md) (whole remainder, including MIR006) |
 | OWNERSHIP | [EMPTY-CASE-EVIDENCE-001](EMPTY-CASE-EVIDENCE-001.md), [PARTIAL-MOVE-RECLAIM-001](PARTIAL-MOVE-RECLAIM-001.md), [FALLIBLE-TAKE-RECLAIM-001](FALLIBLE-TAKE-RECLAIM-001.md) (MIR057), [GENERIC-PANIC-EDGE-001](GENERIC-PANIC-EDGE-001.md) (MIR055) |
-| RESIDUALS | T4.2 |
+| RESIDUALS | T4.2, T4.5 (DIAG-003 item 12's invalidation-event inference) |
 | JOINS | T4.3, the owner checkpoint, then T4.4. This member is ejectable without blocking the sprint |
 
 Integration order: PLACES, RELATIONS, OWNERSHIP, RESIDUALS, JOINS.
@@ -48,7 +49,7 @@ plan §8 states.
 - **M1 (small recoveries):** PLACES, T4.1, REPLACE.
 - **M2 (relations and ownership):** RELATION-ANY-SOURCE-002 and the OWNERSHIP
   members.
-- **M3 (residual verdicts):** T4.2.
+- **M3 (residual verdicts and event inference):** T4.2, T4.5.
 - **M4 (joins):** T4.3, the FN3 stage-2 checkpoint, then T4.4.
 
 ## Tasks
@@ -80,9 +81,11 @@ plan §8 states.
   - `From[Wrap]` returning a view of the input's own storage stays SEM351.
   - Each guard has a negative case: a writable result path with two or more
     EL1 exclusive-capable sources (`change` parameters, write tokens passed by
-    Look, a Change environment) keeps no reading without an annotation, and a
-    non-carrying Take type gains no transfer. A Take input does not count as
-    exclusive-capable.
+    Look, a Change environment, or a Take input transferring writable
+    authority) keeps no reading without an annotation, and a non-carrying Take
+    type gains no transfer. Take does not lend its own storage, but
+    `TransferSource true` is exclusive-capable: pin a lone writable transfer
+    positive and transfer-plus-lending and two-writable-transfer negatives.
   - Source-free consumers agree.
   - A forged descriptor claiming a transfer for a Look input is refused.
   - `language/borrowing.md` EL1 text gains the transfer source, and the BA11
@@ -167,6 +170,18 @@ plan §8 states.
   rest of the sprint integrates, this member is struck or ejected and recorded.
   The sprint lands without it.
 
+### T4.5 Invalidation-event inference (DIAG-003 item 12, DG2)
+
+- **WHERE.** Boundary event authentication and body-bearing contract inference
+  named by [DIAG-003 item 12](DIAG-003.md); no diagnostic-path inference.
+- **WHAT.** Infer a parameter's invalidation event into its body-bearing
+  contract under DG2. This task owns the verdict change formerly assigned to
+  the diagnostics sprint; DIAG-003 retains the problem description only.
+- **DONE WHEN.** `fail/diagnostics/undeclared-parameter-invalidation.buk` moves
+  from SEM353 to an executed run case, with an unsafe caller twin rejected
+  when it uses a loan after the inferred invalidation. Source and source-free
+  callers agree, and stated contracts still authenticate their upper bounds.
+
 ## Member notes
 
 - **PLACES.** FIELD-STORE-LOAN-001's acceptance holds, including its
@@ -199,9 +214,10 @@ plan §8 states.
 
 ## Acceptance
 
-- The census: programme-owned rows accepted; residual rows each with a verdict,
-  an owner and a trigger; shrinkage reported.
-- Every member spec's own acceptance passes.
+- The census: retained members' programme-owned rows accepted; residual rows
+  each with a NEW verdict, an owner and a trigger; shrinkage reported. Ejected
+  rows stay visibly open with their next integration owner.
+- Every retained member spec's own acceptance passes.
 - The MIR006, MIR055 and MIR057 internal-error rows are closed, or their member
   is ejected and the row stays programme-owned and open; the member re-enters
   the next sprint's integration (plan §8).
@@ -224,9 +240,9 @@ stdlib-core.
 
 ## Metrics gates
 
-- False-rejection census: programme-owned open rows = 0 at this sprint's
-  landing. Rows of ejected members are listed as open, and Sprint 5 cannot
-  qualify while any stays open.
+- False-rejection census: retained members' programme-owned open rows = 0 at
+  this sprint's landing. Publish the total open count including ejected rows;
+  Sprint 5 cannot qualify until that total is 0.
 - Accepted-program regressions = 0.
 - Inference work within the gate table.
 

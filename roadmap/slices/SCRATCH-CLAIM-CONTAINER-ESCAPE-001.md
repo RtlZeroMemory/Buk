@@ -10,7 +10,7 @@
 | Profile | foundation |
 | Status | queued (bug stub) |
 
-> **Final Borrow Checker plan (accepted 13 October 2026):** member EXITS of [BORROW-CORE-001](BORROW-CORE-001.md) (Sprint 2, task T2.12). It is the soundness census's one suspected accepted-unsound row (claim C33). [BORROW-BASELINE-001](BORROW-BASELINE-001.md) T1.4 classifies probes c1/c3 under the memory-error oracle first. A demonstrated use-after-free is fixed even if the shape is container-only.
+> **Final Borrow Checker plan (accepted 13 October 2026):** member EXITS of [BORROW-CORE-001](BORROW-CORE-001.md) (Sprint 2, task T2.12). Claim C33 is contract-unsound because scratch storage escapes. [BORROW-BASELINE-001](BORROW-BASELINE-001.md) T1.4 records probes c1/c3 under the memory-error oracle; detection affects the runtime evidence, not the required fix. T2.12 unconditionally requires SEM351, including container-only shapes.
 
 ## Goal
 

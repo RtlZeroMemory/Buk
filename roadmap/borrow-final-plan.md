@@ -37,8 +37,9 @@ PERF-PARALLEL-001 ── 1 ── 2 ── 3 ── 4 ── 5 ── Std rewrit
   in parallel worktrees and merged `--no-ff`, in dependency order, onto one
   `slice/<sprint>-integration-001` branch
   ([orchestration](../development/orchestration.md)). The sprint then gets one
-  final Tier-C review, one S3 and one landing. Each member spec keeps its own
-  acceptance and is marked landed with the sprint.
+  final Tier-C review, one S3 and one landing. Each retained member keeps its
+  assigned acceptance and is marked landed with the sprint. Ejected members
+  remain open under §8 and are never reported as passed or landed.
 - While the sprints run, nothing else takes lane C's compiler owners or the S3
   slot. Docs-only work may run alongside.
 - The owner may admit one urgent non-programme slice between two sprints (for
@@ -69,8 +70,9 @@ separate Tier-C landings; this plan has 5.
     Accepting it already breaks the rule that scratch cannot escape, so it is
     a soundness row. A use-after-free is suspected but not demonstrated, because no
     memory-error oracle exists (C27).
-  - Two raw-contract defects are real but not reachable from source today (C04
-    crash, C05 dead-alias write-through).
+  - Two raw-contract defects are real: C04's duplicate-id crash is unreachable
+    through the current producer; C05's dead-alias write-through production
+    reach remains unresolved and is tested in T1.8.
 - **Internal errors.** Thirteen queued stubs report a borrow or ownership program
   that ends in an internal compiler error, a verifier failure or a verdict at
   the wrong stage, instead of an ordinary verdict (C34):
@@ -104,8 +106,9 @@ The programme is finished only when BORROW-QUALIFY-001 records all of the
 following on one dated tree:
 
 1. **Soundness census: 0 open rows.** No accepted-unsound program and no forged
-   acceptance remains. This includes every *suspected* row, resolved under
-   the memory-error oracle.
+   acceptance remains. Every suspected row needs an argued disposition backed
+   by contract/reachability evidence and targeted execution where applicable.
+   A clean poison-and-quarantine run alone cannot refute a suspected defect.
 2. **Internal-error census: 0 open rows.** Every borrow or ownership program in
    the census is either accepted or rejected with a located user diagnostic,
    never an internal error.
@@ -206,7 +209,7 @@ It changes no verdict.
 - The service DTO gets CLI JSON parity. It owns DIAG-003 item 7's label
   plumbing, so no member depends on a later one.
 - `explain borrow` on the same witnesses.
-- Members: DIAG-003, EXPLAIN-BORROW-QUERY-001, DIAG-INLINE-ORIGIN-001,
+- Members: DIAG-003 (except item 12, owned by Sprint-4 T4.5), EXPLAIN-BORROW-QUERY-001, DIAG-INLINE-ORIGIN-001,
   PLANNED-SITE-ORIGIN-001 and RAW-RECONSTRUCTION-DIAG-001.
 
 **Sprint 4, BORROW-PRECISION-001 (no avoidable false rejection).**
@@ -220,6 +223,7 @@ It changes no verdict.
     prepared in Sprint 1.
 - New tasks:
   - implement BA11;
+  - infer invalidation events under DG2 (DIAG-003 item 12, task T4.5);
   - adjudicate the out-of-programme census rows (RR-15, FR-03/IE-40, g10b2)
     REPAIR versus NEW, repairing the REPAIR rows here;
   - the boundary-join research gate (FN3 stage 1), then joins only for the
@@ -353,9 +357,10 @@ checker:
 - **Accepted-unsound reproduction.** Any reproduction, from fuzzing, the
   memory-error oracle or review, pre-empts the running sprint and becomes the
   earliest landable fix.
-- **Owner decisions.** The FN3 stage-2 classes, the FALLIBLE-TAKE schema row,
-  the PARTIAL-MOVE reclaim rule and the GENERIC-PANIC-EDGE design gate are
-  prepared in Sprint 1 and put to the owner then. A member whose decision is
+- **Owner decisions.** The FALLIBLE-TAKE schema row, the PARTIAL-MOVE reclaim
+  rule and the GENERIC-PANIC-EDGE design gate are prepared in Sprint 1 and put
+  to the owner then. FN3 stage-2 classes are prepared after T4.3's research and
+  Tier-C pre-review in Sprint 4. A member whose decision is
   still unratified when its sprint integrates is ejected (OR5), and the rest of
   the sprint lands.
 - **Ejected members.** An ejected member's census rows stay programme-owned and
@@ -402,7 +407,13 @@ are consolidated here; each reviewer's report stays in its review record.
 | FUZZ-001 called path-disjoint and coordinated in one plan | Codex | Borrow fuzz targets are a Sprint 2 task on the integration branch |
 | BA13 missing from the language owner | Codex | Sprint 1 T1.9 (`language/arrays.md`) |
 | SCRATCH-CLAIM suspected unsound stub and 13 internal-error stubs missing from the audit | Claude (consolidation) | C33, C34; soundness and internal-error censuses |
-| Tier-C round on `90a85fc8` (three Claude reviewers): C33 must be fixed unconditionally; the oracle missed scratch and resizes and its H-08 control no longer runs; FN2 lacked an entry-payload proof; rows without arguments left the census; ejected rows became residuals with no re-entry; missing DONE WHEN lines; vacuous fix gates; EMPTY-CASE gate; T4.1 guard-3 case; T2.2 conjunct versus the use-at-kill convention; FUZZ cross-lane row; finishing map | Claude Tier-C reviewers | All fixed in this revision; by owner decision (13 October 2026) the fixes were not re-reviewed before publication |
+| Tier-C round on `90a85fc8` (three Claude reviewers): C33 must be fixed unconditionally; the oracle missed scratch and resizes and its H-08 control no longer runs; FN2 lacked an entry-payload proof; rows without arguments left the census; ejected rows became residuals with no re-entry; missing DONE WHEN lines; vacuous fix gates; EMPTY-CASE gate; T4.1 guard-3 case; T2.2 conjunct versus the use-at-kill convention; FUZZ cross-lane row; finishing map | Claude Tier-C reviewers | Addressed in `bbe4bce1`; the owner subsequently requested the Astra follow-up review, fixes and harness landing recorded below |
+| FN2 entry payload proof omitted descriptor rebinding; BA11 excluded writable Take transfers | Astra follow-up | FN2 and REPLACE require proven entry-referent lineage and rebinding negatives; T4.1 preserves `TransferSource true` and its ambiguity tests |
+| Universal mutation rejection and fuzz controls exceeded their trust/reachability boundaries | Astra follow-up | T2.14 has target-specific controls; T5.2 names violated admission invariants and preserves FN7 |
+| Poisoning claimed universal detection; C05 and C20 confused unresolved with unreachable; C33 retained a reclassification escape | Astra follow-up | T1.4 states detection limits; census closure needs affirmative evidence; T2.10 retains unresolved carries; T2.12 and acceptance require C33's SEM351 fix |
+| Intermediate zero-row gates conflicted with ejection; qualification admitted REPAIR residuals | Astra follow-up | Retained-member gates and total-open reporting, with absolute zero at qualification; Sprint 5 permits only NEW precision residuals |
+| DIAG-003 item 12 changed verdicts in the witness sprint; FN3 stage-2 preparation preceded its research | Astra follow-up | Invalidation inference has one owner, Sprint-4 T4.5; FN3 stage 2 follows the T4.3 gate |
+| FALLIBLE-TAKE's historical inexact disposition report could wait behind a new-schema decision | Astra follow-up | T1.1 explicitly retains the suspected soundness row for replay; any confirmed existing-contract repair pre-empts the owner-gated facility |
 
 ## 10. Documents and ledgers
 

@@ -18,10 +18,10 @@ Line numbers are those of `2d5e2a3b`; re-anchor by function name.
 ## Goal
 
 The solver never crashes, never fails with an unlocated infrastructure error,
-and its work is metered. The dead machinery is gone. No borrow or ownership
-program in the internal-error census ends in an internal error. The one
-suspected accepted-unsound row is resolved. Fuzz targets guard every later
-sprint.
+and its work is metered. The dead machinery is gone. The retained TOTAL
+members' internal-error rows are closed; rows assigned to later sprints or
+ejected under OR5 stay open until their owner lands. C33's contract-unsound
+acceptance is fixed. Fuzz targets guard every later sprint.
 
 ## Members (integrated onto `slice/borrow-core-integration-001`)
 
@@ -187,8 +187,11 @@ Integration order: SOLVER, EXITS, TOTAL, FUZZ.
   graft cancellation snapshot executions as planned points
   (`BorrowAccesses.withPlannedPoints`, `MirReclaimPlan`), and let such
   cleanups' accesses enter summaries (`MirSummaryScheduler.fs` ~1281-1291).
-  Otherwise pin the proof that such cleanups cannot target parameter places.
-- **DONE WHEN.** either the cancellation planned-point witness exists (a cleanup capturing `change x` on a cancel edge conflicts with a live loan) and the probe's accesses enter summaries, or the cannot-target proof is pinned by a test.
+  If classified unproducible, pin the proof that such cleanups cannot target
+  parameter places. If unresolved, retain the probe and open row, name a
+  bounded follow-up and its owner, and carry it into the next sprint; absence
+  of a witness is not a cannot-target proof.
+- **DONE WHEN.** Either the cancellation planned-point witness exists (a cleanup capturing `change x` on a cancel edge conflicts with a live loan) and the probe's accesses enter summaries, or the cannot-target proof is pinned by a test. An unresolved row is an explicit carry, not task completion, and blocks final qualification.
 
 ### T2.11 Field-carrier reassignment
 
@@ -240,18 +243,28 @@ Integration order: SOLVER, EXITS, TOTAL, FUZZ.
   - **`.bki`/descriptor mutation.** Forgeries fail closed, and the genuine twin
     still admits and still rejects its violation.
   - **Native differential execution.** It runs under the T1.4 oracle.
-- **Sensitivity controls.** Each target must find a seeded unsoundness within
-  the gate table's detection budget:
-  1. a test build with the existing exclusive-write conflict check removed,
-     available from Sprint 1's tree on;
-  2. once T2.2 has landed on the integration branch, a test build with the
-     authority-liveness conjunct removed.
+- **Sensitivity controls.** Freeze a target-specific control matrix and
+  detection budgets in the gate table:
+  - `relation` must detect both the removed exclusive-write conflict check
+    and, after T2.2 lands, the removed authority-liveness conjunct, using raw
+    inputs and the independent reference checker;
+  - `borrow-program` must detect the removed exclusive-write check using a
+    production-reachable program and its native oracle. Add the C05 mutant
+    here only if T1.8 proves a production-reachable witness;
+  - `bki-relation` must detect removal of a named structural/admission check
+    using an otherwise valid descriptor that violates that check, plus a
+    genuine twin and a consumer violating the genuine contract. Producer-
+    trusted conclusions remain within FN7's trust boundary.
+
+  Each applicable control must be found within its budget. An unreachable
+  cross-target mutant is recorded as inapplicable with evidence, never as a
+  passed detection or a substitute for that target's required control.
 - **Soaks.** Soaks are recorded manual runs: command, tree, gate-table
   budgets. One runs at this sprint's landing and at each later sprint's
   landing; Sprint 5 records the qualifying soak. No gate depends on a
   schedule.
 - **DONE WHEN.**
-  - Both controls are found within their budgets.
+  - Every required target-specific control is found within its budget.
   - The landing soak completes its budgets with 0 unresolved crashes.
   - Every minimised finding has landed as a regression.
 
@@ -281,9 +294,10 @@ Integration order: SOLVER, EXITS, TOTAL, FUZZ.
   host routes. Exactly-at-the-cap is unchanged.
 - **Dead machinery.** Zero references to the deleted fields remain.
 - **Metering.** `mirWork` shows solver work.
-- **Census.** The soundness row C33 is closed or reclassified with evidence, and
-  every TOTAL member's internal-error row is closed.
-- **Fuzz.** Both sensitivity controls are found, and the landing soak is
+- **Census.** C33 is closed by executed SEM351 regressions regardless of the
+  oracle outcome. Every retained TOTAL member's internal-error row is closed;
+  ejected rows remain open with their next integration owner recorded.
+- **Fuzz.** All required target-specific controls are found, and the landing soak is
   recorded.
 - **Parity.** Corpus, matrix sample and dogfood verdicts are unchanged apart
   from the recorded flips. Parity includes native corpus execution, so a

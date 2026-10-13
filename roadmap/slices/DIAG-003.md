@@ -10,7 +10,7 @@
 | Profile | stdlib-core |
 | Status | queued (member of BORROW-WITNESS-001) |
 
-> **Final Borrow Checker plan (accepted 13 October 2026):** member DIAG of [BORROW-WITNESS-001](BORROW-WITNESS-001.md) (Sprint 3). Items 7 and 8 moved to that sprint's tasks T3.5 and T3.1. Items already discharged in this spec's own text (17, 19-22, 24, 26) are not scope.
+> **Final Borrow Checker plan (accepted 13 October 2026):** member DIAG of [BORROW-WITNESS-001](BORROW-WITNESS-001.md) (Sprint 3). Items 7 and 8 moved to that sprint's tasks T3.5 and T3.1. Item 12's verdict change is owned solely by [BORROW-PRECISION-001](BORROW-PRECISION-001.md) T4.5; its description below is retained as context, not Sprint-3 acceptance. Items already discharged in this spec's own text (17, 19-22, 24, 26) are not scope.
 
 ## Goal
 

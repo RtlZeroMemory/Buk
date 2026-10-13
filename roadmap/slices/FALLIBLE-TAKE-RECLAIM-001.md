@@ -71,6 +71,13 @@ branch (FR1 C2), and pinned this concrete form at SEM174.
 
 ### Join completeness (follow-up from the ERA1 final review)
 
+BORROW-BASELINE-001 T1.1 replays or reconstructs row (a) as a suspected
+soundness row; the table is historical evidence, not a current replay. Any
+confirmed inexact disposition violates the existing every-failure-edge
+contract and is repaired at the earliest landing, independently of the new
+`Reclaimed` schema decision. Keep rows (b)–(d) and source-free publication as
+regressions while repairing the single join owner.
+
 `FunctionSummaries.analyzeParameter` joins the paths of a fallible Take owner by a union, so
 one path's disposition can mask another's missing one; ERA1 FR2 R2-4 added a narrow
 moved-into-local detector. The join must become ONE total rule (the published dispositions

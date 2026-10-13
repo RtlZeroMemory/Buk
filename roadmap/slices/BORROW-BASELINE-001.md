@@ -38,9 +38,16 @@ Change no compiler verdict.
 - **WHAT.** Three censuses, each re-derived on this tree and not copied:
   - **Soundness:**
     - C04 and C05 as raw-contract rows;
-    - the SCRATCH-CLAIM probes c1/c3 (C33), as a suspected accepted-unsound row
-      classified by T1.4;
-    - the C05 pipeline experiment's outcome (T1.8).
+    - the SCRATCH-CLAIM probes c1/c3 (C33), a contract-unsound acceptance whose
+      runtime evidence is measured by T1.4;
+    - the C05 pipeline experiment's outcome (T1.8);
+    - FALLIBLE-TAKE-RECLAIM-001's Join completeness row (a), a historical
+      report of inexact `Committed(Eat)` publication on mixed failure paths.
+      Replay or reconstruct the probes and retain the row as suspected until
+      adjudicated; missing historical `.buk` files are not clearance. A
+      confirmed existing-contract violation pre-empts the programme under
+      plan §8 and is repaired independently of the new `Reclaimed` schema's
+      owner decision, with sibling and source-free disposition regressions.
   - **Internal-error:** every C34 stub plus MIR061 (DIAG-003 item 13), pinned
     as a reproduction command and its current internal-error ID, plus any
     internal error a probe in this
@@ -98,15 +105,19 @@ Change no compiler verdict.
   - freed blocks are overwritten with a poison pattern and quarantined, not
     reused, for the life of the process;
   - quarantine canaries are verified at exit;
-  - a use after free therefore changes observable output or trips the canary
-    check, which the existing verdict oracles then catch;
+  - observable poison-dependent output or damaged canaries are caught by the
+    verdict oracles. This does not instrument reads: an unobserved stale read,
+    a read compared only with itself, or an optimizer-elided load may escape;
   - **scratch and arena regions are covered too:** their reservations are
     poisoned when the region ends (scratch at its lexical exit), although they
     do not go through the heap owner (`LlvmStorage.fs` scratch allocator);
   - **every resize moves:** in oracle mode a growth never succeeds in place, so
     the old block is poisoned and quarantined like a free.
 
-  It is on for every executed corpus and matrix program.
+  It is on for every executed corpus and matrix program. A clean run proves
+  only non-detection under these controls. Closing a suspected soundness row
+  requires a contract/reachability argument or targeted instrumentation that
+  distinguishes its unsafe behavior; non-detection alone cannot refute it.
 - **Alternative considered.** Clang AddressSanitizer for LLVM output on Windows
   was rejected as the default because it couples toolchain, link and runtime
   libraries. It may later become a sampled lane with its own spec.

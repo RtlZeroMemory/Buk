@@ -50,9 +50,12 @@ bounded qualification that replaces BORROW-QUALIFICATION-001's assessment.
   cannot-forge argument, but only where a decision-log row ratifies it.
   - Forgery entries go through the `tryAdmit*Unchecked` probes.
   - CodegenReady fingerprint equality does not count as verifier evidence.
-  - Each mutated `.bki` relation is paired with its genuine twin's native run.
-    Admission must be refused, and the genuine twin must still run and still
-    reject its violation.
+  - Each `.bki` mutation names the structural or authentication invariant it
+    violates and is paired with its genuine twin's native run. Those invariant
+    violations must be refused; the genuine twin must still run and still
+    reject its violation. A well-formed change to a producer-trusted conclusion
+    is not universally detectable by the consumer (FN7); record that trust
+    boundary rather than require a new consumer proof.
 - **DONE WHEN.** Families without evidence = 0, and the count of ratified
   cannot-forge rows is published.
 
@@ -136,9 +139,12 @@ bounded qualification that replaces BORROW-QUALIFICATION-001's assessment.
   territory).
 - Changing VC1, unless the inventory produces a reproduction; then this sprint
   stops and returns to the owner.
-- Any semantic fix discovered while qualifying. It becomes its own slice, and
-  the qualification either waits for it (wrong code) or records it as a
-  residual with its verdict (precision only).
+- New semantic fixes are implemented by their owning member or a dedicated
+  slice before qualification. Previously ejected members re-enter this
+  integration under plan §8. Soundness, internal-error and precision REPAIR
+  rows remain programme-owned and block qualification until closed. Only a
+  precision NEW-mechanism row may become a residual, with its argued verdict,
+  owner, trigger and Std impact; no repair is deferred by relabelling it.
 
 ## Invariants
 

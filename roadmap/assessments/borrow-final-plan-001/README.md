@@ -41,10 +41,10 @@ a resume policy (`:985-1023`). Admission caps points/edges/facts and a
 O(L²·W) with charge by popcount — inexact but jointly bounded (C09); solver
 work is invisible to `mirWork` (C10).
 
-Three raw-contract defects were executed, none reachable from Buk source
-today: a duplicate-id crash (C04), write-through authorization without an
-authority-liveness term (C05, production reach unresolved), and two
-undocumented conventions that production in fact honours (C06, C07). The
+Raw-contract probes executed a duplicate-id crash (C04, unreachable through
+the current producer), write-through authorization without an authority-
+liveness term (C05, production reach unresolved), and two undocumented
+conventions that production in fact honours (C06, C07). The
 large backing/region/generation/mark subsystem (`Relations.fs:1205-1422`)
 and `DisjointPlaces` are production-dead — hard-wired empty at the only
 production solve (C02, C03). They are exercised only by raw unit tests. Any
@@ -169,7 +169,8 @@ stale (C30).
 
 1. The audit's red teams reproduced no production accepted-unsound program.
    One queued stub the audit missed is a suspected one (C33, added at review
-   consolidation): it must be classified under a memory-error oracle first.
+   consolidation): its scratch escape already violates the contract and must
+   be fixed; oracle execution records runtime evidence, not permission to defer.
    The raw-contract defects (C04, C05), whose production reach is refuted or
    unresolved, are fixed as contract hardening.
 2. A whole solver subsystem is dead weight that misleads readers (C02, C03).

@@ -26,7 +26,7 @@ executed as a repair. `explain borrow` reads the same witnesses.
 | Member | Tasks / member specs |
 | --- | --- |
 | WITNESS | T3.1–T3.5 (this spec owns them, including DIAG-003 items 7 and 8) |
-| DIAG | [DIAG-003](DIAG-003.md) (its items 7 and 8 move here; discharged items 17, 19–22, 24 and 26 are not scope), [DIAG-INLINE-ORIGIN-001](DIAG-INLINE-ORIGIN-001.md), [PLANNED-SITE-ORIGIN-001](PLANNED-SITE-ORIGIN-001.md), [RAW-RECONSTRUCTION-DIAG-001](RAW-RECONSTRUCTION-DIAG-001.md) |
+| DIAG | [DIAG-003](DIAG-003.md) (items 7 and 8 move here; item 12 moves to BORROW-PRECISION-001 T4.5; discharged items 17, 19–22, 24 and 26 are not scope), [DIAG-INLINE-ORIGIN-001](DIAG-INLINE-ORIGIN-001.md), [PLANNED-SITE-ORIGIN-001](PLANNED-SITE-ORIGIN-001.md), [RAW-RECONSTRUCTION-DIAG-001](RAW-RECONSTRUCTION-DIAG-001.md) |
 | EXPLAIN | [EXPLAIN-BORROW-QUERY-001](EXPLAIN-BORROW-QUERY-001.md) (T3.6) |
 
 Integration order: WITNESS, DIAG, EXPLAIN. All three share
@@ -142,8 +142,9 @@ is why they are one bundle with one final review, one S3 and one landing.
 - The DTO and the CLI JSON carry identical facts.
 - The matrix's `g1c/ie40-scope-fail-span-escape` wrong-diagnostic mark is
   repaired and its mark removed, or adjudicated with a reason in the census.
-- Each DIAG member's own acceptance passes, and
-  RAW-RECONSTRUCTION-DIAG-001's internal-error census row is closed.
+- Each retained DIAG member's assigned acceptance passes, including closure
+  of RAW-RECONSTRUCTION-DIAG-001's internal-error row if retained. Ejected rows
+  stay open with their next integration owner, and block final qualification.
 
 ## Tests
 
@@ -177,7 +178,9 @@ Each reviewer repairs one unseen failure using only the DTO.
 - **Verdict change.** If witness survival changes any verdict, stop:
   diagnostics never feed admission.
 - **Unprovable uniqueness.** A fix family that cannot prove uniqueness ships
-  advice-only.
+  advice-only. If this is the required bind-the-temporary family, its gate
+  remains unmet; narrow and prove a safe subfamily or obtain an explicit gate
+  revision before qualification.
 - **Non-converging member.** A DIAG member not converging after two rounds is
   ejected (OR5).
 
