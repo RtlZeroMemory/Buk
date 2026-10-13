@@ -374,6 +374,7 @@ type BinderNodeTests() =
     [<InlineData("failure")>]
     [<InlineData("crossing")>]
     [<InlineData("fanout")>]
+    [<InlineData("constpressure")>]
     member _.``private worker bodies merge to the serial bind at every job count``(scenario: string) =
         // T5.2 fork/merge behavioral proof: bodies bind privately on worker forks at
         // width and merge canonically; the result (module fingerprint, diagnostics, and
@@ -444,12 +445,138 @@ type BinderNodeTests() =
                 |> fun functions ->
                     functions
                     + " export func Main(): i32 { let pair = Value7(1); if pair.1 { return 0; } return 42; }"
+            | "constpressure" ->
+                // Many bodies demand the same constant extents through deep nested
+                // arrays: duplicate private constant computation must not change the
+                // canonical budget's accepted work, diagnostics or results. A receipt
+                // the canonical balance no longer admits refuses the merge, so any
+                // outcome-relevant divergence falls back to the fresh serial owner.
+                [ 0..23 ]
+                |> List.map (fun index ->
+                    $"func Body{index}(): i32 {{ let big: i64 = 1; return Use([[[[[[[big; Count]; Count]; Count]; Count]; Count]; Count]; Count]); }}")
+                |> String.concat " "
+                |> fun functions ->
+                    "const Count: usize = 1; func Use[T](value: T): i32 { return 42; } "
+                    + functions
+                    + " export func Main(): i32 { return Body0() + Body23(); }"
             | _ -> invalidOp "unknown merge scenario"
 
         let serial = bindJobs 1 source
 
         for jobs in [ 2; 8 ] do
             Assert.Equal(serial, bindJobs jobs source)
+
+    [<Fact>]
+    member _.``work capacity crosses at the same first unit at every job count``() =
+        // The canonical merge decides capacity: a worker whose own recorded work exceeds
+        // the limit is incomplete and its body binds fresh, and an accepted task's
+        // charges replay unit by unit in header order, so the first crossing (and the
+        // largest admitted limit) is the serial bind's at every width.
+        let functions =
+            [ 0..15 ]
+            |> List.map (fun index ->
+                $"func Body{index}(): i32 {{ let big: i64 = 1; return Use([[[[big; Count]; Count]; Count]; Count]); }}")
+            |> String.concat " "
+
+        let source =
+            "module Main; const Count: usize = 1; func Use[T](value: T): i32 { return 42; } "
+            + functions
+            + " export func Main(): i32 { return Body0() + Body15(); }"
+
+        let bindCapped (jobs: int) (maximum: int64) =
+            let tree = Helpers.parse (source.Replace("module Main;", "module Std.Kernel;"))
+
+            let mutable count = 0L
+
+            let chargeOne () =
+                count <- count + 1L
+
+                if count > maximum then
+                    raise (InvalidOperationException $"capacity-at-{count}")
+
+            let execution: BodyExecutionInputs =
+                { Workers = WorkerBudget.shared
+                  Jobs = jobs
+                  Cancellation = System.Threading.CancellationToken.None
+                  CheckWork = chargeOne
+                  WorkerWork =
+                    BodyExecutionInputs.workerWork
+                        "inference-work"
+                        (int maximum)
+                        System.Threading.CancellationToken.None
+                  ReplayWork =
+                    fun charges ->
+                        for charge in charges do
+                            for _ in 1L .. charge.Amount do
+                                chargeOne () }
+
+            try
+                Binding.bindPackageModuleWithWork
+                    None
+                    execution
+                    "Buk.Std.Kernel"
+                    None
+                    None
+                    (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                    (Helpers.semanticContext ())
+                    tree
+                |> Helpers.get
+                |> ignore
+
+                Ok count
+            with :? InvalidOperationException as error ->
+                Error error.Message
+
+        let total =
+            match bindCapped 1 1000000L with
+            | Ok total -> total
+            | Error message -> failwithf "uncapped serial bind crossed capacity: %s" message
+
+        Assert.True(total > 16L, $"expected per-body inference work, measured {total}")
+
+        for jobs in [ 1; 2; 8 ] do
+            Assert.Equal(Ok total, bindCapped jobs total)
+            Assert.Equal(Error $"capacity-at-{total}", bindCapped jobs (total - 1L))
+            Assert.Equal(Error $"capacity-at-{total / 2L + 1L}", bindCapped jobs (total / 2L))
+
+    [<Fact>]
+    member _.``cancellation aborts worker and serial binds and a retry binds clean``() =
+        let source = overlay
+
+        let bindWith (jobs: int) (token: System.Threading.CancellationToken) =
+            let tree =
+                Helpers.parse ((prefix + source).Replace("module Main;", "module Std.Kernel;"))
+
+            let execution: BodyExecutionInputs =
+                { Workers = WorkerBudget.shared
+                  Jobs = jobs
+                  Cancellation = token
+                  CheckWork = fun () -> token.ThrowIfCancellationRequested()
+                  WorkerWork = BodyExecutionInputs.workerWork "inference-work" 1000000 token
+                  ReplayWork = fun _ -> token.ThrowIfCancellationRequested() }
+
+            Binding.bindPackageModuleWithWork
+                None
+                execution
+                "Buk.Std.Kernel"
+                None
+                None
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                (Helpers.semanticContext ())
+                tree
+
+        for jobs in [ 1; 2; 8 ] do
+            use cancelled = new System.Threading.CancellationTokenSource()
+            cancelled.Cancel()
+
+            let failure = Record.Exception(fun () -> bindWith jobs cancelled.Token |> ignore)
+
+            Assert.True(
+                failure :? System.OperationCanceledException,
+                $"jobs {jobs} raised {failure} instead of cancellation"
+            )
+
+            bindWith jobs System.Threading.CancellationToken.None |> Helpers.get |> ignore
 
     [<Fact>]
     member _.``nonretained reuse inputs retain observer capture without body queries``() =

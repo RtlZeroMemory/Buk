@@ -617,6 +617,98 @@ type BodyReplayTests() =
         Assert.Equal(0L, bound)
         Assert.True(replayed > 0L)
 
+    [<Theory; InlineData(1); InlineData(2); InlineData(8)>]
+    member _.``retained binding is job-count invariant across requests and a one-body edit``(jobs: int) =
+        // The retained route at width (T5.2): private precomputes feed the Body query
+        // compute on the canonical caller; Evaluate/current/counters keep their serial
+        // shape, so warm requests replay and a one-body edit binds one body at any width.
+        let source =
+            "module Main; export union Never {} export union Result[T,E] { Ok(T), Err(E) } enum ReadError { Missing } "
+            + "const Count: usize = 2; func Keep[T](take value: T): T { return value; } "
+            + "func ReadA(code: i32): i32 fails ReadError { if code < 0 { fail ReadError.Missing; } return code; } "
+            + "func Pair(code: i32): (i64, bool) { return (1, code < 0); } "
+            + "func First(): i32 { let values = [Keep(20); Count]; return values[0]; } "
+            + "func H(code: i32): i32 fails ReadError { let pair: (i64, bool) = Pair(code); return try ReadA(code) + First(); } "
+            + "export func Main(): i32 { return H(-1) catch { error: ReadError => 42, }; }"
+
+        let edited = source.Replace("return values[0];", "return values[0] + 0;")
+
+        let queries = QueryExecutor(QueryLimits.defaults, true, true)
+
+        // Counting work closures: the bind runs outside a phase evaluation here, so the
+        // canonical accounting is the counters; the driver's executor replay path is
+        // covered by the corpus jobs matrix.
+        let mutable charged = 0L
+
+        let execution: BodyExecutionInputs =
+            { Workers = WorkerBudget.shared
+              Jobs = jobs
+              Cancellation = CancellationToken.None
+              CheckWork = fun () -> charged <- charged + 1L
+              WorkerWork =
+                BodyExecutionInputs.workerWork "inference-work" queries.Limits.MaxInferenceWork CancellationToken.None
+              ReplayWork =
+                fun charges ->
+                    for charge in charges do
+                        charged <- charged + charge.Amount }
+
+        let run text =
+            queries.ResetStatistics()
+            queries.BeginRequest()
+
+            let reuse: BodyReuseInputs =
+                { Queries = queries
+                  Cancellation = CancellationToken.None
+                  Package = "Buk.Std.Kernel"
+                  Environment = "retained-jobs" }
+
+            let result =
+                Binding.bindPackageModuleWithWork
+                    (Some reuse)
+                    execution
+                    "Buk.Std.Kernel"
+                    None
+                    None
+                    (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                    (Helpers.semanticContext ())
+                    (Helpers.parse (kernel text))
+
+            queries.RetainCurrent()
+
+            let counter name =
+                queries.Counters()
+                |> List.tryFind (fst >> (=) name)
+                |> Option.map snd
+                |> Option.defaultValue 0L
+
+            outcome result, counter "bodies-bound", counter "bodies-replayed", counter "bodies-demanded"
+
+        let first = run source
+        let firstCharged = charged
+        charged <- 0L
+        let warm = run source
+        let warmCharged = charged
+        let afterEdit = run edited
+        queries.Release()
+
+        let firstOutcome, firstBound, firstReplayed, demanded = first
+        let warmOutcome, warmBound, warmReplayed, _ = warm
+        let editOutcome, editBound, editReplayed, _ = afterEdit
+        Assert.Equal(demanded, firstBound)
+        Assert.Equal(0L, firstReplayed)
+        Assert.Equal(firstOutcome, warmOutcome)
+        Assert.Equal(0L, warmBound)
+        Assert.Equal(demanded, warmReplayed)
+        Assert.Equal(1L, editBound)
+        Assert.Equal(demanded - 1L, editReplayed)
+        // A warm request charges no body work again at any width: the precompute is
+        // discarded and only the declaration layer's own checks recur.
+        Assert.True(warmCharged < firstCharged, $"warm {warmCharged} !< first {firstCharged} at jobs {jobs}")
+
+        // The edited binding at this width is the fresh serial binding of the edit.
+        let freshEdited = fresh edited
+        Assert.Equal(outcome freshEdited, editOutcome)
+
     [<Fact>]
     member _.``a comment in the first body moves every later body and replay stays exact``() =
         let edit (text: string) =
