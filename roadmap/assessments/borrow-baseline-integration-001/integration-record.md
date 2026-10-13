@@ -28,10 +28,10 @@ execution. No later rebuilt binary supplies a missing historical image tuple.
 | Order / member | Original frozen head | Original actual tree | Merge commit / parents / tree | Status |
 | --- | --- | --- | --- | --- |
 | 1 SOLVER | `a269bfef0f9746bfd4e259628bbfe70f8805d3e8` | `0e5fbf48f151f52f5ed3b90a7523b93c6b44aee4` | `c7492db382988fee81b27b00af3b7eeb887b428e`; parents `4ed844647356000f0019ff97749812846bc46d55` and `a269bfef0f9746bfd4e259628bbfe70f8805d3e8`; actual tree `7240efa3eee5fef8edd7a359760c0b86c7afcb3d` | separate no-ff; no textual conflict; I1 build PASS and interaction 146/146 at exact later source/tree below |
-| 3 CENSUS | `4a040328e8fef4536c42a4f957b99d486e92bc30` | `9559e7b9fda50b427c8812db8298adeaa4bfdf43` | `0ed545a09ebf9179805d80bda8a537e8e94dcb6f`; parents `e3ee437bf78da579869f383a2969649f0e5f635d` and `4a040328e8fef4536c42a4f957b99d486e92bc30`; actual tree `1f23c38ffba6cc3f2ef45ca90a553d9f4f536993` | separate no-ff; no textual conflict; compiler-free join implemented, I3 accepted queued/no GO; former writer retired |
+| 3 CENSUS | `4a040328e8fef4536c42a4f957b99d486e92bc30` | `9559e7b9fda50b427c8812db8298adeaa4bfdf43` | `0ed545a09ebf9179805d80bda8a537e8e94dcb6f`; parents `e3ee437bf78da579869f383a2969649f0e5f635d` and `4a040328e8fef4536c42a4f957b99d486e92bc30`; actual tree `1f23c38ffba6cc3f2ef45ca90a553d9f4f536993` | separate no-ff; no textual conflict; compiler-free join implemented; first I3 failed97/69/28 retained, repaired I3b91/91 passed/released; former writer retired |
 | ORACLE | not authorized | not authorized | none | active member; shared consumer patch joins here |
 | 2 CONTRACT | `d0b2e141231c18b0fdc8edccee3cf815d8473ea4` | `6588ac7aab43030e73bbd6fd26036d55383b96f4` | `779edd869e328689d82a9f848bef9621469a77a5`; parents `ec9b107e06ccebdf6ea8a75fe80f266b05bb4109` and `d0b2e141231c18b0fdc8edccee3cf815d8473ea4`; actual tree `4e0bf20cca7e2464922eabf7e48c301a41324deb` | separate no-ff; no textual conflict; I2 build PASS and actual 40/40 interaction at exact later source/tree below |
-| MEASUREMENTS | not authorized | not authorized | none | active member; BR24 local SOLVER no-ff dependency |
+| 4 MEASUREMENTS | `741c77339765422f9ca7152686afa6891da12a55` | `f560441d749c3c2ed2aa1024cab222a044c022fc` | `6e573bb8841073f713eb65373ff18ab29e8565fc`; parents `28e703ca31646afccc6a949169421695de83f426` and `741c77339765422f9ca7152686afa6891da12a55`; actual tree `a519945e2382c44dbc059fd4a06727b8d62f5ccc` | separate no-ff; no textual conflict;63 original raw artifacts/validation blob verified; source repairs and subsequent leased interaction pending; former writer retired |
 
 No further merge is authorized. After each merge, a root lease authorizes build
 and counted interactions before another member can merge. Member branches
@@ -416,3 +416,38 @@ its own C28nine/policy16 passing assertions and harness PASS remain on09f727df/
 treeaf4afb. Dedicated independent TierC strict-adapter review, verified PERF
 landing/impact, numerical policy and final S3 remain pending. Frozen MEASUREMENTS
 741c7733 may merge only after a separate exact root authorization.
+## I4M compiler-free MEASUREMENTS merge
+
+Root authorized only exact frozen741c77339765422f9ca7152686afa6891da12a55 /
+treef560441d749c3c2ed2aa1024cab222a044c022fc after independently verifying
+I3b public retention28e703ca/tree17b370c2. INT read the member spec/assessment
+and verified the clean branch, head/tree and validation SHA before the separate
+no-ff merge6e573bb8841073f713eb65373ff18ab29e8565fc, actual
+treea519945e2382c44dbc059fd4a06727b8d62f5ccc. Parents are retained in the table
+above and [compiler-free provenance](measurements-merge-provenance.json).
+No textual conflicts occurred. Ort combined the one fixture-affinity addition
+and the parent spec's T1.2/T1.6 link. Existing SummaryProductionTests and
+BorrowBaselineProductionTests compile entries remain once each; no project
+order, header or fixture conflict needed an edit. Member production/tools/
+fixtures/evidence bytes match the frozen member before subsequent repairs.
+
+All63 original public evidence files, including validation SHA-256
+b4cabdff600ea42c5201ac2f559aaf2f9816a96c47366c954192d0e8dca1adb8, match
+recorded raw hashes and frozen-member/merge committed no-filter blobs. The
+member's separate BR24 SOLVER dependency merge9628cbd3 remains ancestral;
+INT's own first SOLVER mergec7492db3 stays separate. No retired writer was
+contacted and no evidence source/time tuple was repinned. Original reserved-
+name failure53/29/24, affected loan/control24/24 at542a04d0, summary37/37 and
+check33/33 atbb83a774, and harness PASS at127a9f70 are distinct authentic
+executions. Original harness/check failures remain retained; no combined53/53,
+current-build, native42 or numeric-measurement claim follows from this merge.
+
+The preliminary independent source report identifies script-bound scale
+LoanCounts/SummaryMembers forwarding, complete-or-missing dogfood telemetry /
+null allocation, and actual instantiated-summary-* methodology as open INT
+repairs. Full owner brief/source repair is pending. Current combined ledger
+source/method/input pins must reconcile the new member source without changing
+old observations. No MSR source fix, format, build, test, harness, check, native,
+benchmark or timing command ran under compiler-free I4M. No next member merge
+or final qualification is authorized; post-PERF impact, all numerical policy
+cells, dedicated independent review and S3 remain pending.

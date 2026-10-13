@@ -68,3 +68,12 @@ kind, route image/policy and historical-gap negatives. The independently failed
 native replay and every open source obligation remain open. MEASUREMENTS and
 later member merges still require exact root authorization; final post-performance
 qualification and independent review remain pending.
+
+
+Frozen [MEASUREMENTS](../borrow-baseline-measurements-001/README.md) merged
+separately as6e573bb8 under compiler-free I4M. Its [merge provenance](measurements-merge-provenance.json)
+retains both parents/tree, separate SOLVER dependency ancestry, all63 exact
+raw public artifacts and original distinct execution/failure tuples. No merge
+conflict or registration duplication occurred. Three preliminary owning source
+findings and a subsequent combined interaction remain pending root brief/GO;
+no current build, native measurement or numeric freeze is inferred.
