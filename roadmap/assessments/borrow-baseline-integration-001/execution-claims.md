@@ -32,12 +32,14 @@ wrong-diagnostic outcome; its exact original member tuple and artifacts remain
 required before combined consumption. Join(a)'s SEM174 candidate oracle and
 the p-let SEM149+SEM174 discrepancy remain unadjudicated.
 
-[evidence-claims.json](evidence-claims.json) is the empty harness truth-claim
-mapping: I1 changes no capability state or evidence ID. It is not a final
-review attestation. Final evidenceClaims must be rebuilt from actual final
-S3 results for any subsequent canonical truth changes. Post-performance
-baseline, final affected checks, independent review, S3 and readiness remain
-pending.
+The harness truth-claim mapping was empty when I1 executed: I1 itself changed
+no capability state or evidence ID. Later compiler-free T1.9 publication adds
+two candidate aggregate evidence mappings in
+[evidence-claims.json](evidence-claims.json), supported by the original I2 rows
+and [bounded truth map](truth-reconciliation.md). This is prepared input, not a
+final review attestation. Final evidenceClaims must bind actual matching final
+S3 results. Post-performance baseline, final affected checks, independent
+review, S3 and readiness remain pending.
 
 ## I2 combined CONTRACT interaction
 
@@ -61,8 +63,12 @@ rows. Native claims are Windows under ordinary storage policy, before ORACLE
 integration. I2 does not clear the independent CENSUS replay result, C05/C20,
 C33, Join(a), MIR051 or final post-performance qualification. BR27's pending
 sole count-owner extraction retains the strict publication adapter; it has not
-merged here and needs dedicated final harness review. The harness truth-claim
-mapping remains empty because I2 adds no capability state/evidence ID.
+merged here and needs dedicated final harness review. I2 itself added no
+capability state/evidence ID, and its original execution tuple is unchanged.
+Subsequent narrow T1.9 documentation removes only the stale aggregate blocker
+and adds two evidence IDs with candidate mappings; matching final S3 execution
+and post-performance reconciliation remain mandatory. BB1–BB3 are proposed,
+explicitly unratified and never auto-ratify.
 
 Only copied historical package manifest/lock filenames carry `.snapshot`
 suffixes. Their bytes and original execution tuples remain exact. This prevents

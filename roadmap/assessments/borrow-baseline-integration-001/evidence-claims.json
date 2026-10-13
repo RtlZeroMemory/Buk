@@ -1,1 +1,18 @@
-[]
+[
+  {
+    "path": "status/language-capabilities.json",
+    "id": "lang.storage-reclaim-system-allocation",
+    "claim": "evidence:BORROWBASELINE001.aggregate-temporary-argument-windows",
+    "tests": [
+      "Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: \"run/edge-reclaim/aggregate-temporary-argument.buk\")"
+    ]
+  },
+  {
+    "path": "status/language-capabilities.json",
+    "id": "lang.storage-reclaim-system-allocation",
+    "claim": "evidence:BORROWBASELINE001.aggregate-local-dropped-windows",
+    "tests": [
+      "Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: \"run/edge-reclaim/aggregate-local-dropped.buk\")"
+    ]
+  }
+]

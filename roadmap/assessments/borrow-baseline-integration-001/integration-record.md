@@ -209,3 +209,38 @@ bytes/SHA-256 and original execution identities remain unchanged; artifact
 paths in I2 results record the filenames. All 175 retained artifact hashes were
 verified after the 24 names changed. No gate exclusion or live-lock edit was
 introduced.
+
+## Compiler-free T1.9 and T1.10 publication
+
+After root verification of clean checkpoint
+`454682998bcebe934c359b2778e9cfe0be2764f8`, actual tree
+`10436d0709e9d22252ab2fd667c6af17bcd54220`, root authorized settled narrow
+canonical truth wording and exactly-three proposed decisions while CENSUS owns
+L6b. No member merge, heavy command or repeated harness check was performed.
+The [truth reconciliation](truth-reconciliation.md) preserves exact executable
+tuples, test names and historic receipt ancestry; none is repinned to these
+documentation changes.
+
+T1.9 implements BA13's fixed-array constant-index projection effect and the
+runtime-index SEM168 boundary in panic-free contexts; borrowing's conservative
+edge-sensitive point may-liveness and completed EL1 identity; and removal of
+only the stale aggregate-leak blocker from
+`lang.storage-reclaim-system-allocation`. The capability's state/owner/phase/
+dependencies and all original evidence IDs are unchanged. Two new Windows
+aggregate IDs map to their exact I2 native42/storage-balance rows. The candidate
+harness mappings are prepared input for final matching S3, not clearance.
+Adjacent mutable callable adoption text uses separately pinned, authentic
+historical PERF-IDENTITY passing rows, without claiming fresh I2 execution.
+The three later authentic receipts retain exact original source/tree/TRX hashes,
+corrected MS003 checkpoint ancestry and the failed own-S3/missing-original-TRX
+caveat. Lane C, CONTEXT, `nextGoal` and actual Sprint 1 completion stay pending.
+
+T1.10 publishes exactly three unique rows BB1/BB2/BB3 and links each from its
+member: Reclaimed schema, partial remainder reclaim, and generic-Panic gate.
+Each records alternatives, a recommended default and explicit owner
+ratification; none auto-ratifies. The exact private input bytes/SHA remain
+unchanged. BB3 recommends existing BF-G3 permission, exposing the historical
+member acceptance drift instead of changing or ratifying public semantics.
+That owner-only choice and later NEW-mechanism implementations remain open.
+Presentation at sprint landing is pending. Final authoritative refresh and
+independent review remain post-PERF-PARALLEL-001.

@@ -32,5 +32,9 @@ pins, raw failures, truth inputs and historical receipt archives remain intact.
 Under root lease I2, the ordinary build and actual40/40 interaction passed.
 [I2 portable results](i2-results.json) retain twelve qualified before/after
 request captures and unchanged tracked before-images. Both host leases are
-released. Final diagnostic/truth qualification, canonical publication and
-proposed-decision ratification remain pending.
+released. The [truth and proposal reconciliation](truth-reconciliation.md)
+maps the narrow arrays/borrowing/aggregate edits to executed evidence and
+preserves authentic receipt ancestry limits. Exactly three public decision
+rows BB1–BB3 are proposed and linked from their members; explicit owner
+ratification remains pending. Final diagnostic/truth qualification, authoritative
+post-performance refresh and actual sprint completion remain pending.
