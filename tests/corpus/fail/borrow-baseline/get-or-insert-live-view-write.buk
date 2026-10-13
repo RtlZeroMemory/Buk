@@ -13,5 +13,5 @@ export func Main(): i32
     var slot: [i32; 1] = [1];
     let found = Find(change slot, true);
     slot[0] = 7;
-    return match found { .Some(view) => view.Get(), .None => 0, };
+    return match found { .Some(element) => element.Get(), .None => 0, };
 }

@@ -5,14 +5,14 @@
 module Main;
 func GetOrInsert(change slot: [i32; 1], present: bool): MutView[i32]
 {
-    if present { return match slot.GetMutChecked(0) { .Some(view) => view, .None => trap, }; }
+    if present { return match slot.GetMutChecked(0) { .Some(element) => element, .None => trap, }; }
     slot[0] = 7;
-    return match slot.GetMutChecked(0) { .Some(view) => view, .None => trap, };
+    return match slot.GetMutChecked(0) { .Some(element) => element, .None => trap, };
 }
 export func Main(): i32
 {
     var slot: [i32; 1] = [1];
-    let view = GetOrInsert(change slot, false);
-    view.Set(view.Get() + 1);
+    let element = GetOrInsert(change slot, false);
+    element.Set(element.Get() + 1);
     return slot[0] + 34;
 }

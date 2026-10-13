@@ -13,7 +13,7 @@ export func Main(): i32
     {
         if round == 1
         {
-            let seen = match held { .Some(view) => view.Get(), .None => 0, };
+            let seen = match held { .Some(element) => element.Get(), .None => 0, };
             parent[0] = 7;
             return seen + slot[0] + 34;
         }

@@ -30,3 +30,14 @@ T1.9 public truth and T1.10 decision-log/member edits are reserved to INT. Exact
 three private proposal inputs were passed to INT; each requires explicit owner
 ratification and has no automatic 48-hour adoption. Final post-performance
 refresh and evidenceClaims re-admission are mandatory.
+
+[Consumer records](consumer-records.json) and [claim inputs](claims.json) retain
+the original executed identity, exact test-name mappings and route projections.
+The raw mixed L4 selection has 29 attempted/20 passed/9 failed, so it supplies
+bounded passed-row observations, never selection clearance. CLI projections bind
+the selected ReadyToRun compiler image; in-process service/native/source-free
+projections bind the loaded compiler IL image. Their policy is the actual
+Production request policy recorded during capture, not a guessed harness tier.
+Each projection preserves the original aggregate selection counts and raw TRX
+hash. Native, source, source-free and semantic-contract routes remain separate.
+The complete [C28 safety/twin matrix](probes.md) remains pending valid execution.

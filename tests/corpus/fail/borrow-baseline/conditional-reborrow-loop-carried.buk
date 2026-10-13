@@ -12,7 +12,7 @@ export func Main(): i32
     var seen: i32 = 0;
     while round < 2
     {
-        if round == 1 { seen = match held { .Some(view) => view.Get(), .None => 0, }; }
+        if round == 1 { seen = match held { .Some(element) => element.Get(), .None => 0, }; }
         if round == 0
         {
             held = parent.GetMutChecked(0);

@@ -14,12 +14,12 @@ bytes, package members, routes and normalization. No compiler verdict changes.
 
 | Assignment | Current disposition | Evidence / remaining obligation |
 | --- | --- | --- |
-| CM06 SEM202/349/351/354/356/410 | Authored nine route families, including three SEM356 dimensions and package localization | Capture/check pending; full multi-error and DTO label-loss before-images retained once executed |
-| CM07 C28 probes | Authored nine safe/unsafe/get-or-insert/conditional/backedge/disjoint probes | Current accept/reject/native classification pending execution; safe rejection remains census-open |
-| CM08 BA13 | Scope researched; exact constant-index native source retained | Current native execution pending; runtime indices keep may-Panic/SEM168; INT publishes claim only with final evidence |
-| CM09 EDGE-RECLAIM | Exact two aggregate shapes retained | Current native execution pending; remove only disproven aggregate-leak blocker through INT |
-| CM10 MS003 | Failed own S3 and later receipt/ancestry research retained | Portable authentic receipt/TRX retention pending; no retroactive replacement or current qualification |
-| CM11 EL1 / liveness | Completed reading and point may-liveness scope researched | Existing EL1 focused evidence pending; no general path/presence-correlation claim |
+| CM06 SEM202/349/351/354/356/410 | Nine deterministic capture tests passed provisionally; 27 inspected before-images installed | [L4 capture](evidence/l4/capture.json) retains complete cascades, order, ranges, labels/advice and DTO label loss; checked comparison/drift qualification pending |
+| CM07 C28 probes | Nine original fixtures failed syntax; reserved identifiers corrected coherently | Original failures retained; no current borrow classification. Repaired native/rejection execution pending; safe rejection remains census-open |
+| CM08 BA13 | Constant-index native 42 and runtime-index SEM168 assertion passed provisionally | [L4 capture](evidence/l4/capture.json); runtime indices keep may-Panic; INT publishes only the bounded effect-table rule with final evidence |
+| CM09 EDGE-RECLAIM | Both exact aggregate native 42/storage-balance shapes passed provisionally | [L4 capture](evidence/l4/capture.json); remove only disproven aggregate-leak blocker through INT |
+| CM10 MS003 | Failed own S3 gap and three authentic later receipts/TRXs retained | [Original envelopes](evidence/historical-receipts.json); integrity tests pending. No retroactive replacement or current receipt clearance |
+| CM11 EL1 / liveness | Seven existing CallableIdentity tests passed provisionally | [L4 capture](evidence/l4/capture.json); completed-reading scope only, missing rule 3 retains spelling identity; no general path/presence-correlation claim |
 | CM12 Reclaimed | Private three-option draft supplied to INT | Conservative narrow schema recommendation; production remains current; explicit owner ratification required |
 | CM13 partial-owner remainder | Private three-option draft supplied to INT | Obligation-free field-wise remainder only; existing whole-owner rule remains current; explicit owner ratification required |
 | CM14 generic-Panic | Private three-option draft supplied to INT | Preserve BF-G3 `requires T: MustDrop` permission and reconcile member drift; explicit owner ratification required |
@@ -31,3 +31,18 @@ reach experiments and are not closed by this member.
 
 Native behavioral cells are Windows only. Compilation/diagnostic snapshots make
 no native, cleanup, source-free or broad checker qualification claim by themselves.
+
+L4 executed the exact mixed selection recorded in its metadata at commit
+`3bfc1db32000b9453225371cc53ba581c7166a95`, actual tree
+`1418ec93c202654fd0dc688338a47370c8d59773`: 29 attempted, 20 passed,
+9 failed, zero skipped. Before/after compiler/test/driver identities agree.
+The nine failures are authored-fixture syntax errors from using reserved `view`
+as an identifier, not C28 borrow diagnoses. Original raw TRX, commands/logs and
+route captures remain portable under `evidence/l4/raw`; original hashes survive
+Git normalization. The correction and installed goldens do not repin that run.
+
+The first ordinary initialization build failed on an unparenthesized chained
+JSON receiver, and the second on ambiguous chained JSON-node index syntax.
+Both owning fixture expressions were corrected before the third ordinary build
+passed with zero warnings/errors. Format/build attempts are retained alongside
+the original focus result. No explicit Full build or performance claim was made.

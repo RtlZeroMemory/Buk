@@ -1,0 +1,83 @@
+{
+  "phase": "provisional",
+  "publicationOwner": "INT",
+  "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+  "evidenceSha256": "774c1c3bd6fbec24d4838ededca55b8e2422e1bacb3508da81f5dca5d46d84c0",
+  "sourceCommit": "3bfc1db32000b9453225371cc53ba581c7166a95",
+  "tree": "1418ec93c202654fd0dc688338a47370c8d59773",
+  "selectionCounts": {
+    "attempted": 29,
+    "passed": 20,
+    "failed": 9,
+    "skipped": 0
+  },
+  "claims": [
+    {
+      "id": "contracts.diagnostic-determinism",
+      "scope": "Nine named SEM202/349/351/354/356/410 fixtures, including SEM354 cascade and multi-member SEM356 localization",
+      "testNames": [
+        "Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: \"sem202\", family: \"SEM202\", relative: \"tests/corpus/fail/borrow-fix-g2b1/default-result-c\"···, sourceHash: \"e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: \"sem349\", family: \"SEM349\", relative: \"tests/corpus/fail/memory-safety/await-nested-gener\"···, sourceHash: \"3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae7709\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: \"sem351\", family: \"SEM351\", relative: \"tests/corpus/fail/memory-safety/take-transfer-loca\"···, sourceHash: \"869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: \"sem354\", family: \"SEM354\", relative: \"tests/corpus/fail/box-element-access/temporary-out\"···, sourceHash: \"3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b5299\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: \"sem356\", family: \"SEM356\", relative: \"tests/corpus/fail/relations/forwarded-relation-und\"···, sourceHash: \"5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabb\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: \"sem356-retains\", family: \"SEM356\", relative: \"tests/corpus/fail/memory-safety/carried-loan-confo\"···, sourceHash: \"2685e8c206fb636e76571baa1089efa3673e23fffcffa23630\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: \"sem356-access\", family: \"SEM356\", relative: \"tests/corpus/fail/borrow-fix-g2b1/generic-member-e\"···, sourceHash: \"de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: \"sem410\", family: \"SEM410\", relative: \"tests/corpus/fail/opaque-admission/mixed-explicit-\"···, sourceHash: \"24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd1\"···)",
+        "Buk.Tests.BorrowBaselineContractTests.explicit private capture regenerates deterministically(id: \"sem356-multi-member\", family: \"SEM356\", relative: \"tests/corpus/fail/borrow-baseline/multi-member-wit\"···, sourceHash: \"59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1\"···)"
+      ],
+      "anchorRefs": [
+        "contracts-l4-cli-source",
+        "contracts-l4-service-source"
+      ]
+    },
+    {
+      "id": "contracts.BA13",
+      "scope": "Compile-time constant checked index panic-free, runtime-index may-Panic boundary",
+      "testNames": [
+        "Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: \"run/borrow-precision/constant-index-defer.buk\")",
+        "Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: \"fail/memory-safety/capture-demand-defer-element-wr\"···)"
+      ],
+      "anchorRefs": [
+        "contracts-l4-native",
+        "contracts-l4-service-source"
+      ]
+    },
+    {
+      "id": "contracts.EDGE-RECLAIM",
+      "scope": "Two exact field-wise aggregate reclaim/storage-balance shapes",
+      "testNames": [
+        "Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: \"run/edge-reclaim/aggregate-temporary-argument.buk\")",
+        "Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: \"run/edge-reclaim/aggregate-local-dropped.buk\")"
+      ],
+      "anchorRefs": [
+        "contracts-l4-native"
+      ]
+    },
+    {
+      "id": "contracts.EL1",
+      "scope": "Existing completed-reading identity and distinct narrower reading on exactly the seven retained methods",
+      "testNames": [
+        "Buk.Tests.CallableIdentityTests.an implied and explicit alias pair over a cycle has one identity in every order",
+        "Buk.Tests.CallableIdentityTests.a callable over a by-value cycle has one identity in every declaration order",
+        "Buk.Tests.CallableIdentityTests.a provisional callable identity is unsettled until reconciliation merges its spellings",
+        "Buk.Tests.CallableIdentityTests.a non-generic exported implied alias is the explicit alias in an invariant position on both paths",
+        "Buk.Tests.CallableIdentityTests.a substituted generic callable is the concrete spelling from source and source-free",
+        "Buk.Tests.CallableIdentityTests.a narrower stated callable reading keeps a distinct bki key",
+        "Buk.Tests.CallableIdentityTests.a callable over a cycle through Box has one identity in every declaration order"
+      ],
+      "anchorRefs": [
+        "contracts-l4-service-source",
+        "contracts-l4-native",
+        "contracts-l4-source-free",
+        "contracts-l4-raw-contract"
+      ]
+    }
+  ],
+  "limitations": [
+    "Mixed selection failed nine invalid C28 fixtures; no C28 borrow verdict claimed.",
+    "Provisional passed rows are not final qualifying clearance.",
+    "Canonical evidenceClaims and lane/nextGoal edits require INT post-performance admission.",
+    "Historical receipt hashes/ancestry supplement historical MS003 only; its original failed S3 remains failed."
+  ]
+}

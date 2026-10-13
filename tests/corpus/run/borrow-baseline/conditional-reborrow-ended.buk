@@ -9,7 +9,7 @@ func Exercise(makeChild: bool): i32
     var parent = slot.AsMutableSpan();
     if makeChild
     {
-        let child = match parent.GetMutChecked(0) { .Some(view) => view, .None => trap, };
+        let child = match parent.GetMutChecked(0) { .Some(element) => element, .None => trap, };
         child.Set(2);
     }
     parent[0] = 7;
