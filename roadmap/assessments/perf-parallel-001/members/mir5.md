@@ -77,7 +77,7 @@ parallel MIR, whole-member READY or publication clearance.
 | PAR.3 | Specialize, primitive and codegen-ready per function under existing typed transitions and `MirPhaseChain` | implemented-unverified (primitive + codegen-ready waves; specialize audited serial) | `MirTransforms.primitiveWithWork` runs its disjoint-validation, defer-expansion and reclaim stages as three `mapCanonical` waves (serial stage order and barrier preserved, per-task cleanup/copy queries, `MirAsync.primitive` caller-serial); codegen-ready waves landed in stage 1. `prepareSpecializationWithWork` stays serial by trace: one selections list and one constant-failure list in function order plus `MirAsync.prepareSpecialization` whole-program fixpoint under one cumulative budget. Jobs 1/2/8 suspending/defer fact passes (TRX `450de82e`) |
 | PAR.4 | Instantiation worklist over stable application keys at `MirTransforms`/`MirMaterialization` | open | New requests sorted/merged per round; no data-dependent recursive demands |
 | PAR.5 | Canonical GR1/SEM080 growth-chain decision, including a crossing within a wave | open | Same chosen application, chain, diagnostic, work and first crossing for every jobs value |
-| PAR.6 | Task-local work capture outside QueryExecutor; work/counters/products merge canonically | open | QueryExecutor stays single-threaded; capacity decided by canonical trace replay |
+| PAR.6 | Task-local work capture outside QueryExecutor; work/counters/products merge canonically | implemented-unverified | Stage 1 `MirWork.mapCanonical` plus stage 2 `MirWorkSpeculation.map` (capture without replay; caller validates then replays in canonical order). Jobs 1/2/8 facts: canonical charges/segments, capacity crossing inside a batch and inside accepted-speculation replay at the serial unit, captured failure charged nothing (TRX `3f5bc122`, `dc6db80b`). QueryExecutor stays caller-only |
 | PAR.7 | Canonical diagnostic ordering, failure precedence, cancellation and failed-publication cleanup | open | Same serial first error/capacity cutoff; later diagnostics discarded as today |
 | PAR.8 | Re-entrant demands run on the waiting worker and await single-flight results | open | No fixed-pool deadlock; existing cycle and completed-external/own-SCC rules preserved |
 | FINE.1 | NEW: per-instance/finer transform products over existing transitions | open | Stable application/translation prerequisite; otherwise priced follow-up |
@@ -103,7 +103,7 @@ parallel MIR, whole-member READY or publication clearance.
 | T.9 | Jobs 1/2/8, fresh/incremental, bsum | open | Diagnostics, MIR, .bki/object/executable bytes, work, counters and capacity identical |
 | T.10 | Jobs 1/2/8, fresh/incremental, 50k | open | Same complete parity oracle; explicit jobs under the process-wide budget |
 | T.11 | Jobs 1/2/8 over corpus | open | No result/diagnostic/runtime difference; member or coordinator parity composition recorded |
-| T.12 | Work limit crossed within parallel MIR functions/SCCs | open | Exact key, limit, maximum, observed, partial work and diagnostic cutoff |
+| T.12 | Work limit crossed within parallel MIR functions/SCCs | done (owner level) | MirWork batch cap 7 crossing inside input 4, observed 8, terminal work 8; speculation-replay crossing identical (limit/maximum/observed/work) at jobs 1/2/8 (TRX `3f5bc122`, `dc6db80b`) |
 | T.13 | SEM080 growth limit crossed within an instantiation round/wave | open | Exact canonical divergence outcome and work across jobs/cache states |
 | T.14 | Re-entrant single-flight, cycle and cancellation neighbors | open | No deadlock, duplicate publication or failure retention |
 | T.15 | Ordinary capacity theory aggregate mir-work boundary (`IncrementalParityTests`) | done | Baseline `1c93b295` 2/2, TRX `a467dc9d842643929b72b9034de16de1`; third row 3/3, TRX `8a468d96041848899f00d0f80beeb559`, summary `.buk/perf/mir5-capacity-trx.json`. Limit508 edit crosses InstantiateMir/Observed509; retry/revert/recovery, first/last-unit limits, exact typed key/partial work, native42 and output/failed-workspace preservation pass |
@@ -118,13 +118,13 @@ parallel MIR, whole-member READY or publication clearance.
 | E.2 | `Category=IncrementalParity` | open | Retained/fresh output, diagnostics, work/capacity and cleanup evidence |
 | E.3 | `Category=PerfParity` | open | Existing goldens unchanged absent a coordinator ruling |
 | E.4 | `Slice=architecture`, `FactProducerGate` | open | New source compile order/architecture and narrowing test-affinity rules if needed |
-| E.5 | Whole `Category=Corpus` | open | Heavy wrapper; complete executed corpus count and outcome |
+| E.5 | Whole `Category=Corpus` | done | 4819/4819, 0 skipped, TRX `3b93aad1af3e4876a49175816cb3a7db` (Production, this tree, heavy wrapper) |
 | E.6 | `Category=BorrowMatrixSample` | open | Heavy wrapper; exact executed sample and cleanup/borrow results |
 | E.7 | MIR verifier, hostile and native owning suites | open | `MirVerifierTests`, hostile admission/projection, `VerificationPolicyTests`, native borrowing/generic/cleanup cases |
-| E.8 | Grants after rebuild, strict numeric policy | open | Production mirWork exactly 5,344,379; report any proposed attributed work removal before committing |
+| E.8 | Grants after rebuild, strict numeric policy | done | Fresh private grants (20 packages) + strict Production numeric on `84e1ed5f`: 39 sources, 0 violations, compliant, mirWork 5,344,379 exact, distinct 5,344,379 (the base's R75-guard refusal cost; `.buk/mir-t53-g4-production-numeric.json` sha256 `9a8ab54a`) |
 | E.9 | M5 repeat-4096, flat/chained 8000 and chained-generic fixtures | open | Base/candidate A/B N >= 5; wall and phase/allocation attribution; no regression |
 | E.10 | Indicative ordinary-host A/B over bsum and 50k edits | open | Private stores, owned host starts/stops, counters and median/range N >= 5 |
-| E.11 | `pwsh ./tools/buk.ps1 check` | open | Truth, format, build, architecture, locks and diff-check on final member candidate |
+| E.11 | `pwsh ./tools/buk.ps1 check` | done | PASS on `84e1ed5f` (truth, format, build, architecture, locks, scalars, diff) |
 | E.12 | Matrix current; commit, push and `identity`; READY report | open | Every assigned row has an evidence-backed disposition, changed paths and test entry points |
 | AC.1 | 50k cold MIR <=3 seconds at jobs 8 | open | Indicative member price; protocol gate owned by coordinator |
 | AC.2 | Equal-contract body edit re-verifies only its function | open | Functions-verified counter plus exact fresh work/MIR/admission |
@@ -190,6 +190,29 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
   (PAR.2) and instantiation canonical rounds (PAR.4/PAR.5) remain OPEN pending the
   coordinator rulings requested in [mir5-t53-designs.md](mir5-t53-designs.md); no
   whole-member READY, speedup or full jobs-matrix claim.
+- MUSE-MIR g4 proof on `84e1ed5f`: `MirWorkSpeculation` jobs/capacity/failure facts
+  10/10 (TRX `dc6db80b`); broader owning selection (MirFamily, MirWork, Query 101,
+  ContractSchedule, SummaryProduction, FactPlan, AwaitFact, FactProducerGate,
+  MirVerifier 214, IncrementalParityTests, Slice=architecture incl. NumericPolicy 143)
+  916 = 914 pass / 2 fail (TRX `138a36ce`): both failures (`QueryTests` fresh-candidate
+  comparator; `NumericPolicyTests` package-table replay) reproduce identically at base
+  `591789fc` in a detached check (TRX `fa56be1c`) — pre-existing R75-guard effects of
+  the REV77-02 class, not stage 1/2 regressions. Whole corpus 4819/4819 (TRX
+  `3b93aad1`); fresh private grants + strict Production numeric compliant, mirWork
+  5,344,379 exact; `check` PASS. CLI jobs parity, fresh cold builds at BUK_JOBS 1/2/8
+  through `scale` (its cache-count validity is guard-blocked on this base at 0/9/9, so
+  runs stop after the cold scenario; cold outcome ok): bsum — exe + 26 objects
+  byte-identical, 170 canonical `.bki` sections identical, counters identical except
+  `contracts-precomputed=5` at jobs > 1 (elisions 19,888 equal); 50k — 152 native
+  files byte-identical, 170 canonical `.bki` sections identical, counters identical
+  except `contracts-precomputed=5` (elisions 5,325,378 equal). Raw `.bki` bytes differ
+  run to run only in the manifest authority/signature rows scale itself strips.
+  Indicative shared-machine wall (no speedup claimed): 50k cold 42.6s jobs1 / 45.6s
+  jobs2 / 46.8s jobs8 — dispatched stages are not yet the 50k bottleneck. Still OPEN:
+  PAR.2/PAR.4/PAR.5 implementations (designs above, ruling pending), SEM080-in-round
+  (T.13, with PAR.4), incremental CLI scale scenarios and borrow-matrix sample on an
+  unguarded base, M5/host pricing (E.9/E.10), AC.1 timing. Any job-dependent result
+  would stop T5.3; none was observed.
 
 
 - MIR5-g7 took sole ownership at clean18bf8a56, with shared catalog source
