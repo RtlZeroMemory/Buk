@@ -46,16 +46,38 @@ these deterministic source shapes. Existing raw tests for same-authority,
 disjoint loans and budget ceilings remain separately labeled raw evidence;
 their counts are never claimed as these source inputs.
 
-SCC counters are deterministic statistics, not new work charges:
-`generic-summary-component-size-N` counts actual scheduled components of size N;
-`generic-summary-recursive-component-size-N` counts the multi-node or self-cycle
-subset. `generic-summary-inference-passes`, `...-evaluations` and `...-work` count
-performed passes, member evaluations and successful existing work checks.
-`...-reused-components` records contract-product reuse. Replayed work remains the
-query owner's existing `mir-work`; performed inference counters can be zero on
-reuse. These histograms describe the owned bodies/templates in that compile,
-not execution SCCs or every runtime instance. The named source tests check the
-requested Node members' final states independently.
+SCC counters are immutable generic-product construction facts, not new work
+charges or general current-request inference counters. The scheduler produces
+unprefixed `summary-component-size-N`, `summary-recursive-component-size-N`,
+`summary-inference-passes`, `-evaluations`, `-work` and `-reused-components`.
+They describe its constructing invocation: all scheduled owned bodies/templates,
+including reused components; actual component passes/member evaluations/existing
+work checks in that invocation; and its Contracts(scc) hits. Imported/support
+templates belong to that actual owner population. Node/Main alone need not be
+the complete package-report histogram. Source tests separately check the named
+Node members and ring/self-cycle versus DAG contract states.
+
+MirAdmission retains this list as ReuseCounts through instantiation. The existing
+CompilationDriver observer adds it after a successful InstantiateMir computation,
+so report keys are `instantiated-summary-component-size-N`,
+`instantiated-summary-recursive-component-size-N`, and
+`instantiated-summary-inference-passes`, `-evaluations`, `-work`,
+`-reused-components`. The prefix names the observer placement. It does not mean
+instantiation performed the saved inference or that this request recomputed it.
+
+A Generic hit followed by an Instantiate compute can publish positive saved
+construction counts without a new `contracts-inferred` compute. An Instantiate
+hit does not run that observer: after ResetStatistics its keys can be absent;
+session-operation counter differences can instead show zero increments. BeginRequest
+retains counters, whereas ResetStatistics clears them. A refusal before the
+successful observer can omit fields even after generic construction. Keep absence
+distinct from measured zero and retain the real failure; neither proves no inference.
+The existing query owner replays charged `mir-work` independently of Count
+observations. Attribute current cost from authentic query dispositions, physical
+`contracts-inferred` computes, phase/wall/CPU and request-work facts with their
+declared bases. Fresh pass/work attribution needs a genuinely computing producer
+and an authenticated construction/request match; a transported snapshot alone
+does not establish it. Re-anchor this overlapping report route after PERF landing.
 
 ## Reproducible commands
 
@@ -101,8 +123,14 @@ set, managed total allocation, estimated live managed bytes, end working/private
 bytes, JIT/GC and phase statistics. The pathology projection now retains these
 fields plus counters, full stdout/stderr files and separate runtime wall time.
 Client process CPU/peak cannot substitute for a compiler child/serving host.
-CPU/peak cell summaries require every sample; any missing value makes the
-summary incomplete with null aggregate values. A measured zero remains zero.
+Dogfood/generated and borrow/pathology projections share the same complete-or-
+missing telemetry owner. Dogfood cells retain sample/observed/complete and
+median/minimum/maximum for CPU, serving-host CPU, peak, managed allocation and
+end footprints. Existing scalar median columns derive from those same summaries.
+Any missing value makes its exact population incomplete with null aggregates;
+no median of surviving values, null allocation to zero, or client-peak substitution
+qualifies a required cell. A measured zero remains zero. The readable allocation /
+peak columns show a dash for missing aggregates.
 
 The recommended transient footprint gate uses compiler peak working-set bytes;
 managed allocated bytes measure churn separately. Native LLVM/linker memory

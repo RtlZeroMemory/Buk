@@ -1,0 +1,260 @@
+{
+  "phase": "compiler-free IMPLEMENTED; unexecuted I4 repaired candidate",
+  "repairBase": {
+    "commit": "67c44e533840b17ab83ea7176aab96da4d7b8e83",
+    "tree": "c7a76959c8987b825645a7fd14e93aaf7ea9d7bc"
+  },
+  "exactMemberMerge": {
+    "commit": "6e573bb8841073f713eb65373ff18ab29e8565fc",
+    "tree": "a519945e2382c44dbc059fd4a06727b8d62f5ccc",
+    "member": "741c77339765422f9ca7152686afa6891da12a55"
+  },
+  "sourceOnlyReports": [
+    {
+      "copyStatus": "Pending compiler-free retention after I4 RELEASE",
+      "publicRetentionPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-source-741c7733-consultation-original.md",
+      "name": "measurements-source-741c7733-consultation-original.md",
+      "sha256": "495b6eda9a9548c1129ea36e36274a37fa56a827dd08cb16984de6795b4fe58a",
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk\\.buk\\orchestration\\2026-10-13\\borrow-baseline-001\\execution\\measurements-source-741c7733-consultation-original.md",
+      "scope": "Original independent source-only consultation; not final review or execution qualification"
+    },
+    {
+      "copyStatus": "Pending compiler-free retention after I4 RELEASE",
+      "publicRetentionPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-counter-provenance-741c7733-supplement-original.md",
+      "name": "measurements-counter-provenance-741c7733-supplement-original.md",
+      "sha256": "13d75209dc584b07b0b375841f991097f44083563da242e4fb7b59cff6561e9c",
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk\\.buk\\orchestration\\2026-10-13\\borrow-baseline-001\\execution\\measurements-counter-provenance-741c7733-supplement-original.md",
+      "scope": "Original independent source-only consultation; not final review or execution qualification"
+    }
+  ],
+  "authoredSourceHashes": [
+    {
+      "path": "tools/buk.ps1",
+      "sha256": "bc729a8202ac1c131fda4d25e190a01afadc0f79ba77fc66ee3a70586698b774"
+    },
+    {
+      "path": "tools/compile-scale.ps1",
+      "sha256": "f4e1e5f8555485ec44e65d8f67ea33306a77ccfe5e03b1fbdd147ba93eb81a9d"
+    },
+    {
+      "path": "tests/Buk.Tests/SummaryProductionTests.fs",
+      "sha256": "b2b485f2cb3f8677a9cb642e5fc92e5f002e7da6fd8607ce3c50b3161acdaa2a"
+    },
+    {
+      "path": "tests/Buk.Tests/MirQueryFamilyTests.fs",
+      "sha256": "32d763fbb6271837cc7dc935d96ccb9bb8e9ea3b118e941bfc89d4497e006c0b"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
+      "sha256": "ba5610b88e508091f6d09c280ae6d572b039e70adea088576bc44d1414509dcd"
+    },
+    {
+      "path": "src/Buk.Mir/MirSummaryScheduler.fs",
+      "sha256": "ab90dd57006bdd4d19f4e2a0643ef4266827b3ccbcc4e15f42b74bf5e668511d"
+    },
+    {
+      "path": "src/Buk.Mir/MirAdmission.fs",
+      "sha256": "8af2ae14e7ef499e08dfb7ad0c779e1f79fdc9dff4b1a5e3d977a1a6181defbd"
+    },
+    {
+      "path": "src/Buk.Compiler/CompilationDriver.fs",
+      "sha256": "6491cea345a8de97e24fbdf8ccedfee6be3b002d98fdc7c647321eb0ffab8f19"
+    },
+    {
+      "path": "src/Buk.Semantics/Query.fs",
+      "sha256": "7d7777d2da3ec3fd3422a467c033441677535b11d1656b8890783d687df70489"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/methodology.md",
+      "sha256": "55c1d14e9cb52178b9457deb5a8f94ab4a302f5b3db828caf3e03a3cb1ffc991"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/census.json",
+      "sha256": "abf107db2e46bfe1b441da949914f0d0e84abd75f243c2d26a8f0b130cb23171"
+    }
+  ],
+  "authoringPowerShell": {
+    "actualProcessExecutable": "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+    "actualProcessExecutableSha256": "bfb46af89433268872ddb43d1ca7a3f433452ee91ed356a9786940f90118e285",
+    "resolvedPwshExecutable": "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+    "resolvedPwshExecutableSha256": "bfb46af89433268872ddb43d1ca7a3f433452ee91ed356a9786940f90118e285",
+    "version": "7.6.6",
+    "parserAssembly": "C:\\Program Files\\PowerShell\\7\\System.Management.Automation.dll",
+    "parserAssemblySha256": "ed8d39663e05435aab59f1c7fb0ad20292e22b0cb12cf47aad4b62b31e4d4126",
+    "meaning": "Read-only source/hash authoring metadata, not executed wrapper/selftest qualification. Fresh physical images/preposts required under I4 GO."
+  },
+  "selection": {
+    "filter": "Category=BorrowBaselineMeasurement|FullyQualifiedName~SummaryProductionTests|FullyQualifiedName~an equal-contract body edit infers one component and a contract edit reaches its callers|FullyQualifiedName~BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile",
+    "summaryFacts": 28,
+    "summaryInlineDataRows": 12,
+    "summaryTotal": 40,
+    "otherMeasurementRows": 16,
+    "measurementUnion": 56,
+    "changedMirFamilyRows": 1,
+    "changedLedgerSourcePinRows": 1,
+    "expectedUnion": 58,
+    "measurementFiles": [
+      "tests/Buk.Tests/SummaryProductionTests.fs",
+      "tests/Buk.Tests/BorrowBaselineProductionTests.fs"
+    ],
+    "meaning": "First actual MEAS post-noff integrated interaction on INT, plus two materially changed owner checks. No prior execution on this combined candidate. Actual complete TRX authoritative."
+  },
+  "harnessAdditions": {
+    "wrapperSelections": [
+      "custom loans 0/1 and summaries 3/5",
+      "zero loans 0 and summaries 1",
+      "omitted defaults",
+      "explicit empty",
+      "explicit null"
+    ],
+    "actualOuterBinderDispatcherAndWrapper": true,
+    "compilerOperationsStubbed": true,
+    "existingGeneratorEmptyNullPolicyReference": true,
+    "cellPopulations": [
+      "complete measured zero",
+      "explicit null",
+      "absent field",
+      "all missing"
+    ],
+    "fields": [
+      "processCpuMilliseconds",
+      "hostProcessCpuMilliseconds",
+      "peakWorkingSetBytes",
+      "gcAllocatedBytes",
+      "estimatedManagedLiveBytes",
+      "workingSetBytes",
+      "privateMemoryBytes"
+    ],
+    "actualN5CellProjections": 28,
+    "existingHarnessPublicationSafeguardsUnchanged": true
+  },
+  "pinReconciliation": {
+    "phase": "compiler-free I4 current pin reconciliation",
+    "merge": "6e573bb8841073f713eb65373ff18ab29e8565fc",
+    "mergeTree": "a519945e2382c44dbc059fd4a06727b8d62f5ccc",
+    "sourceChanges": [
+      {
+        "path": "roadmap/slices/BORROW-BASELINE-001.md",
+        "oldSha256": "2269dbd657a37821eb4a774be1926a3e0975acfce4312c989ee93b4bc4f23d85",
+        "currentSha256": "80e66550899b5139d3dda5d290ac91095f1283ead0c7a8bb9142f22ed6369ba7"
+      },
+      {
+        "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+        "oldSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+      }
+    ],
+    "methodChanges": [
+      {
+        "caseId": "solver-evidence/production/c05-live-self",
+        "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+      },
+      {
+        "caseId": "solver-evidence/production/c05-kill-at-write",
+        "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+      },
+      {
+        "caseId": "solver-evidence/production/c05-divergent-kill",
+        "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+      },
+      {
+        "caseId": "solver-evidence/production/c05-overlap-control",
+        "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+      },
+      {
+        "caseId": "solver-evidence/production/c20-static-field",
+        "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+      },
+      {
+        "caseId": "solver-evidence/production/c20-whole-local",
+        "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+      },
+      {
+        "caseId": "solver-evidence/production/c20-deferred-thunk",
+        "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+      },
+      {
+        "caseId": "solver-evidence/production/c20-take-callable-field",
+        "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+        "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+      }
+    ],
+    "allSourceRowsAndObservationsUnchanged": true,
+    "counts": {
+      "rows": 549,
+      "cases": 279,
+      "historicalObservations": 38,
+      "currentObservations": 0
+    },
+    "meaning": "Current catalogue source/file and method-input pins only. Original member packets, embedded sourceRecords, old observations, execution identities and original checked before-images remain unchanged. No classifier/result/status/open link changed and no new execution was claimed."
+  },
+  "productionCounterOwnersUnchanged": [
+    "src/Buk.Mir/MirSummaryScheduler.fs",
+    "src/Buk.Mir/MirAdmission.fs",
+    "src/Buk.Compiler/CompilationDriver.fs",
+    "src/Buk.Semantics/Query.fs"
+  ],
+  "observationContract": "Immutable generic product construction facts transported by the existing instantiated observer; Generic hit + Instantiate compute may publish old positive facts, Instantiate hit may yield absent counters after reset or zero session deltas. Fresh current inference requires actual computing producer/query provenance. No counter, observer, algorithm, work-charge or verdict change.",
+  "telemetryOwner": "One existing Get-TelemetrySummary aggregate; actual Get-ScaleCells live dogfood/generated consumer and distinct existing pathology cell schema both use it.",
+  "proposedReportRoute": "Current newly built loaded IL Service/CompilerSession; selected R2R host/compiler separately pinned, not used as fresh telemetry. No UserCompiler materialization needed for proposed route.",
+  "originalArtifactIntegrity": {
+    "files": 63,
+    "rawShaAndRawBlobUnchanged": true,
+    "proof": "measurements-merge-provenance.json",
+    "oldSourceTimeFailuresUnchanged": true
+  },
+  "plannedCommands": [
+    "format then clean formatted source commit",
+    "ordinary build without explicit Full",
+    "exact focus expected 58",
+    "harness-test without WithCompiler",
+    "check"
+  ],
+  "limitations": [
+    "No format, build, test, check, harness, native or benchmark execution under compiler-free repair. All new report/cache/component seams and harness fixtures unexecuted.",
+    "Same independent source reviewer delta recheck required after clean repaired candidate/results. Original consultation and supplement remain source-only, not final TierC attestation.",
+    "Copy both original reports verbatim into public evidence after I4 RELEASE; preserve original hashes and link local copies.",
+    "Actual PERF landing/impact, final numerical resource/effort policy, native42, C11, final affected validation, independent TierC review and S3 remain pending.",
+    "All original census/source rows, observations, checked before-images, member evidence/source/time tuples and failures unchanged. No lane/nextGoal/Sprint2 advancement or next member merge authorized."
+  ],
+  "privateCaptureWrapper": {
+    "sha256": "9a56d48b5241c74b1fd9efe69bc6f0e9b7944a0b84be74f7a30e0a0e9ba20542",
+    "path": ".buk/borrow-baseline-integration/i4/capture-identity.ps1",
+    "meaning": "Compiler-free authored private copy of existing I3b identity capture with current I4 route/inputs and actual PowerShell/parser hashes. No test runner or count/parser/classifier owner; not executed until GO."
+  }
+}

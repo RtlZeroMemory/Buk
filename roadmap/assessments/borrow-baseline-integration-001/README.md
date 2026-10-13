@@ -75,5 +75,14 @@ separately as6e573bb8 under compiler-free I4M. Its [merge provenance](measuremen
 retains both parents/tree, separate SOLVER dependency ancestry, all63 exact
 raw public artifacts and original distinct execution/failure tuples. No merge
 conflict or registration duplication occurred. Three preliminary owning source
-findings and a subsequent combined interaction remain pending root brief/GO;
-no current build, native measurement or numeric freeze is inferred.
+findings now have compiler-free repairs: actual outer scale-argument forwarding,
+one complete-or-missing telemetry owner used by the live dogfood cell consumer,
+and an honest instantiated-summary construction/report contract with genuine
+report/cache regression seams. [I4 request](i4-request.md) proposes the first
+combined56 measurement/summary rows plus two materially changed owner checks,
+existing compiler-free harness selftests and check. All new fixtures remain
+unexecuted; no heavy GO is present. The [original CM01–CM16 crosswalk](measurements-assignment-crosswalk.md)
+and [repair provenance](i4-repair-provenance.json) keep original scope and exact
+source-only report hashes visible. Actual results, the same independent source
+reviewer's delta recheck, post-PERF qualification and every numeric freeze remain
+pending. Original reports will be copied verbatim as public evidence after RELEASE.

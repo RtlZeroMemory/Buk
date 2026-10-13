@@ -14,6 +14,8 @@
 // Explicit, and SEM201 located at the access outside a stated ceiling.
 // Raw call-analysis fixtures also check interface row precedence and exact panic
 // propagation across a deep chain, cycles, duplicate rows and generic slots.
+// Measurement regressions read real stage-qualified session reports and retain construction
+// counts across generic/instantiation hits without attributing them to fresh request inference.
 // Why and how:
 // Source tests bind a small module, verify HIR, lower it (the scheduler runs in
 // MirAdmission.lower) and read the admitted contract table, or forge one input.
@@ -29,6 +31,29 @@ open Buk.Compiler
 
 [<Trait("Slice", "borrow")>]
 type SummaryProductionTests() =
+    let measurementSource shape count =
+        let root = Helpers.repositoryRoot System.AppContext.BaseDirectory
+
+        System.IO.Path.Combine(root, "tests", "fixtures", "borrow-baseline-measurements", $"{shape}-{count}.buk")
+        |> System.IO.File.ReadAllText
+
+    let reportCounters (operation: System.Text.Json.JsonElement) =
+        operation.GetProperty("counters").EnumerateArray()
+        |> Seq.map (fun value -> value.GetProperty("name").GetString(), value.GetProperty("value").GetInt64())
+        |> Map.ofSeq
+
+    let retainSummaryObservation directory name (queries: QueryExecutor) construction =
+        let observation =
+            {| construction = CompilationHost.measureCounters construction
+               counters = CompilationHost.measureCounters (queries.Counters())
+               requestWork = CompilationHost.measureCounters (queries.Statistics().RequestWork |> Map.toList)
+               queries = queries.Records() |> List.map CompilationHost.measureQuery |> List.toArray |}
+
+        System.IO.File.WriteAllText(
+            System.IO.Path.Combine(directory, name + ".json"),
+            System.Text.Json.JsonSerializer.Serialize(observation, CompilationHost.measureJsonOptions())
+        )
+
     let result = { Root = ResultRoot; Path = [] }
 
     let parameter index =
@@ -616,6 +641,106 @@ type SummaryProductionTests() =
             Assert.Equal(Verified, produced.States[functionId hir $"Node{index}"].RelationState)
 
         Pipeline.lower builtins hir |> Pipeline.instantiate |> Helpers.get |> ignore
+
+    [<Theory;
+      InlineData("summary-ring");
+      InlineData("summary-chain");
+      Trait("Category", "BorrowBaselineMeasurement")>]
+    member _.``measurement session reports retain actual summary prefixes and repeat deltas``(shape: string) =
+        let root = Helpers.tempSourcePackage (measurementSource shape 2)
+        let manifest = System.IO.Path.Combine(root, "buk.toml")
+        let output = System.IO.Path.Combine(root, "summary-requests.json")
+        Service.measureSessionRequests manifest output |> Helpers.get |> ignore
+        use document = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText output)
+
+        let operations =
+            document.RootElement.GetProperty("sessionOperations").EnumerateArray() |> Seq.toArray
+
+        let cold = reportCounters operations[0]
+        let repeat = reportCounters operations[1]
+        Assert.Equal("cold-check", operations[0].GetProperty("label").GetString())
+        Assert.Equal("retained-repeat-check", operations[1].GetProperty("label").GetString())
+        Assert.Equal(0L, operations[1].GetProperty("executedQueries").GetInt64())
+        Assert.True(operations[1].GetProperty("cacheHits").GetInt64() > 0L)
+
+        Assert.Equal(
+            operations[0].GetProperty("requestWork").GetRawText(),
+            operations[1].GetProperty("requestWork").GetRawText()
+        )
+
+        // Include the complete support/imported-template population; Node/Main alone
+        // are not the report's whole owner scope. Read the genuine generic product.
+        let loaded, _ = PackageCompilation.createSession manifest |> Helpers.get
+        let generic = loaded.MirGeneric() |> Helpers.get
+
+        let histogram =
+            Pipeline.reuseCounts generic
+            |> List.filter (fun (name, _) ->
+                name.StartsWith("summary-component-size-") || name.StartsWith("summary-recursive-component-size-"))
+
+        Assert.NotEmpty histogram
+
+        for name, amount in histogram do
+            Assert.Equal(amount, cold["instantiated-" + name])
+
+        if shape = "summary-ring" then
+            Assert.True(cold["instantiated-summary-recursive-component-size-2"] >= 1L)
+        else
+            Assert.True(cold["instantiated-summary-component-size-1"] >= 3L)
+
+        Assert.True(cold["instantiated-summary-inference-passes"] > 0L)
+
+        for KeyValue(name, amount) in cold |> Map.filter (fun name _ -> name.StartsWith("instantiated-summary-")) do
+            Assert.Equal(0L, repeat[name])
+            Assert.True(amount >= 0L)
+
+        Assert.False(cold |> Map.exists (fun name _ -> name.StartsWith("generic-summary-")))
+        loaded.Queries.Release()
+
+    [<Fact; Trait("Category", "BorrowBaselineMeasurement")>]
+    member _.``measurement summary snapshots survive generic hits without fresh inference``() =
+        let root = Helpers.tempSourcePackage (measurementSource "summary-ring" 2)
+
+        let loaded, _ =
+            PackageCompilation.createSession (System.IO.Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let queries = QueryExecutor(measure = true, retained = true)
+        let session = loaded.Candidate(loaded.Snapshot, queries)
+
+        try
+            let generic = session.MirGeneric() |> Helpers.get
+            let saved = Pipeline.reuseCounts generic
+            retainSummaryObservation root "summary-generic-construction" queries saved
+            Assert.True((Map.ofList saved)["summary-inference-passes"] > 0L)
+            queries.ResetStatistics()
+            queries.BeginRequest()
+            let instantiated = session.InstantiatedMir() |> Helpers.get
+            let counts = queries.Counters() |> Map.ofList
+            retainSummaryObservation root "summary-generic-hit-instantiation-compute" queries (Pipeline.reuseCounts instantiated)
+            Assert.Equal<(string * int64) list>(saved, Pipeline.reuseCounts instantiated)
+
+            Assert.Contains(queries.Records(), fun record -> record.Key.StartsWith("MirGeneric:") && record.Disposition = Hit)
+            Assert.Contains(queries.Records(), fun record -> record.Key.StartsWith("InstantiateMir:") && record.Disposition = Recomputed)
+            Assert.Equal(0L, Map.tryFind "contracts-inferred" counts |> Option.defaultValue 0L)
+
+            for name, amount in saved do
+                Assert.Equal(amount, counts["instantiated-" + name])
+
+            let work = queries.Statistics().RequestWork
+            Assert.True(work["mir-work"] > 0L)
+            queries.ResetStatistics()
+            queries.BeginRequest()
+            let before = queries.Statistics()
+            let repeated = session.InstantiatedMir() |> Helpers.get
+            retainSummaryObservation root "summary-instantiation-hit" queries (Pipeline.reuseCounts repeated)
+            Assert.Equal<(string * int64) list>(saved, Pipeline.reuseCounts repeated)
+            Assert.Equal(0L, queries.Statistics().ExecutedQueries - before.ExecutedQueries)
+            Assert.True(queries.Statistics().CacheHits > before.CacheHits)
+            Assert.Equal<Map<string, int64>>(work, queries.Statistics().RequestWork)
+            Assert.False(queries.Counters() |> List.exists (fun (name, _) -> name.StartsWith("instantiated-summary-")))
+        finally
+            queries.Release()
+            loaded.Queries.Release()
 
     // Contract inference's recursive point readers charge the owner's work budget (the
     // session's mir-work limit in production). A recursive payload and allocation graph

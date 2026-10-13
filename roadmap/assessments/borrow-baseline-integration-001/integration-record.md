@@ -451,3 +451,63 @@ old observations. No MSR source fix, format, build, test, harness, check, native
 benchmark or timing command ran under compiler-free I4M. No next member merge
 or final qualification is authorized; post-PERF impact, all numerical policy
 cells, dedicated independent review and S3 remain pending.
+
+## I4 compiler-free source repairs and bounded request
+
+After the clean I4M provenance boundary67c44e533840b17ab83ea7176aab96da4d7b8e83 /
+treec7a76959c8987b825645a7fd14e93aaf7ea9d7bc, root dispatched the original
+MSR consultation SHA495b6eda9a9548c1129ea36e36274a37fa56a827dd08cb16984de6795b4fe58a
+and counter supplement SHA13d75209dc584b07b0b375841f991097f44083563da242e4fb7b59cff6561e9c.
+Both originals were hash-verified read-only. The [repair provenance](i4-repair-provenance.json)
+retains their exact scope, source hashes, command selection and pending portable
+verbatim-copy plan after RELEASE. This compiler-free implementation is not a
+review, execution claim, numeric freeze or final disposition of their findings.
+
+MSR1 passes the script-bound dictionary to the actual Invoke-Scale wrapper.
+The owning harness selftest parses the real outer binders/dispatcher/wrapper
+and generation definitions, stubs compiler operations, and exercises five
+explicit/custom/zero/omitted/empty/null selections against existing scale
+admission policy. MSR2 extracts the live dogfood/generated Get-ScaleCells
+projection and reuses the existing complete-or-missing aggregate owner also
+used by the distinct pathology cell schema. CPU/hostCPU/peak/allocation/end
+memory summaries retain sample counts, observed/complete and null aggregates;
+four N5 populations across seven fields exercise the actual consumer. These
+five wrapper cases and28 cell projections are authored, unexecuted.
+
+MSR3 corrects the methodology to unprefixed scheduler construction facts,
+MirAdmission ReuseCounts and existing instantiated-summary-* observations.
+Generic hit plus Instantiate compute can transport old positive construction
+counts without fresh contracts-inferred; Instantiate hit can leave fields
+absent after reset or yield zero session deltas. Two genuine ring/DAG session
+report rows and one existing Generic-hit/Instantiate-compute/cache seam are
+authored, with full owner histograms and raw reports/snapshots. The existing
+component-family edit assertion adds retained construction/reused-component
+histograms alongside physical compute, fingerprint and charged-work checks.
+All scheduler/admission/driver/query/counter/work/verdict semantics remain
+unchanged from the exact merge; fresh inference is never inferred from saved
+counts. Actual behavior still requires the leased interaction.
+
+Only two catalogue current source pins and eight current method file/input
+hashes reconcile actual MEAS-changed files. [Pin provenance](i4-current-pin-reconciliation.json)
+preserves all549 rows,279 cases,385 open,164 non-census,38 historical observations
+and0 current observations. Every original embedded member/source/case pin and
+execution identity stays unchanged. All63 original MEAS artifact raw SHA-256s
+and no-filter blobs were reverified unchanged after the repairs.
+
+[I4](i4-request.md) requests format, a clean actual formatted source commit,
+ordinary build, the exact source-derived58 focus, existing compiler-free
+harness-test and check. The full56 summary/measurement rows are the initial
+MEAS post-no-ff interaction on INT; one changed MirFamily and one materially
+changed current-pin ledger check complete the union. No unchanged native,
+SOLVER, CONTRACT or ledger/replay mutation selection is repeated. New report
+requests use current loaded IL Service/CompilerSession APIs; selected CLI
+R2R/host images remain separately observed, without a fresh-telemetry claim.
+The private capture wrapper is compiler-free authored from existing I3b
+capture, with current inputs/routes and physical PowerShell/parser identities;
+it does not execute or parse test results. Source-counted populations are
+predictions until whole authentic TRX. Heavy GO is absent, and all new seams
+remain unexecuted. Actual results and the same independent MSR reviewer's delta
+recheck are required before closure. Final reviews require at least three core
+TierC surfaces plus dedicated previously unreviewed SOLVER/CONTRACT surfaces,
+with every reviewer's own row and bounded-benchmark evidence. Post-PERF/S3 and
+every completion/lane/nextGoal boundary remain pending.

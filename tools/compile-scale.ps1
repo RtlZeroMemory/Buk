@@ -1449,10 +1449,51 @@ function Get-OptionalTelemetry($Report, [string] $Name) {
 
 # A missing observation makes the summary incomplete. It cannot disappear into
 # a median of fewer samples or be converted to a zero-footprint observation.
-function Get-PathologyTelemetrySummary([object[]] $Samples, [string] $Name) {
+function Get-TelemetrySummary([object[]] $Samples, [string] $Name) {
     $values = @(foreach ($sample in $Samples) { $value = Get-OptionalTelemetry $sample $Name; if ($null -ne $value) { $value } })
     $complete = $Samples.Count -gt 0 -and $values.Count -eq $Samples.Count
     return [ordered]@{ samples = $Samples.Count; observed = $values.Count; complete = $complete; median = if ($complete) { Get-Median $values } else { $null }; minimum = if ($complete) { ($values | Measure-Object -Minimum).Minimum } else { $null }; maximum = if ($complete) { ($values | Measure-Object -Maximum).Maximum } else { $null } }
+}
+
+# The actual dogfood/generated cell projection shares the same complete-or-missing
+# telemetry owner as cold borrow/pathology; raw samples and route bases stay intact.
+function Get-ScaleCells([object[]] $Programs, [object[]] $Samples) {
+    foreach ($program in $Programs) {
+      foreach ($tool in @($Samples | Where-Object { $_.program -ceq $program.name } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
+        foreach ($scenario in Get-Scenarios) {
+            $group = @($Samples | Where-Object { $_.program -ceq $program.name -and $_.scenario -ceq $scenario -and $_.tool -ceq $tool })
+            if (-not $group.Count) { continue }
+            $cell = [ordered]@{
+                program = $program.name; language = $program.language; lines = $program.lines; modules = $program.modules; scenario = $scenario; tool = $group[0].tool; samples = $group.Count
+                medianMilliseconds = Get-Median @($group | ForEach-Object { $_.wallMilliseconds })
+                minMilliseconds = (@($group | ForEach-Object { $_.wallMilliseconds }) | Measure-Object -Minimum).Minimum
+                maxMilliseconds = (@($group | ForEach-Object { $_.wallMilliseconds }) | Measure-Object -Maximum).Maximum
+                telemetry = [ordered]@{}
+                profiled = [bool]$group[0].profiled; cpuBasis = $group[0].cpuBasis
+            }
+            foreach ($field in @('processCpuMilliseconds', 'hostProcessCpuMilliseconds', 'peakWorkingSetBytes')) {
+                $summary = Get-TelemetrySummary $group $field
+                $cell.telemetry[$field] = $summary
+                $cell["median$($field.Substring(0, 1).ToUpperInvariant())$($field.Substring(1))"] = $summary.median
+            }
+            if ($program.language -ceq 'buk' -and $scenario -cne 'inspection') {
+                $cell.telemetry.gcAllocatedBytes = Get-TelemetrySummary $group 'gcAllocatedBytes'
+                $cell.medianAllocatedBytes = $cell.telemetry.gcAllocatedBytes.median
+                foreach ($field in @('estimatedManagedLiveBytes', 'workingSetBytes', 'privateMemoryBytes', 'jitCompiledMethods', 'jitMilliseconds', 'gcGen0Collections', 'gcGen1Collections', 'gcGen2Collections', 'gcPauseMilliseconds')) {
+                    $summary = Get-TelemetrySummary $group $field
+                    $cell.telemetry[$field] = $summary
+                    $cell["median$field"] = $summary.median
+                }
+                $cell.medianRootMilliseconds = Get-Median @($group | ForEach-Object { $_.rootMilliseconds })
+                $cell.medianGroups = [ordered]@{}
+                $cell.phaseSplitExact = $false
+                foreach ($name in $group[0].groups.Keys) { $cell.medianGroups[$name] = Get-Median @($group | ForEach-Object { $_.groups[$name] }) }
+            }
+            if ($program.PSObject.Properties['real']) { $cell.stdPackages = $program.stdPackages; $cell.stdLines = $program.stdLines }
+            $cell
+        }
+      }
+    }
 }
 
 function Assert-ColdFixtureRoute([string[]] $Selected, [bool] $Hosted, [bool] $Profiled) {
@@ -1478,10 +1519,35 @@ function Invoke-SelfTest {
         try { Assert-ColdFixtureRoute @('borrow') $route[0] $route[1] } catch { $refused = $true }
         if (-not $refused) { throw 'cold borrow fixtures accepted a hosted or unsupported trace route' }
     }
-    $missingPeak = Get-PathologyTelemetrySummary @(@{ peak = 0 }, @{ peak = $null }, @{}) 'peak'
+    $missingPeak = Get-TelemetrySummary @(@{ peak = 0 }, @{ peak = $null }, @{}) 'peak'
     if ($missingPeak.complete -or $missingPeak.observed -ne 1 -or $null -ne $missingPeak.median) { throw 'missing telemetry became a complete or zero-valued memory result' }
-    $realPeak = Get-PathologyTelemetrySummary @(@{ peak = 0 }, @{ peak = 10 }) 'peak'
+    $realPeak = Get-TelemetrySummary @(@{ peak = 0 }, @{ peak = 10 }) 'peak'
     if (-not $realPeak.complete -or $realPeak.median -ne 5 -or $realPeak.maximum -ne 10) { throw 'zero-valued real telemetry was dropped' }
+    # Exercise the actual dogfood cell consumer, including route-specific host
+    # absence while ordinary process observations remain present.
+    $fields = @('processCpuMilliseconds', 'hostProcessCpuMilliseconds', 'peakWorkingSetBytes', 'gcAllocatedBytes', 'estimatedManagedLiveBytes', 'workingSetBytes', 'privateMemoryBytes')
+    $fixtureProgram = [pscustomobject]@{ name = 'fixture-bsum'; language = 'buk'; lines = 1; modules = 1 }
+    foreach ($population in @('complete-zero', 'null', 'absent', 'all-missing')) {
+        foreach ($field in $fields) {
+            $fixtureSamples = @(foreach ($index in 0..4) {
+                $sample = [ordered]@{ program = $fixtureProgram.name; tool = 'bukc-fixture'; scenario = 'cold'; wallMilliseconds = 1; profiled = $false; cpuBasis = 'fixture compiler route'; rootMilliseconds = 0; groups = [ordered]@{} }
+                foreach ($name in $fields) { $sample[$name] = $index * 10 }
+                if ($population -ceq 'null' -and $index -eq 4) { $sample[$field] = $null }
+                if (($population -ceq 'absent' -and $index -eq 4) -or $population -ceq 'all-missing') { $sample.Remove($field) }
+                $sample
+            })
+            $cell = @(Get-ScaleCells @($fixtureProgram) $fixtureSamples)
+            if ($cell.Count -ne 1 -or $cell[0].samples -ne 5) { throw 'dogfood projection changed the N5 population' }
+            $summary = $cell[0].telemetry[$field]
+            $expectedObserved = if ($population -ceq 'complete-zero') { 5 } elseif ($population -ceq 'all-missing') { 0 } else { 4 }
+            if ($summary.samples -ne 5 -or $summary.observed -ne $expectedObserved -or $summary.complete -ne ($population -ceq 'complete-zero')) { throw "dogfood telemetry population changed: $population $field" }
+            $medianField = if ($field -ceq 'gcAllocatedBytes') { 'medianAllocatedBytes' } elseif ($field -cin @('processCpuMilliseconds', 'hostProcessCpuMilliseconds', 'peakWorkingSetBytes')) { "median$($field.Substring(0, 1).ToUpperInvariant())$($field.Substring(1))" } else { "median$field" }
+            if ($population -ceq 'complete-zero') {
+                if ($summary.median -ne 20 -or $summary.minimum -ne 0 -or $summary.maximum -ne 40 -or $cell[0][$medianField] -ne 20) { throw 'dogfood measured zero was discarded' }
+            } elseif ($null -ne $summary.median -or $null -ne $summary.minimum -or $null -ne $summary.maximum -or $null -ne $cell[0][$medianField]) { throw "dogfood incomplete telemetry became an aggregate: $population $field" }
+        }
+    }
+    Write-Host "PASS dogfood telemetry: 4 populations x $($fields.Count) actual N5 cell projections"
     if ($Optimization -cne $Optimization.ToLowerInvariant() -or $BaselineOptimization -cne $BaselineOptimization.ToLowerInvariant()) { throw 'admitted profiles were not canonicalized' }
     $manifest = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) 'scale self test/buk.toml'))
     $admitted = ConvertTo-AdmittedGrant ('"' + $manifest + '" Buk.Std.Kernel Buk.Std.Sys.Console') $manifest
@@ -2163,37 +2229,7 @@ try {
             hostCpuSpeedup = Get-Ratio $baseline.hostProcessCpuMilliseconds $candidate.hostProcessCpuMilliseconds
             allocationReduction = if ($null -ne $candidate.gcAllocatedBytes -and $candidate.gcAllocatedBytes -gt 0) { $baseline.gcAllocatedBytes / $candidate.gcAllocatedBytes } else { $null } }
     })
-    $cells = foreach ($program in $programs) {
-      foreach ($tool in @($samples | Where-Object { $_.program -ceq $program.name } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
-        foreach ($scenario in Get-Scenarios) {
-            $group = @($samples | Where-Object { $_.program -ceq $program.name -and $_.scenario -ceq $scenario -and $_.tool -ceq $tool })
-            if (-not $group.Count) { continue }
-            $cell = [ordered]@{
-                program = $program.name; language = $program.language; lines = $program.lines; modules = $program.modules; scenario = $scenario; tool = $group[0].tool; samples = $group.Count
-                medianMilliseconds = Get-Median @($group | ForEach-Object { $_.wallMilliseconds })
-                minMilliseconds = (@($group | ForEach-Object { $_.wallMilliseconds }) | Measure-Object -Minimum).Minimum
-                maxMilliseconds = (@($group | ForEach-Object { $_.wallMilliseconds }) | Measure-Object -Maximum).Maximum
-                medianProcessCpuMilliseconds = Get-Median @($group | ForEach-Object { $_.processCpuMilliseconds } | Where-Object { $null -ne $_ })
-                medianHostProcessCpuMilliseconds = Get-Median @($group | ForEach-Object { $_.hostProcessCpuMilliseconds } | Where-Object { $null -ne $_ })
-                medianPeakWorkingSetBytes = Get-Median @($group | ForEach-Object { $_.peakWorkingSetBytes } | Where-Object { $null -ne $_ })
-                profiled = [bool]$group[0].profiled; cpuBasis = $group[0].cpuBasis
-            }
-            if ($program.language -ceq 'buk' -and $scenario -cne 'inspection') {
-                $cell.medianAllocatedBytes = Get-Median @($group | ForEach-Object { $_.gcAllocatedBytes })
-                foreach ($field in @('estimatedManagedLiveBytes', 'workingSetBytes', 'privateMemoryBytes', 'jitCompiledMethods', 'jitMilliseconds', 'gcGen0Collections', 'gcGen1Collections', 'gcGen2Collections', 'gcPauseMilliseconds')) {
-                    $observations = @($group | ForEach-Object { Get-OptionalTelemetry $_ $field } | Where-Object { $null -ne $_ })
-                    $cell["median$field"] = Get-Median $observations
-                }
-                $cell.medianRootMilliseconds = Get-Median @($group | ForEach-Object { $_.rootMilliseconds })
-                $cell.medianGroups = [ordered]@{}
-                $cell.phaseSplitExact = $false
-                foreach ($name in $group[0].groups.Keys) { $cell.medianGroups[$name] = Get-Median @($group | ForEach-Object { $_.groups[$name] }) }
-            }
-            if ($program.PSObject.Properties['real']) { $cell.stdPackages = $program.stdPackages; $cell.stdLines = $program.stdLines }
-            $cell
-        }
-      }
-    }
+    $cells = @(Get-ScaleCells $programs $samples)
     $workflowScenarios = @('cold', 'unchanged', 'private-edit', 'public-dependent', 'inspection')
     $workflows = @(foreach ($program in $programs | Where-Object { $_.PSObject.Properties['real'] -and $_.name -cne 'std' }) {
         foreach ($compiler in $compilers | Where-Object { -not $_.programs -or $program.name -cin $_.programs }) {
@@ -2221,7 +2257,7 @@ try {
             foreach ($name in @($reported | ForEach-Object { $_.report.phases.Keys } | Sort-Object -Unique)) {
                 $phases[$name] = Get-Median @($reported | ForEach-Object { if ($_.report.phases.Contains($name)) { $_.report.phases[$name].exclusive } else { 0 } })
             }
-            [ordered]@{ fixture = $fixture.name; shape = $fixture.shape; statements = $fixture.statements; dimensions = $fixture.dimensions; tool = $tool; samples = $group.Count; outcomes = @($group | ForEach-Object { $_.outcome }); medianMilliseconds = Get-Median $walls; minMilliseconds = ($walls | Measure-Object -Minimum).Minimum; maxMilliseconds = ($walls | Measure-Object -Maximum).Maximum; processCpuMilliseconds = Get-PathologyTelemetrySummary $group 'processCpuMilliseconds'; peakWorkingSetBytes = Get-PathologyTelemetrySummary $group 'peakWorkingSetBytes'; medianExclusivePhaseMilliseconds = $phases }
+            [ordered]@{ fixture = $fixture.name; shape = $fixture.shape; statements = $fixture.statements; dimensions = $fixture.dimensions; tool = $tool; samples = $group.Count; outcomes = @($group | ForEach-Object { $_.outcome }); medianMilliseconds = Get-Median $walls; minMilliseconds = ($walls | Measure-Object -Minimum).Minimum; maxMilliseconds = ($walls | Measure-Object -Maximum).Maximum; processCpuMilliseconds = Get-TelemetrySummary $group 'processCpuMilliseconds'; peakWorkingSetBytes = Get-TelemetrySummary $group 'peakWorkingSetBytes'; medianExclusivePhaseMilliseconds = $phases }
         }
     })
     $growthFits = @(Get-PathologyGrowthFits $pathologyCells)
@@ -2265,7 +2301,7 @@ try {
         $row = @($label, $cell.lines, $cell.scenario, ('{0:0.00}' -f $seconds), ('{0:0}' -f ($cell.lines / [Math]::Max($seconds, 0.001))))
         if ($cell.Contains('medianGroups')) {
             $g = $cell.medianGroups
-            $row += @(('{0:0.0}' -f ($cell.medianAllocatedBytes / 1e9)), ('{0:0}' -f ($cell.medianPeakWorkingSetBytes / 1e6)))
+            $row += @($(if ($null -ne $cell.medianAllocatedBytes) { '{0:0.0}' -f ($cell.medianAllocatedBytes / 1e9) } else { '-' }), $(if ($null -ne $cell.medianPeakWorkingSetBytes) { '{0:0}' -f ($cell.medianPeakWorkingSetBytes / 1e6) } else { '-' }))
             $row += @($g.dependencies, $cell.medianRootMilliseconds) | ForEach-Object { '{0:0.0}' -f ($_ / 1000) }
             # Detailed groups can overlap the inclusive dependency/root totals.
             if ($cell.scenario -ceq 'cold') { $row += @('-', '-', '-', '-', '-', ('{0:0.0}' -f ($g.link / 1000)), '-') }

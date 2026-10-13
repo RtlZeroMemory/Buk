@@ -163,3 +163,22 @@ I3 and its own passing C28nine/policy16/harness assertions remain on09f727df/
 treeaf4afb. Final strict-adapter TierC review, verified post-performance impact,
 numeric policy freeze and S3 remain pending. MEASUREMENTS merge is requested
 only after this retained checkpoint and requires exact root GO.
+
+## I4 repaired MEASUREMENTS candidate: no execution claim
+
+Exact frozen MEASUREMENTS741c7733 merged separately6e573bb8 after I3b retention;
+its63 raw artifacts and all original source/time/failure tuples remain unchanged.
+The [compiler-free repair provenance](i4-repair-provenance.json),
+[original CM01–16 crosswalk](measurements-assignment-crosswalk.md) and
+[I4 request](i4-request.md) record actual owning source changes and source-counted
+predictions. The first integrated56 measurement/summary rows, changed MirFamily
+row and current-pin ledger row are unexecuted. Five wrapper cases,28 actual N5
+cell projections and three real report/cache seams also remain unexecuted.
+
+No format/build/focus/harness/check/native/timing result is claimed for this
+candidate. The source-only original consultation and counter-provenance
+supplement are not final review. Their verbatim portable retention and local
+links are planned after I4 RELEASE. Actual results, the same reviewer's source
+delta recheck, post-PERF qualification, all numerical policy cells and final
+independent review/S3 remain required. Historical counts never become current
+clearance; no lane, nextGoal or Sprint2 advancement follows from source repairs.
