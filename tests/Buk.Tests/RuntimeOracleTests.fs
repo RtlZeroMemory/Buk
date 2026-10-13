@@ -571,7 +571,7 @@ type RuntimeOracleTests() =
 
         let argument = require argumentPattern
 
-        let connected text =
+        let connected (text: string) =
             Regex.IsMatch(text, argumentPattern, RegexOptions.Multiline)
 
         let replaced =
