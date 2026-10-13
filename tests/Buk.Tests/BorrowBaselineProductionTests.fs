@@ -133,18 +133,115 @@ type BorrowBaselineProductionTests() =
             functions
             stores
 
-    let writeProductionExperiment name source generic admission ready =
+    // Print each atomic row separately: the enclosing HIR/MIR context exceeds
+    // F# structured formatting's default budget before reaching the solve facts.
+    let printed name value =
+        let text = sprintf "%A" value
+        Assert.False(text.Contains("...", StringComparison.Ordinal), $"truncated required evidence: {name}")
+        text
+
+    let rows name values =
+        let values = values |> Seq.toList
+
+        seq {
+            yield $"{name} count={values.Length}"
+
+            for value in values do
+                yield printed name value
+        }
+        |> String.concat "\n"
+
+    let relationEvidence (input: RelationInput) (solution: RelationSolution) =
+        let fields =
+            [ rows "Points" input.Points
+              rows "Edges" input.Edges
+              rows "Loans" input.Loans
+              rows "LoanUses" input.LoanUses
+              rows "LoanKills" input.LoanKills
+              rows "ChangeReservations" input.ChangeReservations
+              rows "Accesses" input.Accesses
+              rows "DisjointPlaces" input.DisjointPlaces
+              rows "AffineFacts" input.AffineFacts
+              rows "DisjointLoans" input.DisjointLoans
+              rows "SameAuthorityLoans" input.SameAuthorityLoans
+              rows "SharedStrongClaims" input.SharedStrongClaims
+              rows "SharedLoanBackings" input.SharedLoanBackings
+              rows "SharedBackingReleases" input.SharedBackingReleases
+              rows "LoanCarriers" input.LoanCarriers
+              rows "CrossingEvidence" input.CrossingEvidence
+              rows "CrossingDemands" input.CrossingDemands
+              "SuspensionResumePolicy\n"
+              + printed "SuspensionResumePolicy" input.SuspensionResumePolicy
+              rows "SuspensionDemands" input.SuspensionDemands
+              rows "Backings" input.Backings
+              rows "PlaceBackings" input.PlaceBackings
+              rows "Invalidations" input.Invalidations
+              rows "RegionChildren" input.RegionChildren
+              rows "Marks" input.Marks
+              rows "BackingsAfterMarks" input.BackingsAfterMarks
+              rows "Rewinds" input.Rewinds
+              rows "SyntheticPoints" input.SyntheticPoints
+              rows "LiveLoans" solution.LoanStates.Value.LiveLoans
+              rows "ReservedChanges" solution.LoanStates.Value.ReservedChanges
+              rows "ActiveChanges" solution.LoanStates.Value.ActiveChanges
+              rows "ConflictWitnesses" solution.ConflictWitnesses
+              rows "Errors" solution.Errors
+              "Telemetry\n" + printed "Telemetry" solution.Telemetry ]
+
+        Assert.Equal(33, fields.Length)
+        String.concat "\n\n" fields
+
+    let functionEvidence (function': MirFunction) =
+        let (RelationDescriptor relations) = function'.Relations
+        let (AccessSummary accesses) = function'.AccessSummary
+
+        [ sprintf
+              "Function=%A\nStableKey=%s\nExecution=%s"
+              function'.FunctionId
+              (printed "StableKey" function'.StableKey)
+              (printed "Execution" function'.Execution)
+          rows "Relations" relations
+          rows "AccessSummary" accesses
+          rows "Parameters" function'.Parameters
+          rows "AwaitPlan" function'.AwaitPlan
+          for block in function'.Blocks do
+              yield sprintf "Block=%A" block.Id
+              yield rows "Instructions" block.Instructions
+              yield "Terminator=" + printed "Terminator" block.Terminator ]
+        |> String.concat "\n\n"
+
+    let writeProductionExperiment name source generic admission ready facts (body: UncheckedMir) =
         let root = Helpers.repositoryRoot AppContext.BaseDirectory
         let directory = Path.Combine(root, ".buk", "borrow-baseline-solver", "experiments")
         Directory.CreateDirectory directory |> ignore
 
-        let text =
+        let context =
             sprintf
                 "source=%s\n\nSemanticGeneric=%A\n\nadmission=%A\n\nCodegenReady=%A\n"
                 source
                 generic
                 admission
                 ready
+
+        let boundary =
+            facts
+            |> List.map (fun (functionId, problem, solved) ->
+                let header = sprintf "Function=%A\nRecoveryProblem=%A" functionId problem
+
+                match solved with
+                | None -> header + "\nNo constructed input: recovery prerequisite failed."
+                | Some(input, scheduled, solution) ->
+                    sprintf "%s\nProductionSolveScheduled=%b\n\n%s" header scheduled (relationEvidence input solution))
+            |> String.concat "\n\n"
+
+        let functions = body.Functions |> List.map functionEvidence |> String.concat "\n\n"
+
+        let text =
+            context
+            + $"\n\nCompleteBoundaryFacts count={facts.Length} inputFields=27 solutionFields=6\n"
+            + boundary
+            + "\n\nSemanticGenericFunctions\n"
+            + functions
 
         File.WriteAllText(Path.Combine(directory, name + ".txt"), text)
 
@@ -215,6 +312,8 @@ type BorrowBaselineProductionTests() =
                 (session.Hir(), body, decided facts)
                 admission
                 (ready |> Result.map Pipeline.value)
+                facts
+                body
 
             if name = "c05-live-self" then
                 ready |> Helpers.get |> ignore
