@@ -3531,6 +3531,12 @@ module internal DeclarationCompletion =
             typeId
 
     and crossingFacts (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
+        // The crossing memo and its cumulative edge/work gates are package-wide and unkeyed,
+        // so a body that consults them cannot be replayed in a later request or merged from
+        // a private worker snapshot (its hits and its work depend on what earlier bodies
+        // cached). It binds fresh through the same owner instead.
+        state.Layers.RefuseReplay "type crossing"
+
         Concurrency.queryCrossingFacts
             state.CrossingState
             (TypeDefinitions.crossingBuiltin state.Builtins)

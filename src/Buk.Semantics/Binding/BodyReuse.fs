@@ -5,7 +5,9 @@
 // Finds each ordinary body's braces in package space, encodes a product's source positions
 // relative to its own body or in layer coordinates (the package text with every ordinary body
 // removed), decodes them in a later binding, and computes the two input hashes of a `Body`
-// product: its body text and the declaration layer it bound against.
+// product: its body text and the declaration layer it bound against. It also owns the inputs
+// of one package binding: what a retaining binding keeps (`BodyReuseInputs`) and how its
+// ordinary bodies execute (`BodyExecutionInputs`, T5.2), which are independent of each other.
 // Why and how:
 // A body product is reused only when its own text and the declaration layer are unchanged
 // (stage 1 of the dependency rule, ruling R93): then the frozen import and declaration layers
@@ -35,6 +37,62 @@ type BodyReuseInputs =
       Cancellation: CancellationToken
       Package: string
       Environment: string }
+
+/// Raised inside a worker-private body attempt when its own recorded work for a limit
+/// exceeds that limit's maximum: the attempt is incomplete, and its body binds fresh
+/// through the canonical owner, which reproduces the exact capacity crossing.
+exception BodyWorkIncomplete
+
+/// One worker's private work capture over its own `QueryWorkRecorder`: `Check` records
+/// one unit charge per call, `Charges` drains the recorded runs for canonical replay.
+type WorkerWorkCapture =
+    { Check: unit -> unit
+      Charges: unit -> WorkCharge list }
+
+/// How one package binding executes its ordinary bodies (T5.2), independent of whether
+/// body products are retained across requests: the request's worker budget and width,
+/// its cancellation, the canonical caller-only work check (the live executor's
+/// `CheckWork`), the factory of worker-private work captures, and the canonical replay
+/// of a worker's recorded charges (`QueryExecutor.ReplayWorkOrRaise`). Workers never
+/// touch the query executor; only the canonical merge replays their charges into it.
+type BodyExecutionInputs =
+    { Workers: WorkerBudget
+      Jobs: int
+      Cancellation: CancellationToken
+      CheckWork: unit -> unit
+      WorkerWork: unit -> WorkerWorkCapture
+      ReplayWork: WorkCharge list -> unit }
+
+[<RequireQualifiedAccess>]
+module BodyExecutionInputs =
+    /// Serial execution under `checkWork`: one job; no worker capture is ever minted.
+    let serial (checkWork: unit -> unit) : BodyExecutionInputs =
+        { Workers = WorkerBudget.shared
+          Jobs = 1
+          Cancellation = CancellationToken.None
+          CheckWork = checkWork
+          WorkerWork =
+            fun () ->
+                { Check = checkWork
+                  Charges = fun () -> [] }
+          ReplayWork = ignore }
+
+    /// The factory of worker-private captures for one work limit: each capture records
+    /// its checks on its own recorder and trips `BodyWorkIncomplete` when its own
+    /// recorded amount exceeds `maximum`, so a speculative attempt never runs unbounded.
+    let workerWork (limit: string) (maximum: int) (cancellation: CancellationToken) () : WorkerWorkCapture =
+        let recorder = QueryWorkRecorder()
+        let mutable total = 0L
+
+        { Check =
+            fun () ->
+                cancellation.ThrowIfCancellationRequested()
+                recorder.Record(limit, maximum, 1L, 1L, None)
+                total <- total + 1L
+
+                if total > int64 maximum then
+                    raise BodyWorkIncomplete
+          Charges = fun () -> recorder.Take() }
 
 [<RequireQualifiedAccess>]
 module BodyReuse =
@@ -131,24 +189,47 @@ module BodyReuse =
         { Spans: Spans
           Own: (int * int) option }
 
+    /// One package binding's source coordinates: its one span table beside each known
+    /// function's own span. The table lives beside the map, never inside every entry,
+    /// so a structural fingerprint of a program carrying these coordinates walks the
+    /// table once instead of once per function.
+    type SourceCoordinates =
+        { Spans: Spans
+          Own: Map<FunctionId, (int * int) option> }
+
+    /// The empty source coordinates of a one-shot binding (no table, no known bodies).
+    let emptySourceCoordinates: SourceCoordinates =
+        { Spans =
+            { Starts = [||]
+              Ends = [||]
+              Prefix = [| 0 |]
+              LayerStarts = [||] }
+          Own = Map.empty }
+
+    /// One function's coordinates in a binding's table, when its source body is known.
+    let sourceCoordinate (coordinates: SourceCoordinates) functionId =
+        coordinates.Own
+        |> Map.tryFind functionId
+        |> Option.map (fun own -> { Spans = coordinates.Spans; Own = own }: Coordinates)
+
     /// Applications inherit their explicit template's source owner. Declaration identities
     /// never follow application aliases; unequal owners of one identity refuse coordinates.
-    let withApplications (applications: seq<FunctionId * FunctionId>) (coordinates: Map<FunctionId, Coordinates>) =
-        let mutable mapped = coordinates
+    let withApplications (applications: seq<FunctionId * FunctionId>) (coordinates: SourceCoordinates) =
+        let mutable mapped = coordinates.Own
         let mutable refused = Set.empty
 
         for identity, template in applications do
-            match Map.tryFind template coordinates with
-            | Some coordinate when not (refused.Contains identity) ->
+            match Map.tryFind template coordinates.Own with
+            | Some own when not (refused.Contains identity) ->
                 match Map.tryFind identity mapped with
-                | None -> mapped <- Map.add identity coordinate mapped
-                | Some previous when previous = coordinate -> ()
+                | None -> mapped <- Map.add identity own mapped
+                | Some previous when previous = own -> ()
                 | Some _ ->
                     mapped <- Map.remove identity mapped
                     refused <- Set.add identity refused
             | _ -> ()
 
-        mapped
+        { coordinates with Own = mapped }
 
     /// The spans of the given bodies; a span overlapping an earlier one is dropped (its body
     /// keeps no relative positions).
@@ -197,18 +278,14 @@ module BodyReuse =
         let sources = bound.Modules.SourceBodies
 
         if sources.IsEmpty then
-            Map.empty
+            emptySourceCoordinates
         else
             let spans = sources |> Map.values |> spans
 
             let declared =
                 sources
                 |> Map.toSeq
-                |> Seq.choose (fun (identity, own) ->
-                    if holds spans own then
-                        Some(identity, { Spans = spans; Own = Some own })
-                    else
-                        None)
+                |> Seq.choose (fun (identity, own) -> if holds spans own then Some(identity, Some own) else None)
                 |> Map.ofSeq
 
             let generated =
@@ -216,13 +293,13 @@ module BodyReuse =
                 |> Map.fold
                     (fun known identity origin ->
                         match Map.tryFind origin.Declaration declared with
-                        | Some coordinate -> Map.add identity coordinate known
+                        | Some own -> Map.add identity own known
                         | None -> known)
                     declared
 
             bound.FunctionApplications
             |> Seq.map (fun application -> application.FunctionId, application.TemplateFunctionId)
-            |> fun applications -> withApplications applications generated
+            |> fun applications -> withApplications applications { Spans = spans; Own = generated }
 
     /// Encodes a position: relative to the body's own span (>= 0), else in layer coordinates
     /// (< 0); None for a position inside another body.

@@ -76,10 +76,8 @@ type HirIdentityCatalogTests() =
               Members = [ definition ]
               Bodies = [ functionId, bodyId ]
               Coordinates =
-                Map.ofList
-                    [ functionId,
-                      { Spans = spans
-                        Own = Some(100 + shift, 200 + shift) } ] }
+                { Spans = spans
+                  Own = Map.ofList [ functionId, Some(100 + shift, 200 + shift) ] } }
 
         inputs, (typeId, fieldId, caseId, functionId, bodyId, localId, cleanupId, interfaceId, conformanceId, origin)
 
@@ -750,10 +748,10 @@ type HirIdentityCatalogTests() =
     member _.``source descriptors freeze shared backing and refuse invalid current endpoints``() =
         let inputs, row = fixture 0
         let catalog = HirIdentityCatalog.ofSemantic inputs
-        let _, _, _, target, _, _, _, _, _, range = row
+        let _, _, _, _, _, _, _, _, _, range = row
         let bodyScope = scope catalog row
         let endpoints = HirIdentityCatalog.rangeReference bodyScope range |> Helpers.get
-        inputs.Coordinates[target].Spans.Starts[ 0 ] <- 999
+        inputs.Coordinates.Spans.Starts[0] <- 999
         Assert.Equal(Ok range, HirIdentityCatalog.resolveRange bodyScope endpoints)
 
         Assert.Equal(
@@ -764,7 +762,9 @@ type HirIdentityCatalogTests() =
         Assert.Equal(Error HirIdentityCatalog.InvalidSource, HirIdentityCatalog.resolveRange bodyScope (999, 1000))
 
         let changed =
-            { inputs with Coordinates = Map.empty } |> HirIdentityCatalog.ofSemantic
+            { inputs with
+                Coordinates = BodyReuse.emptySourceCoordinates }
+            |> HirIdentityCatalog.ofSemantic
 
         Assert.Equal(
             Error HirIdentityCatalog.InvalidSource,

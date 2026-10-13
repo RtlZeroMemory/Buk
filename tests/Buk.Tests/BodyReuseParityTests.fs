@@ -238,10 +238,10 @@ type BodyReuseParityTests() =
 
             if retained then
                 Assert.NotEmpty bound.Modules.SourceBodies
-                Assert.NotEmpty hir.SourceCoordinates
+                Assert.NotEmpty hir.SourceCoordinates.Own
             else
                 Assert.Empty bound.Modules.SourceBodies
-                Assert.Empty hir.SourceCoordinates
+                Assert.Empty hir.SourceCoordinates.Own
 
                 Assert.DoesNotContain(
                     queries.Records(),

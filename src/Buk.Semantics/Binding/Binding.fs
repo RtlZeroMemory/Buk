@@ -30,7 +30,7 @@ module Binding =
     let private bindModuleCore
         (observeBody: (DeclarationCompletion.State -> BinderNodes.BodyProduct -> unit) option)
         (reuse: BodyReuseInputs option)
-        (checkInferenceWork: unit -> unit)
+        (execution: BodyExecutionInputs)
         (imports: BindingImports)
         (rawFfiPackage: string)
         (rawFfiAuthority: RawFfiAuthority option)
@@ -474,7 +474,7 @@ module Binding =
                       GrowingApplications = LayerSet<TypeId>(layers)
                       DefaultNoopEvidence = None
                       CallableIdentitiesSealed = false
-                      CheckInferenceWork = checkInferenceWork
+                      CheckInferenceWork = execution.CheckWork
                       Tree = tree
                       Builtins = builtins
                       RawFfiPackage = rawFfiPackage
@@ -846,7 +846,7 @@ module Binding =
                                   rule) ]
 
                     CompilerDerivation.synthesizeRequirements
-                        checkInferenceWork
+                        execution.CheckWork
                         typeCatalog
                         (fun bindings typeId -> DeclarationCompletion.substituteType declarationState bindings typeId)
                         deriveRules
@@ -1426,6 +1426,7 @@ module Binding =
                             BinderNodes.ordinaryBodies
                                 bodyModule
                                 bindInitializer
+                                execution
                                 reuse
                                 observeBody
                                 synthesizedFunctionIds
@@ -1984,7 +1985,33 @@ module Binding =
         bindModuleCore
             (Some observeBody)
             reuse
-            ignore
+            (BodyExecutionInputs.serial ignore)
+            BindingImports.empty
+            rawFfiPackage
+            None
+            None
+            canonicalStdAuthority
+            context
+            tree
+
+    /// The observing route under a caller-supplied body execution: the observer reads each
+    /// committed product and the canonical state behind it at whatever width the execution
+    /// binds the bodies, so canonical balances can be asserted job-independent (T5.2).
+    /// Products observed at width are the canonical merged products, not a serial bind's
+    /// own; the re-commit oracle keeps the serial route above.
+    let internal bindPackageModuleObservingWithWork
+        observeBody
+        reuse
+        execution
+        rawFfiPackage
+        canonicalStdAuthority
+        context
+        tree
+        =
+        bindModuleCore
+            (Some observeBody)
+            reuse
+            execution
             BindingImports.empty
             rawFfiPackage
             None
@@ -1994,16 +2021,26 @@ module Binding =
             tree
 
     let bindModule context tree =
-        bindModuleCore None None ignore BindingImports.empty "" None None None context tree
+        bindModuleCore None None (BodyExecutionInputs.serial ignore) BindingImports.empty "" None None None context tree
 
     let bindFfiModule package authority context tree =
-        bindModuleCore None None ignore BindingImports.empty package (Some authority) None None context tree
+        bindModuleCore
+            None
+            None
+            (BodyExecutionInputs.serial ignore)
+            BindingImports.empty
+            package
+            (Some authority)
+            None
+            None
+            context
+            tree
 
     let bindPackageModule rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree =
         bindModuleCore
             None
             None
-            ignore
+            (BodyExecutionInputs.serial ignore)
             BindingImports.empty
             rawFfiPackage
             rawFfiAuthority
@@ -2024,7 +2061,7 @@ module Binding =
         bindModuleCore
             None
             None
-            ignore
+            (BodyExecutionInputs.serial ignore)
             imports
             rawFfiPackage
             rawFfiAuthority
@@ -2034,11 +2071,11 @@ module Binding =
             tree
 
     // Host requests share one work counter across modules and nested expressions.
-    // The callback throws only the existing typed query interruption; no partial
-    // module escapes this boundary and interruption is never a source diagnostic.
+    // The execution's canonical check throws only the existing typed query interruption;
+    // no partial module escapes this boundary and interruption is never a source diagnostic.
     let bindPackageModuleWithWork
         reuse
-        checkWork
+        execution
         rawFfiPackage
         rawFfiAuthority
         trustedAuthority
@@ -2049,7 +2086,7 @@ module Binding =
         bindModuleCore
             None
             reuse
-            checkWork
+            execution
             BindingImports.empty
             rawFfiPackage
             rawFfiAuthority
@@ -2060,7 +2097,7 @@ module Binding =
 
     let bindModuleWithImportsWithWork
         reuse
-        checkWork
+        execution
         imports
         rawFfiPackage
         rawFfiAuthority
@@ -2072,7 +2109,7 @@ module Binding =
         bindModuleCore
             None
             reuse
-            checkWork
+            execution
             imports
             rawFfiPackage
             rawFfiAuthority

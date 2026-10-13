@@ -119,6 +119,14 @@ module Meta =
     // evaluateConstant also rejects depth > 128, with root depth zero.
     let constantBudget () = ConstantEvaluationBudget 65536
 
+    /// A worker-private budget seeded with the canonical budget's current balance (T5.2).
+    /// It only bounds the private attempt: its captured receipt is validated and replayed
+    /// against the canonical budget at the merge (`constantWorkCurrent` first), and a
+    /// receipt the canonical balance no longer admits refuses the private product. The
+    /// canonical budget is never charged by the fork.
+    let forkConstantBudget (budget: ConstantEvaluationBudget) =
+        ConstantEvaluationBudget budget.Remaining
+
     // Cross-assembly walkers spend the same bounded budget without exposing its state.
     let trySpendConstantWork (budget: ConstantEvaluationBudget) amount = budget.TrySpend amount
 

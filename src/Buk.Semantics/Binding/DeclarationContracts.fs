@@ -133,6 +133,13 @@ module internal DeclarationContracts =
           Erased = LayerMap(scope, Dictionary())
           ErasedByContract = LayerMap(scope, Dictionary()) }
 
+    /// The worker-private boundary state (T5.2): forked stores (drafts are immutable
+    /// records shared as values).
+    let forkBoundaries (scope: LayerScope) (state: BoundaryState) : BoundaryState =
+        { Opaque = scope.Forked state.Opaque
+          Erased = scope.Forked state.Erased
+          ErasedByContract = scope.Forked state.ErasedByContract }
+
     let tryOpaque state typeId = state.Opaque.TryGetValue typeId
     let opaque state typeId = state.Opaque[typeId]
     let hasOpaque state typeId = state.Opaque.ContainsKey typeId
@@ -748,6 +755,11 @@ module internal DeclarationContracts =
     type CleanupIndex = private CleanupIndex of Dictionary<TypeId, FunctionHeader>
 
     let createCleanupIndex () = CleanupIndex(Dictionary())
+
+    /// The worker-private cleanup index (T5.2): a copy of the completed table, so a
+    /// private publication cannot write the canonical index.
+    let forkCleanupIndex (CleanupIndex values) =
+        CleanupIndex(Dictionary<TypeId, FunctionHeader>(values))
 
     let tryCleanup (CleanupIndex values) typeId = values.TryGetValue typeId
 

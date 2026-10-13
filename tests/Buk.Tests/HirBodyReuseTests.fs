@@ -130,7 +130,7 @@ type HirBodyReuseTests() =
                 None
 
         let hir = Hir.lowerWithReuse reuse builtins program
-        Assert.Empty(hir.SourceCoordinates)
+        Assert.Empty(hir.SourceCoordinates.Own)
         Assert.Equal(StructuralFingerprint.ofValue (Hir.lower program), StructuralFingerprint.ofValue hir)
         Assert.Empty(queries.Records())
         Assert.Empty(queries.Counters())

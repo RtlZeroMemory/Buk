@@ -485,7 +485,8 @@ module internal SourceFreeCompilationHost =
                         SingleFlightLru.obtain
                             table
                             cancellation
-                            (fun wait -> queries.Measure("import-layer-wait", wait))
+                            (fun wait ->
+                                queries.Measure("import-layer-wait", fun () -> workers.Await(cancellation, wait)))
                             key
                             (fun layer ->
                                 if layer.Origins = catalogs then

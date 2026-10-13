@@ -370,6 +370,54 @@ type ImportFactsTests() =
                 Assert.Equal(1L, ImportFactsFixture.indexHits queries)
                 Assert.Equal(0L, ImportFactsFixture.indexMisses queries)))
 
+    [<Theory; InlineData(1); InlineData(2); Trait("Category", "Concurrency")>]
+    member _.``actual import layer waits surrender their injected request budget``(capacity: int) =
+        ProjectionFixture.withBundle (fun _ path ->
+            let admitted = ImportFactsFixture.admit path
+            let target = ImportFactsFixture.host ()
+
+            let seed: SingleFlightLru.Table<SourceFreeCompilationHost.ConsumerImportLayer> =
+                SingleFlightLru.create 4
+
+            let dependency = ImportFactsFixture.consumer admitted
+
+            let prepare workers table token queries =
+                SourceFreeCompilationHost.prepareConsumerImports
+                    workers
+                    { SourceFreeCompilationHost.noImportReuse with
+                        Layers = Some table }
+                    token
+                    queries
+                    target
+                    (None, None, None)
+                    ([ [ ProjectionFixture.map; ProjectionFixture.cell ], dependency ], ImportedNameSelection.empty)
+
+            let expected =
+                prepare (WorkerBudget.create 1 1) seed CancellationToken.None (ImportFactsFixture.queries ())
+                |> Helpers.get
+
+            let key =
+                SourceFreeCompilationHost.importLayerKey
+                    CompilerBuildIdentity.value.Value
+                    (None, None, None)
+                    expected.Selection
+
+            let value =
+                SingleFlightLru.obtain seed CancellationToken.None (fun wait -> wait ()) key Ok (fun () ->
+                    failwith "seed missing")
+                |> Helpers.get
+
+            let table: SingleFlightLru.Table<SourceFreeCompilationHost.ConsumerImportLayer> =
+                SingleFlightLru.create 4
+
+            ImportFactsFixture.suspendedGate capacity value table key (fun workers token ->
+                let queries = ImportFactsFixture.queries ()
+                let actual = prepare workers table token queries |> Helpers.get
+                Assert.Equal(expected.Selection, actual.Selection)
+                Assert.Same(value.Prepared, actual.Prepared)
+                Assert.Equal(1L, ImportFactsFixture.calls queries "import-layer-hit")
+                Assert.Equal(0L, ImportFactsFixture.calls queries "import-layer-miss")))
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``whole import layers share prepared declarations after current loads and isolate each binding``() =
         ProjectionFixture.withBundle (fun _ path ->
@@ -449,7 +497,7 @@ type ImportFactsTests() =
                 let result =
                     Binding.bindModuleWithImportsWithWork
                         (Some reuse)
-                        ignore
+                        (BodyExecutionInputs.serial ignore)
                         imports
                         "consumer"
                         None
@@ -478,11 +526,11 @@ type ImportFactsTests() =
                 ImportedGenericHir.complete warm.Prepared program (Hir.lower program)
                 |> Helpers.get
 
-            Assert.NotEmpty completed.Hir.SourceCoordinates
+            Assert.NotEmpty completed.Hir.SourceCoordinates.Own
             Assert.NotEmpty completed.Hir.ImportedFunctionTemplateBodyIds
 
             for identity in completed.Hir.ImportedFunctionTemplateBodyIds do
-                Assert.False(completed.Hir.SourceCoordinates.ContainsKey identity))
+                Assert.False(completed.Hir.SourceCoordinates.Own.ContainsKey identity))
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``whole import layer keys isolate closure selection root authority and admission``() =

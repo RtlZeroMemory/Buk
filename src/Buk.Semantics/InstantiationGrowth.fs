@@ -49,6 +49,11 @@ module internal InstantiationGrowth =
         { Entries = LayerMap(scope, Dictionary())
           Reported = LayerSet(scope, HashSet()) }
 
+    /// The worker-private ledger over the canonical ledger's forked stores (T5.2).
+    let fork (scope: LayerScope) (ledger: Ledger<'Instance, 'Site>) : Ledger<'Instance, 'Site> =
+        { Entries = scope.Forked ledger.Entries
+          Reported = scope.Forked ledger.Reported }
+
     let create () : Ledger<'Instance, 'Site> = createIn (LayerScope())
 
     // The weighted count of distinct identities reachable from the arguments. A growing

@@ -2071,7 +2071,7 @@ type UncheckedMir =
       // function's own space (MirFunctionLocals.next).
       Context: SemanticContext
       // Explicit source owners transported from HIR; absent descriptors refuse retained replay.
-      SourceCoordinates: Map<FunctionId, BodyReuse.Coordinates>
+      SourceCoordinates: BodyReuse.SourceCoordinates
       Phase: MirPhase
       ModuleName: string
       // The package key of native private symbols (HirProgram.IdentityPackage).

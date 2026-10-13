@@ -250,6 +250,27 @@ module internal CompilationHost =
     let checkInferenceWork work () =
         work.Queries.CheckWork(work.Cancellation, "inference-work", work.Queries.Limits.MaxInferenceWork)
 
+    /// The body execution of a request on one executor (T5.2): the canonical check and
+    /// the canonical replay of worker charges stay on the calling thread's evaluation;
+    /// workers record against the same `inference-work` limit and never touch the executor.
+    let bodyExecutionOn
+        (queries: QueryExecutor)
+        cancellation
+        (workers: WorkerBudget)
+        (jobs: int)
+        (checkWork: unit -> unit)
+        : BodyExecutionInputs =
+        { Workers = workers
+          Jobs = jobs
+          Cancellation = cancellation
+          CheckWork = checkWork
+          WorkerWork = BodyExecutionInputs.workerWork "inference-work" queries.Limits.MaxInferenceWork cancellation
+          ReplayWork = fun charges -> queries.ReplayWorkOrRaise(cancellation, charges) }
+
+    /// The body execution of one compilation work.
+    let bodyExecution (work: CompilationWork) =
+        bodyExecutionOn work.Queries work.Cancellation work.Workers work.Jobs (checkInferenceWork work)
+
     // Times this process ran the projection authority's factory (at most once).
     let private projectionAuthorityCreations = ref 0
 

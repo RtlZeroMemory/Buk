@@ -987,18 +987,18 @@ type MirFunctionKeyTransportTests() =
             let admitted = Hir.verify builtins hir |> Helpers.get
             let mir = MirLowering.lower builtins admitted
             Assert.Equal<Map<FunctionId, FunctionKey>>(hir.StableFunctionKeys, mir.StableFunctionKeys)
-            Assert.Equal<Map<FunctionId, BodyReuse.Coordinates>>(hir.SourceCoordinates, mir.SourceCoordinates)
+            Assert.Equal(hir.SourceCoordinates, mir.SourceCoordinates)
 
             for body in bodies do
                 Assert.True(
-                    hir.SourceCoordinates.ContainsKey body.FunctionId,
+                    hir.SourceCoordinates.Own.ContainsKey body.FunctionId,
                     "known local/generated body lost its explicit source owner"
                 )
 
             for application in hir.FunctionApplications do
                 Assert.Equal(
-                    hir.SourceCoordinates[application.TemplateFunctionId],
-                    hir.SourceCoordinates[application.FunctionId]
+                    BodyReuse.sourceCoordinate hir.SourceCoordinates application.TemplateFunctionId,
+                    BodyReuse.sourceCoordinate hir.SourceCoordinates application.FunctionId
                 )
 
             mir.StableFunctionKeys
@@ -1051,11 +1051,11 @@ type MirFunctionKeyTransportTests() =
             ApplicationLocalsShape.parts (box (session.MirGeneric() |> Helpers.get))
 
         Assert.Equal<Map<FunctionId, FunctionKey>>(hir.StableFunctionKeys, mir.StableFunctionKeys)
-        Assert.Equal<Map<FunctionId, BodyReuse.Coordinates>>(hir.SourceCoordinates, mir.SourceCoordinates)
+        Assert.Equal(hir.SourceCoordinates, mir.SourceCoordinates)
 
         for function' in bound.ImportedFunctions @ bound.ImportedFunctionTemplates do
             Assert.False(
-                hir.SourceCoordinates.ContainsKey function'.FunctionId,
+                hir.SourceCoordinates.Own.ContainsKey function'.FunctionId,
                 "source-free import acquired fabricated source coordinates"
             )
 
@@ -1135,13 +1135,18 @@ type MirFunctionKeyTransportTests() =
         let admitted = Hir.verify builtins completed |> Helpers.get
         let mir = MirLowering.lower builtins admitted
         Assert.Equal<Map<FunctionId, FunctionKey>>(completed.StableFunctionKeys, mir.StableFunctionKeys)
-        Assert.Equal<Map<FunctionId, BodyReuse.Coordinates>>(completed.SourceCoordinates, mir.SourceCoordinates)
-        Assert.Equal(hir.SourceCoordinates[main], completed.SourceCoordinates[main])
+        Assert.Equal(completed.SourceCoordinates, mir.SourceCoordinates)
+
+        Assert.Equal(
+            BodyReuse.sourceCoordinate hir.SourceCoordinates main,
+            BodyReuse.sourceCoordinate completed.SourceCoordinates main
+        )
+
         let completedApplication = List.head completed.FunctionApplications
 
         Assert.Equal(
-            completed.SourceCoordinates[completedApplication.TemplateFunctionId],
-            completed.SourceCoordinates[completedApplication.FunctionId]
+            BodyReuse.sourceCoordinate completed.SourceCoordinates completedApplication.TemplateFunctionId,
+            BodyReuse.sourceCoordinate completed.SourceCoordinates completedApplication.FunctionId
         )
 
     [<Fact>]
@@ -1162,7 +1167,7 @@ type MirFunctionKeyTransportTests() =
             let builtins = Helpers.builtins program.Module.Context
             let admitted = Hir.verify builtins hir |> Helpers.get
             let mir = MirLowering.lower builtins admitted
-            Assert.Equal<Map<FunctionId, BodyReuse.Coordinates>>(hir.SourceCoordinates, mir.SourceCoordinates)
+            Assert.Equal(hir.SourceCoordinates, mir.SourceCoordinates)
             hir, main, mir, mir.Functions |> List.find (fun body -> body.FunctionId = main.FunctionId)
 
         let before, oldBody, oldMir, oldFunction = lower ""
@@ -1171,7 +1176,8 @@ type MirFunctionKeyTransportTests() =
             lower "let value = 1; let more = 2; _ = value + more;"
 
         let oldCoordinate, newCoordinate =
-            before.SourceCoordinates[oldBody.FunctionId], after.SourceCoordinates[newBody.FunctionId]
+            (BodyReuse.sourceCoordinate before.SourceCoordinates oldBody.FunctionId).Value,
+            (BodyReuse.sourceCoordinate after.SourceCoordinates newBody.FunctionId).Value
 
         Assert.NotEqual(oldBody.Origin.Start, newBody.Origin.Start)
 

@@ -18,6 +18,9 @@ open Xunit
 
 [<Trait("Slice", "syntax")>]
 type BindingHirTests() =
+    let coordinateOf (hir: HirProgram) functionId =
+        BodyReuse.sourceCoordinate hir.SourceCoordinates functionId |> Option.get
+
     let coordinateProgram text =
         let context = Helpers.semanticContext ()
         let queries = QueryExecutor(measure = true, retained = true)
@@ -32,7 +35,7 @@ type BindingHirTests() =
         let program =
             Binding.bindPackageModuleWithWork
                 (Some reuse)
-                ignore
+                (BodyExecutionInputs.serial ignore)
                 "buk.source"
                 None
                 None
@@ -163,8 +166,8 @@ type BindingHirTests() =
             hir.FunctionApplications
             |> List.find (fun application -> application.FunctionId = target)
 
-        let mainCoordinates = hir.SourceCoordinates[main]
-        let templateCoordinates = hir.SourceCoordinates[application.TemplateFunctionId]
+        let mainCoordinates = coordinateOf hir main
+        let templateCoordinates = coordinateOf hir application.TemplateFunctionId
         Assert.NotEqual(mainCoordinates.Own, templateCoordinates.Own)
 
         let rewrite =
@@ -226,22 +229,19 @@ type BindingHirTests() =
 
         let relocated = selected completed
         Assert.NotEqual(main, relocated.FunctionId)
-        Assert.True(completed.SourceCoordinates.ContainsKey main, "relocation lost the declaration's source owner")
-        Assert.Equal(mainCoordinates, completed.SourceCoordinates[main])
-        Assert.Equal(templateCoordinates, completed.SourceCoordinates[relocated.TemplateFunctionId])
-        Assert.Equal(templateCoordinates, completed.SourceCoordinates[relocated.FunctionId])
+        Assert.True(completed.SourceCoordinates.Own.ContainsKey main, "relocation lost the declaration's source owner")
+        Assert.Equal(mainCoordinates, coordinateOf completed main)
+        Assert.Equal(templateCoordinates, coordinateOf completed relocated.TemplateFunctionId)
+        Assert.Equal(templateCoordinates, coordinateOf completed relocated.FunctionId)
         let fresh = ImportedGenericHir.complete prepared program hir |> Helpers.get |> _.Hir
-        Assert.Equal(fresh.SourceCoordinates[main], completed.SourceCoordinates[main])
+        Assert.Equal(coordinateOf fresh main, coordinateOf completed main)
 
-        Assert.Equal(
-            fresh.SourceCoordinates[(selected fresh).FunctionId],
-            completed.SourceCoordinates[relocated.FunctionId]
-        )
+        Assert.Equal(coordinateOf fresh (selected fresh).FunctionId, coordinateOf completed relocated.FunctionId)
 
         for body in hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body) do
             Assert.Equal(
-                Map.tryFind body.FunctionId hir.SourceCoordinates,
-                Map.tryFind body.FunctionId completed.SourceCoordinates
+                BodyReuse.sourceCoordinate hir.SourceCoordinates body.FunctionId,
+                BodyReuse.sourceCoordinate completed.SourceCoordinates body.FunctionId
             )
 
         Hir.verify (SemanticContext.builtins program.Module.Context) completed
@@ -250,20 +250,22 @@ type BindingHirTests() =
 
         for candidate in completed.FunctionApplications do
             Assert.Equal(
-                Map.tryFind candidate.TemplateFunctionId hir.SourceCoordinates,
-                Map.tryFind candidate.FunctionId completed.SourceCoordinates
+                BodyReuse.sourceCoordinate hir.SourceCoordinates candidate.TemplateFunctionId,
+                BodyReuse.sourceCoordinate completed.SourceCoordinates candidate.FunctionId
             )
 
         let unavailable =
             { colliding with
-                SourceCoordinates = Map.remove application.TemplateFunctionId colliding.SourceCoordinates }
+                SourceCoordinates =
+                    { colliding.SourceCoordinates with
+                        Own = Map.remove application.TemplateFunctionId colliding.SourceCoordinates.Own } }
             |> ImportedGenericHir.complete prepared program
             |> Helpers.get
             |> _.Hir
 
-        Assert.Equal(mainCoordinates, unavailable.SourceCoordinates[main])
-        Assert.False(unavailable.SourceCoordinates.ContainsKey application.TemplateFunctionId)
-        Assert.False(unavailable.SourceCoordinates.ContainsKey (selected unavailable).FunctionId)
+        Assert.Equal(mainCoordinates, coordinateOf unavailable main)
+        Assert.False(unavailable.SourceCoordinates.Own.ContainsKey application.TemplateFunctionId)
+        Assert.False(unavailable.SourceCoordinates.Own.ContainsKey (selected unavailable).FunctionId)
 
         Hir.verify (SemanticContext.builtins program.Module.Context) unavailable
         |> Helpers.get
@@ -284,7 +286,7 @@ type BindingHirTests() =
 
         let coordinate name (hir: HirProgram) =
             let body = hir.Bodies |> List.find (fun body -> body.Name = name)
-            Map.find body.FunctionId hir.SourceCoordinates
+            coordinateOf hir body.FunctionId
 
         let oldMain = coordinate "Main" before
         let newMain = coordinate "Main" after
@@ -330,8 +332,8 @@ type BindingHirTests() =
         )
 
         for KeyValue(identity, origin) in origins do
-            let owner = Map.find origin.Declaration hir.SourceCoordinates
-            let generated = Map.find identity hir.SourceCoordinates
+            let owner = coordinateOf hir origin.Declaration
+            let generated = coordinateOf hir identity
             Assert.Equal(owner.Own, generated.Own)
             Assert.Same(owner.Spans, generated.Spans)
 
@@ -343,7 +345,7 @@ type BindingHirTests() =
 
         let hir = Hir.lower program
         let header = hir.Bodies |> List.find (fun body -> body.Name = "Header")
-        Assert.False(hir.SourceCoordinates.ContainsKey header.FunctionId)
+        Assert.False(hir.SourceCoordinates.Own.ContainsKey header.FunctionId)
 
         let unknown =
             { program with
@@ -355,7 +357,7 @@ type BindingHirTests() =
             |> Hir.lower
 
         Assert.NotEmpty unknown.Bodies
-        Assert.Empty unknown.SourceCoordinates
+        Assert.Empty unknown.SourceCoordinates.Own
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``canonical coordinate collisions refuse unequal source owners``() =
@@ -364,26 +366,57 @@ type BindingHirTests() =
         let second: BodyReuse.Coordinates = { Spans = spans; Own = Some(30, 40) }
         let a, b, c = FunctionId.create 1, FunctionId.create 2, FunctionId.create 3
 
-        let equal =
-            Map.ofList [ a, first; b, first ] |> BodyReuse.withApplications [ c, a; c, b ]
+        let table entries : BodyReuse.SourceCoordinates =
+            { Spans = spans
+              Own =
+                entries
+                |> List.map (fun (identity, coordinate: BodyReuse.Coordinates) -> identity, coordinate.Own)
+                |> Map.ofList }
 
-        Assert.Equal(3, equal.Count)
-        Assert.Equal(first, equal[c])
+        let equal =
+            table [ a, first; b, first ] |> BodyReuse.withApplications [ c, a; c, b ]
+
+        Assert.Equal(3, equal.Own.Count)
+        Assert.Equal(Some first, BodyReuse.sourceCoordinate equal c)
 
         let unequal =
-            Map.ofList [ a, first; b, second ] |> BodyReuse.withApplications [ c, a; c, b ]
+            table [ a, first; b, second ] |> BodyReuse.withApplications [ c, a; c, b ]
 
-        Assert.False(unequal.ContainsKey c)
-        Assert.Equal(first, unequal[a])
-        Assert.Equal(second, unequal[b])
+        Assert.False(unequal.Own.ContainsKey c)
+        Assert.Equal(Some first, BodyReuse.sourceCoordinate unequal a)
+        Assert.Equal(Some second, BodyReuse.sourceCoordinate unequal b)
 
         let unknown = FunctionId.create 4
 
         let unavailable =
-            Map.ofList [ a, first ] |> BodyReuse.withApplications [ c, unknown; unknown, c ]
+            table [ a, first ] |> BodyReuse.withApplications [ c, unknown; unknown, c ]
 
-        Assert.Equal(1, unavailable.Count)
-        Assert.Equal(first, unavailable[a])
+        Assert.Equal(1, unavailable.Own.Count)
+        Assert.Equal(Some first, BodyReuse.sourceCoordinate unavailable a)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``a program fingerprint walks the shared span table once``() =
+        // Regression: when every function's coordinates embedded the whole package
+        // span table, the verified fingerprint of a retained 50k program re-walked
+        // the table per function and exceeded its node bound. The table now sits
+        // beside the own-span map, so thousands of bodies fingerprint linearly and
+        // independently built equal tables agree.
+        let bodies = [ for index in 0..3999 -> index * 10, index * 10 + 5 ]
+        let spans = BodyReuse.spans bodies
+
+        let coordinates: BodyReuse.SourceCoordinates =
+            { Spans = spans
+              Own =
+                bodies
+                |> List.mapi (fun index own -> FunctionId.create (index + 1), Some own)
+                |> Map.ofList }
+
+        let rebuilt: BodyReuse.SourceCoordinates =
+            { Spans = BodyReuse.spans bodies
+              Own = coordinates.Own }
+
+        Assert.Equal(StructuralFingerprint.ofValue coordinates, StructuralFingerprint.ofValue rebuilt)
+        Assert.Same(spans, coordinates.Spans)
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``forged alternatives reject binding identities modes types and arity``() =

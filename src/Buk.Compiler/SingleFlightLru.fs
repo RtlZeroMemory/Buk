@@ -6,12 +6,15 @@
 // then hit; only a successful value is published, and only when its producer marks it retainable
 // (a library compilation that wrote shadow records is not).
 // Why and how:
-// LibraryCompilationMemo shares several roles (package products, per-bundle import facts and
-// per-admission selection indexes) under one retention policy. Each role is its own table of this one mechanism, so a failure,
+// LibraryCompilationMemo shares several roles (package products, per-bundle import facts,
+// per-admission selection indexes and whole-closure import layers) under one retention
+// policy. Each role is its own table of this one mechanism, so a failure,
 // cancellation, exception or capacity outcome belongs to its own request and the next caller
 // computes again. A slot counts its users between enter and leave; an unfilled slot is removed
 // by its last user, a filled slot stays until LRU eviction. Every mutable field changes under the
-// table lock; computations and callbacks run outside it.
+// table lock; computations and callbacks run outside it. Retained waits are scoped by the
+// caller's worker budget (`WorkerBudget.Await`), so a waiter never holds the permit its
+// gate-owning miss needs.
 namespace Buk.Compiler
 
 open System.Collections.Generic

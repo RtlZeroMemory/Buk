@@ -36,6 +36,13 @@ module internal TypeDefinitions =
           Active = HashSet<TypeId>()
           Results = Dictionary<TypeId, Result<SemanticTypeDefinition, Diagnostic list>>() }
 
+    /// The worker-private nominal-completion state (T5.2): the template store is its
+    /// fork counterpart; the plain active set and completed results are copies.
+    let fork (scope: LayerScope) (state: State) : State =
+        { Templates = scope.Forked state.Templates
+          Active = HashSet(state.Active)
+          Results = Dictionary(state.Results) }
+
     // None admits one completion. Some returns an existing result or the same
     // cycle/depth diagnostic without caching a refusal at this demand boundary.
     let beginNominal state (tree: SyntaxTree) (header: TypeHeader) =
@@ -611,6 +618,13 @@ module internal TypeDefinitions =
         { Results = Dictionary<TypeId * TypeId, bool>()
           Work = 0L }
 
+    /// The worker-private containment state (T5.2): a copy of the canonical cache and
+    /// cumulative work. A body consulting it already refuses replay at its owner, so a
+    /// private product that read or extended it is never merged from this copy.
+    let forkContainment (state: ContainmentState) : ContainmentState =
+        { Results = Dictionary(state.Results)
+          Work = state.Work }
+
     let tryContainment (state: ContainmentState) needle typeId =
         state.Results.TryGetValue((needle, typeId))
 
@@ -629,6 +643,10 @@ module internal TypeDefinitions =
 
     let createApplications (scope: LayerScope) =
         ApplicationState(scope, LayerMap<TypeId, SemanticTypeDefinition>(scope))
+
+    /// The worker-private materialized-application store (T5.2).
+    let forkApplications (scope: LayerScope) (ApplicationState(_, values)) =
+        ApplicationState(scope, scope.Forked values)
 
     // A hit reads the application's shape and the entry that materialized its members, at the
     // read site, so a body that reaches materialized fields or cases another body created

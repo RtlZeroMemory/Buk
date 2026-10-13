@@ -51,7 +51,7 @@ module HirIdentityCatalog =
           Conformances: Map<ConformanceId, StableKey>
           Members: SemanticTypeDefinition list
           Bodies: (FunctionId * BodyId) list
-          Coordinates: Map<FunctionId, BodyReuse.Coordinates> }
+          Coordinates: BodyReuse.SourceCoordinates }
 
     type LocalReference =
         private
@@ -174,48 +174,40 @@ module HirIdentityCatalog =
         | SemanticTypeCatalog.MissingInterfaceOwner _ -> MissingOwner
         | SemanticTypeCatalog.UnsupportedTypeOwner _ -> UnsupportedOwner
 
-    let private freezeCoordinates coordinates =
-        let tables =
-            Dictionary<BodyReuse.Spans, Result<BodyReuse.Spans, Refusal>>(HashIdentity.Reference)
+    let private freezeCoordinates (coordinates: BodyReuse.SourceCoordinates) =
+        let frozen =
+            attempt (fun () ->
+                let source = coordinates.Spans
 
-        let spans (source: BodyReuse.Spans) =
-            match tables.TryGetValue source with
-            | true, frozen -> frozen
-            | _ ->
-                let frozen =
-                    attempt (fun () ->
-                        if source.Starts.Length <> source.Ends.Length then
-                            raise (Refused InvalidSource)
+                if source.Starts.Length <> source.Ends.Length then
+                    raise (Refused InvalidSource)
 
-                        let pairs = Array.zip source.Starts source.Ends
+                let pairs = Array.zip source.Starts source.Ends
 
-                        if pairs |> Array.exists (fun (start, finish) -> start < 0 || finish < start) then
-                            raise (Refused InvalidSource)
+                if pairs |> Array.exists (fun (start, finish) -> start < 0 || finish < start) then
+                    raise (Refused InvalidSource)
 
-                        if
-                            pairs |> Array.sumBy (fun (start, finish) -> int64 finish - int64 start) > int64
-                                System.Int32.MaxValue
-                        then
-                            raise (Refused InvalidSource)
+                if
+                    pairs |> Array.sumBy (fun (start, finish) -> int64 finish - int64 start) > int64
+                        System.Int32.MaxValue
+                then
+                    raise (Refused InvalidSource)
 
-                        let canonical = BodyReuse.spans pairs
+                let canonical = BodyReuse.spans pairs
 
-                        if canonical <> source then
-                            raise (Refused InvalidSource)
+                if canonical <> source then
+                    raise (Refused InvalidSource)
 
-                        canonical)
+                canonical)
 
-                tables[source] <- frozen
-                frozen
-
-        coordinates
-        |> Map.map (fun _ (value: BodyReuse.Coordinates) ->
-            spans value.Spans
+        coordinates.Own
+        |> Map.map (fun _ own ->
+            frozen
             |> Result.bind (fun frozen ->
-                if value.Own |> Option.exists (BodyReuse.holds frozen >> not) then
+                if own |> Option.exists (BodyReuse.holds frozen >> not) then
                     Error InvalidSource
                 else
-                    Ok({ Spans = frozen; Own = value.Own }: BodyReuse.Coordinates)))
+                    Ok({ Spans = frozen; Own = own }: BodyReuse.Coordinates)))
 
     // Both schema adapters supply declared member positions to this one index constructor.
     let private freeze types functions interfaces conformances bodies coordinates members =

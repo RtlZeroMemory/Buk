@@ -1,4 +1,4 @@
-// What this file is:
+﻿// What this file is:
 // CompilationDriver is the compiler's one package driver (PERF-IDENTITY-001 T4.7 item 6).
 // What it does:
 // Demands a package's parse, imports, binding, executable check, HIR, the five admitted MIR
@@ -40,10 +40,10 @@ open Buk.SourceSyntax
 /// `bukc facts` and `bukc build` resolve every name alike.
 module internal ConsumerBinding =
     /// Binds the package tree against the prepared imports.
-    let bind reuse checkWork prepared rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority tree =
+    let bind reuse execution prepared rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority tree =
         Binding.bindModuleWithImportsWithWork
             reuse
-            checkWork
+            execution
             (ImportedGenericHir.imports prepared)
             rawFfiPackage
             rawFfiAuthority
@@ -163,7 +163,7 @@ type internal DriverRoute =
 /// The work of one request (R52 builds it in one place): the binder's inference-work check and the
 /// MIR work capability (mir-work, verify-work, trace capture and replay through the executor).
 type internal DriverWork =
-    { Inference: unit -> unit
+    { Execution: BodyExecutionInputs
       Mir: MirWork
       NativeImages: NativeImageScope option ref }
 
@@ -253,7 +253,7 @@ module internal DriverBindFailure =
 module internal DriverWork =
     /// The work checks of a physical compile (R52's one construction site on this base).
     let ofCompilation (work: CompilationHost.CompilationWork) (target: string) =
-        { Inference = CompilationHost.checkInferenceWork work
+        { Execution = CompilationHost.bodyExecution work
           NativeImages = work.NativeImages
           Mir =
             MirWork.ofExecutor
@@ -598,7 +598,7 @@ type internal CompilationDriver
                         | ConsumerImports consumer ->
                             ConsumerBinding.bind
                                 (bodyReuse product)
-                                inputs.Work.Inference
+                                inputs.Work.Execution
                                 consumer.Prepared
                                 inputs.Package
                                 product.RawFfi
@@ -608,7 +608,7 @@ type internal CompilationDriver
                         | LeafImports ->
                             Binding.bindPackageModuleWithWork
                                 (bodyReuse product)
-                                inputs.Work.Inference
+                                inputs.Work.Execution
                                 inputs.Package
                                 product.RawFfi
                                 product.Trusted
