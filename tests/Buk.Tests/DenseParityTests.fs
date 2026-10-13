@@ -575,6 +575,7 @@ type DenseParityTests() =
                           "#seed-contract",
                           "BORROW-BASELINE-001 T1.5 independent every-live-field witnesses; historical t3-7/t4-4 unchanged"
                       )
+                  yield KeyValuePair("#solution-encoding", "counted atomic loan-state, witness and error rows; complete telemetry; truncation refuses encoding")
                   for seed in 1..100 -> KeyValuePair($"relations/{seed}", DenseParity.relationHash seed) ]
                 |> Dictionary
 

@@ -56,7 +56,7 @@
   "privateCapture": {
     "path": ".buk/borrow-baseline-integration/i4b/capture-identity.ps1",
     "sha256": "d48b064f52930ba0891e47eae6a4d64c198ef3b55a1dacca74ad01c2a707e241",
-    "meaning": "Existing identity capture adapted to I4b namespace; not executed, no runner/count parser/classifier"
+    "meaning": "Historically prepared by adapting the existing identity capture to the I4b namespace; subsequently executed for the authentic I4b before/after boundaries using capture wrapper d48b064f. It contains no runner, count parser or classifier. The original preparation wording is retained in evidence/solver-repairs-001/i4b-repair-provenance-original-234ebd34-946dd4bb.json; the dated clarification is msr5-capture-reconciliation.json."
   },
   "selection": {
     "filter": "Category=BorrowBaselineMeasurement|FullyQualifiedName~SummaryProductionTests|FullyQualifiedName~an equal-contract body edit infers one component and a contract edit reaches its callers|FullyQualifiedName~BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile",

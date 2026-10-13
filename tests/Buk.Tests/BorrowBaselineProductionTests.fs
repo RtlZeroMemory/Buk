@@ -381,7 +381,14 @@ type BorrowBaselineProductionTests() =
                 let input, scheduled, solution = solved |> Option.get
                 Assert.True(scheduled, "Run's conflict was not a production-scheduled solve")
                 Assert.True(overlapRawMatches input solution, "Run lacks the live exclusive overlap, issuing carrier and later-use witness")
-                Assert.False(overlapRawMatches input { solution with Errors = [] })
+                let neighbors =
+                    [ "access conflict", input, { solution with Errors = solution.Errors |> List.filter (function ConflictingAccess _ -> false | _ -> true) }
+                      "loan conflict", input, { solution with Errors = solution.Errors |> List.filter (function ConflictingLoans _ -> false | _ -> true) }
+                      "live target", input, { solution with LoanStates = lazy { solution.LoanStates.Value with LiveLoans = [] } }
+                      "issuing carrier", { input with LoanCarriers = [] }, solution
+                      "later-use witness", input, { solution with ConflictWitnesses = [] } ]
+                for missing, changedInput, changedSolution in neighbors do
+                    Assert.False(overlapRawMatches changedInput changedSolution, $"missing {missing} satisfied the overlap control")
                 Assert.True(overlapAdmissionMatches admission, "independent Paranoid admission must reject MIR061 at its own boundary")
                 Assert.True(overlapSessionMatches ready, "actual session must reject eight Semantic/borrow SEM202 diagnostics")
 

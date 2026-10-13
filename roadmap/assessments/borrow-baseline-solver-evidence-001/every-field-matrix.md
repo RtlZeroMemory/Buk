@@ -3,15 +3,22 @@
 All 100 deterministic inputs use a five-point chain and separate place/loan
 identities for independent witnesses. Seed `s` adds `100*s` to identities.
 All listed fields are nonempty in every input except the scalar policy.
-The permanent test asserts both the named delta and a full hash delta; work
+The permanent test requires both the named delta and a complete hash delta; work
 telemetry alone is insufficient. Synthetic witness selection is checked while
 errors and loan states stay equal.
 
 Executed provisionally: the ordinary fixture replay in the retained 146/146
 focus passed this test, including all **1,900** mutations, named semantic
-assertions and complete hash deltas. Its exact source/image identities are in
+assertions and historical hash deltas. Its exact source/image identities are in
 `evidence/focus-before.json` and match `focus-after.json`. No timing claim is
 derived from this bounded contract test.
+
+SSR1 found a default formatter limit in the original baseline hash: 18 of 118
+LiveLoans rows were omitted. The full structural comparisons and named semantic
+assertions remain valid. The integration's counted atomic encoder and tail/
+boundary regressions are authored but unexecuted; the replacement dedicated
+golden is uncaptured. [Golden provenance](golden-provenance.md) retains the old
+hash scope and the separately required capture/replay delta.
 
 | Field cleared | Named semantic delta |
 | --- | --- |

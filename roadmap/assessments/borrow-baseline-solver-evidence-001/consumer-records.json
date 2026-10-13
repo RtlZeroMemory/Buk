@@ -823,12 +823,30 @@
       "command": null,
       "outcome": "rejected",
       "diagnosticIds": [
-        "MIR061"
+        "SEM202"
       ],
       "stage": "CodegenReady",
       "exitCode": null,
       "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
-      "classificationArgument": "Actual overlapping-source control rejected MIR061; raw Run278 input has 16 conflicts including live-target WriteThrough p36. Rejection does not prove C05 globally unproducible."
+      "classificationArgument": "Actual CodegenReady session rejected eight Semantic/borrow SEM202 diagnostics; independent Paranoid SemanticGeneric admission rejected MIR061 conflicting imported boundary relation. Raw Run278 input has 16 conflicts including live-target WriteThrough p36. Rejection does not prove C05 globally unproducible.",
+      "phaseFacts": {
+        "independentAdmission": {
+          "stage": "SemanticGeneric",
+          "verificationPolicy": "Paranoid",
+          "outcome": "rejected",
+          "problem": "MIR061 conflicting imported boundary relation"
+        },
+        "session": {
+          "stage": "CodegenReady",
+          "resultKind": "UserDiagnostics",
+          "diagnosticIds": [
+            "SEM202"
+          ],
+          "diagnosticCategory": "Semantic",
+          "diagnosticStage": "borrow",
+          "diagnosticCount": 8
+        }
+      }
     },
     {
       "phase": "provisional",
@@ -844,12 +862,30 @@
       "command": null,
       "outcome": "unresolved",
       "diagnosticIds": [
-        "MIR061"
+        "SEM202"
       ],
       "stage": "CodegenReady",
       "exitCode": null,
       "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
-      "classificationArgument": "Actual overlapping-source control rejected MIR061; raw Run278 input has 16 conflicts including live-target WriteThrough p36. Rejection does not prove C05 globally unproducible."
+      "classificationArgument": "Actual CodegenReady session rejected eight Semantic/borrow SEM202 diagnostics; independent Paranoid SemanticGeneric admission rejected MIR061 conflicting imported boundary relation. Raw Run278 input has 16 conflicts including live-target WriteThrough p36. Rejection does not prove C05 globally unproducible.",
+      "phaseFacts": {
+        "independentAdmission": {
+          "stage": "SemanticGeneric",
+          "verificationPolicy": "Paranoid",
+          "outcome": "rejected",
+          "problem": "MIR061 conflicting imported boundary relation"
+        },
+        "session": {
+          "stage": "CodegenReady",
+          "resultKind": "UserDiagnostics",
+          "diagnosticIds": [
+            "SEM202"
+          ],
+          "diagnosticCategory": "Semantic",
+          "diagnosticStage": "borrow",
+          "diagnosticCount": 8
+        }
+      }
     },
     {
       "phase": "provisional",

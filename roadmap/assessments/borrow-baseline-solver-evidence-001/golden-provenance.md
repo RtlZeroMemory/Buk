@@ -10,7 +10,7 @@ Their SHA-256 values are respectively
 The new `relationInput` is a deliberate T1.5 input-contract replacement for
 the every-live-field test only. `borrow-baseline-live.json`, SHA-256
 `2cc6aa1e5e29e526e4e59c16cbca9591de6604c916410bc1acb9c2da661f5fd3`,
-has a seed-contract note and 100 full-solution hashes. This delta is not a
+has a seed-contract note and 100 historical solution hashes. This delta is not a
 DS1 ordering-only claim. The exact owning algorithm source hash at qualified
 execution is `530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f`.
 
@@ -21,3 +21,25 @@ capture image tuple was not saved, so its 1/1 receipt is historical only.
 The ordinary committed-fixture replay at c019911a (exact tree/images in
 evidence/focus-before.json) passed the 100 seeds, 1,900 sensitivities and
 historical fixtures; that replay is the qualifying provisional evidence.
+
+## SSR1 completeness correction, uncaptured
+
+The [original source consultation](../borrow-baseline-integration-001/evidence/solver-repairs-001/solver-source-a269bfef-consultation-original.md)
+found that the new baseline's nested whole-list `%A` encoder omits the last 18
+of its actual 118 LiveLoans rows. The named structural assertions still establish
+the original 1,900 semantic deltas; the old hashes do not establish complete
+solution coverage. The original golden and algorithm are retained in the
+[original retention manifest](../borrow-baseline-integration-001/solver-repair-original-retention.json).
+
+The integration encoder now emits counted atomic rows for all three loan-state
+lists, witnesses and errors, plus telemetry. A truncated atomic value refuses
+encoding outside the solver-budget handler. Authored regressions cover
+99/100/101/118 rows, every collection tail, every solution field and telemetry
+scalar, and truncating nested errors. No solver input, verdict or historical
+t3-7/t4-4 formatter changes. All 19 semantic sensitivities remain required.
+
+The replacement dedicated golden is **uncaptured**. The tracked old golden
+remains SHA2cc6aa1e; its hashes cannot qualify the replacement encoder. A separate
+coordinator GO must authorize a real local capture, original/new delta retention
+and ordinary replay with capture unset. New source/tree/image/encoder/fixture
+provenance will be recorded from that run, without repinning any old execution.

@@ -242,3 +242,27 @@ SHA652b4ac9. Same-reviewer actual-result reconciliation still precedes local
 closure; no final attestation follows. Failed first I4, native25 and every old
 member/observation/receipt tuple remain unchanged. No post-PERF numerical/native42/
 C11/affected/S3/main/lane/nextGoal/Sprint2 clearance is inferred.
+
+## SSR1–3/MSR5 compiler-free correction
+
+[Grouped repair](solver-repairs-001.md) retains the seven originals at clean
+handoff6a738835/efd8ff3e. The original1,900 structural/named semantic deltas
+remain evidence; complete hashing is pending because the old baseline formatter
+omitted18 of118 LiveLoans rows. The new counted encoder and permanent boundaries
+have not executed, and the replacement dedicated golden is uncaptured.
+
+[Historical overlap reconciliation](solver-overlap-reconciliation.json) binds
+independent Paranoid SemanticGeneric MIR061 versus actual CodegenReady eight
+Semantic/borrow SEM202 diagnostics to the unchanged old phase/result hashes.
+Only two flat consumer and two C05 historical projections change interpretation;
+their identities/outcomes and all embedded source records/result packets remain.
+Mandatory case-bound guards and28 member/census mutations are authored, not
+passing test claims. [MSR5 clarification](msr5-capture-reconciliation.json)
+preserves original preparation wording and all actual I4b artifacts, with no
+measurement rerun. Same-reviewer rechecks remain pending.
+
+[The new request](solver-repairs-001-request.md) separates one real capture
+candidate from21 predicted ordinary rows and a guarded check. Explicit root GO,
+actual candidate/source/image identities, counted TRX and authentic raw retention
+are required before any executed claim. Original failed runs and all final
+post-PERF/Oracle/numerical/review/S3/readiness obligations remain unchanged.

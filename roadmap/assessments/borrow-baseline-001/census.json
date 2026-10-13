@@ -199,7 +199,7 @@
     },
     {
       "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json",
-      "sha256": "d4558f0c381b484af955a786e40569646f650922e5dad756219be119201110d8"
+      "sha256": "70f9d0ff6edaaa83b46e2b316b8b407e21568f3c5030f26ee0d1770290f4a500"
     },
     {
       "path": "roadmap/assessments/borrow-baseline-contracts-001/consumer-records.json",
@@ -215,11 +215,11 @@
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
-      "sha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f"
+      "sha256": "75f35d0f7d6e5ff24fbb603c7d4a62cd3c547fa6d53d1035b10d424223271031"
     },
     {
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
-      "sha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+      "sha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38"
     },
     {
       "path": "tests/Buk.Tests/CallableIdentityTests.fs",
@@ -7002,8 +7002,8 @@
       "path": "tests/Buk.Tests/DenseParityTests.fs",
       "method": "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
       "variant": "seeds=1..100/mutations=19",
-      "inputSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
-      "sourceSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "inputSha256": "75f35d0f7d6e5ff24fbb603c7d4a62cd3c547fa6d53d1035b10d424223271031",
+      "sourceSha256": "75f35d0f7d6e5ff24fbb603c7d4a62cd3c547fa6d53d1035b10d424223271031",
       "header": {
         "method": "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
         "variant": "seeds=1..100/mutations=19",
@@ -7017,8 +7017,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-live-self",
-      "inputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
-      "sourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "inputSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
+      "sourceSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7043,8 +7043,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-kill-at-write",
-      "inputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
-      "sourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "inputSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
+      "sourceSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7069,8 +7069,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-divergent-kill",
-      "inputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
-      "sourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "inputSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
+      "sourceSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7095,8 +7095,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-overlap-control",
-      "inputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
-      "sourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "inputSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
+      "sourceSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7121,8 +7121,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-static-field",
-      "inputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
-      "sourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "inputSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
+      "sourceSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7147,8 +7147,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-whole-local",
-      "inputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
-      "sourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "inputSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
+      "sourceSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7173,8 +7173,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-deferred-thunk",
-      "inputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
-      "sourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "inputSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
+      "sourceSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7199,8 +7199,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-take-callable-field",
-      "inputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
-      "sourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "inputSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
+      "sourceSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -19232,12 +19232,30 @@
           "command": null,
           "outcome": "rejected",
           "diagnosticIds": [
-            "MIR061"
+            "SEM202"
           ],
           "stage": "CodegenReady",
           "exitCode": null,
           "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
-          "classificationArgument": "Actual overlapping-source control rejected MIR061; raw Run278 input has 16 conflicts including live-target WriteThrough p36. Rejection does not prove C05 globally unproducible."
+          "classificationArgument": "Actual CodegenReady session rejected eight Semantic/borrow SEM202 diagnostics; independent Paranoid SemanticGeneric admission rejected MIR061 conflicting imported boundary relation. Raw Run278 input has 16 conflicts including live-target WriteThrough p36. Rejection does not prove C05 globally unproducible.",
+          "phaseFacts": {
+            "independentAdmission": {
+              "stage": "SemanticGeneric",
+              "verificationPolicy": "Paranoid",
+              "outcome": "rejected",
+              "problem": "MIR061 conflicting imported boundary relation"
+            },
+            "session": {
+              "stage": "CodegenReady",
+              "resultKind": "UserDiagnostics",
+              "diagnosticIds": [
+                "SEM202"
+              ],
+              "diagnosticCategory": "Semantic",
+              "diagnosticStage": "borrow",
+              "diagnosticCount": 8
+            }
+          }
         },
         {
           "phase": "provisional",
@@ -19253,12 +19271,30 @@
           "command": null,
           "outcome": "unresolved",
           "diagnosticIds": [
-            "MIR061"
+            "SEM202"
           ],
           "stage": "CodegenReady",
           "exitCode": null,
           "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
-          "classificationArgument": "Actual overlapping-source control rejected MIR061; raw Run278 input has 16 conflicts including live-target WriteThrough p36. Rejection does not prove C05 globally unproducible."
+          "classificationArgument": "Actual CodegenReady session rejected eight Semantic/borrow SEM202 diagnostics; independent Paranoid SemanticGeneric admission rejected MIR061 conflicting imported boundary relation. Raw Run278 input has 16 conflicts including live-target WriteThrough p36. Rejection does not prove C05 globally unproducible.",
+          "phaseFacts": {
+            "independentAdmission": {
+              "stage": "SemanticGeneric",
+              "verificationPolicy": "Paranoid",
+              "outcome": "rejected",
+              "problem": "MIR061 conflicting imported boundary relation"
+            },
+            "session": {
+              "stage": "CodegenReady",
+              "resultKind": "UserDiagnostics",
+              "diagnosticIds": [
+                "SEM202"
+              ],
+              "diagnosticCategory": "Semantic",
+              "diagnosticStage": "borrow",
+              "diagnosticCount": 8
+            }
+          }
         }
       ]
     },

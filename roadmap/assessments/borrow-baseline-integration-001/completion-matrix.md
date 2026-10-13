@@ -8,6 +8,16 @@ member execution do not establish authoritative post-performance acceptance.
 No item is ejected, no wrong-code acceptance is deferred, and T1.1–T1.4 remain
 mandatory foundations.
 
+The [SSR1–3/MSR5 grouped repair](solver-repairs-001.md) narrows the old T1.5/R9
+hash-completeness claim: original structural/named1,900 sensitivities remain
+executed, while the original hash omitted18 of118 LiveLoans rows. Counted atomic
+encoding, overlap-result/raw neighbors and mandatory historical correction
+guards are authored but unexecuted. The new dedicated golden is uncaptured.
+SSR3 corrects only four historical projections from genuine old phase bytes;
+MSR5 clarifies preparation versus actual capture use. Current pins describe the
+new source only. [Bounded capture/replay request](solver-repairs-001-request.md)
+awaits coordinator GO; none of these changes has new check/focus clearance.
+
 ## Parent tasks
 
 | Task | Owning mechanism / present evidence | Disposition / required combined acceptance |
