@@ -316,7 +316,7 @@ module internal NativeBuild =
     let private linkObservation state identity (published: LinkPlan) (linked: LinkPlan) start result =
         let arguments, linker =
             match start with
-            | Some (start: ProcessStartInfo) -> Seq.toList start.ArgumentList, start.FileName
+            | Some(start: ProcessStartInfo) -> Seq.toList start.ArgumentList, start.FileName
             | None -> linked.Arguments, linked.LinkerPath
 
         let paths =
@@ -364,7 +364,10 @@ module internal NativeBuild =
           StandardOutput = result |> Option.map _.StandardOutput
           StandardError = result |> Option.map _.StandardError
           ExecutableSha256 =
-            if (state = "completed" || state = "receipt-reused") && File.Exists linked.OutputPath then
+            if
+                (state = "completed" || state = "receipt-reused")
+                && File.Exists linked.OutputPath
+            then
                 Some(hash linked.OutputPath)
             else
                 None }
@@ -914,7 +917,14 @@ module internal NativeBuild =
                                     "link-execute",
                                     fun () ->
                                         let linked = ChildProcess.run linkRequest start
-                                        recordLink "completed" artifact.CodegenIdentity plan staged (Some start) (Some linked)
+
+                                        recordLink
+                                            "completed"
+                                            artifact.CodegenIdentity
+                                            plan
+                                            staged
+                                            (Some start)
+                                            (Some linked)
 
                                         if linked.ExitCode <> 0 then
                                             Error(
