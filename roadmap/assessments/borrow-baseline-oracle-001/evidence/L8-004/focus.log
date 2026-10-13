@@ -1,0 +1,14 @@
+BUILD reuse
+  R2R reuse 10; crossgen 1
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\.buk\compiler\a91ca14f1a746825d2ac53f48e19040eb2514335f9319797467537bf173a8cda-cba83a719cd04e9cafd6dc9a52f9d13f\
+TIMING dotnet publish (ReadyToRun publish): 1.4s, exit 0
+client reuse (zero ILC)
+R2R published: 1 crossgen assemblies in 1.4s
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\.buk\test-results\8238f8d3e3564b86a6f6ce7fe051e38a\k3nig_NULLPTRXDE_2026-10-13_21_57_02_net10.0.trx
+
+Passed!  - Failed:     0, Passed:     7, Skipped:     0, Total:     7, Duration: 30 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 35.3s, exit 0
+PASS test-evidence: 7 executed, 7 passed, 0 skipped

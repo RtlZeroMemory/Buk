@@ -34,13 +34,13 @@ binds its original source/image tuple and 50 attempted /44 passed /6 failed rows
 
 | Preparation ID | Disposition | Owning evidence / remaining acceptance |
 | --- | --- | --- |
-| R1 | IMPLEMENTED | LlvmStorage native allocation/retire/moving-resize owner; tests pending. |
-| R2 | IMPLEMENTED | LlvmValues/Functions/Terminators actual Scratch entry/end hooks; tests pending. |
+| R1 | IMPLEMENTED | LlvmStorage native allocation/retire/moving-resize owner; L2/L5 owner controls passed. L8-002 completed null-resize and native identities; L8c affected metadata replay passed with actual paired outcomes and complete ordered objects. Final qualification remains dependent. |
+| R2 | IMPLEMENTED | LlvmValues/Functions/Terminators actual Scratch entry/end hooks; L2 exit/boundary controls and L8-002 complete ordered identity replay passed. Historical incomplete pins remain explicit. |
 | R3 | QUESTION | O18/O19 exact emitted parent/child mechanism; Arena unavailable and final review acceptance pending. |
 | R4 | IMPLEMENTED | BuildRequest/Abi single policy with driver/memo/executable identity and native anchors. |
-| R5 | IMPLEMENTED | Three explicit paired controls constructed; no caught result claimed. |
+| R5 | IMPLEMENTED | Raw free/read42/221 and c1 escaped read42/125 plus exact marker executed; c1 L8-003 and L8c connected LLVM/layout proof and authentic pins retained. H08 distinct-image42/221 and guaranteed ordinary SEM202 restoration remain required and unexecuted. |
 | R6 | IMPLEMENTED | O01–O25 matrix and raw/source/native tests; remaining execution explicit. |
-| R7 | IMPLEMENTED | Tracked c1/c3 and read-through successor with reconstruction provenance; execution pending. |
+| R7 | IMPLEMENTED | Tracked c1/c3 L5 original observations and c1 read-through L8-003/L8c paired outcomes executed with reconstruction provenance. Original probes remain record-only and C33 remains contract-unsound. |
 | R8 | QUESTION | SOLVER owns 19 live / 8 production-dead field inventory; member does not duplicate it. |
 | R9 | QUESTION | SOLVER owns DenseParity sensitivity/goldens; independent member evidence required. |
 | R10 | QUESTION | SOLVER owns raw C04/C05/C06/C07/C09 current-behavior regression evidence. |
