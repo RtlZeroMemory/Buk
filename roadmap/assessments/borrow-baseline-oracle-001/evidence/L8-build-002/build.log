@@ -1,0 +1,12 @@
+BUILD incremental
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(575,13): error FS0041: A unique overload for method 'IsMatch' could not be determined based on type information prior to this program point. A type annotation may be needed.Known types of arguments: 'a * string * RegexOptionsCandidates: - Regex.IsMatch(input: ReadOnlySpan<char>, pattern: string, options: RegexOptions) : bool - Regex.IsMatch(input: string, pattern: string, options: RegexOptions) : bool [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+
+Build FAILED.
+
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(575,13): error FS0041: A unique overload for method 'IsMatch' could not be determined based on type information prior to this program point. A type annotation may be needed.Known types of arguments: 'a * string * RegexOptionsCandidates: - Regex.IsMatch(input: ReadOnlySpan<char>, pattern: string, options: RegexOptions) : bool - Regex.IsMatch(input: string, pattern: string, options: RegexOptions) : bool [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:26.75
+TIMING dotnet build (project tests/Buk.Tests/Buk.Tests.fsproj): 27.1s, exit 1
+buk build failed: incremental Release rebuild failed: tests/Buk.Tests/Buk.Tests.fsproj
