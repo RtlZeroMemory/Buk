@@ -130,7 +130,7 @@ module internal LlvmStorage =
         let status n =
             LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 n), false)
 
-        let declare symbol ty =
+        let declare (symbol: string) (ty: LLVMTypeRef) =
             let existing = llvmModule.GetNamedFunction symbol
 
             if existing.Handle = IntPtr.Zero then
@@ -263,7 +263,7 @@ module internal LlvmStorage =
             LLVM.SetOrdering(value, LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent)
             value
 
-        let check (builder: LLVMBuilderRef) condition name =
+        let check (builder: LLVMBuilderRef) condition (name: string) =
             let okay = context.AppendBasicBlock(builder.InsertBlock.Parent, name)
             let bad = context.AppendBasicBlock(builder.InsertBlock.Parent, "oracle_violation")
             builder.BuildCondBr(condition, okay, bad) |> ignore
