@@ -84,3 +84,30 @@ these oracle globals to the actual final executable/support partition, preserve
 one process definition, derive every ordered object from the final artifact
 owner and refresh anchor/cache/source-free evidence. This observed overlap is
 not review clearance or authority on the eventual landed performance tree.
+
+## Prepared local object-identity repair
+
+L2's exit-only rows had no per-program pins. Seven further source rows retained
+root-only observations while their private output contained a dependency object.
+These authentic historical records remain incomplete and unchanged. Their current
+directory contents cannot retroactively establish execution order or stability.
+
+The queued L8 repair uses an internal NativeBuild observation scope at the single
+canonical plan/linker-start owner. One request claims the explicit output root and
+captures its observer once. Only immutable snapshots leave the owner; callbacks
+never receive a mutable ProcessStartInfo, plan or objects. The scope restores on
+normal and exception exits, and callback/snapshot failures return separately from
+the action's result. The ordinary route, arguments, verification, cache key and
+receipt decision are unchanged. With no observer there is no extra hashing/IO.
+
+Plan metadata gives the published object mapping and resolved native inputs/order.
+Launch metadata gives actual staged arguments and hashes while inputs still exist;
+completion gives linker output/exit and repeated hash witnesses. Receipt reuse has
+its own state and never records a new launch. Ordered objects come from canonical
+arguments matched to those actual mappings, including FFI ObjectFile inputs;
+inventory sorting supplies no proof. Source fixtures validate each emitted object
+anchor, retain actual C/compiler/archive/link commands and record native objects,
+executable, compiler/test/driver/tool identities before and after each native run.
+Both mode outcomes finish before outcome assertions. The separate H08 lease uses
+the same observation route and retains paired normal rejection diagnostics without
+claiming an executable or native guard reach for rejected source.

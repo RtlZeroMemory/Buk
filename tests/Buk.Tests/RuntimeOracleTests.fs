@@ -9,11 +9,14 @@
 namespace Buk.Tests
 
 open System
+open System.Collections.Concurrent
 open System.Diagnostics
 open System.IO
 open System.Security.Cryptography
 open System.Text
 open System.Text.Json
+open System.Threading
+open System.Threading.Tasks
 open Buk.Base
 open Buk.Compiler
 open Buk.Codegen
@@ -95,9 +98,9 @@ type RuntimeOracleTests() =
         let output = stdout.Result
         let error = stderr.Result
         let after = images ()
-        Assert.Equal(before, after)
-        Assert.True((beforeObjects = objects ()), "native object bytes drifted during execution")
-        Assert.Equal(executableHash, digest (File.ReadAllBytes executable))
+        let afterObjects = objects ()
+        let executableHashAfter = digest (File.ReadAllBytes executable)
+        let identityStable = before = after && beforeObjects = afterObjects && executableHash = executableHashAfter
 
         let verificationPolicy =
             BuildRequest.verification (request mode)
@@ -147,8 +150,10 @@ type RuntimeOracleTests() =
                instrumentation = mode
                codegenIdentity = identity
                objects = beforeObjects
+               objectsAfter = afterObjects
                executableSha256 = executableHash
-               identityStable = true
+               executableSha256After = executableHashAfter
+               identityStable = identityStable
                linkerSha256 = before.linker
                cCompilerSha256 = before.cCompiler
                stdout = output
@@ -159,17 +164,43 @@ type RuntimeOracleTests() =
             JsonSerializer.Serialize(observation, JsonSerializerOptions(WriteIndented = true))
         )
 
+        Assert.Equal(before, after)
+        Assert.True((beforeObjects = afterObjects), "native object bytes drifted during execution")
+        Assert.Equal(executableHash, executableHashAfter)
         child.ExitCode
+
+    let captureLink output action =
+        let record (observation: NativeLinkObservation) =
+            File.WriteAllText(
+                Path.Combine(output, "native-link-" + observation.State + ".json"),
+                JsonSerializer.Serialize(observation, JsonSerializerOptions(WriteIndented = true))
+            )
+
+        let result, observerFailures = NativeBuild.withLinkObserver output record action
+
+        if not observerFailures.IsEmpty then
+            File.WriteAllText(
+                Path.Combine(output, "native-observer-errors.log"),
+                observerFailures |> List.map string |> String.concat Environment.NewLine
+            )
+
+            match result with
+            | Ok _ -> raise (AggregateException("native link observation failed after a successful build", observerFailures))
+            | Error _ -> ()
+
+        result
 
     let build mode source =
         let root = Helpers.tempKernelSourcePackage source
+        let output = Path.Combine(root, "out")
 
-        Service.buildWithOptionsFor
-            (request mode)
-            { Inspect = true }
-            "baseline"
-            (Path.Combine(root, "buk.toml"))
-            (Path.Combine(root, "out"))
+        captureLink output (fun () ->
+            Service.buildWithOptionsFor
+                (request mode)
+                { Inspect = true }
+                "baseline"
+                (Path.Combine(root, "buk.toml"))
+                output)
         |> Helpers.get
 
     let assertMode mode (artifact: BuildArtifact) =
@@ -282,17 +313,53 @@ type RuntimeOracleTests() =
         Assert.Equal(125, exit)
         Assert.True(NativeSupport.hasRuntimeOracleViolation stderr, "missing exact runtime oracle violation marker")
 
-    // NativeBuild publishes the root object first, then ordinal-sorted dependency copies.
+    // The canonical plan and actual start witness order and published/staged byte equality.
+    // Never infer this order from directory enumeration or retag an old partial observation.
     let sourceObjects (artifact: BuildArtifact) =
-        let extension = Path.GetExtension artifact.ObjectPath
+        let directory = Path.GetDirectoryName artifact.ObjectPath
 
-        let dependencies =
-            Directory.GetFiles(Path.GetDirectoryName artifact.ObjectPath, "*" + extension)
-            |> Array.filter (fun path -> path <> artifact.ObjectPath)
-            |> Array.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
-            |> Array.toList
+        let objects state =
+            use record =
+                JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "native-link-" + state + ".json")))
 
-        artifact.ObjectPath :: dependencies
+            let root = record.RootElement
+            Assert.Equal(artifact.CodegenIdentity, root.GetProperty("CodegenIdentity").GetString())
+            Assert.Equal(AbsolutePath.normalize artifact.ExecutablePath, root.GetProperty("OutputPath").GetString())
+
+            [ for item in root.GetProperty("Objects").EnumerateArray() do
+                  let published = item.GetProperty("PublishedPath").GetString()
+                  let expected = item.GetProperty("PublishedSha256").GetString()
+                  Assert.Equal(expected, item.GetProperty("LinkedSha256").GetString())
+                  Assert.Equal(expected, digest (File.ReadAllBytes published))
+                  yield published, expected ]
+
+        let planned = objects "plan"
+
+        if File.Exists(Path.Combine(directory, "native-link-receipt-reused.json")) then
+            Assert.Equal<(string * string)>(planned, objects "receipt-reused")
+            Assert.False(File.Exists(Path.Combine(directory, "native-link-launch.json")))
+        else
+            Assert.Equal<(string * string)>(planned, objects "launch")
+            Assert.Equal<(string * string)>(planned, objects "completed")
+
+        Assert.NotEmpty planned
+        Assert.Equal(AbsolutePath.normalize artifact.ObjectPath, planned.Head |> fst)
+        planned |> List.map fst
+
+    let observeSource mode case source (artifact: BuildArtifact) =
+        let directory = Path.GetDirectoryName artifact.ObjectPath
+        let objects = sourceObjects artifact
+        NativeSupport.recordRuntimeInstrumentation mode objects artifact.ExecutablePath directory
+        File.WriteAllText(Path.Combine(directory, "emitted.ll"), artifact.RawLlvmText.Value |> Helpers.get)
+        let sourceRoot = Path.GetDirectoryName directory
+        File.Copy(Path.Combine(sourceRoot, "src/main.buk"), Path.Combine(directory, "main.executed.buk"))
+        File.Copy(Path.Combine(sourceRoot, "buk.toml"), Path.Combine(directory, "buk.toml"))
+        observe directory case mode "source" source artifact.CodegenIdentity objects artifact.ExecutablePath
+
+    // AbiPlan fixes this byte payload at offset 32; LlvmTypes emits its four i64 header words.
+    // Native fixtures read/corrupt the existing control block, never transport an Allocator.
+    let sharedNativeHeader =
+        "#include <stddef.h>\ntypedef unsigned long long U; struct Table { U abi; void* allocate; void* resize; void* reclaim; }; struct Control { U strong; U weak; U provider; U context; unsigned char payload[1]; }; _Static_assert(offsetof(struct Control,payload)==32, \"Shared payload ABI\"); static struct Control* control(const void* payload) { return (struct Control*)((unsigned char*)payload - offsetof(struct Control,payload)); }\n"
 
     let sourceWithNative mode linkName source native =
         let root = Helpers.tempKernelSourcePackage source
@@ -312,20 +379,33 @@ type RuntimeOracleTests() =
         |> ignore
 
         let artifact =
-            Service.buildWithOptionsFor
-                (request mode)
-                { Inspect = true }
-                "baseline"
-                manifest
-                (Path.Combine(root, "out"))
+            let output = Path.Combine(root, "out")
+
+            captureLink output (fun () ->
+                Service.buildWithOptionsFor
+                    (request mode)
+                    { Inspect = true }
+                    "baseline"
+                    manifest
+                    output)
             |> Helpers.get
 
         let objects = sourceObjects artifact
         let directory = Path.GetDirectoryName artifact.ObjectPath
-        NativeSupport.recordRuntimeInstrumentation mode objects artifact.ExecutablePath directory
+        Assert.Contains(AbsolutePath.normalize nativeObject, objects)
+
+        NativeSupport.recordRuntimeInstrumentation
+            mode
+            (objects |> List.filter (fun path -> path <> AbsolutePath.normalize nativeObject))
+            artifact.ExecutablePath
+            directory
+        File.WriteAllText(Path.Combine(directory, "emitted.ll"), artifact.RawLlvmText.Value |> Helpers.get)
+        File.Copy(Path.Combine(root, "src/main.buk"), Path.Combine(directory, "main.executed.buk"))
         File.Copy(Path.Combine(root, "probe.c"), Path.Combine(directory, "probe.c"))
         File.Copy(manifest, Path.Combine(directory, "buk.toml"))
-        artifact, objects @ [ nativeObject ]
+        File.Copy(Path.Combine(root, "native-c-command.json"), Path.Combine(directory, "native-c-command.json"))
+        File.Copy(Path.Combine(root, "native-archive-command.json"), Path.Combine(directory, "native-archive-command.json"))
+        artifact, objects
 
     let observedScratch mode source =
         let observer =
@@ -334,30 +414,148 @@ type RuntimeOracleTests() =
         sourceWithNative mode "oracle_observe" source observer
 
     [<Fact>]
+    member _.``native link observer restores nested failures and isolates concurrent siblings``() =
+        let source = "module Main; export func Main(): i32 { return 42; }"
+        let package () = Helpers.tempSourcePackage source
+        let observedRoot = package ()
+        let nestedRoot = package ()
+        let siblingRoot = package ()
+        let laterRoot = package ()
+        let output root = Path.Combine(root, "out")
+        let observations = ConcurrentQueue<NativeLinkObservation>()
+        let nested = ConcurrentQueue<NativeLinkObservation>()
+        let nestedResult = ref None
+        let nestedException = ref None
+        use rendezvous = new Barrier(2)
+
+        let compile root =
+            Service.buildWithOptionsFor
+                (request "none")
+                { Inspect = false }
+                "baseline"
+                (Path.Combine(root, "buk.toml"))
+                (output root)
+
+        let retain queue (observation: NativeLinkObservation) =
+            (queue: ConcurrentQueue<NativeLinkObservation>).Enqueue observation
+
+            File.WriteAllText(
+                Path.Combine(Path.GetDirectoryName observation.OutputPath, "native-link-" + observation.State + ".json"),
+                JsonSerializer.Serialize(observation, JsonSerializerOptions(WriteIndented = true))
+            )
+
+        let observed =
+            Task.Run(fun () ->
+                NativeBuild.withLinkObserver
+                    (output observedRoot)
+                    (fun observation ->
+                        retain observations observation
+
+                        if observation.State = "plan" then
+                            if not (rendezvous.SignalAndWait(TimeSpan.FromMinutes 2.0)) then
+                                failwith "concurrent sibling did not enter during the observed request"
+
+                            raise (InvalidOperationException "observer callback sentinel"))
+                    (fun () ->
+                        try
+                            NativeBuild.withLinkObserver
+                                (output nestedRoot)
+                                (retain nested)
+                                (fun () ->
+                                    nestedResult.Value <- Some(compile nestedRoot)
+                                    raise (InvalidOperationException "nested scope sentinel"))
+                            |> ignore
+                        with failure ->
+                            nestedException.Value <- Some failure
+
+                        compile observedRoot))
+
+        let sibling =
+            Task.Run(fun () ->
+                if not (rendezvous.SignalAndWait(TimeSpan.FromMinutes 2.0)) then
+                    failwith "observed request did not overlap its concurrent sibling"
+
+                compile siblingRoot)
+
+        Task.WaitAll [| observed :> Task; sibling :> Task |]
+        let observedResult, observerFailures = observed.Result
+        let laterResult = compile laterRoot
+
+        File.WriteAllText(
+            Path.Combine(observedRoot, "observer-scope.json"),
+            JsonSerializer.Serialize(
+                {| sourceCommit = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMIT"
+                   tree = Environment.GetEnvironmentVariable "BUK_ORACLE_TREE"
+                   anchorId = Environment.GetEnvironmentVariable "BUK_ORACLE_ANCHOR"
+                   verificationPolicy = request "none" |> BuildRequest.verification |> Helpers.get |> VerificationPolicy.name
+                   instrumentation = "none"
+                   route = "source"
+                   command = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMAND"
+                   observed = observations.ToArray()
+                   nested = nested.ToArray()
+                   observerFailures = observerFailures |> List.map string
+                   nestedException = nestedException.Value |> Option.map string
+                   unobservedSiblingOutput = output siblingRoot
+                   unobservedLaterOutput = output laterRoot |},
+                JsonSerializerOptions(WriteIndented = true)
+            )
+        )
+
+        let artifact = observedResult |> Helpers.get
+        sibling.Result |> Helpers.get |> ignore
+        laterResult |> Helpers.get |> ignore
+        nestedResult.Value.Value |> Helpers.get |> ignore
+        Assert.True(File.Exists artifact.ExecutablePath)
+        Assert.Single observerFailures |> ignore
+        Assert.Equal("observer callback sentinel", observerFailures.Head.Message)
+        Assert.Equal("nested scope sentinel", nestedException.Value.Value.Message)
+
+        for root, rows in [ observedRoot, observations.ToArray(); nestedRoot, nested.ToArray() ] do
+            Assert.Equal<string>([ "plan"; "launch"; "completed" ], rows |> Array.map _.State)
+
+            for row in rows do
+                let executable = if OperatingSystem.IsWindows() then "test.exe" else "test"
+                Assert.Equal(AbsolutePath.normalize (Path.Combine(output root, executable)), row.OutputPath)
+                Assert.Single row.Objects |> ignore
+                Assert.Equal(row.Objects.Head.PublishedSha256, row.Objects.Head.LinkedSha256)
+
+            Assert.Equal(Some 0, rows[2].ExitCode)
+
+        for root in [ siblingRoot; laterRoot ] do
+            Assert.Empty(Directory.GetFiles(output root, "native-link-*.json"))
+
+    [<Fact>]
     member _.``request mode is snapshotted closed and keyed through normal oracle normal``() =
         let source = "module Main; export func Main(): i32 { return 42; }"
         let root = Helpers.tempSourcePackage source
 
         let compile mode output =
-            Service.buildWithOptionsFor
-                (request mode)
-                { Inspect = true }
-                "baseline"
-                (Path.Combine(root, "buk.toml"))
-                (Path.Combine(root, output))
+            let output = Path.Combine(root, output)
+
+            captureLink output (fun () ->
+                Service.buildWithOptionsFor
+                    (request mode)
+                    { Inspect = true }
+                    "baseline"
+                    (Path.Combine(root, "buk.toml"))
+                    output)
 
         let normal = compile "none" "normal" |> Helpers.get
         let oracle = compile "poison-quarantine-v1" "oracle" |> Helpers.get
         let warm = compile "poison-quarantine-v1" "warm" |> Helpers.get
         let again = compile "none" "again" |> Helpers.get
 
-        for artifact in [ normal; again ] do
-            assertMode "none" artifact
-            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let results =
+            [ for mode, case, artifact in
+                [ "none", "O24-mode-normal", normal
+                  "poison-quarantine-v1", "O24-mode-oracle", oracle
+                  "poison-quarantine-v1", "O24-mode-warm", warm
+                  "none", "O24-mode-again", again ] do
+                assertMode mode artifact
+                yield observeSource mode case source artifact ]
 
-        for artifact in [ oracle; warm ] do
-            assertMode "poison-quarantine-v1" artifact
-            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        for result in results do
+            Assert.Equal(42, result)
 
         Assert.NotEqual<string>(normal.CodegenIdentity, oracle.CodegenIdentity)
         Assert.Equal(oracle.CodegenIdentity, warm.CodegenIdentity)
@@ -705,32 +903,28 @@ type RuntimeOracleTests() =
             + body
             + " } export func Main(): i32 { return Run() catch { value: i32 => value, _ => 0, }; }"
 
-        for mode in [ "none"; "poison-quarantine-v1" ] do
-            let artifact = build mode source
-            assertMode mode artifact
-            Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
+        let results =
+            [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                  let artifact = build mode source
+                  assertMode mode artifact
+                  yield observeSource mode "O12-O16-scratch-exit" source artifact ]
+
+        for result in results do
+            Assert.Equal(expected, result)
 
     [<Theory; InlineData(16, 42); InlineData(15, 101)>]
     member _.``oracle scratch preserves alignment padding and capacity admission``(capacity: int, expected: int) =
         let source =
             $"module Main; func Byte(take value: Box[u8]): i32 {{ return 20; }} func Wide(take value: Box[i64]): i32 {{ return 22; }} func Run(): i32 fails AllocError {{ scratch {capacity} as temp {{ let first = try Box[u8].Create(1, in: temp); let left = Byte(take first); let second = try Box[i64].Create(2, in: temp); return left + Wide(take second); }} }} export func Main(): i32 {{ return Run() catch {{ _ => 0, }}; }}"
 
-        for mode in [ "none"; "poison-quarantine-v1" ] do
-            let artifact = build mode source
-            assertMode mode artifact
+        let results =
+            [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                  let artifact = build mode source
+                  assertMode mode artifact
+                  yield observeSource mode "O13-alignment" source artifact ]
 
-            Assert.Equal(
-                expected,
-                observe
-                    (Path.GetDirectoryName artifact.ObjectPath)
-                    "O13-alignment"
-                    mode
-                    "source"
-                    source
-                    artifact.CodegenIdentity
-                    [ artifact.ObjectPath ]
-                    artifact.ExecutablePath
-            )
+        for result in results do
+            Assert.Equal(expected, result)
 
     [<Theory>]
     [<InlineData("scratch 0 as temp { return 42; }", 42)>]
@@ -746,39 +940,33 @@ type RuntimeOracleTests() =
             + body
             + " } export func Main(): i32 { return Run() catch { _ => 0, }; }"
 
-        for mode in [ "none"; "poison-quarantine-v1" ] do
-            let artifact = build mode source
-            assertMode mode artifact
+        let results =
+            [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                  let artifact = build mode source
+                  assertMode mode artifact
+                  yield observeSource mode "O10-O13-scratch-bounds" source artifact ]
 
-            Assert.Equal(
-                expected,
-                observe
-                    (Path.GetDirectoryName artifact.ObjectPath)
-                    "O10-O13-scratch-bounds"
-                    mode
-                    "source"
-                    source
-                    artifact.CodegenIdentity
-                    [ artifact.ObjectPath ]
-                    artifact.ExecutablePath
-            )
+        for result in results do
+            Assert.Equal(expected, result)
 
     [<Theory; InlineData(0); InlineData(1); InlineData(2); InlineData(3)>]
     member _.``captured allocator hostile native words reach existing authentication guards``(fault: int) =
         if OperatingSystem.IsWindows() then
             let source =
-                "@link(oracle_corrupt) module Main; export extern unsafe func oracle_corrupt(value: MutPtr[C.Void], fault: i32): C.Void [noalloc, no_panic, no_trap]; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Run(in storage: Allocator): i32 fails AllocError { var capabilities: [Allocator; 1] = [storage]; unsafe \"native fixture corrupts exactly this local capability to test the existing ABI guard\" { oracle_corrupt(capabilities.AsMutableSpan().AsPointer().Reinterpret[C.Void](), "
+                "@link(oracle_corrupt) module Main; export extern unsafe func oracle_corrupt(value: Ptr[C.Void], fault: i32): C.Void [noalloc, no_panic, no_trap]; struct Cell { Bytes: [u8; 1]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[Cell].Create(Cell { Bytes: [42] }); unsafe \"native fixture corrupts only this owned Shared control's captured storage metadata\" { oracle_corrupt(owner.Get().Bytes.AsSpan().AsPointer().Reinterpret[C.Void](), "
                 + string fault
-                + "); } let value = try Box[i32].Create(42, in: capabilities[0]); return Consume(take value); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                + "); } owner.Release(); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
             let native =
-                "typedef unsigned long long U; struct Table { U abi; void* allocate; void* resize; void* reclaim; }; static struct Table wrong={2,0,0,0}; static struct Table missing={1,0,0,0}; void oracle_corrupt(void* value,int fault) { U* words=(U*)value; if(fault==0) words[0]=0; else if(fault==1) words[1]=0; else if(fault==2) words[0]=(U)&wrong; else words[0]=(U)&missing; }"
+                sharedNativeHeader
+                + "static struct Table wrong={2,0,0,0}; static struct Table missing={1,0,0,0}; void oracle_corrupt(const void* value,int fault) { struct Control* captured=control(value); if(fault==0) captured->provider=0; else if(fault==1) captured->context=0; else if(fault==2) captured->provider=(U)&wrong; else captured->provider=(U)&missing; }"
 
             let results =
                 [ for mode in [ "none"; "poison-quarantine-v1" ] do
                       let artifact, objects = sourceWithNative mode "oracle_corrupt" source native
                       assertMode mode artifact
                       let raw = artifact.RawLlvmText.Value |> Helpers.get
+                      Assert.Matches(@"%buk_shared_control_[0-9]+ = type \{ i64, i64, i64, i64, ", raw)
 
                       for guard in
                           [ "allocator_provider_present"
@@ -802,66 +990,88 @@ type RuntimeOracleTests() =
                 Assert.Equal(103, result)
 
     [<Fact>]
+    member _.``null resize allocates through the captured System provider and balances reclaim``() =
+        if OperatingSystem.IsWindows() then
+            let source =
+                "@link(oracle_null_resize) module Main; export extern unsafe func oracle_null_resize(value: Ptr[C.Void]): i32 [no_panic, no_trap]; struct Cell { Bytes: [u8; 1]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[Cell].Create(Cell { Bytes: [0] }); var result = 0; unsafe \"native fixture calls the actual captured resize operation with null backing and reclaims its successful result\" { result = oracle_null_resize(owner.Get().Bytes.AsSpan().AsPointer().Reinterpret[C.Void]()); } owner.Release(); return result; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+
+            let native =
+                sharedNativeHeader
+                + "int oracle_null_resize(const void* value) { struct Control* captured=control(value); struct Table* table=(struct Table*)captured->provider; unsigned char* p=((void* (*)(U,void*,U,U,U))table->resize)(captured->context,0,0,8,1); if(!p) return 2; p[0]=42; int result=p[0]; if(!((_Bool (*)(U,void*))table->reclaim)(captured->context,p)) return 3; return result; }"
+
+            let results =
+                [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                      let artifact, objects = sourceWithNative mode "oracle_null_resize" source native
+                      assertMode mode artifact
+                      let raw = artifact.RawLlvmText.Value |> Helpers.get
+                      Assert.Matches(@"%buk_shared_control_[0-9]+ = type \{ i64, i64, i64, i64, ", raw)
+                      Assert.Contains("system_resize_has_backing", raw)
+                      Assert.Contains("system_resize_allocated", raw)
+                      Assert.Contains("system_resize_allocate_succeeded", raw)
+
+                      yield
+                          observe
+                              (Path.GetDirectoryName artifact.ObjectPath)
+                              "O11-null-resize"
+                              mode
+                              "source"
+                              (source + native)
+                              artifact.CodegenIdentity
+                              objects
+                              artifact.ExecutablePath ]
+
+            for result in results do
+                Assert.Equal(42, result)
+
+    [<Fact>]
     member _.``logical outstanding trap remains before oracle sweep``() =
         let source =
             "module Main; export func Main(in storage: Allocator): i32 { return 42; }"
 
-        for mode in [ "none"; "poison-quarantine-v1" ] do
-            let artifact = build mode source
-            assertMode mode artifact
-            let raw = artifact.RawLlvmText.Value |> Helpers.get
-            Assert.Contains("storage_leaked", raw)
+        let results =
+            [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                  let artifact = build mode source
+                  assertMode mode artifact
+                  let raw = artifact.RawLlvmText.Value |> Helpers.get
+                  Assert.Contains("storage_leaked", raw)
 
-            if mode = "poison-quarantine-v1" then
-                let balanced = raw.IndexOf("storage_balanced:", StringComparison.Ordinal)
-                Assert.True(balanced >= 0)
-                Assert.Contains("call void @buk_oracle_sweep_v1", raw.Substring balanced)
+                  if mode = "poison-quarantine-v1" then
+                      let balanced = raw.IndexOf("storage_balanced:", StringComparison.Ordinal)
+                      Assert.True(balanced >= 0)
+                      Assert.Contains("call void @buk_oracle_sweep_v1", raw.Substring balanced)
 
-            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+                  yield observeSource mode "O25-storage-balance" source artifact ]
+
+        for result in results do
+            Assert.Equal(42, result)
 
     [<Fact>]
     member _.``Shared Weak and executable closure cleanup retain logical balance``() =
         let source =
             "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func With(func action(): i32 fails AllocError): i32 fails AllocError { return try action(); } func Run(in storage: Allocator): i32 fails AllocError { return try With(|| { use owner = try Shared[Cell].Create(Cell { Value: 42 }); use retained = owner.Retain(); use weak = owner.Downgrade(); return retained.Get().Value; }); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
-        for mode in [ "none"; "poison-quarantine-v1" ] do
-            let artifact = build mode source
-            assertMode mode artifact
+        let results =
+            [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                  let artifact = build mode source
+                  assertMode mode artifact
+                  yield observeSource mode "O25-shared-closure" source artifact ]
 
-            Assert.Equal(
-                42,
-                observe
-                    (Path.GetDirectoryName artifact.ObjectPath)
-                    "O25-shared-closure"
-                    mode
-                    "source"
-                    source
-                    artifact.CodegenIdentity
-                    [ artifact.ObjectPath ]
-                    artifact.ExecutablePath
-            )
+        for result in results do
+            Assert.Equal(42, result)
 
     [<Fact>]
     member _.``abrupt trap preserves fatal exit without promising a canary sweep``() =
         if OperatingSystem.IsWindows() then
             let source = "module Main; export func Main(): i32 { scratch 4 as temp { trap; } }"
 
-            for mode in [ "none"; "poison-quarantine-v1" ] do
-                let artifact = build mode source
-                assertMode mode artifact
+            let results =
+                [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                      let artifact = build mode source
+                      assertMode mode artifact
+                      yield observeSource mode "O17-trap" source artifact ]
 
-                Assert.Equal(
-                    103,
-                    observe
-                        (Path.GetDirectoryName artifact.ObjectPath)
-                        "O17-trap"
-                        mode
-                        "source"
-                        source
-                        artifact.CodegenIdentity
-                        [ artifact.ObjectPath ]
-                        artifact.ExecutablePath
-                )
+            for result in results do
+                Assert.Equal(103, result)
 
     [<Fact>]
     member _.``H08 production sibling rejects and isolated control image exposes stale resize``() =
@@ -871,12 +1081,15 @@ type RuntimeOracleTests() =
         let root = Helpers.tempKernelSourcePackage source
 
         let compile mode output =
-            Service.buildWithOptionsFor
-                (request mode)
-                { Inspect = true }
-                "baseline"
-                (Path.Combine(root, "buk.toml"))
-                (Path.Combine(root, output))
+            let output = Path.Combine(root, output)
+
+            captureLink output (fun () ->
+                Service.buildWithOptionsFor
+                    (request mode)
+                    { Inspect = true }
+                    "baseline"
+                    (Path.Combine(root, "buk.toml"))
+                    output)
 
         if Environment.GetEnvironmentVariable "BUK_ORACLE_CONTROL_EXPECTED" = "1" then
             let ordinary = compile "none" "normal" |> Helpers.get
@@ -884,34 +1097,49 @@ type RuntimeOracleTests() =
             assertMode "none" ordinary
             assertMode "poison-quarantine-v1" oracle
 
-            Assert.Equal(
-                42,
-                observe
-                    (Path.GetDirectoryName ordinary.ObjectPath)
-                    "O01-H08"
-                    "none"
-                    "source"
-                    source
-                    ordinary.CodegenIdentity
-                    [ ordinary.ObjectPath ]
-                    ordinary.ExecutablePath
+            let ordinaryExit = observeSource "none" "O01-H08" source ordinary
+            let oracleExit = observeSource "poison-quarantine-v1" "O01-H08" source oracle
+            Assert.Equal(42, ordinaryExit)
+            Assert.Equal(221, oracleExit)
+        else
+            let results =
+                [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                      yield mode, compile mode mode ]
+
+            File.WriteAllText(
+                Path.Combine(root, "h08-rejections.json"),
+                JsonSerializer.Serialize(
+                    [| for mode, result in results do
+                           let outcome, diagnostics, failure =
+                               match result with
+                               | Error(UserDiagnostics values) -> "rejected", values, null
+                               | Error failure -> "failed", [], sprintf "%A" failure
+                               | Ok _ -> "accepted", [], null
+
+                           yield
+                               {| caseId = "O01-H08-normal-rejection"
+                                  sourceCommit = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMIT"
+                                  tree = Environment.GetEnvironmentVariable "BUK_ORACLE_TREE"
+                                  anchorId = Environment.GetEnvironmentVariable "BUK_ORACLE_ANCHOR"
+                                  instrumentation = mode
+                                  verificationPolicy =
+                                    request mode |> BuildRequest.verification |> Helpers.get |> VerificationPolicy.name
+                                  route = "source"
+                                  inputSha256 = digest (File.ReadAllBytes(Path.Combine(root, "src/main.buk")))
+                                  compilerSha256 = digest (Encoding.UTF8.GetBytes(CompilerBuildIdentity.currentPhysicalImage ()))
+                                  assemblySha256 = digest (File.ReadAllBytes typeof<RuntimeOracleTests>.Assembly.Location)
+                                  driverSha256 = digest (File.ReadAllBytes(Path.Combine(repository, "tests/Buk.Tests/RuntimeOracleTests.fs")))
+                                  outcome = outcome
+                                  diagnosticIds = diagnostics |> List.map _.Id
+                                  diagnostics = diagnostics |> List.map Diagnostics.render
+                                  failure = failure
+                                  nativeExecuted = false |} |],
+                    JsonSerializerOptions(WriteIndented = true)
+                )
             )
 
-            Assert.Equal(
-                221,
-                observe
-                    (Path.GetDirectoryName oracle.ObjectPath)
-                    "O01-H08"
-                    "poison-quarantine-v1"
-                    "source"
-                    source
-                    oracle.CodegenIdentity
-                    [ oracle.ObjectPath ]
-                    oracle.ExecutablePath
-            )
-        else
-            for mode in [ "none"; "poison-quarantine-v1" ] do
-                match compile mode mode with
+            for _, result in results do
+                match result with
                 | Error(UserDiagnostics diagnostics) ->
                     Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
                 | Error _ -> Assert.Fail("H08 failed outside the borrow contract")
@@ -1027,20 +1255,28 @@ type RuntimeOracleTests() =
         let source =
             "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Child(in storage: Allocator): i32 fails AllocError { let value = try Box[i32].Create(21); return Consume(take value); } func Run(): i32 fails AllocError { scratch 8 as temp { return try Child(in: temp) + try Child(in: temp); } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
 
-        for mode in [ "none"; "poison-quarantine-v1" ] do
-            let artifact = build mode source
-            assertMode mode artifact
-            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let results =
+            [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                  let artifact = build mode source
+                  assertMode mode artifact
+                  yield observeSource mode "O14-caller-owned" source artifact ]
+
+        for result in results do
+            Assert.Equal(42, result)
 
     [<Fact>]
     member _.``C33 safe stable backing neighbour retains exact cleanup``() =
         let source =
             File.ReadAllText(Path.Combine(repository, "tests/fixtures/runtime-oracle/c1-safe.buk"))
 
-        for mode in [ "none"; "poison-quarantine-v1" ] do
-            let artifact = build mode source
-            assertMode mode artifact
-            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let results =
+            [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                  let artifact = build mode source
+                  assertMode mode artifact
+                  yield observeSource mode "O22-stable-neighbor" source artifact ]
+
+        for result in results do
+            Assert.Equal(42, result)
 
     [<Fact>]
     member _.``oracle marker distinguishes ordinary exit125 from a canary collision``() =
