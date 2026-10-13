@@ -305,6 +305,7 @@ the affected specs together.
 | BORROW-WITNESS-001 | BORROW-CORE-001 |
 | BORROW-PRECISION-001 | BORROW-WITNESS-001; FN3 stage 2 for its joins member; the three BORROW-BASELINE-001 T1.10 owner rows for its OWNERSHIP members (unratified members are ejected, OR5) |
 | BORROW-QUALIFY-001 | BORROW-PRECISION-001 |
+| FUZZ-001 (lane H) | BORROW-CORE-001 (the `fuzz` command and the borrow targets, T2.14) |
 | The Std rewrite | BORROW-QUALIFY-001 (owner order, 13 October 2026, FN1) |
 | BINDER-SPLIT-001 | no L1/L2 slice in flight |
 | LINUX-LANE-001 | FACTS-MODULES-001 (landed; lane L1; `facts check` on multi-module packages); its container-grant derivation moved to ASYNC-PROTOCOL-001 M1 (AT8) |

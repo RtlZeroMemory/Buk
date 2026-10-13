@@ -35,7 +35,7 @@ PERF-PARALLEL-001 ── 1 ── 2 ── 3 ── 4 ── 5 ── Std rewrit
   of the one before.
 - Each sprint is one bundle in the roadmap's sense. Its members are implemented
   in parallel worktrees and merged `--no-ff`, in dependency order, onto one
-  `slice/<sprint>-integration` branch
+  `slice/<sprint>-integration-001` branch
   ([orchestration](../development/orchestration.md)). The sprint then gets one
   final Tier-C review, one S3 and one landing. Each member spec keeps its own
   acceptance and is marked landed with the sprint.
@@ -66,7 +66,8 @@ separate Tier-C landings; this plan has 5.
   - One queued bug stub is a *suspected* accepted-unsound row the audit missed:
     [SCRATCH-CLAIM-CONTAINER-ESCAPE-001](slices/SCRATCH-CLAIM-CONTAINER-ESCAPE-001.md)
     (C33). A scratch-backed claim stored into an outer container is accepted.
-    A use-after-free is suspected but not demonstrated, because no
+    Accepting it already breaks the rule that scratch cannot escape, so it is
+    a soundness row. A use-after-free is suspected but not demonstrated, because no
     memory-error oracle exists (C27).
   - Two raw-contract defects are real but not reachable from source today (C04
     crash, C05 dead-alias write-through).
@@ -76,7 +77,7 @@ separate Tier-C landings; this plan has 5.
   - MIR006, MIR046, MIR049, MIR055, MIR056, MIR057 and MIR062;
   - HIR054;
   - the closure raw-view evidence failure;
-  - the empty-slot conformance verifier;
+  - the empty-slot conformance verifier (a verifier coverage gap);
   - generic-closure frames;
   - template suspension facts;
   - raw reconstruction.
@@ -136,7 +137,8 @@ following on one dated tree:
    metered into `mirWork`.
 8. **Diagnostics.**
    - The snapshot corpus is stable.
-   - Every offered fix passes apply-and-recompile.
+   - At least the bind-the-temporary fix family is offered, and every offered
+     fix passes apply-and-recompile.
    - Ambiguous cases offer no fix.
    - The service DTO and the CLI JSON carry identical facts.
 9. **Evidence.** Every sprint passed an authentic S3. No sprint is "done" by
@@ -167,8 +169,9 @@ numbers. Changing a number afterwards needs a further decision-log row.
   gated, all-row ledger with the §2 partition.
 - Freezes the gate table: workloads, sizes, methods, numeric time and memory
   ceilings, soak budgets and negative-control budgets.
-- Adds a poison-and-quarantine memory-error oracle that must catch the H-08
-  early-free control, and classifies the SCRATCH-CLAIM probes under it.
+- Adds a poison-and-quarantine memory-error oracle, covering scratch regions
+  and resizes, that must catch three explicitly built early-free and
+  scratch-escape controls, and runs the SCRATCH-CLAIM probes under it.
 - Bans `wrong-code` and `internal-error` known-failure marks in tooling.
 - Seeds every live solver field in DenseParity, with a sensitivity test.
 - Promotes the retained raw probes to regressions and runs the C05 and C20
@@ -211,9 +214,10 @@ It changes no verdict.
   - FIELD-STORE-LOAN-001, then BORROW-PRECISION-SURVIVORS-001;
   - REPLACE-RESULT-BACKING-001 (FN2);
   - RELATION-ANY-SOURCE-002, including its MIR006 internal error;
-  - the ownership members EMPTY-CASE-EVIDENCE-001, PARTIAL-MOVE-RECLAIM-001,
-    FALLIBLE-TAKE-RECLAIM-001 (MIR057) and GENERIC-PANIC-EDGE-001 (MIR055),
-    whose owner decisions are prepared in Sprint 1.
+  - the ownership members EMPTY-CASE-EVIDENCE-001 (an existing ruling),
+    PARTIAL-MOVE-RECLAIM-001, FALLIBLE-TAKE-RECLAIM-001 (MIR057) and
+    GENERIC-PANIC-EDGE-001 (MIR055); the last three have owner decisions
+    prepared in Sprint 1.
 - New tasks:
   - implement BA11;
   - adjudicate the out-of-programme census rows (RR-15, FR-03/IE-40, g10b2)
@@ -247,7 +251,9 @@ post-performance tree. It starts from:
 - the live matrix store's nine false-rejection marks.
 
 Every row needs a pinned case, a safety argument tied to `language/*.md` and an
-unsafe twin; a row without one does not enter.
+unsafe twin. A baseline row still missing one stays in the ledger as an open
+row, counted in the totals, until review moves it to a partition with a
+reason.
 
 Expected residual candidates, which Sprint 4 adjudicates and nothing excludes
 silently:
@@ -259,8 +265,8 @@ silently:
 | `g10b2/g10b2-overwritten-in-block-valid` | flow-sensitive `storesLocalAllocation` | adjudicated in Sprint 4 | scratch reuse in loops |
 | SEM410 opaque mixed-authority family (C13) | designed Unsupported | changes only through FN3 stage 2 | opaque Std results with mixed backing |
 
-The internal-error census starts from C34's thirteen stubs plus any internal
-error a Sprint-1 probe or a fuzz target finds. The soundness census starts from
+The internal-error census starts from C34's thirteen stubs and MIR061 (DIAG-003
+item 13), plus any internal error a Sprint-1 probe or a fuzz target finds. The soundness census starts from
 C04, C05 and C33.
 
 ## 6. Disposition matrix (prior borrow work)
@@ -332,8 +338,9 @@ checker:
 - **Container-only defects.** A defect that exists only in compiler-owned
   container intrinsics (List, SmallList, OwnedArray) is superseded by the Std
   rewrite under the owner's applicability rule, and the rewrite carries it as a
-  must-pass regression. The exception is a *demonstrated* wrong-code
-  acceptance, which is fixed in this programme whatever its scope.
+  must-pass regression. The exception is any wrong-code or unsound acceptance,
+  demonstrated at runtime or shown against the language contract (such as
+  C33's scratch escape). It is fixed in this programme whatever its scope.
 - **Arena.** FN4 deletes the dead generation encoding. ARENA-001 designs and
   evidences its own mechanism when the Std rewrite schedules it.
 
@@ -349,13 +356,18 @@ checker:
 - **Owner decisions.** The FN3 stage-2 classes, the FALLIBLE-TAKE schema row,
   the PARTIAL-MOVE reclaim rule and the GENERIC-PANIC-EDGE design gate are
   prepared in Sprint 1 and put to the owner then. A member whose decision is
-  still unratified when its sprint integrates is ejected (OR5). Its rows become
-  residuals, and the rest of the sprint lands.
+  still unratified when its sprint integrates is ejected (OR5), and the rest of
+  the sprint lands.
+- **Ejected members.** An ejected member's census rows stay programme-owned and
+  open in their original census; ejection never turns a row into a residual.
+  The member re-enters the next sprint's integration branch. A member ejected
+  from Sprint 4 or 5 is admitted before Sprint 5 integrates. Sprint 5 lists any
+  row still open as a gate shortfall, and it cannot qualify while one remains.
 - **Boundary joins.** This is the highest-uncertainty work. If the gate finds no
   finite, decidable class, the joins member is struck and recorded; the
   programme never blocks on a lattice.
 - **Non-converging members.** A member not converging after two review rounds
-  is ejected (OR5) and stays open for the next wave.
+  is ejected (OR5) and re-enters as stated under "Ejected members".
 - **C25 pull-forward.** C25, the wrong SEM354 advice, may be pulled forward as an
   immediate fix without disturbing the order.
 
@@ -390,6 +402,7 @@ are consolidated here; each reviewer's report stays in its review record.
 | FUZZ-001 called path-disjoint and coordinated in one plan | Codex | Borrow fuzz targets are a Sprint 2 task on the integration branch |
 | BA13 missing from the language owner | Codex | Sprint 1 T1.9 (`language/arrays.md`) |
 | SCRATCH-CLAIM suspected unsound stub and 13 internal-error stubs missing from the audit | Claude (consolidation) | C33, C34; soundness and internal-error censuses |
+| Tier-C round on `90a85fc8` (three Claude reviewers): C33 must be fixed unconditionally; the oracle missed scratch and resizes and its H-08 control no longer runs; FN2 lacked an entry-payload proof; rows without arguments left the census; ejected rows became residuals with no re-entry; missing DONE WHEN lines; vacuous fix gates; EMPTY-CASE gate; T4.1 guard-3 case; T2.2 conjunct versus the use-at-kill convention; FUZZ cross-lane row; finishing map | Claude Tier-C reviewers | All fixed in this revision; by owner decision (13 October 2026) the fixes were not re-reviewed before publication |
 
 ## 10. Documents and ledgers
 

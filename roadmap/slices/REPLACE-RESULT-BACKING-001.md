@@ -48,7 +48,10 @@ FN2 ratified this shape on 13 October 2026 (option (a); option (b), amending BA1
 `prior_backed_by(result, <Change input>)` — the result carries the
 dependencies the Change input's payload had at entry and borrows nothing
 from the token place; admitted only for the moved-out payload of
-`MirViewReplace`; never EL1-default-read; refines only an identical atom;
+`MirViewReplace`, and only when no store, Replace or write-through reaches the
+token's referent on any path before that move-out (the double-Replace twin
+`slot.Replace(next); return slot.Replace(empty);` must be refused, from source
+and source-free); never EL1-default-read; refines only an identical atom;
 new `.bki` atom kind with cohort advance and forged-input verification;
 `status/compiler-primitives.json` entry. Its consumer is Std's MutView token API:
 `Replace` on a token whose payload is a view.

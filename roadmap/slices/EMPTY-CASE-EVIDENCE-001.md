@@ -11,7 +11,7 @@
 | Status | queued |
 | Deferral verdict | REPAIR (precision of an existing fact owner), deferred by ruling. **An exception, listed for the owner.** |
 
-> **Final Borrow Checker plan (accepted 13 October 2026):** member OWNERSHIP of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4). Its owner decision is prepared as a `proposed` row by [BORROW-BASELINE-001](BORROW-BASELINE-001.md) T1.10. If that row is still unratified when Sprint 4 integrates, this member is ejected (OR5) and its census rows become residuals.
+> **Final Borrow Checker plan (accepted 13 October 2026):** member OWNERSHIP of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4). It implements the existing ERA1 R2-10 ruling and needs no new decision row; its rejected-valid cells are programme-owned census rows.
 
 ## Goal
 

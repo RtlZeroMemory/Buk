@@ -46,8 +46,8 @@ audit surfaces did not cover.
 | C30 | The ledger's EDGE-RECLAIM aggregate leak is live wrong code | `status/language-capabilities.json` (`lang.storage-reclaim…`) | executed: both exact-shape corpus cases pass native exit 42 under the storage-balance trap (K4) | K4 refuted the live-leak reading for the named shape | REFUTED (ledger row stale) | Ledger repair with executed evidence in BORROW-BASELINE-001 T1.9 |
 | C31 | VERIFY-CONSOLIDATE-001 is closed work | spec status vs `roadmap.md` lane C / `slices/README.md` lane C | both texts read (K4) | K4: closed in its spec, still scheduled as future work in both lane tables; items 1/4/5 only partly succeeded | VERIFIED contradiction | Retired from the lane order by FN6 (ratified); successors named per item |
 | C32 | PERF-PARALLEL-001's dependency (PERF-IDENTITY landed and measured) is met at baseline | HEAD `2d5e2a3b` is the PR77 landing; GT4 misses priced into T5.8 | git log + spec texts (S11 C3) | K4/K5: "measured" half is a plan-owner reading; roadmap/spec status texts are pre-merge stale | PARTLY TRUE — landed verified; measured-discharge UNRESOLVED | The plan depends on PERF-PARALLEL-001 landing, not on this reading |
-| C33 | A scratch-backed `Shared` claim stored into an outer container escapes `scratch` (SCRATCH-CLAIM-CONTAINER-ESCAPE-001 probes c1/c3) | retention/backing of a claim stored into a Change container (the stub's suspected owner) | found by the PERF-VERIFY-001 final review (FINAL-CONFREF r1, X1): both probes accepted on `efbff990` and its candidate; a native run returned 42 without a crash | not attacked by the audit, which missed the stub; the direct escape and the generic-`Next` escape are SEM351 | UNRESOLVED — acceptance verified; use-after-free suspected, not demonstrated (no memory-error oracle, C27) | Soundness census row: BORROW-BASELINE-001 T1.4 classifies it under the memory-error oracle; BORROW-CORE-001 T2.12 fixes it (a demonstrated use-after-free is fixed even if container-only) |
-| C34 | Thirteen queued lane-C stubs end a borrow or ownership program in an internal error, a verifier failure or a verdict at the wrong stage | MIR006 (RELATION-ANY-SOURCE-002), MIR046 (MUSTDROP-INLINE-TAKE-ARG-001), MIR049 (CLEANUP-JOIN-TAKE-001), MIR055 (GENERIC-PANIC-EDGE-001), MIR056 (MATCH-TAKE-TRANSFER-PLACEMENT-001), MIR057 (FALLIBLE-TAKE-RECLAIM-001), MIR062 (FORWARDED-LENDING-DEFAULT-ICE-001), HIR054 (SPAN-INDEX-VIEW-COPY-001), CLOSURE-RAW-VIEW-EVIDENCE-001, VERIFIER-CONFORMANCE-EMPTY-SLOT-001, ASYNC-GENERIC-CLOSURE-FRAME-001, TEMPLATE-SUSPENSION-FACTS-001, RAW-RECONSTRUCTION-DIAG-001 | each stub's own reproduction | not attacked by the audit; the disposition matrix of the proposal omitted most of them | VERIFIED as queued stubs (each records its reproduction) | Internal-error census (BORROW-BASELINE-001 T1.1); closed by the members of BORROW-CORE-001, BORROW-WITNESS-001 and BORROW-PRECISION-001 |
+| C33 | A scratch-backed `Shared` claim stored into an outer container escapes `scratch` (SCRATCH-CLAIM-CONTAINER-ESCAPE-001 probes c1/c3) | retention/backing of a claim stored into a Change container (the stub's suspected owner) | found by the PERF-VERIFY-001 final review (FINAL-CONFREF r1, X1): both probes accepted on `efbff990` and its candidate; a native run returned 42 without a crash | not attacked by the audit, which missed the stub; the direct escape and the generic-`Next` escape are SEM351 | UNRESOLVED — acceptance verified; use-after-free suspected, not demonstrated (no memory-error oracle, C27) | Soundness census row whatever the oracle shows (accepting it breaks "scratch cannot escape"); BORROW-CORE-001 T2.12 fixes it unconditionally to SEM351, container shapes included; BORROW-BASELINE-001 T1.4 adds a read-through scratch-escape control |
+| C34 | Thirteen queued lane-C stubs end a borrow or ownership program in an internal error, a verifier failure or a verdict at the wrong stage (VERIFIER-CONFORMANCE-EMPTY-SLOT-001 is a verifier coverage gap, counted here for its tripwire) | MIR006 (RELATION-ANY-SOURCE-002), MIR046 (MUSTDROP-INLINE-TAKE-ARG-001), MIR049 (CLEANUP-JOIN-TAKE-001), MIR055 (GENERIC-PANIC-EDGE-001), MIR056 (MATCH-TAKE-TRANSFER-PLACEMENT-001), MIR057 (FALLIBLE-TAKE-RECLAIM-001), MIR062 (FORWARDED-LENDING-DEFAULT-ICE-001), HIR054 (SPAN-INDEX-VIEW-COPY-001), CLOSURE-RAW-VIEW-EVIDENCE-001, VERIFIER-CONFORMANCE-EMPTY-SLOT-001, ASYNC-GENERIC-CLOSURE-FRAME-001, TEMPLATE-SUSPENSION-FACTS-001, RAW-RECONSTRUCTION-DIAG-001 | each stub's own reproduction | not attacked by the audit; the disposition matrix of the proposal omitted most of them | VERIFIED as queued stubs (each records its reproduction) | Internal-error census (BORROW-BASELINE-001 T1.1); closed by the members of BORROW-CORE-001, BORROW-WITNESS-001 and BORROW-PRECISION-001 |
 
 ## False-rejection census (method)
 
@@ -69,12 +69,15 @@ partition:
 - **programme-owned**: accepted by a sprint;
 - **residual**: a NEW-mechanism row with a REPAIR-versus-NEW verdict, owner,
   trigger and Std impact, counted separately and never reported as fixed. The
-  expected candidates are FR-03/IE-40, RR-15, g10b2 and the SEM410 family,
-  which BORROW-PRECISION-001 T4.2 adjudicates;
+  expected candidates are FR-03/IE-40, RR-15 and g10b2, which
+  BORROW-PRECISION-001 T4.2 adjudicates, and the SEM410 family, which changes
+  only through T4.3/T4.4 and FN3 stage 2;
 - **shrinkage**: a row whose safety argument fails review.
 
-Every precision sprint reports its delta against the ledger. Rows without a
-soundness argument tied to `language/*.md` do not enter the census.
+Every precision sprint reports its delta against the ledger. A baseline row
+still missing its soundness argument (tied to `language/*.md`) or its twin stays
+in the ledger as an open row until review moves it to a partition with a
+reason.
 
 ## Soundness and internal-error censuses (method)
 

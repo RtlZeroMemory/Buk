@@ -23,7 +23,7 @@ program in the internal-error census ends in an internal error. The one
 suspected accepted-unsound row is resolved. Fuzz targets guard every later
 sprint.
 
-## Members (integrated onto `slice/borrow-core-integration`)
+## Members (integrated onto `slice/borrow-core-integration-001`)
 
 | Member | Tasks / member specs |
 | --- | --- |
@@ -60,15 +60,18 @@ Integration order: SOLVER, EXITS, TOTAL, FUZZ.
 - **WHAT.** Add the authority-liveness conjunct, whatever T1.8 classified:
   - a reservation authority authorizes only while **active** (two-phase Change
     admits writes only from activation, `borrowing.md:57-64`);
-  - an ordinary loan authorizes only while **live**.
+  - an ordinary loan authorizes only while **live**, read with T2.3's
+    coincident-point convention: an authority used at the write's own point
+    (uses before kills) still authorizes it.
 
   The outcome of T1.8 decides the rest:
   - **(a) producible:** this is a soundness fix. Its production regression lands
     first in the sprint.
-  - **(b) unproducible:** the conjunct is defence in depth. Corpus parity proves
-    no production program relied on a dead authority.
-  - **(c) unresolved:** same as (b). A parity flip is then a soundness
-    reproduction: stop and split it out.
+  - **(b) unproducible** and **(c) unresolved:** the conjunct is defence in
+    depth. Corpus parity proves no production program relied on a dead
+    authority. Any parity flip is adjudicated, with a reviewed reproduction,
+    as either a soundness reproduction (split out as the earliest slice) or a
+    conjunct false rejection (the conjunct is narrowed before landing).
 - **DONE WHEN.**
   - The promoted dead-alias and reserved-but-not-active raw probes are rejected.
   - Corpus and matrix verdict parity holds, except a recorded case (a) fix.
@@ -81,6 +84,7 @@ Integration order: SOLVER, EXITS, TOTAL, FUZZ.
     same point;
   - a reservation used at its kill point is rejected, an asymmetry with
     ordinary loans.
+- **DONE WHEN.** the use-at-kill and reservation-use-at-kill raw pins pass, and `compiler/borrow-solver.md` states both conventions.
 
 ### T2.4 Diagnostic tails cannot throw or reorder
 
@@ -90,6 +94,7 @@ Integration order: SOLVER, EXITS, TOTAL, FUZZ.
     throw on an absent point.
   - Give equal sort keys a total tiebreak, so diagnostics do not depend on the
     schedule.
+- **DONE WHEN.** an absent-point raw test does not throw, and a fixture with equal sort keys gives byte-identical diagnostics across repeated runs.
 
 ### T2.5 Delete the production-dead machinery (FN4)
 
@@ -161,6 +166,7 @@ Integration order: SOLVER, EXITS, TOTAL, FUZZ.
   sprint that introduces multi-worker execution.
 - **Rejected now.** A compiler↔Std.Runtime fact contract ahead of both the Std
   rewrite and that sprint.
+- **DONE WHEN.** the tripwire test passes at `MaximumSupportedWorkers = 1` and fails in a test fixture that raises the bound.
 
 ### T2.9 Claims per reaching definition (C19), only on evidence
 
@@ -182,25 +188,30 @@ Integration order: SOLVER, EXITS, TOTAL, FUZZ.
   (`BorrowAccesses.withPlannedPoints`, `MirReclaimPlan`), and let such
   cleanups' accesses enter summaries (`MirSummaryScheduler.fs` ~1281-1291).
   Otherwise pin the proof that such cleanups cannot target parameter places.
+- **DONE WHEN.** either the cancellation planned-point witness exists (a cleanup capturing `change x` on a cancel edge conflicts with a live loan) and the probe's accesses enter summaries, or the cannot-target proof is pinned by a test.
 
 ### T2.11 Field-carrier reassignment
 
 - **WHERE.** `BorrowAccesses.fs` (~1841-1891, ~530-543).
 - **WHAT.** Document the reaching-definition argument and pin it with
   adversarial tests. Emit path-keyed carrier kills only if a pin fails.
+- **DONE WHEN.** the reaching-definition argument is in `compiler/borrow-solver.md`, and the adversarial reassignment pins pass (or the carrier kills land and the pins pass).
 
 ### T2.12 The suspected accepted-unsound row (C33)
 
-- **MEMBER.** [SCRATCH-CLAIM-CONTAINER-ESCAPE-001](SCRATCH-CLAIM-CONTAINER-ESCAPE-001.md),
-  driven by its T1.4 classification.
-- **WHAT.**
-  - **Use-after-free demonstrated:** fix at the owning retention/backing
-    mechanism, even if the shape needs a compiler-owned container. Wrong code
-    is never deferred, and the Std rewrite carries it as a must-pass regression.
-  - **Not demonstrated:** run the owner's applicability probe (user struct,
-    Box, Option, generics). A general shape is fixed. A container-only shape is
-    recorded as superseded by the Std rewrite, with a must-pass regression.
-  - Either way, the member spec's SEM351 target applies to every general shape.
+- **MEMBER.** [SCRATCH-CLAIM-CONTAINER-ESCAPE-001](SCRATCH-CLAIM-CONTAINER-ESCAPE-001.md).
+- **WHAT.** Accepting probes c1/c3 already breaks the language contract:
+  scratch storage cannot escape (`language/memory-allocation.md`). C33 is
+  therefore an accepted-unsound row **whatever the T1.4 oracle shows**.
+  - Fix it unconditionally, at the owning retention/backing mechanism, to the
+    stub's own goal: SEM351, as the direct escape is. This holds even when the
+    shape uses a compiler-owned container. Wrong code is never deferred, and the
+    Std rewrite carries the shape as a must-pass regression.
+  - The applicability probe (user struct, Box, Option, generics) only widens the
+    fix: every general shape is rejected too.
+- **DONE WHEN.** c1, c3 and their general neighbours are SEM351. The direct and
+  generic-`Next` escapes stay SEM351. The T1.4 scratch-escape control is caught
+  before the fix and rejected at compile time after it.
 
 ### T2.13 No internal errors on the borrow and ownership paths (C34)
 
@@ -317,7 +328,8 @@ zero-reference search personally.
   sprint. Either the change is wrong, or a soundness reproduction exists; the
   latter splits out as the earliest slice, with owner notification.
 - **Non-converging member.** A TOTAL member not converging after two rounds is
-  ejected (OR5), and its census row stays open for Sprint 5's gate.
+  ejected (OR5). Its census row stays programme-owned and open, and the member
+  re-enters the next sprint's integration (plan §8).
 
 ## Std use
 

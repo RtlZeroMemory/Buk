@@ -23,7 +23,7 @@ out-of-programme census row gets a REPAIR-versus-NEW verdict, and REPAIR rows
 are repaired here. Boundary summaries join only for the classes the owner
 ratifies at FN3 stage 2.
 
-## Members (integrated onto `slice/borrow-precision-integration`)
+## Members (integrated onto `slice/borrow-precision-integration-001`)
 
 | Member | Tasks / member specs |
 | --- | --- |
@@ -35,9 +35,13 @@ ratifies at FN3 stage 2.
 
 Integration order: PLACES, RELATIONS, OWNERSHIP, RESIDUALS, JOINS.
 
-Every OWNERSHIP member whose Sprint-1 decision row is still unratified when the
-sprint integrates is ejected (OR5). Its census rows become residuals, and the
-other members land.
+Every OWNERSHIP member that has a T1.10 decision row (PARTIAL-MOVE-RECLAIM-001,
+FALLIBLE-TAKE-RECLAIM-001, GENERIC-PANIC-EDGE-001) and whose row is still
+unratified when the sprint integrates is ejected (OR5); the other members land.
+EMPTY-CASE-EVIDENCE-001 implements an existing ruling (ERA1 R2-10) and needs no
+new row. An ejected member's rows stay programme-owned and open (they never
+become residuals), and the member re-enters the next sprint's integration as
+plan §8 states.
 
 ## Milestones
 
@@ -74,8 +78,11 @@ other members land.
   - The two `g10r-` neighbours flip from SEM356 to **SEM202 at the caller
     write**, not to run.
   - `From[Wrap]` returning a view of the input's own storage stays SEM351.
-  - Each guard has a negative case: a Take input plus a Change exclusive source
-    keeps no reading, and a non-carrying Take type gains no transfer.
+  - Each guard has a negative case: a writable result path with two or more
+    EL1 exclusive-capable sources (`change` parameters, write tokens passed by
+    Look, a Change environment) keeps no reading without an annotation, and a
+    non-carrying Take type gains no transfer. A Take input does not count as
+    exclusive-capable.
   - Source-free consumers agree.
   - A forged descriptor claiming a transfer for a Look input is refused.
   - `language/borrowing.md` EL1 text gains the transfer source, and the BA11
@@ -96,7 +103,9 @@ other members land.
   REPAIR rows are repaired in this member, each with its unsafe twin. NEW rows
   stay residuals, each with an owner (an existing design-gated slice or decision
   row), a trigger and a Std-impact statement. RR-15's high Std impact is stated
-  explicitly in the Sprint-5 assessment.
+  explicitly in the Sprint-5 assessment. A REPAIR that changes any published
+  contract or `.bki` atom needs a ratified decision row, or goes through T4.3
+  and FN3 stage 2.
 - **DONE WHEN.** Every row has a verdict; the REPAIR rows are accepted; the
   census partition is updated.
 
@@ -132,6 +141,7 @@ other members land.
 - **CHECKPOINT.** The gate record gets a Tier-C pre-review, then goes to the
   owner for FN3 stage 2. Stage 2 fixes irreversible public semantics, so it
   needs explicit ratification and never auto-ratifies.
+- **DONE WHEN.** the gate record lists every candidate class with a verdict and specimens, its Tier-C pre-review is clear, and the draft FN3 stage-2 row is with the owner.
 
 ### T4.4 Joins for the ratified classes only
 
@@ -193,7 +203,8 @@ other members land.
   an owner and a trigger; shrinkage reported.
 - Every member spec's own acceptance passes.
 - The MIR006, MIR055 and MIR057 internal-error rows are closed, or their member
-  is ejected and the row recorded open for Sprint 5's gate.
+  is ejected and the row stays programme-owned and open; the member re-enters
+  the next sprint's integration (plan §8).
 - Source-free (`.bki`-only) consumers agree for every new reading.
 - Failure, panic and suspension edges of every flipped shape keep their
   verdicts.
@@ -214,7 +225,8 @@ stdlib-core.
 ## Metrics gates
 
 - False-rejection census: programme-owned open rows = 0 at this sprint's
-  landing, apart from rows of ejected members, which are recorded.
+  landing. Rows of ejected members are listed as open, and Sprint 5 cannot
+  qualify while any stays open.
 - Accepted-program regressions = 0.
 - Inference work within the gate table.
 

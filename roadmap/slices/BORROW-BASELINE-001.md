@@ -41,8 +41,9 @@ Change no compiler verdict.
     - the SCRATCH-CLAIM probes c1/c3 (C33), as a suspected accepted-unsound row
       classified by T1.4;
     - the C05 pipeline experiment's outcome (T1.8).
-  - **Internal-error:** every C34 stub, pinned as a reproduction command and
-    its current internal-error ID, plus any internal error a probe in this
+  - **Internal-error:** every C34 stub plus MIR061 (DIAG-003 item 13), pinned
+    as a reproduction command and its current internal-error ID, plus any
+    internal error a probe in this
     sprint finds.
   - **False-rejection:** the plan's §5 sources, each row with:
     - its pinned case;
@@ -53,6 +54,9 @@ Change no compiler verdict.
       - programme-owned (the owning sprint task or member), or
       - residual (REPAIR-versus-NEW verdict, owner, trigger, Std impact);
     - and shrinkage, if review removes the row.
+  Every baseline source row enters the ledger. A row still missing its safety
+  argument or unsafe twin is an **open** row, counted in the totals, until
+  review moves it to a partition with a reason.
 - **DONE WHEN.** The ledger test is green, and it fails when a live
   known-failure mark, a pin or a stub and the ledger disagree. The partition
   counts (programme-owned, residual, shrinkage) are published.
@@ -95,18 +99,31 @@ Change no compiler verdict.
     reused, for the life of the process;
   - quarantine canaries are verified at exit;
   - a use after free therefore changes observable output or trips the canary
-    check, which the existing verdict oracles then catch.
+    check, which the existing verdict oracles then catch;
+  - **scratch and arena regions are covered too:** their reservations are
+    poisoned when the region ends (scratch at its lexical exit), although they
+    do not go through the heap owner (`LlvmStorage.fs` scratch allocator);
+  - **every resize moves:** in oracle mode a growth never succeeds in place, so
+    the old block is poisoned and quarantined like a free.
 
   It is on for every executed corpus and matrix program.
 - **Alternative considered.** Clang AddressSanitizer for LLVM output on Windows
   was rejected as the default because it couples toolchain, link and runtime
   libraries. It may later become a sampled lane with its own spec.
 - **DONE WHEN.**
-  - The documented H-08 early-free shape, which exits 42 today, is caught. If
-    it is not, the sprint fails.
-  - SCRATCH-CLAIM probes c1 and c3 are classified: use-after-free demonstrated
-    (a soundness row for T2.12), or not demonstrated under the oracle
-    (recorded, with the applicability probe from T2.12's rule).
+  - **Negative controls are caught.** Production now rejects the H-08 program
+    (`fail/memory-safety/call-access-callable-local.buk`, SEM202 since
+    CALL-ACCESS-001), so the controls are built explicitly:
+    - (i) the same program compiled by a test-only build with the CALL-ACCESS
+      callable-access application removed, which exits 42 without the oracle;
+    - (ii) a raw/unsafe free-then-read twin;
+    - (iii) a scratch-escape twin of SCRATCH-CLAIM probe c1 that reads through
+      the escaped claim.
+
+    Each pins its exit without the oracle and the oracle-caught outcome. If any
+    control is not caught, the sprint fails.
+  - SCRATCH-CLAIM probes c1 and c3 are run under the oracle and the result is
+    recorded. C33 is a soundness row whatever the oracle shows (T2.12).
   - Added suite wall time is within the T1.2 ceiling.
 
 ### T1.5 DenseParity covers every live solver field
@@ -168,7 +185,7 @@ Change no compiler verdict.
     `status/language-capabilities.json` with the executed evidence IDs.
   - **MEMORY-SAFETY-003 (C29):** record that the code landed through PR66 with
     no receipt of its own, and name the later authentic S3 receipts whose trees
-    contained it. Mark it and its three members landed. Move lane C's head, the
+    contained it. Confirm it and its three members landed (BORROW-FINAL-PLAN-001 set the statuses). Move lane C's head, the
     CONTEXT lane table and `status/project-state.json` `nextGoal` to
     BORROW-CORE-001.
   - **`language/borrowing.md` (C28):** correct the callable-identity text to
@@ -208,7 +225,7 @@ Any verdict change (Sprint 2 onward), fuzz generators (T2.14) and Std changes.
   tests).
 - The DenseParity sensitivity test is green, and goes red if a seeded field is
   unseeded.
-- The H-08 control is caught by T1.4.
+- The three T1.4 negative controls are caught.
 - The gate table is complete and reviewed.
 - The C05 and C20 experiments are classified.
 - Every truth repair cites an executed test.
@@ -246,7 +263,7 @@ benchmark command personally.
 
 - **A row fails review.** If a row's safety argument fails review, the row
   moves to shrinkage. It does not stay in the census as a false rejection.
-- **The oracle misses H-08.** If the oracle cannot catch the H-08 control, the
+- **The oracle misses a control.** If the oracle cannot catch a T1.4 control, the
   sprint does not land; no later sprint starts without its oracle.
 - **A member is ejected.** A member ejected under OR5 leaves the rest of the
   sprint landable, except T1.1–T1.4, which are the sprint.

@@ -21,7 +21,7 @@ used, invalidated and last used. It offers a machine-applicable fix only where
 exactly one safe fix exists, and every piece of advice it gives has been
 executed as a repair. `explain borrow` reads the same witnesses.
 
-## Members (integrated onto `slice/borrow-witness-integration`)
+## Members (integrated onto `slice/borrow-witness-integration-001`)
 
 | Member | Tasks / member specs |
 | --- | --- |
@@ -79,7 +79,8 @@ is why they are one bundle with one final review, one S3 and one landing.
     computed argument" (~141-147).
   - Every advice string in the snapshot corpus is *executed* as a repair in
     tests.
-- **DONE WHEN.** C25's corpus case compiles after its note-literal repair.
+- **DONE WHEN.** Every advice string in the snapshot corpus has an
+  executed-repair test that passes, C25's corpus case included.
 
 ### T3.4 Canonical fixes only where unique (FN5)
 
@@ -94,8 +95,10 @@ is why they are one bundle with one final review, one S3 and one landing.
     programs that return 42 and 7.
   - Rejected alternative: inferring fixes from rendered text. The CAN022
     label-parsing precedent (~130-153) is not extended.
-- **DONE WHEN.** Every offered fix, applied, recompiles and keeps the pinned
-  runtime result, and the SEM202 A/B case offers no fix.
+- **DONE WHEN.** The bind-the-temporary family (the C25 shape) is offered as a
+  machine-applicable fix and passes apply-and-recompile. Every offered fix,
+  applied, recompiles and keeps the pinned runtime result. The SEM202 A/B case
+  offers no fix.
 
 ### T3.5 Structured-output parity (FN5; DIAG-003 item 7)
 
@@ -155,7 +158,7 @@ Commands: `test -Affected`, the corpus category, then S3 stdlib-core.
 ## Metrics gates
 
 - Snapshot diff reviewed line by line, never by count alone.
-- Fix-apply success is 100% of offered fixes; zero fixes in the ambiguous set.
+- At least the bind-the-temporary fix family is offered; fix-apply success is 100% of offered fixes; zero fixes in the ambiguous set.
 - Identical diagnostics across repeated runs.
 - Wall time within the gate table.
 
