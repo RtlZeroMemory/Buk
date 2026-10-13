@@ -75,3 +75,9 @@ The original rejected MIR IDs remain unobserved and are not reconstructed from
 this newly admitted LLVM. Check passed33/33/ten locks before failing authentic
 raw-patch whitespace. A scoped retention/check repair and independent result
 reconciliation remain required; neither failure packet nor tuple is repinned.
+
+Fresh [check-only004](evidence/boundaries-check-004/index.json) subsequently passed
+all gates/33 architecture tests/ten locks at c35ca0eb/60afa573, with every execution
+input/image and original24 native assets unchanged. Lexical runtime observations
+remain exclusively on be5 and logical controls on dc67; no native replay or6/6
+at the metadata tuple is claimed. Independent actual-result reconciliation remains.

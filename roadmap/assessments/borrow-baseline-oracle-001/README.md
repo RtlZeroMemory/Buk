@@ -8,9 +8,10 @@ consultation confirmed lexical-exit and nonzero-balance test-adequacy repairs.
 The [six-row boundary attempt](boundary-controls-preparation.md) passed5/6 with
 continue rejected at source SEM329. The scoped-view exact1 replay also failed
 SEM329 before native execution. The ordinary Capture helper's exact3 lexical
-replay now passed all rows and native phase pairs. Its check passed33 architecture
-tests/ten locks before failing on retained patch whitespace; a narrow check repair
-and independent delta recheck remain mandatory. No READY or
+replay now passed all rows and native phase pairs. Its first check passed33
+architecture tests/ten locks before failing on retained patch whitespace; the
+subsequent check-only repair passed every gate with unchanged execution inputs
+and native artifacts. Independent delta reconciliation remains mandatory. No READY or
 final clearance is claimed.
 
 The production owner remains `src/Buk.Backend.Llvm/LlvmStorage.fs`. Oracle mode
@@ -460,8 +461,12 @@ on dc67's tuple with byte-equivalent source and unchanged compiler; no6/6 is
 claimed at the current source. The check passed architecture33/33/ten locks,
 then failed diff whitespace on the authentic raw patch preserved with the
 [prior host compile failure](evidence/boundaries-build-003-001/index.json).
-A narrow retention-attribute/check repair, then the same
-independent reviewer's delta recheck. Mandatory region final acceptance and
+The [fresh check-only repair](evidence/boundaries-check-004/index.json) passed
+33/33/0/0/ten locks and every check gate at c35ca0eb/60afa573, with all execution
+inputs/compiler/test/driver/tool images and24 original native objects/executables
+unchanged. The previous failed check/patch remain immutable. Only the same
+independent reviewer's actual source/result delta reconciliation remains for
+these new controls. Mandatory region final acceptance and
 INT/measurements/SOLVER/PR78 dependencies remain explicit in the full
 O01–O25/R1–R13 matrix.
 

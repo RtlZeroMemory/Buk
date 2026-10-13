@@ -144,3 +144,16 @@ reviewable text. A separate check-only window is requested on a genuinely new
 metadata tree with every compiler/test/Std/tools input and runtime image unchanged;
 no native replay or6/6 current-source result is claimed. The previous failed check
 and all original attempt bytes remain immutable.
+
+The separate [check-only004](evidence/boundaries-check-004/index.json) passed
+33/33/0/0 architecture, ten locks and all check gates at actual c35ca0eb/60afa573.
+All compiler/test/Std/tools/config inputs,32 runtime images and the original18
+ordered objects/six executables stayed unchanged before/after. No runtime rows
+were replayed or reanchored: lexical3 remains be5/5f46, logical3 remains dc67/980e.
+The fresh check's nine retained files and the whole-audit003's three packaging
+files match exact committed raw blobs. The whole audit's2,182 underlying declared
+files remain a distinct population; combined coverage is2,194 files before any
+subsequent documentation commit. Failed checks and original source attempts
+remain verbatim. Same independent source/result reconciliation is still required
+before any provisionalREADY/root freeze; final INT/performance/S3 dependencies
+remain separate.
