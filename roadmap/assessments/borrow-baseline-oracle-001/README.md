@@ -7,9 +7,10 @@ bounded original c1/c3 input/ordered-identity replay/check passed. Independent
 consultation confirmed lexical-exit and nonzero-balance test-adequacy repairs.
 The [six-row boundary attempt](boundary-controls-preparation.md) passed5/6 with
 continue rejected at source SEM329. The scoped-view exact1 replay also failed
-SEM329 before native execution. An ordinary Capture helper candidate now
-confines view/pointer computation; its exact3 lexical replay/check and
-independent delta recheck remain mandatory; no READY or
+SEM329 before native execution. The ordinary Capture helper's exact3 lexical
+replay now passed all rows and native phase pairs. Its check passed33 architecture
+tests/ten locks before failing on retained patch whitespace; a narrow check repair
+and independent delta recheck remain mandatory. No READY or
 final clearance is claimed.
 
 The production owner remains `src/Buk.Backend.Llvm/LlvmStorage.fs`. Oracle mode
@@ -440,9 +441,20 @@ native program execution, and check was withheld. Its source/input/driver/TRX,
 32 loaded images and compiled C probe are retained on that genuine tuple.
 The [carrier trace](continue-carrier-trace.md) rejects a scalar-before loan
 explanation and records the unobserved rejected MIR IDs. The ordinary helper
-candidate changes all three lexical inputs/witnesses while keeping the native
-ABI/body and required outputs. It awaits exact3 replay/check under a new bounded
-lease, then the same
+candidate changed all three lexical inputs/witnesses while keeping the native
+ABI/body and required outputs. The [third boundary packet](evidence/boundaries-003/index.json)
+passed3/3/0/0 at be5a7650f1bc109a9cee0b86b046eb8264556005 / actual tree
+5f46e6dea5ccbf1c98b2e8801e785921ef290f88. All six native observations and18
+ordered objects are complete and stable: fallthrough/break/continue each report
+live42 before exit, then ordinary42/oracle221 after exit while Run remains alive,
+with empty stderr. The ordinary helper/Run activation witnesses passed.
+The [byte witness](evidence/boundaries-byte-witness-003/index.json) retains six
+executables/32 loaded images. The original logical3/five native observations stay
+on dc67's tuple with byte-equivalent source and unchanged compiler; no6/6 is
+claimed at the current source. The check passed architecture33/33/ten locks,
+then failed diff whitespace on the authentic raw patch preserved with the
+[prior host compile failure](evidence/boundaries-build-003-001/index.json).
+A narrow retention-attribute/check repair, then the same
 independent reviewer's delta recheck. Mandatory region final acceptance and
 INT/measurements/SOLVER/PR78 dependencies remain explicit in the full
 O01–O25/R1–R13 matrix.

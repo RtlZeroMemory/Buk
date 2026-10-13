@@ -53,8 +53,8 @@ the actual helper activation/symbol and the enclosing Run activation with its
 real helper call, both lifetime probes, end calls and context clear. Missing
 admission, linkage or witnesses fails the test.
 
-This is an unexecuted fixture REPAIR hypothesis, not a confirmed compiler
-defect or newly accepted source. Native capture ABI/body, volatile reads,
+At preparation this was an unexecuted fixture REPAIR hypothesis, with no
+confirmed compiler defect. Native capture ABI/body, volatile reads,
 42/221 outputs and marker expectations remain byte-identical. No API,
 intrinsic, verifier or production storage owner changes. Shared source and
 witness changes affect all three lexical rows, so the request is exact3,
@@ -64,3 +64,14 @@ native observations/15 objects stay on the original dc67 tuple, authenticated
 by byte-equivalent source/helper/native rendering and the unchanged normal
 compiler image. There is no synthetic6/6 at the new tuple. Both failed attempts,
 proposed omission criteria and independent delta review remain explicit.
+
+The hypothesis was then executed on be5a7650/5f46e6de:
+[Boundaries-003](evidence/boundaries-003/index.json) passed all3 rows, with six
+stable native observations/18 ordered objects. Actual fallthrough/break/continue
+outputs each prove live42 before exit and ordinary42/oracle221 after exit in
+Run. Separate actual helper/Run activations and scalar helper symbol are retained;
+no Scratch context/region end or Shared cleanup appears in the helper witness.
+The original rejected MIR IDs remain unobserved and are not reconstructed from
+this newly admitted LLVM. Check passed33/33/ten locks before failing authentic
+raw-patch whitespace. A scoped retention/check repair and independent result
+reconciliation remain required; neither failure packet nor tuple is repinned.
