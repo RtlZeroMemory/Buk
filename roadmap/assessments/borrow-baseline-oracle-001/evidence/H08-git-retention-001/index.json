@@ -1,0 +1,115 @@
+{
+  "phase": "provisional",
+  "status": "scoped-git-retention-repair",
+  "noProgramExecuted": true,
+  "originalIndex": {
+    "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/index.json",
+    "sha256": "e1bf71d0953d1f6fbcf41c9b92da38ad67630eef0491db8c54cbbdb3ef5268fc"
+  },
+  "omittingCheckpoint": "5e7dfd19acd28024d13fdc00530c5abd38074c17",
+  "executedSourceTupleUnchanged": true,
+  "actualFiles": 25,
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/index.json",
+      "sha256": "6f56e090fbc7f6a338ea2e478e102e431f2fcbae5080bc6d881c7e3edd182fc7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-none-e86e6562dc7e/00-test.obj",
+      "sha256": "69e766f10491392666ddd9eb612e6a8015598623205be8ebd097ba3ed50e27dd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-none-e86e6562dc7e/01-Buk.Std.Kernel.obj",
+      "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-none-e86e6562dc7e/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-none-e86e6562dc7e/emitted.ll",
+      "sha256": "73f48e3550945ba4b99e4cd48263c084eeb581d9bbd25854e3be10fcf886727f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-none-e86e6562dc7e/main.executed.buk",
+      "sha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-none-e86e6562dc7e/native-link-completed.json",
+      "sha256": "e810ac983574e9aca9aa26cccac7dbb5c8c3677846f76d5af6615ed4ab576292"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-none-e86e6562dc7e/native-link-launch.json",
+      "sha256": "2c6721129155325fedab671a22845fb748adfc3e45041a609f6987f815a0c066"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-none-e86e6562dc7e/native-link-plan.json",
+      "sha256": "15b7817d6de1f74ccc9aafc19085c9713a3e7a7bb1bfd2a88080b37d34d84d93"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-none-e86e6562dc7e/observation.json",
+      "sha256": "12f5029b7753c9967f97bd247aaf167afc5729e9f3e17210530afbfae4638ed5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-none-e86e6562dc7e/runtime-instrumentation.json",
+      "sha256": "17a0e6d4e4952d5ef8ead97b9a14fd75e3903e460fb9539febfe584b52a48566"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-poison-quarantine-v1-e86e6562dc7e/00-test.obj",
+      "sha256": "24b249ab0c4c0292cb4c6a55f327ac959bf03720df6311d5f04264156641aaa6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-poison-quarantine-v1-e86e6562dc7e/01-Buk.Std.Kernel.obj",
+      "sha256": "aeea6e860b08ef21d5a561ba84b3749603a98f17f11f654a9057fa5424d9e505"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-poison-quarantine-v1-e86e6562dc7e/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-poison-quarantine-v1-e86e6562dc7e/emitted.ll",
+      "sha256": "2093933e14f61155ee5717308e7af05129a447cd55600a624909a46267cee779"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-poison-quarantine-v1-e86e6562dc7e/main.executed.buk",
+      "sha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-poison-quarantine-v1-e86e6562dc7e/native-link-completed.json",
+      "sha256": "3ea5e243628a174cda67aa338397fc1c6e09f0efa163e0335af64e9bfe266fd7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-poison-quarantine-v1-e86e6562dc7e/native-link-launch.json",
+      "sha256": "1d02d0b1bd33f8d5f0e892acc16c2c8f374f39851a50ac73552738c7a6becbfc"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-poison-quarantine-v1-e86e6562dc7e/native-link-plan.json",
+      "sha256": "3a1d479b1c7ee4f85fbb39dc1039afe84c867fbae0c4dccdf3127722870080af"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-poison-quarantine-v1-e86e6562dc7e/observation.json",
+      "sha256": "5384a46e2396cba6708e87c0e721b545468dd9c5d41a78b45fa199967aa951ae"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/control/O01-H08-poison-quarantine-v1-e86e6562dc7e/runtime-instrumentation.json",
+      "sha256": "919713ba407932971747b49eb4e4008b908762b66ed6edd64ea63e0072dee593"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/normal/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/normal/h08-rejections.json",
+      "sha256": "4c4100ecc23b8b8389b7c35906965e2351bf519d6b592a4517359fbf8fbb3212"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/normal/main.executed.buk",
+      "sha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/artifacts/normal/source-linkage.json",
+      "sha256": "ec5f8bfbdef09ffd819243a5b621d3085a534683ddbcc48f81c555165d73ce86"
+    }
+  ],
+  "qualification": "The repository artifacts/ ignore rule omitted these already-retained25 authentic files from the committed tree. After L9c RELEASE, exact scoped git add -f repairs portability only; original H08 index/observations/source tuples and bytes stay unchanged. Raw no-filter committed-blob verification is retained separately. No replay, normalization, repinning or ignore-rule change."
+}
