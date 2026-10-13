@@ -1,0 +1,7 @@
+{
+  "sourceCommit": null,
+  "tree": null,
+  "observations": [],
+  "retainedOrderedObjects": [],
+  "qualification": "Genuine control program inputs in observed canonical order; missing/drift remains explicit. Source rejection or failed link never implies native execution."
+}
