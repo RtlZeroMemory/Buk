@@ -762,6 +762,19 @@ type NativeImageTests() =
                     Assert.Equal(2L, NativeImageTests.ConsumerEmissions work)
                     Assert.Equal(oracle.Value.Hash, hashOf artifact)
                     Assert.Equal(oracle.Value.Entries, NativeImageTests.ConsumerEntries(root, "case-cache"))))
+        | "cold-retain" ->
+            // Retainability is decided before any store publication: a
+            // latched memo-retain publishes no leaf or root at all.
+            cold
+                ("memo-retain", 1)
+                true
+                0
+                0
+                0
+                (fun sites ->
+                    Assert.DoesNotContain("memo-publish-leaf", sites)
+                    Assert.DoesNotContain("memo-publish-root", sites))
+                None
         | "cold-retained" ->
             cold
                 ("memo-retained", 1)
@@ -2158,6 +2171,7 @@ type NativeImageTests() =
       InlineData("cold-executable-reuse");
       InlineData("cold-publish-leaf");
       InlineData("cold-publish-root");
+      InlineData("cold-retain");
       InlineData("cold-retained");
       InlineData("cold-link-store");
       InlineData("cold-link-select");
