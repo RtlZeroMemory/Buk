@@ -56,9 +56,9 @@ remain frozen; corrections belong to this integration branch.
 | INT13 | CENSUS provenance admission | BR26 requires optional-field/raw-case honesty and authentic TRX/count binding at CENSUS's sole consumer owner. Do not convert an outer collection pass to replay success or invent native/source image qualification. This originally pending member later merged as exact frozen4a040328/no-ff0ed545a0; combined qualification stays open after first I3 failure. |
 | INT14 | Shared strict TRX gate | BR27 authorizes CENSUS's minimal `Read-TestRunEvidence` extraction at the existing harness count owner. `Read-TestEvidence` remains the strict all-pass publication adapter with unchanged summary/error/aborted/timeout/foreign-assembly/receipt checks and output shape. Original assembly provenance is historical, not today's image. Exact frozen CENSUS later merged; no second parser/runner/CLI. Dedicated final Tier-C scrutiny remains mandatory. |
 | INT15 | I2 archived package manifests/locks | The canonical lock gate enumerates every tracked `buk.lock`. Historical relocated package inputs are artifacts, not live projects. Root authorized naming only copied manifest/lock pairs `buk.toml.snapshot` and `buk.lock.snapshot`; all 24 rename byte hashes remain identical. Original execution tuples/private paths, actual live locks and strict gate remain unchanged; no passing test rerun. |
-| INT16 | I3 shared evidence-kind repair | Root authorized mandatory member-evidence/replay-collection agreement across current producers/consumer and combined projection. Actual raw JSON facts still bind manifest/snapshot/TRX and refuse failed closure on kind/tag/binding deletion or swap. Generic TRX uses the same sole count owner with original path metadata and retained identity packet; old physical image availability remains a gap. No original packet or tuple is rewritten; I3b expected91 is unexecuted. |
+| INT16 | I3 shared evidence-kind repair | Root authorized mandatory member-evidence/replay-collection agreement across current producers/consumer and combined projection. Actual raw JSON facts still bind manifest/snapshot/TRX and refuse failed closure on kind/tag/binding deletion or swap. Generic TRX uses the same sole count owner with original path metadata and retained identity packet; old physical image availability remains a gap. No original packet or tuple is rewritten; I3b expected91 was unexecuted at this decision boundary; actual results follow below. |
 | INT17 | Eight SOLVER reproduction commands | The sole INT join omitted commands because method-case and member raw-observation keys differ. Current test-method fallback derives the exact bounded method filter; all eight production variants keep original method/source/fixture hashes. Reproduction metadata supplies no new or rewritten execution. |
-| INT18 | Generic historical route/count provenance | Root required authentic skipped binding and route-specific compiler/policy before I3b GO. Retained skipped is mandatory, projected skipped optional; unsupported count aliases cannot bypass sole owner TRX outcomes. Six source anchors bind actual retained captures/comparisons/request identities with CLI image distinct from loaded IL. Five native/source-free/raw anchors lack matching route captures and remain historical-only, never current observation qualification. Original hashes/routeDetail/tuples stay intact; revised91-row request is unexecuted. |
+| INT18 | Generic historical route/count provenance | Root required authentic skipped binding and route-specific compiler/policy before I3b GO. Retained skipped is mandatory, projected skipped optional; unsupported count aliases cannot bypass sole owner TRX outcomes. Six source anchors bind actual retained captures/comparisons/request identities with CLI image distinct from loaded IL. Five native/source-free/raw anchors lack matching route captures and remain historical-only, never current observation qualification. Original hashes/routeDetail/tuples stay intact; revised91-row request was unexecuted at this decision boundary; actual results follow below. |
 
 ## Evidence and impact ledger
 
@@ -322,7 +322,7 @@ debt and C33 remain suspected/unsound. L6b18/18, L6c17/17 and their separate33/3
 checks retain original execution tuples, never frozen-final or combined repins.
 Dedicated independent Tier C strict-adapter scrutiny remains mandatory.
 
-[I3](i3-request.md) is root-accepted QUEUED/no GO: ordinary build, expected97
+At the compiler-free join boundary, [I3](i3-request.md) was root-accepted QUEUED/no GO: ordinary build, expected97
 (55 ledger/17 consumers/16 policy/9 C28), then existing compiler-free
 harness-test without-WithCompiler. Fresh canonical C28 pre/posts and authentic
 current source/image/driver/TRX/routes are required; no before-image regeneration.
@@ -351,7 +351,7 @@ All549 rows/38 historical observations and original member artifacts remain
 unchanged; current ledger observations remain empty and no gap or status
 closes. Final review, strict-adapter scrutiny, authoritative post-performance
 refresh, all required numerical policy cells, S3 and actual sprint completion
-remain pending. Root GO is required for I3b and a later exact member merge.
+remain pending. Root GO was required for I3b; a later exact member merge still needs separate authorization.
 
 ### Revised generic TRX provenance
 
@@ -377,4 +377,42 @@ on their own original source; this does not repin or erase that later evidence.
 Existing generic JSON array evidence is identified without an object-only
 schema lookup; the existing structural fixture covers that sibling container.
 All549 rows/38 historical observations/0 current observations and every original
-member packet/raw artifact remain unchanged. I3b expected91 is unexecuted.
+member packet/raw artifact remain unchanged. I3b expected91 was unexecuted at this repair boundary; actual results follow.
+
+## I3b actual repaired interaction
+
+Root independently verified clean f0e6056c/tree2b6ddf7b and authorized format,
+formatted clean commit, ordinary build and the exact full ledger/replay selection.
+Format changed only ledger layout. Its source-registration hash was refreshed
+before clean executable commit `4526a624452512c859a1be11720097ccf6ed2e4f`, tree
+`007a022135f3554133e6155bfe4fad3d27f3ddb0`. Ordinary incremental build passed
+with zero warnings/errors; no explicit Full or build-UserCompiler repetition.
+
+[I3b results](i3b-results.json) retain actual91 attempted/91 passed/0 failed/
+0 skipped, measured by the sole Read-TestRunEvidence. One complete TRX has
+SHA-256 `18010864c66f9a7c4cb5077dbed38842903c578d4053c8d28e9e983c02a04f13`;
+its actual passing names count71 ledger and20 replay-consumer assertions.
+The ledger/source-reproduction baseline and every new kind/count/route/policy/
+historical-gap mutation passed. This is evidence-consumer qualification,
+without a compiler/verdict change or replay/soundness closure.
+
+Loaded IL compiler remains25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15;
+actual test assembly is5472a2d00b3ae2274922e5808613c0bfb8192674024d219fa3d41aa7049fa5ba.
+Separate selected R2R compiler remains4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba,
+selected CLI host0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7.
+Exact source/tree,128 loaded image files,38 selected CLI files, driver/harness/
+Production policy, source pins and402 inputs remained stable before/after;
+both parity capture flags were unset. Sole canonical metadata is byte-identical.
+Explicit RELEASE followed all command completions and an empty owned-process
+query. The public packet retains19 exact-byte artifacts, whole logs/TRX and
+all pre/post identities; no unchanged native/policy/SOLVER/CONTRACT/harness
+selection was repeated.
+
+All original member packets,549 source rows,279 cases,385 open links,164
+non-census rows,38 historical observations and0 current ledger observations
+remain unchanged. Six authentic old source-route proofs and five historical
+per-route gaps keep their original claims/hashes. First I3 failed97/69/28,
+its own C28nine/policy16 passing assertions and harness PASS remain on09f727df/
+treeaf4afb. Dedicated independent TierC strict-adapter review, verified PERF
+landing/impact, numerical policy and final S3 remain pending. Frozen MEASUREMENTS
+741c7733 may merge only after a separate exact root authorization.

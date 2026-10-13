@@ -3,8 +3,8 @@
 This original request subsequently executed under I3. Its
 [first result](i3-first-results.json) is FAILED97/69/28/0; authorized
 compiler-free harness selftests passed and I3 was explicitly released.
-The current bounded repair request is [I3b](i3b-request.md), expected91
-ledger/raw-consumer registrations, awaiting a new root GO. The preparation
+The bounded repair [I3b](i3b-results.json) passed actual91/91 after its own
+authorized format/build and is released. The preparation
 and original expected selection below remain historical.
 
 Root accepted this selection as **QUEUED, no GO**. L10 is held by MEASUREMENTS;

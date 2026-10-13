@@ -51,8 +51,10 @@ non-census, distinct from frozen513/229/349/164 and actual replay counts.
 The compiler-free harness selftests passed with their reported Administrator
 symlink fixture skip. I3 is released. The shared evidence-kind consumer and
 eight missing joined reproduction commands are repaired compiler-free; the
-[I3b request](i3b-request.md) needs a new root GO for expected91 full
-ledger/consumer registrations. [Fresh C28 compound-input facts](i3-c28-current-input-facts.json)
+[I3b interaction](i3b-results.json) passed actual91/91 after authorized format
+and ordinary build on clean4526a624/tree007a0221. Its whole TRX/log and stable
+128 loaded images/38 selected CLI images/402 inputs are retained; I3b is released.
+[Fresh C28 compound-input facts](i3-c28-current-input-facts.json)
 retain six native42 and three full negative routes on the original first I3
 tuple. No overall qualification or subsequent merge is authorized.
 
@@ -61,4 +63,8 @@ request image/policy facts for six source-route anchors. Five old native,
 source-free and raw-contract anchors explicitly lack matching per-route
 captures and remain historical-only; they cannot qualify current observations.
 Both original IL/ReadyToRun hashes and routeDetail strings remain unchanged.
-I3b now expects71 ledger plus20 consumer registrations; no execution is claimed.
+I3b executed71 ledger plus20 consumer assertions, including the new count,
+kind, route image/policy and historical-gap negatives. The independently failed
+native replay and every open source obligation remain open. MEASUREMENTS and
+later member merges still require exact root authorization; final post-performance
+qualification and independent review remain pending.

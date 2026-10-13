@@ -29,6 +29,8 @@ The [record](integration-record.md) keeps exact merge provenance and the
 
 | INT-E21 | 2026-10-13 | Root granted I3b from independently verified clean f0e6056c/tree2b6ddf7b. Authorized format PASS exit0 with one ledger file formatted; only layout changed and the current registration proof hash was refreshed. The formatted clean source commit precedes ordinary build and exact expected91 ledger/replay selection. Both parity capture flags must remain unset; original failed I3 and all historical route gaps remain unchanged. |
 
+| INT-E22 | 2026-10-13 UTC | I3b ordinary incremental build PASS with zero warnings/errors on formatted clean4526a624/tree007a0221; exact ledger/replay focus actual91/91/0/0 (71+20), sole-owner authentic TRX SHA18010864c66f9a7c4cb5077dbed38842903c578d4053c8d28e9e983c02a04f13. Source,128 loaded images/38 selected CLI images/402 inputs, driver/harness/Production/capture settings and canonical metadata stable. Explicit RELEASE sent after all owned processes ended; public retention19 exact-byte artifacts. Originals/549 rows/38 historical observations/five provenance gaps and first failed I3 remain unchanged. No unchanged selection/harness/check/S3/timing/member merge; frozen MEASUREMENTS requires separate exact root GO. |
+
 Heavy execution requires an exact root GO. First SOLVER merge interaction is
 complete provisionally under I1; every later merge still requires its exact
 root authorization and subsequent specific host lease. Final readiness awaits

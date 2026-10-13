@@ -1,0 +1,5 @@
+{
+  "command": "pwsh ./tools/buk.ps1 format",
+  "exitCode": 0,
+  "endedUtc": "2026-10-13T19:53:30.2193362Z"
+}

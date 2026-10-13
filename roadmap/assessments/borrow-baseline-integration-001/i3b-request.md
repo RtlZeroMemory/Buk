@@ -1,8 +1,9 @@
 # I3b shared evidence-kind interaction request
 
-This is a compiler-free implemented repair awaiting root GO. No heavy lease
-is granted. No build, test, formatter, check or further member merge was run after
-the first I3 RELEASE. The [first failed packet](i3-first-results.json) retains
+This request was authorized and completed under I3b. [Actual results](i3b-results.json)
+retain91 attempted/91 passed/0 failed/0 skipped after format and ordinary build
+on clean4526a624/tree007a0221. The host lease is explicitly released; no later
+member merge is authorized by this result. The [first failed packet](i3-first-results.json) retains
 actual97/69/28/0 on executable09f727df/treeaf4afb and passing same-candidate
 compiler-free harness selftests with71 architecture rejection cases and one
 reported Administrator symlink fixture skip. Its nine C28 and16 policy

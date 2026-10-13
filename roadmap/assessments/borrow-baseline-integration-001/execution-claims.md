@@ -78,16 +78,16 @@ pins every renamed artifact by its unchanged SHA-256.
 
 ## CENSUS compiler-free merge boundary
 
-Frozen CENSUS merged separately as `0ed545a0`; no subsequent heavy execution
-has occurred. [Join provenance](census-join-provenance.json) retains all513
+At the compiler-free merge boundary, frozen CENSUS merged separately as
+`0ed545a0` before its interactions below. [Join provenance](census-join-provenance.json) retains all513
 original sourceRecords,38 historical member observations and19 immutable L6c
 byte proofs. Original18/18+native collection,17/17 consumers and separate33/33
 checks retain their actual execution source/image tuples, never frozen-final
 or current combined identities. Source accounting is549/279/385/164 after36
 member rows/50 cases; these counters do not claim newly executed faults.
 
-[I3](i3-request.md) is root-accepted QUEUED/no GO, expected97 plus existing
-compiler-free harness-test. Fresh canonical compound C28 input pre/posts and
+[I3](i3-request.md) was initially root-accepted QUEUED/no GO, expected97 plus
+existing compiler-free harness-test. Fresh canonical compound C28 input pre/posts and
 current executable images/driver/whole TRX are required before new current
 observations can qualify. Original raw source-SHA observations stay historical.
 Native25/9/16 remains failed/open independently of collection success and outer
@@ -109,12 +109,13 @@ A coherent shared-kind/sole-join route repair and new ledger/consumer lease
 are required. This failed run is never projected to replay, soundness, review,
 S3 or sprint-completion clearance. Original38 historical observations and
 failed native25 raw records remain unchanged.
-## Compiler-free I3b repair, unexecuted
+## Compiler-free I3b repair boundary
 
 [I3b request](i3b-request.md) and [repair provenance](i3b-repair-provenance.json)
 record the shared mandatory evidence-kind contract, original generic TRX
 assembly-path/count/identity binding and eight current-method reproduction
-commands. Source-derived expected91=71ledger+20consumers remains unexecuted.
+commands. At this boundary, source-derived expected91=71ledger+20consumers
+was unexecuted; the authorized interaction below retains its actual result.
 No PowerShell count owner/strict publication adapter, compiler/Std/verdict,
 source row/status/gap, original consumer/TRX or historical tuple changed.
 The [fresh nine C28 compound-input facts](i3-c28-current-input-facts.json)
@@ -122,7 +123,8 @@ remain evidence from first I3 source09f727df/treeaf4afb, never repair-head
 executions or overall clearance. Physical old-image availability remains a
 historical gap; path metadata does not create a binary proof. Final dedicated
 independent TierC strict-adapter scrutiny remains mandatory. Root GO is
-required for the next bounded build/test, and no member merge is authorized.
+was required for the bounded build/test; every member merge still needs its
+separate exact authorization.
 
 The revised generic TRX check binds mandatory authentic skipped and optional
 projected skipped to the sole reader and refuses unsupported count aliases.
@@ -130,4 +132,34 @@ Six source anchors bind actual captured CLI/IL image and policy fields; five
 old native/source-free/raw-route anchors explicitly retain missing matching
 per-route provenance and cannot qualify current observations. Original image
 hashes, routeDetail strings and execution claims remain historical. This is
-a compiler-free implemented gate, with no new actual test result or clearance.
+a compiler-free implemented gate preceding the interaction below.
+
+## I3b repaired ledger and raw-consumer interaction
+
+[I3b portable evidence](i3b-results.json) binds actual91 attempted/91 passed/
+0 failed/0 skipped to formatted clean source
+`4526a624452512c859a1be11720097ccf6ed2e4f`, actual tree
+`007a022135f3554133e6155bfe4fad3d27f3ddb0`. Authorized format and ordinary
+incremental build passed; no explicit full build or extra CLI preparation ran.
+The sole `Read-TestRunEvidence` measured one complete authentic TRX, SHA-256
+`18010864c66f9a7c4cb5077dbed38842903c578d4053c8d28e9e983c02a04f13`.
+Actual names count71 ledger and20 replay-consumer assertions. They cover the
+whole changed owner, including mandatory kind/container agreement, raw failed
+closure after kind/binding deletion, generic TRX counts/skipped/assembly/hash,
+actual captured route image/policy and historical-gap qualification refusal.
+
+Source/tree, loaded compiler/test/dependency images, driver/harness/policy,
+separate selected CLI host/compiler and every402 input remained unchanged
+before/after. Both capture flags were unset. The packet retains128 loaded
+image files,38 selected CLI files, whole logs/TRX, canonical input projections
+and explicit RELEASE after owned processes ended. No harness-test or unchanged
+native/policy/SOLVER/CONTRACT selection was repeated.
+
+This is evidence-consumer interaction qualification. It does not close failed
+native25 replay, source arguments/twins/pin gaps, C33, Join(a), SEM174/p-let,
+C05/C20 or MIR051. Six authentic old source routes and five historical gaps
+retain their original hashes/claims; no old run is repinned. The first failed
+I3 and its own passing C28nine/policy16/harness assertions remain on09f727df/
+treeaf4afb. Final strict-adapter TierC review, verified post-performance impact,
+numeric policy freeze and S3 remain pending. MEASUREMENTS merge is requested
+only after this retained checkpoint and requires exact root GO.
