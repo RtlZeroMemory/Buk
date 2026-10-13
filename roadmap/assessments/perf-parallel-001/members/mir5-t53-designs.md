@@ -6,6 +6,24 @@ only; no implementation is started. Each names its owner, capture/validation,
 canonical fallback and proof plan, per S5-R74 (no copied/reset budgets, no
 opaque `unit -> T` flights, Query never reaches workers, one production owner).
 
+> **Implementation record (MUSE-MIR g5; designs APPROVED as designed, S5-R92).**
+> Proposal A is implemented as designed (`ec14a3e6`): private per-task contexts
+> over copy-on-write catalog forks with journaled-write invalidation (the ruled
+> memo/Offer = non-speculative semantics), fresh recorded crossing state replayed
+> in recorded order, R78 receipts spent only through the serial owner, validation
+> inside the `Verified` product, serial fallback exact by construction.
+> Proposal B is implemented as speculative rounds with ONE mechanism deviation,
+> flagged for coordinator disposition: dense identities are still allocated by
+> the serial schedule in its existing demand order, not by caller-side sorted
+> stable keys per round. Sorted-key allocation would reassign dense IDs (and
+> every structural fingerprint/parity golden with them) and put exact mirWork at
+> risk, contradicting this proposal's own proof list; the speculative form keeps
+> allocation canonical and job-independent with the same proofs. Conformance
+> interning measured first as sequenced: ≈8% of a synthetic instantiation's work,
+> no separate mechanism. If sorted-key allocation itself is wanted, it is a
+> decided canonical-ID change needing golden recapture at integration, separable
+> from this implementation. Full evidence: mir5.md execution log (g5 entry).
+
 ## Proposal A: Production verification dispatch (PAR.2)
 
 ### Traced blockers (verified in source, g1 handoff confirmed)
