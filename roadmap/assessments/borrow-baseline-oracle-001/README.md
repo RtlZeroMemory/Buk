@@ -4,8 +4,10 @@ Member [BORROW-BASELINE-ORACLE-001](../../slices/BORROW-BASELINE-ORACLE-001.md)
 of BORROW-BASELINE-001. Base: `f542889c50698bcf42873b74bb2dd5ba39918eeb`.
 Current status: IMPLEMENTED. H08 control/ordinary restoration, L8c check and the
 bounded original c1/c3 input/ordered-identity replay/check passed. Independent
-consultation is checking lexical-exit and nonzero-balance test adequacy; no READY
-or final clearance is claimed.
+consultation confirmed lexical-exit and nonzero-balance test-adequacy repairs.
+The [six-row boundary preparation](boundary-controls-preparation.md) awaits its
+separate format/build/test/check lease and independent delta recheck; no READY or
+final clearance is claimed.
 
 The production owner remains `src/Buk.Backend.Llvm/LlvmStorage.fs`. Oracle mode
 allocates a retained physical block with metadata outside usable bytes, two front
@@ -420,13 +422,14 @@ the [failed first portability audit](evidence/retention-audit-001/index.json).
 These compiler-free retention commits have genuinely different actual trees
 from the executed tuples; no execution evidence is relabeled.
 
-Ownership remains active and status IMPLEMENTED while independent consultation
-checks two possible test-adequacy gaps. The nine Scratch rows prove final exits
+Ownership remains active and status IMPLEMENTED after independent consultation
+confirmed two test-adequacy gaps. The nine Scratch rows prove final exits
 but have no same-function observation after lexical end and before terminal
 fallback. The balanced startup fact is allocation-free and text-only for the
 nonzero outstanding-count branch; it provides no actual logical-leak precedence
-claim. A concrete existing-owner repair brief and host lease must precede any
-source changes or new execution. Mandatory region final acceptance and
+claim. The coordinated existing-owner repair brief authorizes minimal source/native
+controls; their coherent construction is unexecuted and awaits a separate host
+lease, then the same independent reviewer's delta recheck. Mandatory region final acceptance and
 INT/measurements/SOLVER/PR78 dependencies remain explicit in the full
 O01–O25/R1–R13 matrix.
 
