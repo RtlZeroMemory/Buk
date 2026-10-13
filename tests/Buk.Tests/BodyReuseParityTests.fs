@@ -81,6 +81,99 @@ module internal BodyReuseParity =
           IncrementalParity.Pin.Grant = None
           IncrementalParity.Pin.Run = Some { Arguments = [] } }
 
+    let factCases group : obj array seq =
+        [ "execution-callee-gains-await"
+          "exits-callee-gains-panic"
+          "effects-callee-gains-allocation"
+          "bare-fails-callee-gains-member"
+          "constant-value-change"
+          "instance-arguments-change"
+          "take-callee-gains-failure-edge"
+          "entry-failure-cleanup"
+          "default-noop-payload"
+          "conformance-added" ]
+        |> Seq.indexed
+        |> Seq.filter (fun (index, _) -> index % 5 = group)
+        |> Seq.map (fun (_, name) -> [| box name |])
+
+    // Each independent script owns its complete edit/revert sequence.
+    let script (script: string) =
+        let pin = IncrementalParityPins.fixture ()
+        let steps = IncrementalParityPins.t47Scripts |> List.find (fst >> (=) script) |> snd
+        let reports = run pin steps
+        Assert.True(counter reports.Head "bodies-bound" >= 4L)
+
+        if script = "generic-body-change" then
+            Assert.Equal(1L, counter reports[1] "bodies-bound")
+            Assert.Equal(3L, counter reports[1] "bodies-replayed")
+
+        Assert.Equal(0L, counter reports[reports.Length - 1] "bodies-bound")
+
+    let fact (name: string) =
+        let beforeMode, afterMode =
+            if name = "conformance-added" then "fail", "check"
+            elif name = "entry-failure-cleanup" then "run", "fail"
+            else "check", "fail"
+
+        let path mode =
+            Path.Combine(Corpus.directory (), mode, "binder-facts", name + ".buk")
+
+        let parse file =
+            File.ReadAllText file |> Corpus.parse |> Helpers.get
+
+        let beforeCase = parse (path beforeMode)
+        let afterCase = parse (path afterMode)
+        let root = Helpers.testArtifactRoot ("body-reuse-fact-" + name)
+        let manifest = Corpus.writePackage root (path beforeMode) beforeCase
+
+        // Header comments differ between the corpus pair. Removing them makes this an edit of
+        // the language program itself, so unrelated metadata cannot invalidate every product.
+        let source mode =
+            let text = File.ReadAllText(path mode)
+            text.Substring(text.IndexOf("module Main;", StringComparison.Ordinal))
+
+        let before = source beforeMode
+        let after = source afterMode
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), before)
+
+        let pin: IncrementalParity.Pin =
+            { Name = "binder-facts/" + name
+              Root = root
+              Manifest = manifest
+              Grant = None
+              Run =
+                if beforeCase.Mode = Corpus.Run then
+                    Some { Arguments = [] }
+                else
+                    None }
+
+        let reports =
+            run
+                pin
+                [ { Name = name
+                    Edits = [ IncrementalParity.Replace("src/main.buk", before, after) ]
+                    Regrant = false }
+                  IncrementalParityPins.revertStep ]
+
+        let initial = (fst reports.Head).Retained
+        let edited = (fst reports[1]).Retained
+        Assert.Equal((if beforeMode = "fail" then 1 else 0), initial.Exit)
+        Assert.Equal((if afterMode = "fail" then 1 else 0), edited.Exit)
+
+        if afterMode = "fail" then
+            use document = System.Text.Json.JsonDocument.Parse edited.Diagnostics
+
+            let actual =
+                document.RootElement.GetProperty("diagnostics").EnumerateArray()
+                |> Seq.map (fun diagnostic -> diagnostic.GetProperty("id").GetString())
+                |> Seq.sort
+                |> Seq.toList
+
+            Assert.Equal<string list>(afterCase.Errors |> List.map _.Code |> List.sort, actual)
+
+        if name = "instance-arguments-change" then
+            Assert.True(counter reports[1] "bodies-replayed" >= 1L)
+
 [<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
 type BodyReuseParityTests() =
 
@@ -146,101 +239,86 @@ type BodyReuseParityTests() =
         for report in reports do
             Assert.Equal(Some(42, "", ""), report.Retained.Run)
 
-    static member T47Scripts() =
-        IncrementalParityPins.t47Scripts |> Seq.map (fun (name, _) -> [| box name |])
+// DRIVER F5 / H2: a session's own products are keyed by its snapshot, so a second snapshot's
+// session on the same executor (a repair candidate, R97) never reads the first's diagnostics.
+// R74 (option b): a workspace's retained executor is keyed by its limits, so a product kept
+// under a large inference budget is never replayed under a smaller one: the smaller request
+// recomputes and reaches the capacity outcome of a clean build, and the large workspace keeps
+// its products.
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseSignatureParityTests() =
+    static member Cases: obj array seq = IncrementalParityPins.t47Cases 0
 
-    static member FactScripts() =
-        [ "execution-callee-gains-await"
-          "exits-callee-gains-panic"
-          "effects-callee-gains-allocation"
-          "bare-fails-callee-gains-member"
-          "constant-value-change"
-          "instance-arguments-change"
-          "take-callee-gains-failure-edge"
-          "entry-failure-cleanup"
-          "default-noop-payload"
-          "conformance-added" ]
-        |> Seq.map (fun name -> [| box name |])
-
-    [<Theory; MemberData(nameof BodyReuseParityTests.T47Scripts)>]
+    [<Theory; MemberData(nameof BodyReuseSignatureParityTests.Cases)>]
     member _.``each T4.7 declaration and generic edit equals fresh with body reuse active``(script: string) =
-        let pin = IncrementalParityPins.fixture ()
-        let steps = IncrementalParityPins.t47Scripts |> List.find (fst >> (=) script) |> snd
-        let reports = BodyReuseParity.run pin steps
-        Assert.True(BodyReuseParity.counter reports.Head "bodies-bound" >= 4L)
+        BodyReuseParity.script script
 
-        if script = "generic-body-change" then
-            Assert.Equal(1L, BodyReuseParity.counter reports[1] "bodies-bound")
-            Assert.Equal(3L, BodyReuseParity.counter reports[1] "bodies-replayed")
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseShadowParityTests() =
+    static member Cases: obj array seq = IncrementalParityPins.t47Cases 1
 
-        Assert.Equal(0L, BodyReuseParity.counter reports[reports.Length - 1] "bodies-bound")
+    [<Theory; MemberData(nameof BodyReuseShadowParityTests.Cases)>]
+    member _.``each T4.7 declaration and generic edit equals fresh with body reuse active``(script: string) =
+        BodyReuseParity.script script
 
-    [<Theory; MemberData(nameof BodyReuseParityTests.FactScripts)>]
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseConstantParityTests() =
+    static member Cases: obj array seq = IncrementalParityPins.t47Cases 2
+
+    [<Theory; MemberData(nameof BodyReuseConstantParityTests.Cases)>]
+    member _.``each T4.7 declaration and generic edit equals fresh with body reuse active``(script: string) =
+        BodyReuseParity.script script
+
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseGenericParityTests() =
+    static member Cases: obj array seq = IncrementalParityPins.t47Cases 3
+
+    [<Theory; MemberData(nameof BodyReuseGenericParityTests.Cases)>]
+    member _.``each T4.7 declaration and generic edit equals fresh with body reuse active``(script: string) =
+        BodyReuseParity.script script
+
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseFactParity1Tests() =
+    static member Cases: obj array seq = BodyReuseParity.factCases 0
+
+    [<Theory; MemberData(nameof BodyReuseFactParity1Tests.Cases)>]
     member _.``each cross-body fact edit and revert equals fresh with body reuse active``(name: string) =
-        let beforeMode, afterMode =
-            if name = "conformance-added" then "fail", "check"
-            elif name = "entry-failure-cleanup" then "run", "fail"
-            else "check", "fail"
+        BodyReuseParity.fact name
 
-        let path mode =
-            Path.Combine(Corpus.directory (), mode, "binder-facts", name + ".buk")
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseFactParity2Tests() =
+    static member Cases: obj array seq = BodyReuseParity.factCases 1
 
-        let parse file =
-            File.ReadAllText file |> Corpus.parse |> Helpers.get
+    [<Theory; MemberData(nameof BodyReuseFactParity2Tests.Cases)>]
+    member _.``each cross-body fact edit and revert equals fresh with body reuse active``(name: string) =
+        BodyReuseParity.fact name
 
-        let beforeCase = parse (path beforeMode)
-        let afterCase = parse (path afterMode)
-        let root = Helpers.testArtifactRoot ("body-reuse-fact-" + name)
-        let manifest = Corpus.writePackage root (path beforeMode) beforeCase
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseFactParity3Tests() =
+    static member Cases: obj array seq = BodyReuseParity.factCases 2
 
-        // Header comments differ between the corpus pair. Removing them makes this an edit of
-        // the language program itself, so unrelated metadata cannot invalidate every product.
-        let source mode =
-            let text = File.ReadAllText(path mode)
-            text.Substring(text.IndexOf("module Main;", StringComparison.Ordinal))
+    [<Theory; MemberData(nameof BodyReuseFactParity3Tests.Cases)>]
+    member _.``each cross-body fact edit and revert equals fresh with body reuse active``(name: string) =
+        BodyReuseParity.fact name
 
-        let before = source beforeMode
-        let after = source afterMode
-        File.WriteAllText(Path.Combine(root, "src", "main.buk"), before)
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseFactParity4Tests() =
+    static member Cases: obj array seq = BodyReuseParity.factCases 3
 
-        let pin: IncrementalParity.Pin =
-            { Name = "binder-facts/" + name
-              Root = root
-              Manifest = manifest
-              Grant = None
-              Run =
-                if beforeCase.Mode = Corpus.Run then
-                    Some { Arguments = [] }
-                else
-                    None }
+    [<Theory; MemberData(nameof BodyReuseFactParity4Tests.Cases)>]
+    member _.``each cross-body fact edit and revert equals fresh with body reuse active``(name: string) =
+        BodyReuseParity.fact name
 
-        let reports =
-            BodyReuseParity.run
-                pin
-                [ { Name = name
-                    Edits = [ IncrementalParity.Replace("src/main.buk", before, after) ]
-                    Regrant = false }
-                  IncrementalParityPins.revertStep ]
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseFactParity5Tests() =
+    static member Cases: obj array seq = BodyReuseParity.factCases 4
 
-        let initial = (fst reports.Head).Retained
-        let edited = (fst reports[1]).Retained
-        Assert.Equal((if beforeMode = "fail" then 1 else 0), initial.Exit)
-        Assert.Equal((if afterMode = "fail" then 1 else 0), edited.Exit)
+    [<Theory; MemberData(nameof BodyReuseFactParity5Tests.Cases)>]
+    member _.``each cross-body fact edit and revert equals fresh with body reuse active``(name: string) =
+        BodyReuseParity.fact name
 
-        if afterMode = "fail" then
-            use document = System.Text.Json.JsonDocument.Parse edited.Diagnostics
-
-            let actual =
-                document.RootElement.GetProperty("diagnostics").EnumerateArray()
-                |> Seq.map (fun diagnostic -> diagnostic.GetProperty("id").GetString())
-                |> Seq.sort
-                |> Seq.toList
-
-            Assert.Equal<string list>(afterCase.Errors |> List.map _.Code |> List.sort, actual)
-
-        if name = "instance-arguments-change" then
-            Assert.True(BodyReuseParity.counter reports[1] "bodies-replayed" >= 1L)
-
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseRequestOrderTests() =
     [<Fact>]
     member _.``replayed generic requests retain their canonical order across bodies``() =
         let pin =
@@ -271,6 +349,8 @@ type BodyReuseParityTests() =
             Assert.Equal(1L, BodyReuseParity.counter report "bodies-bound")
             Assert.Equal(3L, BodyReuseParity.counter report "bodies-replayed")
 
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReusePrivateEditTests() =
     [<Fact>]
     member _.``a one-body private edit binds that body and replays the others``() =
         let pin =
@@ -325,8 +405,8 @@ type BodyReuseParityTests() =
         Assert.Equal(("revert", 0L), bound[3])
         Assert.Equal(("revert", 0L), replayed[3])
 
-    // DRIVER F5 / H2: a session's own products are keyed by its snapshot, so a second snapshot's
-    // session on the same executor (a repair candidate, R97) never reads the first's diagnostics.
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseSnapshotTests() =
     [<Fact>]
     member _.``session products of two snapshots on one executor stay apart``() =
         let pin =
@@ -367,6 +447,8 @@ type BodyReuseParityTests() =
         Assert.Empty(second.Diagnostics() |> Helpers.get)
         Assert.Equal<Diagnostic list>(broken, first.Diagnostics() |> Helpers.get)
 
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseAuthorityTests() =
     [<Fact>]
     member _.``session diagnostics on the same snapshot recheck revoked authority and its valid neighbor``() =
         let root = Helpers.testArtifactRoot "body-reuse-session-authority"
@@ -423,6 +505,8 @@ type BodyReuseParityTests() =
         queries.BeginRequest()
         Assert.Empty(opened().Diagnostics() |> Helpers.get)
 
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReusePolicyTests() =
     [<Fact>]
     member _.``session diagnostics on the same snapshot reject an invalid verification policy``() =
         let pin =
@@ -476,10 +560,8 @@ type BodyReuseParityTests() =
         queries.BeginRequest()
         Assert.Empty((opened request).Diagnostics() |> Helpers.get)
 
-    // R74 (option b): a workspace's retained executor is keyed by its limits, so a product kept
-    // under a large inference budget is never replayed under a smaller one: the smaller request
-    // recomputes and reaches the capacity outcome of a clean build, and the large workspace keeps
-    // its products.
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseCapacityTests() =
     [<Fact>]
     member _.``a product kept under large limits is not replayed under smaller ones``() =
         let memo = Buk.Compiler.LibraryCompilationMemo.create 4
@@ -537,6 +619,8 @@ type BodyReuseParityTests() =
         Assert.Equal(2, computed)
         completeAgain true false
 
+[<Trait("Slice", "driver"); Trait("Category", "BodyReuse")>]
+type BodyReuseDepthTests() =
     [<Fact>]
     member _.``a call chain thousands of bodies deep replays without nesting queries``() =
         let depth = 3000

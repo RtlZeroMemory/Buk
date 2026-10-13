@@ -1,6 +1,6 @@
 // What this file is:
 // The incremental parity pins of PERF-IDENTITY-001 T4.1(b). `IncrementalParityTests` (corpus
-// pins, bsum, the T4.7 scripts and the comparator self-tests) and `IncrementalParityScaleTests`
+// capacity/comparator tests), independent corpus/script classes, and `IncrementalParityScaleTests`
 // (the 50k program, Category=IncrementalParityScale) are its xUnit classes.
 // What it does:
 // Runs the IncrementalParity comparator over bsum, twenty corpus packages, an application with
@@ -162,8 +162,11 @@ module internal IncrementalParityPins =
             Before = "return self.value + 1;"
             After = "return 1 + self.value;" } ]
 
-    let corpusCases () : obj array seq =
-        corpus |> Seq.map (fun pin -> [| box pin.Case |])
+    let corpusCases group : obj array seq =
+        corpus
+        |> Seq.indexed
+        |> Seq.filter (fun (index, _) -> index % 10 = group)
+        |> Seq.map (fun (_, pin) -> [| box pin.Case |])
 
     let corpusPin (case: string) =
         let pin = corpus |> List.find (fun pin -> pin.Case = case)
@@ -367,14 +370,45 @@ module internal IncrementalParityPins =
             Regrant = false }
           revertStep ]
 
-    let t47Cases () : obj array seq =
-        t47Scripts |> Seq.map (fun (name, _) -> [| box name |])
+    let t47Cases group : obj array seq =
+        t47Scripts
+        |> Seq.indexed
+        |> Seq.filter (fun (index, _) -> index % 4 = group)
+        |> Seq.map (fun (_, (name, _)) -> [| box name |])
+
+// Complete edit/retry/revert sequences stay with their existing comparator.
+module internal IncrementalParityCases =
+    let corpus (case: string) =
+        let pin, parsed, steps = IncrementalParityPins.corpusPin case
+        let reports = IncrementalParity.run pin steps
+        Assert.Equal(4, reports.Length)
+        // The pinned package meets its own header at the start, so the pin exercises what it was
+        // chosen for: a run case runs with its exit code, a fail case fails, a check case builds.
+        let initial = reports.Head.Retained
+
+        match parsed.Mode with
+        | Corpus.Run -> Assert.Equal(Some parsed.ExitCode, initial.Run |> Option.map (fun (exit, _, _) -> exit))
+        | Corpus.Fail ->
+            // It fails for the header's reasons: exactly the expected IDs (a multiset).
+            use document = JsonDocument.Parse initial.Diagnostics
+
+            let reported =
+                document.RootElement.GetProperty("diagnostics").EnumerateArray()
+                |> Seq.map (fun diagnostic -> diagnostic.GetProperty("id").GetString())
+                |> Seq.sort
+                |> Seq.toList
+
+            Assert.Equal<string list>(parsed.Errors |> List.map _.Code |> List.sort, reported)
+        | Corpus.Check -> Assert.Equal(0, initial.Exit)
+
+    let script (script: string) =
+        let steps = IncrementalParityPins.t47Scripts |> List.find (fst >> (=) script) |> snd
+        let pin = IncrementalParityPins.fixture ()
+        let reports = IncrementalParity.run pin steps
+        Assert.Equal(Some 42, reports.Head.Retained.Run |> Option.map (fun (exit, _, _) -> exit))
 
 [<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
 type IncrementalParityTests() =
-    static member CorpusCases: obj array seq = IncrementalParityPins.corpusCases ()
-    static member T47Cases: obj array seq = IncrementalParityPins.t47Cases ()
-
     [<Theory; InlineData(false); InlineData(true)>]
     member _.``ordinary retained body edits match fresh capacity boundaries retry and recovery``(aggregate: bool) =
         let measure =
@@ -592,57 +626,6 @@ type IncrementalParityTests() =
                 )
             )
 
-    [<Theory; MemberData(nameof IncrementalParityTests.CorpusCases)>]
-    member _.``a corpus package's incremental builds equal clean builds``(case: string) =
-        let pin, parsed, steps = IncrementalParityPins.corpusPin case
-        let reports = IncrementalParity.run pin steps
-        Assert.Equal(4, reports.Length)
-        // The pinned package meets its own header at the start, so the pin exercises what it was
-        // chosen for: a run case runs with its exit code, a fail case fails, a check case builds.
-        let initial = reports.Head.Retained
-
-        match parsed.Mode with
-        | Corpus.Run -> Assert.Equal(Some parsed.ExitCode, initial.Run |> Option.map (fun (exit, _, _) -> exit))
-        | Corpus.Fail ->
-            // It fails for the header's reasons: exactly the expected IDs (a multiset).
-            use document = JsonDocument.Parse initial.Diagnostics
-
-            let reported =
-                document.RootElement.GetProperty("diagnostics").EnumerateArray()
-                |> Seq.map (fun diagnostic -> diagnostic.GetProperty("id").GetString())
-                |> Seq.sort
-                |> Seq.toList
-
-            Assert.Equal<string list>(parsed.Errors |> List.map _.Code |> List.sort, reported)
-        | Corpus.Check -> Assert.Equal(0, initial.Exit)
-
-    [<Fact; Trait("Category", "Dogfood")>]
-    member _.``bsum's incremental builds equal clean builds, a Std.Kernel edit included``() =
-        let pin, steps = IncrementalParityPins.bsum ()
-        let reports = IncrementalParity.run pin steps
-        Assert.Equal(5, reports.Length)
-        // The program runs and reports its table at every step.
-        for report in reports do
-            Assert.Equal(Some 0, report.Retained.Run |> Option.map (fun (exit, _, _) -> exit))
-
-    [<Theory; MemberData(nameof IncrementalParityTests.T47Cases)>]
-    member _.``a T4.7 edit script's incremental builds equal clean builds``(script: string) =
-        let steps = IncrementalParityPins.t47Scripts |> List.find (fst >> (=) script) |> snd
-        let pin = IncrementalParityPins.fixture ()
-        let reports = IncrementalParity.run pin steps
-        Assert.Equal(Some 42, reports.Head.Retained.Run |> Option.map (fun (exit, _, _) -> exit))
-
-    [<Fact>]
-    member _.``an edited path library's incremental builds equal clean builds``() =
-        let pin, steps = IncrementalParityPins.library ()
-        let reports = IncrementalParity.run pin steps
-        Assert.Equal(Some 42, reports.Head.Retained.Run |> Option.map (fun (exit, _, _) -> exit))
-        // The library's interface is published and compared at every step.
-        Assert.Contains(
-            reports.Head.Retained.Files,
-            fun (name, _) -> name.EndsWith("parity-lib.bki#payload", StringComparison.Ordinal)
-        )
-
     // `run` itself must fail when a step's retained observation is stale: here the retained
     // build of the second step returns the first step's observation.
     [<Fact>]
@@ -728,6 +711,142 @@ type IncrementalParityTests() =
         let shifted = observe "shifted"
         let found = IncrementalParity.differences failed shifted |> String.concat "\n"
         Assert.Contains("diagnostic", found)
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalCorpusParity01Tests() =
+    static member Cases: obj array seq = IncrementalParityPins.corpusCases 0
+
+    [<Theory; MemberData(nameof IncrementalCorpusParity01Tests.Cases)>]
+    member _.``a corpus package's incremental builds equal clean builds``(case: string) =
+        IncrementalParityCases.corpus case
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalCorpusParity02Tests() =
+    static member Cases: obj array seq = IncrementalParityPins.corpusCases 1
+
+    [<Theory; MemberData(nameof IncrementalCorpusParity02Tests.Cases)>]
+    member _.``a corpus package's incremental builds equal clean builds``(case: string) =
+        IncrementalParityCases.corpus case
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalCorpusParity03Tests() =
+    static member Cases: obj array seq = IncrementalParityPins.corpusCases 2
+
+    [<Theory; MemberData(nameof IncrementalCorpusParity03Tests.Cases)>]
+    member _.``a corpus package's incremental builds equal clean builds``(case: string) =
+        IncrementalParityCases.corpus case
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalCorpusParity04Tests() =
+    static member Cases: obj array seq = IncrementalParityPins.corpusCases 3
+
+    [<Theory; MemberData(nameof IncrementalCorpusParity04Tests.Cases)>]
+    member _.``a corpus package's incremental builds equal clean builds``(case: string) =
+        IncrementalParityCases.corpus case
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalCorpusParity05Tests() =
+    static member Cases: obj array seq = IncrementalParityPins.corpusCases 4
+
+    [<Theory; MemberData(nameof IncrementalCorpusParity05Tests.Cases)>]
+    member _.``a corpus package's incremental builds equal clean builds``(case: string) =
+        IncrementalParityCases.corpus case
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalCorpusParity06Tests() =
+    static member Cases: obj array seq = IncrementalParityPins.corpusCases 5
+
+    [<Theory; MemberData(nameof IncrementalCorpusParity06Tests.Cases)>]
+    member _.``a corpus package's incremental builds equal clean builds``(case: string) =
+        IncrementalParityCases.corpus case
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalCorpusParity07Tests() =
+    static member Cases: obj array seq = IncrementalParityPins.corpusCases 6
+
+    [<Theory; MemberData(nameof IncrementalCorpusParity07Tests.Cases)>]
+    member _.``a corpus package's incremental builds equal clean builds``(case: string) =
+        IncrementalParityCases.corpus case
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalCorpusParity08Tests() =
+    static member Cases: obj array seq = IncrementalParityPins.corpusCases 7
+
+    [<Theory; MemberData(nameof IncrementalCorpusParity08Tests.Cases)>]
+    member _.``a corpus package's incremental builds equal clean builds``(case: string) =
+        IncrementalParityCases.corpus case
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalCorpusParity09Tests() =
+    static member Cases: obj array seq = IncrementalParityPins.corpusCases 8
+
+    [<Theory; MemberData(nameof IncrementalCorpusParity09Tests.Cases)>]
+    member _.``a corpus package's incremental builds equal clean builds``(case: string) =
+        IncrementalParityCases.corpus case
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalCorpusParity10Tests() =
+    static member Cases: obj array seq = IncrementalParityPins.corpusCases 9
+
+    [<Theory; MemberData(nameof IncrementalCorpusParity10Tests.Cases)>]
+    member _.``a corpus package's incremental builds equal clean builds``(case: string) =
+        IncrementalParityCases.corpus case
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalSignatureParityTests() =
+    static member Cases: obj array seq = IncrementalParityPins.t47Cases 0
+
+    [<Theory; MemberData(nameof IncrementalSignatureParityTests.Cases)>]
+    member _.``a T4.7 edit script's incremental builds equal clean builds``(script: string) =
+        IncrementalParityCases.script script
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalShadowParityTests() =
+    static member Cases: obj array seq = IncrementalParityPins.t47Cases 1
+
+    [<Theory; MemberData(nameof IncrementalShadowParityTests.Cases)>]
+    member _.``a T4.7 edit script's incremental builds equal clean builds``(script: string) =
+        IncrementalParityCases.script script
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalConstantParityTests() =
+    static member Cases: obj array seq = IncrementalParityPins.t47Cases 2
+
+    [<Theory; MemberData(nameof IncrementalConstantParityTests.Cases)>]
+    member _.``a T4.7 edit script's incremental builds equal clean builds``(script: string) =
+        IncrementalParityCases.script script
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalGenericParityTests() =
+    static member Cases: obj array seq = IncrementalParityPins.t47Cases 3
+
+    [<Theory; MemberData(nameof IncrementalGenericParityTests.Cases)>]
+    member _.``a T4.7 edit script's incremental builds equal clean builds``(script: string) =
+        IncrementalParityCases.script script
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalBsumParityTests() =
+    [<Fact; Trait("Category", "Dogfood")>]
+    member _.``bsum's incremental builds equal clean builds, a Std.Kernel edit included``() =
+        let pin, steps = IncrementalParityPins.bsum ()
+        let reports = IncrementalParity.run pin steps
+        Assert.Equal(5, reports.Length)
+        // The program runs and reports its table at every step.
+        for report in reports do
+            Assert.Equal(Some 0, report.Retained.Run |> Option.map (fun (exit, _, _) -> exit))
+
+[<Trait("Slice", "driver"); Trait("Category", "IncrementalParity")>]
+type IncrementalLibraryParityTests() =
+    [<Fact>]
+    member _.``an edited path library's incremental builds equal clean builds``() =
+        let pin, steps = IncrementalParityPins.library ()
+        let reports = IncrementalParity.run pin steps
+        Assert.Equal(Some 42, reports.Head.Retained.Run |> Option.map (fun (exit, _, _) -> exit))
+        // The library's interface is published and compared at every step.
+        Assert.Contains(
+            reports.Head.Retained.Files,
+            fun (name, _) -> name.EndsWith("parity-lib.bki#payload", StringComparison.Ordinal)
+        )
 
 [<Trait("Slice", "driver"); Trait("Category", "IncrementalParityScale")>]
 type IncrementalParityScaleTests() =

@@ -262,14 +262,20 @@ module internal MirRenumbering =
         hash (box (authority, body))
 
     /// Every sealed-MIR parity golden row (as SealedShape.rows) in rank form.
-    let rows (materializationSources: (string * string) list) =
+    let rows group partition partitions (materializationSources: (string * string) list) =
+        let select rows =
+            rows
+            |> List.indexed
+            |> List.choose (fun (index, row) -> if index % partitions = partition then Some row else None)
+
         let corpus task (admitted: Buk.Compiler.CompilerSession -> obj) =
             PrimitiveParity.golden task
             |> Map.toList
+            |> select
             |> List.map (fun (path, _) ->
                 $"{task}/{path}", PrimitiveParity.caseSession ("t45-" + task) path (admitted >> sealedForm))
 
-        let sources =
+        let sources () =
             materializationSources
             |> List.collect (fun (name, source) ->
                 try
@@ -288,7 +294,7 @@ module internal MirRenumbering =
             session.PrimitiveMir() |> Helpers.get |> box
 
         // StructuralFingerprintTests' and SealedShapeParityTests' sealed-phase program.
-        let sealedPhases =
+        let sealedPhases () =
             let bound =
                 Helpers.bind
                     "module Main; func Keep[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { return Keep(42); }"
@@ -309,11 +315,12 @@ module internal MirRenumbering =
               "sealed-phase/ready", sealedForm (ApplicationLocalsShape.readyBody ready) ]
 
         // DenseParityTests' pinned borrow cases (t3-7): admission and the conflicts with their work.
-        let dense =
+        let dense () =
             PrimitiveParity.golden "t3-7"
             |> Map.keys
             |> Seq.filter (fun key -> not (key.StartsWith(DenseParity.relationPrefix, StringComparison.Ordinal)))
             |> Seq.toList
+            |> select
             |> List.map (fun path ->
                 $"t3-7/{path}",
                 PrimitiveParity.caseSession "t45-dense" path (fun session ->
@@ -332,21 +339,21 @@ module internal MirRenumbering =
 
                     hash (box (admission, conflicts))))
 
-        corpus "t1-4" primitive
-        @ corpus "t3-2" primitive
-        @ corpus "t3-3" primitive
-        @ corpus "t1-6" (fun session -> session.SpecializedMir() |> Helpers.get |> box)
-        @ sources
-        @ sealedPhases
-        @ dense
+        match group with
+        | "t1-4"
+        | "t3-2"
+        | "t3-3" -> corpus group primitive
+        | "t1-6" -> corpus group (fun session -> session.SpecializedMir() |> Helpers.get |> box)
+        | "t1-5" -> sources ()
+        | "sealed-phase" -> sealedPhases ()
+        | "t3-7" -> dense ()
+        | _ -> invalidArg (nameof group) "unknown sealed MIR parity group"
 
-[<Trait("Slice", "mir")>]
-[<Trait("Category", "PerfParity")>]
-type MirRenumberingParityTests() =
+module internal MirRenumberingParity =
     // DS1 (T4.4, R87 amended, R88): the canonical conflict order changes the conflict list (and
     // g4b2b2's single SEM202 message) of these pinned borrow cases; a DIAG-alone dump at 529caafa
     // reproduces each, admission is unchanged otherwise.
-    static let ds1Rows =
+    let ds1Rows =
         [ "t3-7/fail/borrow-fix-g10b2b/g10b2b-readline-scratch-outer-reader-escapes.buk"
           "t3-7/fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-for-take-view-after-next.buk"
           "t3-7/fail/borrow-fix-g4b2b5/g4b2b5-fresh-span-aggregate-source-live.buk"
@@ -358,17 +365,22 @@ type MirRenumberingParityTests() =
     // C5 (ID1, SYNTAX): capsule positions are file-relative, which reorders the instances this
     // case materializes from Std capsules (their FunctionIds); its position-free form, with
     // FunctionIds, origin offsets and order erased, equals the parent's (`c5/<row>` in t4-5).
-    static let c5Rows = [ "t1-6/run/memory-safety/carried-loan-channel-create.buk" ]
+    let c5Rows = [ "t1-6/run/memory-safety/carried-loan-channel-create.buk" ]
 
-    [<Fact>]
-    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
+    let check group partition partitions =
         let parent = PrimitiveParity.golden "t4-5"
-        let actual = MirRenumbering.rows MaterializationParityTests.Sources
 
-        Assert.Equal<Set<string>>(
-            parent.Keys |> Seq.filter (fun key -> not (key.StartsWith "c5/")) |> Set.ofSeq,
-            actual |> List.map fst |> Set.ofList
-        )
+        let actual =
+            MirRenumbering.rows group partition partitions MaterializationParityTests.Sources
+
+        let expected =
+            parent.Keys
+            |> Seq.filter (fun key -> key.StartsWith(group + "/", StringComparison.Ordinal))
+            |> Seq.indexed
+            |> Seq.choose (fun (index, key) -> if index % partitions = partition then Some key else None)
+            |> Set.ofSeq
+
+        Assert.Equal<Set<string>>(expected, actual |> List.map fst |> Set.ofList)
 
         Assert.Equal<Set<string>>(
             parent.Keys |> Seq.filter (fun key -> key.StartsWith "c5/") |> Set.ofSeq,
@@ -389,8 +401,108 @@ type MirRenumberingParityTests() =
             |> Set.ofList
 
         // Exactly the listed rows differ in the decided form: anything else is an undecided change.
-        Assert.Equal<Set<string>>(Set.ofList (ds1Rows @ c5Rows), differing)
+        Assert.Equal<Set<string>>(Set.intersect expected (Set.ofList (ds1Rows @ c5Rows)), differing)
 
         for row, form in actual do
             if List.contains row c5Rows then
                 Assert.Equal(parent["c5/" + row], form.PositionFree)
+
+    let groups =
+        [ "t1-4", 0, 1
+          "t3-2", 0, 2
+          "t3-2", 1, 2
+          "t3-3", 0, 3
+          "t3-3", 1, 3
+          "t3-3", 2, 3
+          "t1-6", 0, 1
+          "t1-5", 0, 1
+          "sealed-phase", 0, 1
+          "t3-7", 0, 2
+          "t3-7", 1, 2 ]
+
+[<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
+type MirRenumberingParityTests() =
+    [<Fact>]
+    member _.``independent groups cover every original sealed MIR parity row once``() =
+        let parent = PrimitiveParity.golden "t4-5"
+
+        let expected =
+            parent.Keys |> Seq.filter (fun key -> not (key.StartsWith "c5/")) |> Set.ofSeq
+
+        let grouped =
+            MirRenumberingParity.groups
+            |> List.collect (fun (group, partition, partitions) ->
+                parent.Keys
+                |> Seq.filter (fun key -> key.StartsWith(group + "/", StringComparison.Ordinal))
+                |> Seq.indexed
+                |> Seq.choose (fun (index, key) -> if index % partitions = partition then Some key else None)
+                |> Seq.toList)
+
+        Assert.Equal<Set<string>>(expected, Set.ofList grouped)
+        Assert.Equal(expected.Count, grouped.Length)
+
+[<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
+type MirRenumberingReclaim1ParityTests() =
+    [<Fact>]
+    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
+        MirRenumberingParity.check "t1-4" 0 1
+
+[<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
+type MirRenumberingDefer1ParityTests() =
+    [<Fact>]
+    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
+        MirRenumberingParity.check "t3-2" 0 2
+
+[<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
+type MirRenumberingDefer2ParityTests() =
+    [<Fact>]
+    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
+        MirRenumberingParity.check "t3-2" 1 2
+
+[<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
+type MirRenumberingEdgeReclaim1ParityTests() =
+    [<Fact>]
+    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
+        MirRenumberingParity.check "t3-3" 0 3
+
+[<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
+type MirRenumberingEdgeReclaim2ParityTests() =
+    [<Fact>]
+    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
+        MirRenumberingParity.check "t3-3" 1 3
+
+[<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
+type MirRenumberingEdgeReclaim3ParityTests() =
+    [<Fact>]
+    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
+        MirRenumberingParity.check "t3-3" 2 3
+
+[<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
+type MirRenumberingSpecialized1ParityTests() =
+    [<Fact>]
+    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
+        MirRenumberingParity.check "t1-6" 0 1
+
+[<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
+type MirRenumberingMaterialization1ParityTests() =
+    [<Fact>]
+    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
+        MirRenumberingParity.check "t1-5" 0 1
+
+[<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
+type MirRenumberingSealed1ParityTests() =
+    [<Fact>]
+    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
+        MirRenumberingParity.check "sealed-phase" 0 1
+
+[<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
+type MirRenumberingDense1ParityTests() =
+    [<Fact>]
+    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
+        MirRenumberingParity.check "t3-7" 0 2
+
+[<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
+type MirRenumberingDense2ParityTests() =
+    [<Fact>]
+    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
+        MirRenumberingParity.check "t3-7" 1 2

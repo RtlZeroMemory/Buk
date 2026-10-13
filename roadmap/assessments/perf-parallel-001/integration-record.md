@@ -158,3 +158,75 @@ qualification stays explicitly versioned to the first BUDGET merge; it is not
 claimed as a rerun on console source. No full suite, S3, golden recapture, timing
 gain or S3 class split has run. The coordinator directs writer rotation at this
 complete console checkpoint, before the larger S3 mechanism.
+
+## S3 composition checkpoint (13 October 2026)
+
+S5-R12/R64 is implemented in the existing IncrementalParityTests,
+BodyReuseParityTests and MirRenumberingParityTests files. Independent corpus
+packages, declaration scripts and cross-body fact scripts use separate default
+xUnit classes and their existing shared comparator. Each complete edit, retry,
+revert, capacity and recovery sequence stays together. Independent BodyReuse
+facts also have separate classes. The two 50k dependent facts and every fixture
+remain unchanged. Runner configuration, framework version, traits, project
+registration, S3 coverage and all goldens are unchanged.
+
+The sealed MIR comparison runs in eleven disjoint groups: reclaim (50 rows),
+defer (61 + 61), edge reclaim (56 + 56 + 56), specialized (50), materialization
+(20), the sealed phase chain (5), and dense borrow (50 + 50). The ten
+materialization source builds still produce their paired generic/instantiated
+rows together, and the sealed phase chain still compiles once. The existing
+renderer, complete decided/position-free hashes, DS1/C5 exceptions, exact row-set
+equality, scoped-local assertions and C5 alternate hash checks are retained.
+An additional census asserts complete and duplicate-free coverage of the same
+515 original rows. No metadata golden transition is included here; original
+R23/R46 controlling failures remain preserved for final combined consolidation.
+
+The accepted focused run is **64/64**, zero failures/skips, TRX
+`9dacb06efc344eb69bac18c55aba9015`. All 52 original incremental/body-reuse
+scenario discovery names and arguments match exactly after the class prefix
+changes. MIR contributes eleven group executions and one coverage census in
+place of its single original fact: **eleven additional discovered tests**, with
+the same 515 comparisons. Actual test intervals overlap within each owner:
+MIR edge-reclaim groups overlap 117.089 seconds, incremental corpus groups
+67.222 seconds, and BodyReuse depth/fact groups 13.247 seconds. The complete
+discovered rows and interval evidence are in `.buk/int-g2/composition-proof.json`.
+
+| Owner | Current executed tests / default classes | Original S3 test-seconds | Current focused test-seconds | Largest current class test-seconds |
+| --- | --- | --- | --- | --- |
+| Incremental parity | 30 / 17 | 643.998 | 612.841 | 93.762 |
+| Body reuse | 22 / 17 | 390.465 | 211.265 | 41.078 |
+| MIR rank parity | 12 / 12 | 363.378 | 828.021 | 125.489 |
+
+These are composition prices, not a timing gain: the original authentic S3 ran
+Shadow-assert, this focused run used Production, and both share the machine.
+The higher summed MIR duration includes overlapping execution; no S3 wall or
+gate result is inferred. Current focused tests took 166.6 seconds through the
+harness. Setup creates the same private package/session builds; the split adds
+small golden reads and xUnit class dispatch, with no duplicate source build or
+smaller fixture substituted.
+
+The preserved first attempt failed during the test build: moving two bodies
+into BodyReuseParity left their module-qualified self references unavailable
+inside that module. Correcting those calls to the existing local functions
+fixed the owning test organization; no tests ran in the failed attempt.
+`focused-01-testbuild-failed.log` preserves its sixteen cascading errors.
+The current harness rebuild passed with zero warnings/errors. All tracked
+files stayed frozen until the harness and heavy wrapper fully returned.
+
+The preservation audit matches 23 existing scenario/hash bodies, including both
+50k facts; every one is unchanged apart from the necessary local call spelling.
+All 340 compiler/Std/parity-fixture/runner/project/package-pin paths in the
+before manifest are byte-identical. The rebuilt compiler DLL retains SHA256
+`d351edaf9a6b3e3cdfbe5c1ce556167b82abb77ae6eb5b84623e23ebad4fef4f`.
+Production/numeric evidence therefore remains the separately versioned console
+checkpoint; no new numeric, whole-native, corpus, full-suite or S3 execution is
+claimed. Check acceptance, test/source/assembly hashes and the clean checkpoint
+identity are recorded separately in `.buk/int-g2/composition-report.json`.
+
+The composition checkpoint check passed truth, format, build reuse, all 33
+executed architecture gates, ten tracked locks, scalars and diff-check. Its
+final frozen-record recheck is versioned in the same manifest.
+
+This completes the preparation owner. Later member merges still require exact
+coordinator MERGE messages; combined goldens, jobs/fresh/incremental proof,
+T5.6 documentation, pre-check, final reviews, S3 and GT5 remain open.

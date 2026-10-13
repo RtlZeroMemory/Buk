@@ -1,6 +1,6 @@
 # INT: Sprint 5 integration completion matrix
 
-Writer INT-g1; worktree `F:/Buk-worktrees/perf-parallel-001`, branch
+Writer INT-g2; worktree `F:/Buk-worktrees/perf-parallel-001`, branch
 `slice/perf-parallel-001`, base `2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20`.
 The coordinator controls member clearance/order, the one full pre-check, final
 reviews, S3, GT5 and PR78. This matrix distinguishes current executed evidence
@@ -19,8 +19,8 @@ from pending combined-tree obligations.
 | Native golden transition | S5-R4 CS-NATIVE2 only; exact old/new hashes and unchanged ABI/BKI/runtime/cleanup/work; one final combined recapture | open; no golden edits |
 | Metadata golden transition | S5-R23/R46 complete515-row field attribution; one final combined update; no omitted production fields or weaker assertions | open; original member failures remain controlling |
 | S3 tail pricing | Authentic original and current TRX composition, complete class/row census and setup costs | original55 tail rows preserved;30 incremental/22 body-reuse rows; current API/native/corpus summaries present |
-| S3 test partitioning | Independent groups in separate default classes, same owning helpers/all old assertions; retain both50k sequences | open under S5-R12/R64 |
-| S3 discovery and concurrency | Disjoint complete discovered row/group coverage; actual TRX interval overlap; same runner/framework/profile | open after partitioning |
+| S3 test partitioning | Independent groups in separate default classes, same owning helpers/all old assertions; retain both50k sequences | done under S5-R12/R64: existing three test files; 52 complete script/package scenarios and 515 MIR comparisons retained; both50k sequences unchanged |
+| S3 discovery and concurrency | Disjoint complete discovered row/group coverage; actual TRX interval overlap; same runner/framework/profile | done: current64/64, zero skips; exact52 scenario names preserved, 11 disjoint MIR groups plus one complete census; actual overlaps across all three owners; S3 wall remains pending |
 | Console snapshot | S5-R64 BuildRequest process snapshot; actual host parent; no phase reads/key inputs; safe hidden default on unavailable API | done at the three existing owners; CONSOLE-CHILD-PROCESS1; focused (23) and owning/neighbor (646) proof passed |
 | Console execution proof | Captured true/false; actual redirected/associated/detached/host/child behavior; no popup; exact streams/environment/error/cancellation/native neighbors | done: actual Windows observations, host snapshot/guard tests, 646 neighbors, fresh grants and strict numeric exact; checkpoint check (33 gates) passed |
 | Full diagnostics | Final combined tree versus sprint base, exact complete diagnostics and attributed decided deltas only | open |
@@ -28,7 +28,7 @@ from pending combined-tree obligations.
 | Sprint report and decisions | Integration record, README/gate table, every member matrix, coordinator decisions, approved decision-log rows and ledgers | first merge record current; final consolidation open |
 | Priced remainders | Evidence-backed REPAIR/NEW disposition and follow-up slice for each short carry; no wrong-code deferral | dependency on member outcomes and coordinator rulings |
 | Roadmap/current context | Actual delivered scope, landed-through PR78 wording only at final owner-merge candidate | open |
-| Final INT checkpoint | `check`, branch push, current identity and READY on settled complete tree | first BUDGET checkpoint pushed at43a3a867; complete console check passed, clean push/rotation follows final frozen-record recheck; whole INT READY open |
+| Final INT checkpoint | `check`, branch push, current identity and READY on settled complete tree | BUDGET43a3a867 and consoledd07a140 checkpoints complete; S3 composition owning64 passed and current check/identity are versioned in its manifest; whole INT READY open |
 | One full pre-check | Only PRECHECK GO; exact shadow-assert `test -Affected -AllowFullSuite` through heavy wrapper, uncapped/no extra inner environment | not authorized; not run |
 | Final review support | Fix only assigned findings with owning regression/focused checks; exact frozen identity and records | open; coordinator owns final reviewers |
 | S3 and GT5 | Coordinator grants/validate outside wrapper on idle candidate; authentic receipt and quiet N5 gate | coordinator-owned; not run |
