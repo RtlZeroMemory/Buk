@@ -1,0 +1,116 @@
+{
+  "phase": "provisional",
+  "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+  "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f",
+  "routes": [
+    "CLI build --diagnostics human",
+    "CLI build --diagnostics json",
+    "Service.semanticReport check / Service.renderSemanticReport"
+  ],
+  "normalization": [
+    "CRLF to LF",
+    "CLI JSON path fields beneath the staged package root to ordinal forward-slash package-relative paths"
+  ],
+  "cases": [
+    {
+      "id": "sem202",
+      "family": "SEM202",
+      "path": "tests/corpus/fail/borrow-fix-g2b1/default-result-change-after.buk",
+      "sourceSha256": "e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe0a19661d59e608",
+      "inputs": {
+        "path": "tests/corpus/fail/borrow-fix-g2b1/default-result-change-after.buk",
+        "sha256": "e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe0a19661d59e608"
+      }
+    },
+    {
+      "id": "sem349",
+      "family": "SEM349",
+      "path": "tests/corpus/fail/memory-safety/await-nested-generic-span-parameter.buk",
+      "sourceSha256": "3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae770975abfd7d206e39",
+      "inputs": {
+        "path": "tests/corpus/fail/memory-safety/await-nested-generic-span-parameter.buk",
+        "sha256": "3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae770975abfd7d206e39"
+      }
+    },
+    {
+      "id": "sem351",
+      "family": "SEM351",
+      "path": "tests/corpus/fail/memory-safety/take-transfer-local-escape.buk",
+      "sourceSha256": "869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c85e470524923b4",
+      "inputs": {
+        "path": "tests/corpus/fail/memory-safety/take-transfer-local-escape.buk",
+        "sha256": "869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c85e470524923b4"
+      }
+    },
+    {
+      "id": "sem354",
+      "family": "SEM354",
+      "path": "tests/corpus/fail/box-element-access/temporary-outlives-statement.buk",
+      "sourceSha256": "3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b52993579ca59c15c84",
+      "inputs": {
+        "path": "tests/corpus/fail/box-element-access/temporary-outlives-statement.buk",
+        "sha256": "3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b52993579ca59c15c84"
+      }
+    },
+    {
+      "id": "sem356",
+      "family": "SEM356",
+      "path": "tests/corpus/fail/relations/forwarded-relation-underivable.buk",
+      "sourceSha256": "5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabbcd483c45a29b91",
+      "inputs": {
+        "path": "tests/corpus/fail/relations/forwarded-relation-underivable.buk",
+        "sha256": "5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabbcd483c45a29b91"
+      }
+    },
+    {
+      "id": "sem356-retains",
+      "family": "SEM356",
+      "path": "tests/corpus/fail/memory-safety/carried-loan-conformance-index-store-unstated.buk",
+      "sourceSha256": "2685e8c206fb636e76571baa1089efa3673e23fffcffa236309e96db9638b838",
+      "inputs": {
+        "path": "tests/corpus/fail/memory-safety/carried-loan-conformance-index-store-unstated.buk",
+        "sha256": "2685e8c206fb636e76571baa1089efa3673e23fffcffa236309e96db9638b838"
+      }
+    },
+    {
+      "id": "sem356-access",
+      "family": "SEM356",
+      "path": "tests/corpus/fail/borrow-fix-g2b1/generic-member-exceeds-access-ceiling.buk",
+      "sourceSha256": "de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02b55c491152ba1f",
+      "inputs": {
+        "path": "tests/corpus/fail/borrow-fix-g2b1/generic-member-exceeds-access-ceiling.buk",
+        "sha256": "de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02b55c491152ba1f"
+      }
+    },
+    {
+      "id": "sem410",
+      "family": "SEM410",
+      "path": "tests/corpus/fail/opaque-admission/mixed-explicit-producer.buk",
+      "sourceSha256": "24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd166b9efd18c4bbd",
+      "inputs": {
+        "path": "tests/corpus/fail/opaque-admission/mixed-explicit-producer.buk",
+        "sha256": "24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd166b9efd18c4bbd"
+      }
+    },
+    {
+      "id": "sem202-multi-member",
+      "family": "SEM202",
+      "path": "tests/corpus/fail/borrow-baseline/multi-member-witness",
+      "sourceSha256": "11fa79215d0702cb64d30dcc1ae653c155865253dcf79ee7825274d6d4e5a01d",
+      "inputs": [
+        {
+          "path": "tests/corpus/fail/borrow-baseline/multi-member-witness/buk.toml",
+          "sha256": "7d64f4033fbb2cd648b616736e29b4007eb57383b1d4273ec69074e9981d04a9"
+        },
+        {
+          "path": "tests/corpus/fail/borrow-baseline/multi-member-witness/src/cells.buk",
+          "sha256": "6d3b97f40d84b7d00550fd1ac8c78a9282db6743c303526833027e31e06dbcd8"
+        },
+        {
+          "path": "tests/corpus/fail/borrow-baseline/multi-member-witness/src/main.buk",
+          "sha256": "11fa79215d0702cb64d30dcc1ae653c155865253dcf79ee7825274d6d4e5a01d"
+        }
+      ]
+    }
+  ]
+}

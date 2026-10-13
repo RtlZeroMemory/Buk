@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C28 safe child ends before the parent write. Exercise both branch conditions.
+module Main;
+func Exercise(makeChild: bool): i32
+{
+    var slot: [i32; 1] = [1];
+    var parent = slot.AsMutableSpan();
+    if makeChild
+    {
+        let child = match parent.GetMutChecked(0) { .Some(view) => view, .None => trap, };
+        child.Set(2);
+    }
+    parent[0] = 7;
+    return slot[0];
+}
+export func Main(): i32 { return Exercise(true) + Exercise(false) + 28; }

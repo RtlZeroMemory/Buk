@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C28 disjoint-field control: later child read and sibling write are independent.
+module Main;
+struct Pair { Left: [i32; 1]; Right: [i32; 1]; }
+func Exercise(makeChild: bool): i32
+{
+    var pair = Pair { Left: [1], Right: [1] };
+    if makeChild
+    {
+        let child = match pair.Left.GetMutChecked(0) { .Some(view) => view, .None => trap, };
+        pair.Right[0] = 7;
+        child.Set(2);
+        return child.Get() + pair.Right[0];
+    }
+    pair.Right[0] = 7;
+    return pair.Left[0] + pair.Right[0];
+}
+export func Main(): i32 { return Exercise(true) + Exercise(false) + 25; }

@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C28 safe candidate: the None arm has no found view. Both branches affect the oracle.
+module Main;
+func Find(change slot: [i32; 1], present: bool): Option[MutView[i32]]
+{
+    if present { return slot.GetMutChecked(0); }
+    return .None;
+}
+func GetOrInsert(change slot: [i32; 1], present: bool): MutView[i32]
+{
+    let found = Find(change slot, present);
+    match found
+    {
+        .Some(view) => { return view; },
+        .None =>
+        {
+            slot[0] = 7;
+            return match slot.GetMutChecked(0) { .Some(view) => view, .None => trap, };
+        },
+    };
+}
+func Exercise(present: bool): i32
+{
+    var slot: [i32; 1] = [1];
+    let view = GetOrInsert(change slot, present);
+    view.Set(view.Get() + 1);
+    return slot[0];
+}
+export func Main(): i32 { return Exercise(true) + Exercise(false) + 32; }

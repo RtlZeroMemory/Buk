@@ -78,6 +78,7 @@
     { "pattern": "^tests/Buk\\.Tests/PreparedStdTests\\.fs$", "filters": ["Category=PreparedStd"] },
     { "pattern": "^tests/Buk\\.Tests/QueryTests\\.fs$", "filters": ["Slice=query"] },
     { "pattern": "^tests/Buk\\.Tests/CompilerCliTests\\.fs$", "filters": ["Slice=cli"] },
+    { "pattern": "^tests/Buk\\.Tests/BorrowBaselineContractTests\\.fs$", "filters": ["Category=BorrowBaselineContract"] },
     { "pattern": "^tests/Buk\\.Tests/RequestInputTests\\.fs$", "filters": ["Category=RequestInputs"] },
     { "pattern": "^tests/Buk\\.Tests/DiagnosticSelectionTests\\.fs$", "filters": ["Category=DiagnosticSelection"] },
     { "pattern": "^tests/Buk\\.Tests/HirCallSummaryTests\\.fs$", "filters": ["Slice=semantics"] },

@@ -1,0 +1,11 @@
+module Cells;
+export view struct TestView { Value: i32; }
+export struct Cell { Value: i32; }
+export func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))]
+{
+    return TestView { Value: source.Value };
+}
+export func Reset(change source: Cell) [invalidated_by(source, reset(source))]
+{
+    source.Value = 42;
+}

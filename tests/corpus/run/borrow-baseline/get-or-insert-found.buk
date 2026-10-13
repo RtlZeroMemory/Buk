@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C28 safe terminal-found-arm spelling. The backing read observes the view write.
+module Main;
+func GetOrInsert(change slot: [i32; 1], present: bool): MutView[i32]
+{
+    if present { return match slot.GetMutChecked(0) { .Some(view) => view, .None => trap, }; }
+    slot[0] = 7;
+    return match slot.GetMutChecked(0) { .Some(view) => view, .None => trap, };
+}
+export func Main(): i32
+{
+    var slot: [i32; 1] = [1];
+    let view = GetOrInsert(change slot, true);
+    view.Set(view.Get() + 1);
+    return slot[0] + 40;
+}
