@@ -227,6 +227,72 @@ module internal MirFamilyRun =
 
         result, requestWork
 
+    /// One request like `readyWithJobs` whose cancellation token is cancelled by the
+    /// first family count of `cancelAt` (a caller-side statistic, so the cancel lands
+    /// deterministically at that canonical point of the run): the query outcome (a
+    /// cancellation included), the request's work, and every family count.
+    let readyWithJobsCancellingAt cancelAt jobs (queries: QueryExecutor) policy chain (source: string) =
+        let bound = freshBound source
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let counts = Collections.Generic.Dictionary<string, int64>()
+        let cancellation = new CancellationTokenSource()
+        queries.BeginRequest()
+
+        let work =
+            MirWork.ofExecutor
+                queries
+                cancellation.Token
+                "test"
+                (fun () -> queries.CheckWork(cancellation.Token, "mir-work", maximum))
+                (fun () -> queries.CheckWork(cancellation.Token, "verify-work", maximum))
+
+        let count name =
+            match counts.TryGetValue name with
+            | true, value -> value
+            | false, _ -> 0L
+
+        let counted =
+            { work with
+                Jobs = jobs
+                Families =
+                    { new IMirFamilies with
+                        member _.Retained = work.Families.Retained
+
+                        member _.Product<'T>
+                            (
+                                key: unit -> string,
+                                compute: unit -> 'T,
+                                fingerprint: 'T -> ContentHash,
+                                ?current: 'T -> bool
+                            ) =
+                            work.Families.Product(key, compute, fingerprint, ?current = current)
+
+                        member _.MarkTransient() = work.Families.MarkTransient()
+
+                        member _.Count name =
+                            counts[name] <- count name + 1L
+
+                            if name = cancelAt then
+                                cancellation.Cancel() } }
+
+        let result =
+            queries.Evaluate(
+                QueryKey.create ("ReadyMirCancelling:test@" + string (Guid.NewGuid())),
+                cancellation.Token,
+                (fun () ->
+                    Pipeline.lowerWithWork counted builtins hir
+                    |> Pipeline.instantiateWithWork policy counted
+                    |> Result.bind (Pipeline.specializeWithWork policy counted)
+                    |> Result.bind (Pipeline.primitiveWithWork policy counted)
+                    |> Result.bind (Pipeline.codegenReadyWithChain chain policy counted)),
+                (fun _ -> ContentHash.ofString (string (Guid.NewGuid()))),
+                QueryAccounting.Internal,
+                QueryTransience.Scope
+            )
+
+        result, queries.Statistics().RequestWork, count
+
     /// The edited program compiled on an executor that first compiled the original (reused), and
     /// on a fresh executor (clean).
     let editedTwice policy original edited =
@@ -235,6 +301,122 @@ module internal MirFamilyRun =
         let reused = compile retained policy edited
         let clean = compile (QueryExecutor(retained = true)) policy edited
         first, reused, clean
+
+// Synthetic owner-level fixture for `MirFlowVerification.applySpeculation` (RM-1/RM-2):
+// a substitution catalog and verification facts whose only live parts are the ones
+// validation touches (the shared constant budget and counters, and crossing facts
+// over synthetic type definitions); every other field is an empty or default value
+// the validation never reads.
+module internal SpeculationFixture =
+    let catalog (context: SemanticContext) builtins definitions : MirSubstitutionCatalog =
+        { Builtins = builtins
+          Constants = Map.empty
+          Context = context
+          SemanticCatalog = Unchecked.defaultof<_>
+          Normalization = Unchecked.defaultof<_>
+          Interfaces = Map.empty
+          ConstantIdentities = Collections.Generic.Dictionary<_, _>()
+          ConstantBudget = Meta.constantBudget ()
+          ConstantNormalizationRequests = 0L
+          SubstitutionRequests = 0L
+          ConstantFailures = ResizeArray<Diagnostic>()
+          Applications = Map.empty
+          ApplicationsByKey = Map.empty
+          InternMissingApplications = false
+          InternedById = Collections.Generic.Dictionary<_, _>()
+          InternedByKey = Collections.Generic.Dictionary<_, _>()
+          InternedCallablesById = Collections.Generic.Dictionary<_, _>()
+          InternedCallablesByKey = Collections.Generic.Dictionary<_, _>()
+          InternedTuplesById = Collections.Generic.Dictionary<_, _>()
+          InternedTuplesByKey = Collections.Generic.Dictionary<_, _>()
+          InternedStructuralTypes = ResizeArray<MirTypeDefinition>()
+          Constructors = Map.empty
+          FixedArrays = Map.empty
+          FixedArraysByKey = Map.empty
+          Callables = Map.empty
+          CallablesByKey = Map.empty
+          Tuples = Map.empty
+          TuplesByKey = Map.empty
+          Conformances = Unchecked.defaultof<_>
+          Definitions = definitions
+          AssociatedSlots = Map.empty
+          SymbolicAssociated = Set.empty
+          ActiveAssociated = Collections.Generic.HashSet<_>() }
+
+    let verificationFacts
+        (catalog: MirSubstitutionCatalog)
+        (crossing: MirCrossingFacts)
+        : MirFunctionVerificationFacts =
+        { Types = Unchecked.defaultof<_>
+          StructureFor = fun _ -> Unchecked.defaultof<_>
+          Calls = Unchecked.defaultof<_>
+          Dispatch =
+            { Types = Unchecked.defaultof<_>
+              Calls = Unchecked.defaultof<_>
+              Substitution = catalog
+              OpaqueTypes = Map.empty
+              InterfaceMethods = Map.empty
+              UnavailableRelations = Set.empty }
+          BoundaryTypes = Unchecked.defaultof<_>
+          Crossing = crossing
+          Cases = Map.empty
+          CompilerPrimitives = Map.empty
+          ConcurrencyPrimitives = Map.empty
+          ConcurrencySignatures = Map.empty
+          OpaqueInterfaces = Map.empty
+          GenericParameterTypes = Set.empty
+          ConstantParametersByBody = Map.empty
+          UnresolvedSnapshotTypes = Set.empty
+          StorageReachableTypes = Set.empty
+          ExecutionByFunction = Map.empty
+          ProtectedOwnersByFunction = Map.empty
+          Retirement = Unchecked.defaultof<_>
+          ExactCleanupOwners = Set.empty
+          AllocatorConstrainedTypes = Set.empty
+          TypeTemplates = Map.empty
+          ImportedFunctionIds = Set.empty
+          ImportedFunctionTemplateIds = Set.empty
+          ImportedOpaqueBodyIds = Set.empty
+          OpaqueAccessRows = Map.empty
+          FieldProjectionFunctionIds = Map.empty
+          OpaqueOwnerRows = Map.empty
+          OpaqueOwnedTypes = Set.empty
+          SealedTypes = Set.empty
+          SealedOwnedTypes = Set.empty
+          ProvenanceTypeApplications = Map.empty
+          ExactConversionFunctions = Set.empty
+          BoundaryLoans = lazy Unchecked.defaultof<_>
+          BorrowReads = MirReadLog() }
+
+    let speculation receipt roots wrote : MirVerificationSpeculation =
+        { Result = Ok()
+          Charges = []
+          Receipt = receipt
+          ConstantFailures = []
+          SubstitutionRequests = 5L
+          ConstantNormalizationRequests = 7L
+          CrossingQueries = int64 (List.length roots)
+          CrossingRoots = roots
+          ContractReads = []
+          BodyReads = []
+          WroteCatalogs = wrote }
+
+    let definition typeId kind fields : MirTypeDefinition =
+        { TypeId = typeId
+          Name = "chain"
+          Kind = kind
+          Representation = None
+          Sealed = false
+          InlineOpaque = false
+          ModuleOwned = false
+          MoveOnlyRoot = false
+          MustDropRoot = false
+          NoSendRoot = false
+          NoSuspendRoot = false
+          EmptyCaseUpdateEligible = false
+          Fields = fields
+          Cases = []
+          FiniteScalar = None }
 
 [<Trait("Slice", "mir")>]
 type MirLoweredIdentityProductTests() =
@@ -1188,6 +1370,222 @@ entry = \"src/main.buk\"
             | other -> Assert.Fail($"expected a capacity crossing at jobs {jobs}, got {other}")
 
             Assert.Equal(expectedWork, work)
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a crossing node ceiling crossed by validation replay discards to the serial raise``() =
+        // RM-1 (REVMIR-r1): no source program reaches the crossing ceilings inside MIR
+        // verification, so this pins the owner directly. The shared crossing facts
+        // already hold one long payload chain; the speculative outcome's recorded root
+        // heads a second chain that crosses the node ceiling only against that shared
+        // cumulative state (a fresh state answers it). Validation must discard -
+        // return false, spend no receipt, advance no counter - instead of raising
+        // here, where none of the function's charges have replayed; the serial query
+        // of the same root then raises the serial BND001, and the first chain's
+        // memoized answer is unchanged.
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let chain baseId count =
+            [ for index in 0 .. count - 1 ->
+                  let typeId = TypeId.create (baseId + index)
+
+                  let next =
+                      if index + 1 < count then
+                          TypeId.create (baseId + index + 1)
+                      else
+                          builtins.Bool
+
+                  typeId, SpeculationFixture.definition typeId (MirBox next) [] ]
+
+        let definitions = chain 100000 16000 @ chain 200000 1000 |> Map.ofList
+        let rootA = TypeId.create 100000
+        let rootB = TypeId.create 200000
+        let catalog = SpeculationFixture.catalog context builtins definitions
+        let shared = MirFacts.createCrossingFacts builtins definitions Map.empty
+        let expectedA = MirFacts.queryCrossingFacts shared rootA
+
+        let fresh = MirFacts.createCrossingFacts builtins definitions Map.empty
+        let expectedB = MirFacts.queryCrossingFacts fresh rootB
+        Assert.Equal<Set<CrossingFact>>(expectedA, expectedB)
+
+        let taskBudget = Meta.constantBudget ()
+        let _, receipt = Meta.captureConstantWork taskBudget (fun () -> ())
+        let speculation = SpeculationFixture.speculation receipt [ rootB, expectedB ] false
+        let facts = SpeculationFixture.verificationFacts catalog shared
+
+        Assert.False(MirFlowVerification.applySpeculation (MirWork.unmetered ignore ignore) facts speculation)
+        Assert.Equal(65536, catalog.ConstantBudget.Remaining)
+        Assert.Equal(0L, catalog.SubstitutionRequests)
+        Assert.Equal(0L, catalog.ConstantNormalizationRequests)
+
+        let error =
+            Assert.Throws<InvalidOperationException>(fun () -> MirFacts.queryCrossingFacts shared rootB |> ignore)
+
+        Assert.Contains("node budget", error.Message)
+        Assert.Equal<Set<CrossingFact>>(expectedA, MirFacts.queryCrossingFacts shared rootA)
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a crossing edge ceiling crossed by validation replay discards to the serial raise``() =
+        // RM-1, the edge ceiling: aggregate chains whose member edges cross the edge
+        // ceiling only against the shared cumulative state. Same disposition as the
+        // node ceiling: discard at validation, the serial query raises BND001, and
+        // the committed chain's answer is unchanged.
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+        let leaves = [ for index in 0..8 -> TypeId.create (300000 + index) ]
+
+        let field index typeId : MirFieldDefinition =
+            { FieldId = FieldId.create (index + 1)
+              Name = "field"
+              Type = typeId }
+
+        let aggregates baseId count =
+            [ for index in 0 .. count - 1 ->
+                  let typeId = TypeId.create (baseId + index)
+
+                  let next =
+                      if index + 1 < count then
+                          TypeId.create (baseId + index + 1)
+                      else
+                          leaves.Head
+
+                  let fields = (next :: leaves) |> List.mapi field
+                  typeId, SpeculationFixture.definition typeId MirStruct fields ]
+
+        let definitions =
+            [ for leaf in leaves -> leaf, SpeculationFixture.definition leaf MirStruct [] ]
+            @ aggregates 310000 6000
+            @ aggregates 320000 1000
+            |> Map.ofList
+
+        let rootA = TypeId.create 310000
+        let rootB = TypeId.create 320000
+        let catalog = SpeculationFixture.catalog context builtins definitions
+        let shared = MirFacts.createCrossingFacts builtins definitions Map.empty
+        let expectedA = MirFacts.queryCrossingFacts shared rootA
+
+        let fresh = MirFacts.createCrossingFacts builtins definitions Map.empty
+        let expectedB = MirFacts.queryCrossingFacts fresh rootB
+        Assert.Equal<Set<CrossingFact>>(expectedA, expectedB)
+
+        let taskBudget = Meta.constantBudget ()
+        let _, receipt = Meta.captureConstantWork taskBudget (fun () -> ())
+        let speculation = SpeculationFixture.speculation receipt [ rootB, expectedB ] false
+        let facts = SpeculationFixture.verificationFacts catalog shared
+
+        Assert.False(MirFlowVerification.applySpeculation (MirWork.unmetered ignore ignore) facts speculation)
+        Assert.Equal(65536, catalog.ConstantBudget.Remaining)
+        Assert.Equal(0L, catalog.SubstitutionRequests)
+        Assert.Equal(0L, catalog.ConstantNormalizationRequests)
+
+        let error =
+            Assert.Throws<InvalidOperationException>(fun () -> MirFacts.queryCrossingFacts shared rootB |> ignore)
+
+        Assert.Contains("edge budget", error.Message)
+        Assert.Equal<Set<CrossingFact>>(expectedA, MirFacts.queryCrossingFacts shared rootA)
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a wrote speculative verification outcome is discarded whole``() =
+        // RM-2 (REVMIR-r1): the fork-write discard at its owner. The same synthetic
+        // outcome - current receipt, matching crossing root - is accepted when it
+        // wrote nothing (the receipt spends through the serial budget and the shared
+        // counters advance by its deltas) and discarded whole when it wrote its
+        // catalog forks (nothing spent, nothing advanced): consuming a wrote outcome
+        // would publish fork-side identities the serial schedule never allocated, so
+        // dropping the wrote check fails this fact. No compiled fixture writes a fork
+        // (the binder closes its applications and ordinary verification substitutes
+        // hit-only; nine candidate programs probed by MUSE-MIR-g6 all read
+        // speculative-discarded = 0), so the row is unit-level at the validation owner.
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+        let root = TypeId.create 100000
+
+        let definitions =
+            Map.ofList [ root, SpeculationFixture.definition root (MirBox builtins.Bool) [] ]
+
+        let run wrote =
+            let catalog = SpeculationFixture.catalog context builtins definitions
+            let crossing = MirFacts.createCrossingFacts builtins definitions Map.empty
+
+            let expected =
+                MirFacts.queryCrossingFacts (MirFacts.createCrossingFacts builtins definitions Map.empty) root
+
+            let taskBudget = Meta.constantBudget ()
+
+            let _, receipt =
+                Meta.captureConstantWork taskBudget (fun () ->
+                    for _ in 1..3 do
+                        Meta.visitConstantWork taskBudget)
+
+            let speculation = SpeculationFixture.speculation receipt [ root, expected ] wrote
+            let facts = SpeculationFixture.verificationFacts catalog crossing
+
+            MirFlowVerification.applySpeculation (MirWork.unmetered ignore ignore) facts speculation, catalog
+
+        let accepted, catalog = run false
+        Assert.True(accepted)
+        Assert.Equal(65536 - 3, catalog.ConstantBudget.Remaining)
+        Assert.Equal(5L, catalog.SubstitutionRequests)
+        Assert.Equal(7L, catalog.ConstantNormalizationRequests)
+
+        let accepted, catalog = run true
+        Assert.False(accepted)
+        Assert.Equal(65536, catalog.ConstantBudget.Remaining)
+        Assert.Equal(0L, catalog.SubstitutionRequests)
+        Assert.Equal(0L, catalog.ConstantNormalizationRequests)
+        Assert.Empty(catalog.ConstantFailures)
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``cancellation inside a dispatched verification wave surfaces as the request cancellation``() =
+        // RM-2 (REVMIR-r1): cancellation through a dispatched verification wave, not
+        // only the MirWork transport. The token cancels at the first consumed
+        // speculative verification outcome (a caller-side count, so the point is
+        // deterministic): the wave was dispatched and one outcome merged before the
+        // request surfaces Cancelled - never a diagnostic, a capacity or a partial
+        // body. At jobs 1 the count never fires and the same cancelling harness
+        // completes with the baseline body.
+        let source =
+            "module Main; func Keep[T](take value: T): T { let kept = value; return kept; } func Leaf(text: StringView): StringView { return text; } func LeafAgain(text: StringView): StringView { return Leaf(text); } func Plain(value: i32): i32 { return value * 2; } func PlainAgain(value: i32): i32 { return Plain(value) + 1; } export func Main(): i32 { let text = LeafAgain(\"abc\"); _ = text; return Keep(41) + PlainAgain(0) + Keep(1); }"
+
+        let result, _, count =
+            MirFamilyRun.readyWithJobsCancellingAt
+                "functions-verified-speculative"
+                8
+                (QueryExecutor())
+                Production
+                MirPhaseChain.ready
+                source
+
+        Assert.True(
+            count "functions-verified-speculative" >= 1L,
+            "the cancel point was never reached: no speculative outcome merged"
+        )
+
+        match result with
+        | Error Cancelled -> ()
+        | other -> Assert.Fail($"expected the cancelled wave to surface Cancelled, got {other}")
+
+        let serial, _, serialCount =
+            MirFamilyRun.readyWithJobsCancellingAt
+                "functions-verified-speculative"
+                1
+                (QueryExecutor())
+                Production
+                MirPhaseChain.ready
+                source
+
+        Assert.Equal(0L, serialCount "functions-verified-speculative")
+
+        let expectedBody =
+            match serial with
+            | Ok body -> Pipeline.value body
+            | Error failure -> failwithf "expected the serial run to complete, got %A" failure
+
+        let freshBody, _, _ =
+            MirFamilyRun.readyWithJobs 1 (QueryExecutor()) Production MirPhaseChain.ready source
+
+        Assert.Equal<UncheckedMir>(expectedBody, Pipeline.value (Helpers.get freshBody))
+
 
     [<Fact; Trait("Category", "MirFamily")>]
     member _.``a request executor keys no family product and matches the retained route``() =
