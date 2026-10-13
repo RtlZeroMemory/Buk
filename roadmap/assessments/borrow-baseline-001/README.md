@@ -167,3 +167,12 @@ the exact commands, identities, public TRX and counts. It validates portable
 manifest consumption and raw-fact/count/closure boundaries, with no new native25
 replay or harness selftests. The retained native9ok/16failed and missing Join(a)
 owner facts remain unchanged; check of this preservation checkpoint is next.
+
+L6c check passed all gates at `a2e080edcea10577e4cd07a8049df6009217cd50`,
+tree `4a4017a89621c0bde276ee74f644cce47174fe06`:33/33 architecture tests,
+zero skipped and ten current locks, with identical source/image metadata before
+and after. The separate L6c packet retains check evidence and exact counted
+TRX. All heavy processes ended and L6c is released. This member is provisional
+READY and frozen for INT integration. The native replay remains failed/open;
+Join(a) producer/publication/every-failure-path facts, post-performance baseline,
+independent Tier C reviews and S3 remain outstanding programme work.

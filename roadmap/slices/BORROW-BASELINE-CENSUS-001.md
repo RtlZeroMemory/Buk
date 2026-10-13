@@ -107,6 +107,13 @@ counted public TRX and exact commands. This proves the portable consumer repair;
 the actual historical native25/9/16 remains failed/open and was not rerun.
 Check of the preserved candidate remains pending under L6c.
 
+L6c check subsequently passed33/33 plus ten current locks at
+`a2e080ed`/tree `4a4017a8`, with stable before/after execution identities.
+The lease is released and the member is provisional READY/frozen for INT.
+This disposition covers the census/policy/portable evidence consumer mechanism;
+all failed native replays, open census obligations and Join(a) fact gaps remain
+retained, without semantic adjudication or final qualification clearance.
+
 The provisional checkpoint requires compiled focused tests and `check` under
 coordinator host leases. Final re-anchoring, merged observations/counts,
 independent reviews, S3 and publication belong to post-performance integration.

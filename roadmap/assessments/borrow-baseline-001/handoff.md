@@ -280,5 +280,35 @@ actual counts, commands and metadata. Unchanged native25/harness tests were not
 repeated. All old execution identities and raw failed counts stay immutable;
 check of the preservation checkpoint is next, lease still held.
 
+Final L6c disposition: check passed all gates at
+`a2e080edcea10577e4cd07a8049df6009217cd50`, tree
+`4a4017a89621c0bde276ee74f644cce47174fe06`, with33/33 architecture tests,
+zero skipped and ten current locks. Its source/compiler/assembly/matrix driver
+metadata was identical before/after; public check TRX SHA is
+`825f4438531f3d89b07876df6144bb9501ac30d85a47ea5024b3e6f1b62d2747`.
+All heavy processes ended; L6c is RELEASED. The final preservation candidate
+never rewrites the focused91fff689 or checka2e080ed execution tuples.
+CENSUS is provisional READY and frozen; the exact final commit/tree/identity
+triple is reported to the coordinator in the READY event.
+
+Reviewer entry points: `census-contract.md`, `census.json` and this matrix;
+`BorrowBaselineLedgerTests.fs` for live reconciliation/raw-case closure;
+`BorrowBaselineReplayTests.fs` for authentic collection consumption;
+`tools/borrow-matrix.ps1` for the sole header/classifier/metadata owner; and
+`tools/harness-state.ps1` for retained-run parsing versus strict publication
+admission. The last surface requires dedicated Tier C scrutiny at integration.
+`manifest-retention.json` and the authentic -text copy supply byte provenance;
+`replay-l6c-results.json` retains the17-row focus and33-row check. Earlier L3,
+L6 and L6b packets retain their own distinct passing and failed attempts;
+no combined passing batch or replacement historical image is claimed.
+
+Native25/9/16 remains failed/open (7WC,7ICE,1FR,1WD). Join(a) stays suspected:
+actual producer summaries, exported publication and every-failure-path facts
+are still missing, owned by FunctionSummaries.analyzeParameter,
+OwnershipObligations.resolveTakeFailureDispositions, HIR/MIR call contracts
+and ProjectionContracts/Encoding under the fallible-Take contract. The p-let
+SEM149+SEM174 versus historical SEM174-only oracle debt remains unadjudicated.
+No original source/header/class/count/identity is changed by this handoff.
+
 Post-performance integration still owns authoritative reconciliation, final
 `test -Affected`, Tier C independent reviews, S3 and the final candidate.

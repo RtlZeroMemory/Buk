@@ -204,7 +204,80 @@
     "tree": "90543955c19baebacf952841b2bfc098fcd51daa"
   },
   "check": {
-    "status": "pending under L6c lease"
+    "status": "passed",
+    "command": "pwsh ./tools/buk.ps1 check",
+    "exitCode": 0,
+    "sourceCommit": "a2e080edcea10577e4cd07a8049df6009217cd50",
+    "tree": "4a4017a89621c0bde276ee74f644cce47174fe06",
+    "before": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/before.json",
+    "after": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/after.json",
+    "identityBefore": {
+      "sourceCommit": "a2e080edcea10577e4cd07a8049df6009217cd50",
+      "tree": "4a4017a89621c0bde276ee74f644cce47174fe06",
+      "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+      "assemblySha256": "ba731c269281170b69610b32dfca0d8af9da844a4969dc8674527625ca599e24",
+      "matrixRunnerSha256": "b4784a0d01e5a1ead63609d172b9228bf1d7ab424acb470263a0034bb73abe3a",
+      "verificationSetting": null,
+      "verificationPolicy": "production",
+      "route": "harness-check",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "e53a04cbc1acd95d5b099fc3dceea9e7ecb4324244423920b0fb8db194d23490"
+      }
+    },
+    "identityAfter": {
+      "sourceCommit": "a2e080edcea10577e4cd07a8049df6009217cd50",
+      "tree": "4a4017a89621c0bde276ee74f644cce47174fe06",
+      "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+      "assemblySha256": "ba731c269281170b69610b32dfca0d8af9da844a4969dc8674527625ca599e24",
+      "matrixRunnerSha256": "b4784a0d01e5a1ead63609d172b9228bf1d7ab424acb470263a0034bb73abe3a",
+      "verificationSetting": null,
+      "verificationPolicy": "production",
+      "route": "harness-check",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "e53a04cbc1acd95d5b099fc3dceea9e7ecb4324244423920b0fb8db194d23490"
+      }
+    },
+    "resultCounts": {
+      "attempted": 33,
+      "passed": 33,
+      "failed": 0,
+      "skipped": 0
+    },
+    "locks": 10,
+    "counts": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/counts.json",
+    "evidencePath": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/check.trx",
+    "evidenceSha256": "825f4438531f3d89b07876df6144bb9501ac30d85a47ea5024b3e6f1b62d2747",
+    "log": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/check.log",
+    "artifacts": [
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/after.json",
+        "sha256": "4ceb1faf7d6b46a5119fd9dcc256a7e05c41a1d83adf40eb671eb54eb59c1ca2",
+        "bytes": 2874
+      },
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/before.json",
+        "sha256": "4ceb1faf7d6b46a5119fd9dcc256a7e05c41a1d83adf40eb671eb54eb59c1ca2",
+        "bytes": 2874
+      },
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/check.log",
+        "sha256": "2d79931d59ce622d163bb7f51559df281d3038d84be96898f8b598c45bf91e3b",
+        "bytes": 2807
+      },
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/check.trx",
+        "sha256": "825f4438531f3d89b07876df6144bb9501ac30d85a47ea5024b3e6f1b62d2747",
+        "bytes": 50911
+      },
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6c/check/counts.json",
+        "sha256": "6ebfed6e4f39a9bb05b3d86df4374460edc7c44aafc5b40d7c11ce5e46ff49f3",
+        "bytes": 4601
+      }
+    ],
+    "noFocusRepeat": true
   },
   "qualification": "Provisional member portability/consumer evidence only; Join(a) remains suspected with missing producer/publication/every-failure-path facts. No final baseline, independent review, S3 or publication clearance.",
   "metadataCommands": [
@@ -212,6 +285,10 @@
     "pwsh ./tools/borrow-matrix.ps1 census -Path tools/borrow-matrix.ps1 -CaptureExecutionIdentity -Output .buk/census-l6c-91ff/build-before.json",
     "pwsh ./tools/borrow-matrix.ps1 census -Path tools/borrow-matrix.ps1 -CaptureExecutionIdentity -Output .buk/census-l6c-91ff/build-after.json",
     "pwsh ./tools/borrow-matrix.ps1 census -Path tools/borrow-matrix.ps1 -CaptureExecutionIdentity -Output .buk/census-l6c-91ff/focus-before.json",
-    "pwsh ./tools/borrow-matrix.ps1 census -Path tools/borrow-matrix.ps1 -CaptureExecutionIdentity -Output .buk/census-l6c-91ff/focus-after.json"
-  ]
+    "pwsh ./tools/borrow-matrix.ps1 census -Path tools/borrow-matrix.ps1 -CaptureExecutionIdentity -Output .buk/census-l6c-91ff/focus-after.json",
+    "pwsh ./tools/borrow-matrix.ps1 census -Path tools/borrow-matrix.ps1 -CaptureExecutionIdentity -Output .buk/census-l6c-91ff/check-before.json",
+    "pwsh ./tools/borrow-matrix.ps1 census -Path tools/borrow-matrix.ps1 -CaptureExecutionIdentity -Output .buk/census-l6c-91ff/check-after.json"
+  ],
+  "release": "L6c RELEASED after every owned format/build/test/check process ended; all authentic before/after and raw bytes retained. Later candidate preservation commits never repin executed sources.",
+  "memberDisposition": "provisional READY for INT integration; frozen after final preservation checkpoint. Independent failed native replay/open obligations and Join(a) oracle/owner-fact gaps remain; final baseline/reviews/S3 await post-performance integration."
 }
