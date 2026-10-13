@@ -97,3 +97,17 @@ fixtures and guarded check require new root GO. The [exact original generated
 I4 packet](evidence/i4/i4-first-results-generated-05af9f9a.json) supplies portable
 bytes; [provenance](i4-packet-retention.json) records the original top-level
 normalization without changing that path/history or any19 raw artifact.
+
+[I4b actual results](i4b-results.json) now retain format/build PASS, first
+integrated focus58/58, compiler-free harness PASS (five wrapper selections,
+28 N5 cell projections,71 architecture rejection cases and one Administrator
+fixture skip), and guarded check33/33 with ten current locks on04a69c42/tree0bf75f6a.
+Current IL/test/source/input boundaries stayed stable. The existing test command
+prepared a new selected CLI bundle before dotnet test; its old/new tuple is
+retained separately. Whole post-preparation CLI/harness/check boundaries stayed
+stable. No global-oldCLI stability or CLI report telemetry is claimed.
+[Fifty-three authentic files](i4b-artifact-manifest.json) include both whole TRX,
+two full request reports, three query/construction/work snapshots and retained
+input packages. I4b is RELEASED. The [fourth original source-only consultation](evidence/i4b/measurements-source-04a69c42-delta-consultation-original.md)
+is also copied verbatim; actual-result reconciliation by the same reviewer and
+all post-PERF numerical/final review/S3 obligations remain pending.

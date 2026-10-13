@@ -1,0 +1,529 @@
+{
+  "phase": "authentic I4b public retention after RELEASE",
+  "sourceCommit": "04a69c42989b53fb5f4c82f5e723fa85f53bba7f",
+  "tree": "0bf75f6a7eb55440f4032a3e2e75614d356cf6cf",
+  "artifacts": [
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\after-check.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/after-check.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "1968dd33853d8ee5c591455f782af5cf9bf282038b7d9671ca5c98870b1f8873",
+      "bytes": 129186,
+      "rawBlob": "076c27ad4c1b08196c30e2badeb7807358be5989"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\after-focus.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/after-focus.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "1968dd33853d8ee5c591455f782af5cf9bf282038b7d9671ca5c98870b1f8873",
+      "bytes": 129186,
+      "rawBlob": "076c27ad4c1b08196c30e2badeb7807358be5989"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\after-harness.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/after-harness.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "1968dd33853d8ee5c591455f782af5cf9bf282038b7d9671ca5c98870b1f8873",
+      "bytes": 129186,
+      "rawBlob": "076c27ad4c1b08196c30e2badeb7807358be5989"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\automatic-test-preparation-observed.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/automatic-test-preparation-observed.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "1968dd33853d8ee5c591455f782af5cf9bf282038b7d9671ca5c98870b1f8873",
+      "bytes": 129186,
+      "rawBlob": "076c27ad4c1b08196c30e2badeb7807358be5989"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\before-check.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/before-check.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "1968dd33853d8ee5c591455f782af5cf9bf282038b7d9671ca5c98870b1f8873",
+      "bytes": 129186,
+      "rawBlob": "076c27ad4c1b08196c30e2badeb7807358be5989"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\before-harness.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/before-harness.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "1968dd33853d8ee5c591455f782af5cf9bf282038b7d9671ca5c98870b1f8873",
+      "bytes": 129186,
+      "rawBlob": "076c27ad4c1b08196c30e2badeb7807358be5989"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/before.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "7714b02f7153b4663556da2f4ed3f5b1676fe267aadd0e8f21e30e0ec2b338fa",
+      "bytes": 128720,
+      "rawBlob": "4f8101794d8d0f08123da763e7ebcca893ab1dbc"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\build-exit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/build-exit.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "774e882835f1d7bfea4ca376eb3b0b3cc040b39d4aa45dbdcf07839d605e79ab",
+      "bytes": 70,
+      "rawBlob": "6709f84b2a5b531c80b05cb79510300f87cd3672"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\build-source-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/build-source-before.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "4757e23f2a67d0d689554795c73389ce6b86a419c18d2f2c5d7ebbdf8e92474a",
+      "bytes": 437,
+      "rawBlob": "bdba03d26f7cdb2f2c7b14a083774a41f4984b39"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\build.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/build.log",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "2f53979c9fdd83d4db3b27b6def9aa035accbf0fc44ce7c7b9a2a3933b882c5f",
+      "bytes": 2057,
+      "rawBlob": "42872b32a8278eafff46aa9d38d4281cee2d612e"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\capture-identity.ps1",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/capture-identity.ps1",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "d48b064f52930ba0891e47eae6a4d64c198ef3b55a1dacca74ad01c2a707e241",
+      "bytes": 6337,
+      "rawBlob": "3cf8030cd4f3039f4586bbbc46cffa2e97248eff"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\census-paths.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/census-paths.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "7155fea61e656e3a1da214b5d70f2d4033cb693f7ee22b6cff6cd508dce59344",
+      "bytes": 14154,
+      "rawBlob": "333c8e183b7af671f828789140e5779f789a62cd"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\census-selection.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/census-selection.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "ced8d96a1b7b3ab96402a9ce377a6ed6816139d4b1d064708a41317560f5edd8",
+      "bytes": 842,
+      "rawBlob": "8577b09f5c886e40eedb456f95b17b3b7f8e6f01"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\check-counts.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/check-counts.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "b40729554b86dbf7b71d1734c576d537924b239e3c47dacd63919c1d477be66a",
+      "bytes": 4951,
+      "rawBlob": "3832b29e35c22d37d8ddb122dcf531a2732084b4"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\check-exit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/check-exit.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "c1680a34528c5edfdfa6e35094b1a224b884758f812c86c75fb9cb154674b8c5",
+      "bytes": 70,
+      "rawBlob": "1ecd9a2a14d6b9fa08d41bfddfc4fbded4677f0d"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\check-stability.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/check-stability.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "92dde04c265114fa37339b612ed89d14c366c2539ddf6e8b0f1b5ca30c4de269",
+      "bytes": 139,
+      "rawBlob": "9dab151e11bf07a2ef0e25a112413cb4d29d158d"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\check.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/check.log",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "1374a2cf3cecbff41d60774616f7202ed66cc6e209333ca7da7b06179aea3d18",
+      "bytes": 2867,
+      "rawBlob": "7b48971b96d74f4b43430c398c4e64e2fecf4181"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\focus-counts.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/focus-counts.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "2e0b1b7dd929edb343e2e374d0816177425f581a66021f0bada6c43be25c355d",
+      "bytes": 9066,
+      "rawBlob": "9c24bdcc3d69e93ad0864a1cf62f1fbd156ddc32"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\focus-exit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/focus-exit.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "6fd42d63ce67a46df7754d8733f5fd4c81f77ddd1ab6da89ba018d0d87a1eebc",
+      "bytes": 70,
+      "rawBlob": "07ead9f3373643705097819ce5afc6216bf16f4e"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\focus-stability.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/focus-stability.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "571ce2d7fe41f1fdf691b3226caf085ba15c20408c048c2742f21260330b0ae0",
+      "bytes": 1532,
+      "rawBlob": "77a329a4f535af6809eab7948ee7385ca722ebe3"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\focus.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/focus.log",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "5832212a619fede201ef3c2ed8c43b4b4fdc3f2979f3aa979d0fbcb95d7f6e8f",
+      "bytes": 1351,
+      "rawBlob": "b935b4ee0159ca0a6f06b2b470e721b89a9127ed"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\format-exit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/format-exit.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "1c62e1f29260064cdca28f07ee521aa5e05e729b3ce43a97a9cae91b2adb2165",
+      "bytes": 70,
+      "rawBlob": "ddb8f5dce3b50d3d99d0ba858c293db9b6cb0d47"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\format-source-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/format-source-before.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "a2cb12ab7b65a79ebf71f418884d7cbc2a1085ca11278f66ea51ff66d7a176aa",
+      "bytes": 438,
+      "rawBlob": "26866a74bf82104b2d9fbb50dd64cd12c4f2e9f9"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\format.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/format.log",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "91af34df679ff3785158b0de68f46e05d531c9f84bdbeedb5071e7676914cf5c",
+      "bytes": 682,
+      "rawBlob": "affc3a0ef7f1b856ec9c5b726d0f0a918d494234"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\harness-exit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/harness-exit.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "d034ade26f547201c1f147edb5c60a5e8d3e3f7cc6add27eb7b108847f7b3804",
+      "bytes": 70,
+      "rawBlob": "14b81f03abb5a56034d874a38314c6c001b2fba2"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\harness-stability.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/harness-stability.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "df4a8941195535e0109d9ff62040e00250a3ebd202e262df75b12e17caec696b",
+      "bytes": 109,
+      "rawBlob": "804df53bc6d932710a4f5bb278649eb498e55efe"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\harness.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/harness.log",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "01ff65365d5247eb9dd8efd976d451621257c9aba7c2f728cda1168cd755d68e",
+      "bytes": 45130,
+      "rawBlob": "05e6dc7efb7c8531266ecd427c111d511642cef2"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\inputs-after-check.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/inputs-after-check.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "906b341d6896ac8a518c819b2ac14c56ce9b6cd0ea7ce0bca063af646a0a2a7c",
+      "bytes": 2356192,
+      "rawBlob": "06b82b524a6811b389c8618f6644cf9d18019e57"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\inputs-after-focus.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/inputs-after-focus.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "906b341d6896ac8a518c819b2ac14c56ce9b6cd0ea7ce0bca063af646a0a2a7c",
+      "bytes": 2356192,
+      "rawBlob": "06b82b524a6811b389c8618f6644cf9d18019e57"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\inputs-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/inputs-before.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "906b341d6896ac8a518c819b2ac14c56ce9b6cd0ea7ce0bca063af646a0a2a7c",
+      "bytes": 2356192,
+      "rawBlob": "06b82b524a6811b389c8618f6644cf9d18019e57"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\metadata-after-check.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/metadata-after-check.log",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "rawBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\metadata-after-focus.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/metadata-after-focus.log",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "rawBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\metadata-before.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/metadata-before.log",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "rawBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\release-processes.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/release-processes.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "f6a13c6a661b56d025d82bc82c800f2c579a705395936410c519b45ff3ef6d8c",
+      "bytes": 107,
+      "rawBlob": "71dde6cf280443d4a373a3326b0ea37c225b391a"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\release.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/release.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "d9dd5f1b7412e018e96223074b5714ea270fb8c89a1886cb4b56ffd8743b6a4b",
+      "bytes": 1128,
+      "rawBlob": "54310b32941016aa64d2b1ee12e421913abad3da"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\report-artifact-manifest.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/report-artifact-manifest.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "69721c1fe87b6e2091c43b9dd9e86bd2c2b79d562b672ec33f95bf56d53bf6aa",
+      "bytes": 4085,
+      "rawBlob": "04632a97ddff02f52d56c4a29db4ac976333c01c"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\test-artifact-roots-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/test-artifact-roots-before.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "b2332924bbb8fde1f75963dde13ef86e3c0acfa942376dde2fe12c2adbbd5e8d",
+      "bytes": 80987,
+      "rawBlob": "f265d2f1a12dc822f91faec52a0c69a3e7e0fb46"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\i4b\\trx-paths-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/trx-paths-before.json",
+      "kind": "whole authored boundary/log/metadata capture",
+      "sha256": "ac311e33ad151927586258a554800461433cf2f1cabddcbbe709dfbd50226eaa",
+      "bytes": 804,
+      "rawBlob": "fd919db64666b17f7303e532141433b19ab109e2"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-results\\759e1e155b684ad5a56fe554119bea62\\k3nig_NULLPTRXDE_2026-10-14_01_04_44_net10.0.trx",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/focus.trx",
+      "kind": "whole authentic58-row TRX",
+      "sha256": "3dfacde2360a60a436ee926f228b1a7e71c0390dcc0c42577b5889de483d9a03",
+      "bytes": 90368,
+      "rawBlob": "eb4b5553a0c86d872e7053a938d25dd5c142c771"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-results\\ce84bb72e0a44b7097a169e3bd380750\\k3nig_NULLPTRXDE_2026-10-14_01_14_52_net10.0.trx",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/check.trx",
+      "kind": "whole authentic33-row architecture TRX",
+      "sha256": "95ea1b84e7126927571b14ee0cf2e8cafc8576f68f9001c1dd53cde84ab7eee5",
+      "bytes": 51241,
+      "rawBlob": "e5d5d30d8f15e43af3fa2c3ac9c8a181df3d0eca"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\compiler\\ready-to-run.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/selected-cli-catalogue-after.json",
+      "kind": "actual final post-preparation selected CLI catalogue",
+      "sha256": "bd4535a4d158352d569197793a39ce37f819673429173449952625859b016be5",
+      "bytes": 12623,
+      "rawBlob": "7d81c3f25eb5d5f0a5c2a7660df8f2b006b86c6d"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-30d781219f2247f3be59f56a0ccfdbb1\\buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-30d781219f2247f3be59f56a0ccfdbb1/buk.toml.snapshot",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "0b7d6647dfd7d80d2871d7741fdf75bbc6e3ca436522d7c5c832ba757bced8aa",
+      "bytes": 80,
+      "rawBlob": "10733c9bc550efaf615b7ca1acf7b70dbc752c2f"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-30d781219f2247f3be59f56a0ccfdbb1\\src\\main.buk",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-30d781219f2247f3be59f56a0ccfdbb1/src/main.buk",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472",
+      "bytes": 479,
+      "rawBlob": "7eba7e6fe49d237170cd6684b15b4f142e3a40e0"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-30d781219f2247f3be59f56a0ccfdbb1\\summary-requests.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-30d781219f2247f3be59f56a0ccfdbb1/summary-requests.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "106f06d4b85013d9338940b45c7584d838d21b005759b084dc8c179e4237532b",
+      "bytes": 123044,
+      "rawBlob": "0de9a79456bf926065df009cd94a749077afc092"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/buk.toml.snapshot",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "0b7d6647dfd7d80d2871d7741fdf75bbc6e3ca436522d7c5c832ba757bced8aa",
+      "bytes": 80,
+      "rawBlob": "10733c9bc550efaf615b7ca1acf7b70dbc752c2f"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\src\\main.buk",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/src/main.buk",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472",
+      "bytes": 479,
+      "rawBlob": "7eba7e6fe49d237170cd6684b15b4f142e3a40e0"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\summary-generic-construction.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/summary-generic-construction.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "afab29b9dfc06af59838ea8cecc5c8cb99a8767130a7b92e66bfaed7a201feb5",
+      "bytes": 12186,
+      "rawBlob": "e22afed4d2bacb90344a559e50a2973cf070db41"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\summary-generic-hit-instantiation-compute.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/summary-generic-hit-instantiation-compute.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "4f985a378a2e2827c2f48775a3cbb607032476b0c3cd32fc2e3735c9d221d5b2",
+      "bytes": 15738,
+      "rawBlob": "38337f3589dc067fee6537f59001af96331e553a"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\summary-instantiation-hit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/summary-instantiation-hit.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "54dc1d5c87fd3c8d31697434d04fa06b7755d6b82d5ded2180c746c7ed9a92e0",
+      "bytes": 14900,
+      "rawBlob": "eaad195b4cfc6be03480de8be0de5e53dd0b2ac2"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-e16558505c07486a9309a72e01b9b44a\\buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-e16558505c07486a9309a72e01b9b44a/buk.toml.snapshot",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "0b7d6647dfd7d80d2871d7741fdf75bbc6e3ca436522d7c5c832ba757bced8aa",
+      "bytes": 80,
+      "rawBlob": "10733c9bc550efaf615b7ca1acf7b70dbc752c2f"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-e16558505c07486a9309a72e01b9b44a\\src\\main.buk",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-e16558505c07486a9309a72e01b9b44a/src/main.buk",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "44d6f68239c6541bab32a140f4f52b5ba62e2303f7618642c76d097a331f34e8",
+      "bytes": 459,
+      "rawBlob": "d0c5805b12f625019dd07c014c46adb8e622cb44"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-e16558505c07486a9309a72e01b9b44a\\summary-requests.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-e16558505c07486a9309a72e01b9b44a/summary-requests.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "e421218b03b79ccb625783689d1efd358220631d9cac3525602453c93267933d",
+      "bytes": 123353,
+      "rawBlob": "51fa533f5eef4489cb0dc6fef00ee03ed77e505a"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk\\.buk\\orchestration\\2026-10-13\\borrow-baseline-001\\execution\\measurements-source-04a69c42-delta-consultation-original.md",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/measurements-source-04a69c42-delta-consultation-original.md",
+      "kind": "original source-only I4b consultation; not final review or executed results",
+      "sha256": "652b4ac93998b525ecc6d37e78f21ce72b137469cadc4172caeb00942399a824",
+      "bytes": 10692,
+      "rawBlob": "9041104498f0815bd037855e883f85e14d531f67"
+    }
+  ],
+  "artifactCount": 53,
+  "rawBytesAndNoFilterBlobsEqualOriginals": true,
+  "reportInputMappings": [
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-30d781219f2247f3be59f56a0ccfdbb1\\buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-30d781219f2247f3be59f56a0ccfdbb1/buk.toml.snapshot",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "0b7d6647dfd7d80d2871d7741fdf75bbc6e3ca436522d7c5c832ba757bced8aa",
+      "bytes": 80,
+      "rawBlob": "10733c9bc550efaf615b7ca1acf7b70dbc752c2f"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-30d781219f2247f3be59f56a0ccfdbb1\\src\\main.buk",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-30d781219f2247f3be59f56a0ccfdbb1/src/main.buk",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472",
+      "bytes": 479,
+      "rawBlob": "7eba7e6fe49d237170cd6684b15b4f142e3a40e0"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-30d781219f2247f3be59f56a0ccfdbb1\\summary-requests.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-30d781219f2247f3be59f56a0ccfdbb1/summary-requests.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "106f06d4b85013d9338940b45c7584d838d21b005759b084dc8c179e4237532b",
+      "bytes": 123044,
+      "rawBlob": "0de9a79456bf926065df009cd94a749077afc092"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/buk.toml.snapshot",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "0b7d6647dfd7d80d2871d7741fdf75bbc6e3ca436522d7c5c832ba757bced8aa",
+      "bytes": 80,
+      "rawBlob": "10733c9bc550efaf615b7ca1acf7b70dbc752c2f"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\src\\main.buk",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/src/main.buk",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472",
+      "bytes": 479,
+      "rawBlob": "7eba7e6fe49d237170cd6684b15b4f142e3a40e0"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\summary-generic-construction.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/summary-generic-construction.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "afab29b9dfc06af59838ea8cecc5c8cb99a8767130a7b92e66bfaed7a201feb5",
+      "bytes": 12186,
+      "rawBlob": "e22afed4d2bacb90344a559e50a2973cf070db41"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\summary-generic-hit-instantiation-compute.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/summary-generic-hit-instantiation-compute.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "4f985a378a2e2827c2f48775a3cbb607032476b0c3cd32fc2e3735c9d221d5b2",
+      "bytes": 15738,
+      "rawBlob": "38337f3589dc067fee6537f59001af96331e553a"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\summary-instantiation-hit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/summary-instantiation-hit.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "54dc1d5c87fd3c8d31697434d04fa06b7755d6b82d5ded2180c746c7ed9a92e0",
+      "bytes": 14900,
+      "rawBlob": "eaad195b4cfc6be03480de8be0de5e53dd0b2ac2"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-e16558505c07486a9309a72e01b9b44a\\buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-e16558505c07486a9309a72e01b9b44a/buk.toml.snapshot",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "0b7d6647dfd7d80d2871d7741fdf75bbc6e3ca436522d7c5c832ba757bced8aa",
+      "bytes": 80,
+      "rawBlob": "10733c9bc550efaf615b7ca1acf7b70dbc752c2f"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-e16558505c07486a9309a72e01b9b44a\\src\\main.buk",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-e16558505c07486a9309a72e01b9b44a/src/main.buk",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "44d6f68239c6541bab32a140f4f52b5ba62e2303f7618642c76d097a331f34e8",
+      "bytes": 459,
+      "rawBlob": "d0c5805b12f625019dd07c014c46adb8e622cb44"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-e16558505c07486a9309a72e01b9b44a\\summary-requests.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-e16558505c07486a9309a72e01b9b44a/summary-requests.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "e421218b03b79ccb625783689d1efd358220631d9cac3525602453c93267933d",
+      "bytes": 123353,
+      "rawBlob": "51fa533f5eef4489cb0dc6fef00ee03ed77e505a"
+    }
+  ],
+  "sourceOnlyReport652b": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/measurements-source-04a69c42-delta-consultation-original.md",
+    "sha256": "652b4ac93998b525ecc6d37e78f21ce72b137469cadc4172caeb00942399a824",
+    "scope": "Original source-only consultation, actual result reconciliation still pending"
+  },
+  "meaning": "Raw observations retained unchanged. Copied project manifest/lock filenames use .snapshot without changing bytes. Source/image/time/failure identities, old19 I4 artifacts, exact generated-packet copy and old member evidence are not repinned."
+}

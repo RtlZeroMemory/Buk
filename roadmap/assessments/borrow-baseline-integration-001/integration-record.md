@@ -573,3 +573,50 @@ raw blobd345f30c. [Packet provenance](i4-packet-retention.json) records original
 normalized blobfc280d58 and preserves the original path/history. No old packet,
 source/time/failure identity or scoped attributes changed. This compiler-free
 retention repair is separate from execution and never repins a prior run.
+
+## I4b actual interaction and RELEASE
+
+[I4b results](i4b-results.json) bind formatted clean source
+04a69c42989b53fb5f4c82f5e723fa85f53bba7f /
+tree0bf75f6a7eb55440f4032a3e2e75614d356cf6cf. Format passed without changing
+source bytes; ordinary build performed its required automatic initialization,
+zero warnings/errors, no explicit Full. Initial integrated MEAS focus actual
+58/58/0/0 is40 SummaryProduction +16 measurement +one changed MirFamily +one
+material current-pin ledger assertion. Sole Read-TestRunEvidence binds whole
+TRX SHA3dfacde2360a60a436ee926f228b1a7e71c0390dcc0c42577b5889de483d9a03.
+Both actual ring/DAG whole report histograms and the Generic-hit/Instantiate-
+compute/saved-count-versus-request-work seam passed; two whole session reports,
+three raw construction/query/work snapshots and their actual source packages
+are retained unchanged. These are regression observations, not numerical prices.
+
+The supported test command automatically prepared eleven R2R images and its
+NativeAOT client before dotnet test. Old/new selected catalogue, directory and
+dependency tuples are preserved in full boundary captures/log order; unchanged
+principal compiler/host hashes do not make the whole tuple equal. Actual in-
+process IL/test/source/431 input hashes/PS+parser/canonical3249 input projection
+stayed stable. Root accepted that evidence boundary without repeating focus.
+No explicit UserCompiler ran and new CLI telemetry is not claimed. The current
+canonical projection retains prior3225 cases plus24 actual MEAS source fixtures;
+it is separate from unchanged549 census rows/279 cases/38 historical observations.
+
+Compiler-free harness without-WithCompiler passed all existing owners, including
+five actual wrapper selections,28 N5 live cell projections,71 architecture
+rejection cases and one reported Administrator symlink fixture skip. Its whole
+post-preparation CLI38-file inventory/catalogue,131 output images, source/input/
+PS boundaries stayed stable. Only then the root-authorized guarded check passed
+actual33/33/0/0, TRX SHA95ea1b84e7126927571b14ee0cf2e8cafc8576f68f9001c1dd53cde84ab7eee5,
+ten current tracked locks and unchanged final boundaries. This is a bounded
+check, not final affected pre-check or S3. Harness receipt/landing messages belong
+to private selftest fixtures and supply no real publication clearance.
+
+All owned processes ended, actual inventory0, explicit RELEASE21:16:42.1541530UTC.
+[Artifact manifest](i4b-artifact-manifest.json) retains53 authentic copied files,
+including whole focus/check TRX, full logs/preposts/metadata/capture/selected-
+catalogue, all five genuine report/snapshot outputs and original input files.
+Only copied project-manifest/lock filenames use .snapshot, with bytes unchanged.
+The [fourth original source consultation](evidence/i4b/measurements-source-04a69c42-delta-consultation-original.md)
+SHA652b4ac9 is verbatim and remains source-only, alongside the three prior originals.
+Actual-result reconciliation by the same reviewer is pending; no self-review,
+final TierC/receipt/numerical/native42/C11/post-PERF/lane or nextGoal claim.
+All first I4 failures/exact packet copy, original member/source/time tuples,
+classification/safety/twin/pin gaps and failed native25 obligations stay unchanged.

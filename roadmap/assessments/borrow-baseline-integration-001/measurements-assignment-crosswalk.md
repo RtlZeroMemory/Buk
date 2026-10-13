@@ -52,3 +52,15 @@ CM01–CM16 acceptance remains pending to its existing precise extent. The
 [exact generated first packet](evidence/i4/i4-first-results-generated-05af9f9a.json)
 preserves original bytes and tuple despite top-level newline normalization;
 [retention provenance](i4-packet-retention.json) leaves original path/history intact.
+
+[Actual I4b](i4b-results.json) now retains the initial integrated58/58, full
+compiler-free harness PASS (actual five selections/28 N5 cell projections/71
+architecture negatives, one real Administrator skip), guarded33/33 check and ten
+current locks, all on04a69c42/tree0bf75f6a. CM01's real source/input/report/cache
+interaction and CM02's complete-or-missing consumer regressions have provisional
+executed evidence. Every final workload/native42/numerical/oracle/C11/receipt/
+review/S3 obligation in the original rows stays open. The [fourth source-only
+original](evidence/i4b/measurements-source-04a69c42-delta-consultation-original.md)
+SHA652b4ac93998b525ecc6d37e78f21ce72b137469cadc4172caeb00942399a824 remains
+historical; same-reviewer actual-result reconciliation is pending. Initial CLI
+setup and current in-process IL report routes are explicitly separated.

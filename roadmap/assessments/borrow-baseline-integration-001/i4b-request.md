@@ -77,3 +77,12 @@ must recheck the repaired source/results before local closure. Oracle L9e owns
 the host while this request is authored, and no heavy command has run for I4b.
 No unchanged native/SOLVER/CONTRACT/ledger-consumer population, benchmark, full
 suite, numeric freeze, final reviews/S3, next merge/main or lane/nextGoal/Sprint2.
+
+The authorized execution is now [actual PASS/released](i4b-results.json) on
+04a69c42/tree0bf75f6a. First integrated58/58, full compiler-free harness5/28/71
+and guarded33/33/tenlocks are counted evidence, with the real Adminskip retained.
+The initial CLI preparation transition is explicitly scoped before dotnet test;
+source/current IL/input and later whole post-preparation CLI boundaries stayed
+stable. [53 authentic copies](i4b-artifact-manifest.json) preserve whole reports/
+snapshots/TRX and failure ancestry. Same-reviewer result reconciliation remains
+pending; this original request and earlier failed I4 are not repinned.

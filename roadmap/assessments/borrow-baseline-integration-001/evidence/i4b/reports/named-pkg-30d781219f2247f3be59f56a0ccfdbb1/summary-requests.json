@@ -1,0 +1,2881 @@
+{
+  "schemaVersion": "buk.measure.v2",
+  "operationId": "eb79ff1987624da991588f25e87e0083",
+  "startedUtc": "2026-10-13T21:04:43.3947295\u002B00:00",
+  "completedUtc": "2026-10-13T21:04:45.0793851\u002B00:00",
+  "mode": "session",
+  "manifest": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-30d781219f2247f3be59f56a0ccfdbb1\\buk.toml",
+  "profile": "baseline",
+  "codegenIdentity": "not-emitted",
+  "correctnessIdentity": "not-executed-by-compiler-measurement",
+  "executionExitCode": null,
+  "measuredObjectBytes": 0,
+  "measuredExecutableBytes": 0,
+  "measuredRawLlvmChars": 0,
+  "measuredLlvmChars": 0,
+  "measuredAssemblyBytes": 0,
+  "warmupCount": 0,
+  "repetitionCount": 1,
+  "noisePolicy": "fresh requests with per-operation current-thread allocations and lifetime-counter deltas; query/phase snapshots retain prior observations; edit controls bind fresh with and without previous borrow proofs; edit query timers exclude snapshot loading and object-byte comparison; release measures query backing; no runtime execution",
+  "hardwareIdentity": "Microsoft Windows NT 10.0.26200.0",
+  "outcome": "ok",
+  "failure": "",
+  "wallMilliseconds": 1684.2573,
+  "loadMilliseconds": 115.8038,
+  "processCpuMilliseconds": 3437.5,
+  "runtimeWallMilliseconds": null,
+  "runtimeProcessCpuMilliseconds": null,
+  "peakWorkingSetBytes": 346824704,
+  "gcAllocatedBytes": 226504720,
+  "estimatedManagedLiveBytes": 141035704,
+  "workingSetBytes": 346824704,
+  "privateMemoryBytes": 234348544,
+  "gcAllocatedBytesLimitation": "Managed allocations only; LLVM and linker native memory are excluded.",
+  "jitCompiledMethods": 26285,
+  "jitMilliseconds": 2938.1892,
+  "gcGen0Collections": 75,
+  "gcGen1Collections": 21,
+  "gcGen2Collections": 4,
+  "gcPauseMilliseconds": 221.709,
+  "measurementEnabled": true,
+  "phases": [],
+  "queries": [],
+  "counters": [],
+  "sessionOperations": [
+    {
+      "label": "cold-check",
+      "operationId": "eb79ff1987624da991588f25e87e0083:0",
+      "startedUtc": "2026-10-13T21:04:43.5191181\u002B00:00",
+      "completedUtc": "2026-10-13T21:04:44.7731664\u002B00:00",
+      "snapshotIdentity": "2356c6e99b5eae4899837139b3e553aada0b716867820469863c7bebe9c18ddb",
+      "outcome": "ok",
+      "failure": "",
+      "wallMilliseconds": 1253.6677,
+      "currentThreadAllocatedBytes": 8115440,
+      "estimatedManagedLiveBytes": 142318952,
+      "workingSetBytes": 334225408,
+      "privateMemoryBytes": 225923072,
+      "requestEvaluations": 1,
+      "evaluations": 48,
+      "executedQueries": 13,
+      "cacheHits": 35,
+      "cutoffs": 0,
+      "cacheEntries": 13,
+      "retainedBackingGenerations": 13,
+      "requestWork": [
+        {
+          "name": "inference-work",
+          "value": 10
+        },
+        {
+          "name": "mir-work",
+          "value": 2473
+        }
+      ],
+      "counters": [
+        {
+          "name": "contracts-inferred",
+          "value": 2
+        },
+        {
+          "name": "files-parsed",
+          "value": 1
+        },
+        {
+          "name": "functions-lowered",
+          "value": 3
+        },
+        {
+          "name": "functions-verified",
+          "value": 3
+        },
+        {
+          "name": "instantiated-summary-application-calls",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-application-elisions",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-component-size-1",
+          "value": 1
+        },
+        {
+          "name": "instantiated-summary-component-size-2",
+          "value": 1
+        },
+        {
+          "name": "instantiated-summary-inference-evaluations",
+          "value": 7
+        },
+        {
+          "name": "instantiated-summary-inference-passes",
+          "value": 4
+        },
+        {
+          "name": "instantiated-summary-inference-reused-components",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-work",
+          "value": 1296
+        },
+        {
+          "name": "instantiated-summary-recursive-component-size-2",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "key": "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+          "dependencies": [
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "3108320cef4ab6c5cd6f979290d8ab95f549254a35f331bc03c0694c7ce10cb4",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 213.8255,
+          "exclusiveMilliseconds": 2.3573000000000093,
+          "fingerprintMilliseconds": 0.5289,
+          "allocatedBytes": 873104,
+          "evaluationCount": 1
+        },
+        {
+          "key": "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "PrimitiveMir:test@f5522b5969b368addef55bf902a131bf4532caecef85310c60ff842e6c0a72bc"
+          ],
+          "fingerprint": "4739fa158343d145e3b285a172eed9045d82db84f051358e1eff34d8cb144389",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 682.6115,
+          "exclusiveMilliseconds": 7.632499999999936,
+          "fingerprintMilliseconds": 0.0074,
+          "allocatedBytes": 5698808,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Diagnostics:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35",
+            "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6"
+          ],
+          "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 1212.7492,
+          "exclusiveMilliseconds": 9.474999999999909,
+          "fingerprintMilliseconds": 0.5042,
+          "allocatedBytes": 7659144,
+          "evaluationCount": 1
+        },
+        {
+          "key": "HirLower:test@bdb693b924bf95f14582e05b3fc7aae87bd4bd322a7decbe3646a10dabfda70f",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35"
+          ],
+          "fingerprint": "397cd344dd72b73fc2ab9e2ef091719fd76512f02a861d47068e693f56d4ef79",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 45.2287,
+          "exclusiveMilliseconds": 45.2138,
+          "fingerprintMilliseconds": 0.0127,
+          "allocatedBytes": 291096,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+          "dependencies": [],
+          "fingerprint": "e1702f077bf2a2996efb6a3ed0defec0f2d275a051d8e0bc09c569a633936534",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 73.93539999999997,
+          "exclusiveMilliseconds": 2.805499999999995,
+          "fingerprintMilliseconds": 0.6936,
+          "allocatedBytes": 301184,
+          "evaluationCount": 15
+        },
+        {
+          "key": "InstantiateMir:test@805417bd94f6f37c65c0d1b9c22de826de282712313cb27e27c4cdbd831445f9",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "7b40b40fcfdf7d13267e4b479441b8347d26bb7d2517349a2ca22b52825ac3b4",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 360.3882,
+          "exclusiveMilliseconds": 360.36830000000003,
+          "fingerprintMilliseconds": 0.0173,
+          "allocatedBytes": 2718384,
+          "evaluationCount": 1
+        },
+        {
+          "key": "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6"
+          ],
+          "fingerprint": "d1d5ea16cef074dba050b4f520a6f0bdd85a47fd29db2895578a59ab807dae4f",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 219.891,
+          "exclusiveMilliseconds": 219.8652,
+          "fingerprintMilliseconds": 0.0069,
+          "allocatedBytes": 2538704,
+          "evaluationCount": 4
+        },
+        {
+          "key": "ParseFile:12:src/main.buk:102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472:4a9b608bd75abd3f4f9b683896508e80.15aa750c2f7f25b1f604b7b9bc7fa7b5",
+          "dependencies": [],
+          "fingerprint": "ee33e9675bd2a6a5c8e54e168cdc6460042828e777ee6880191f91a7102103d6",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.2154,
+          "exclusiveMilliseconds": 0.2155,
+          "fingerprintMilliseconds": 0.0065,
+          "allocatedBytes": 58208,
+          "evaluationCount": 1
+        },
+        {
+          "key": "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+          "dependencies": [
+            "ParseFile:12:src/main.buk:102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472:4a9b608bd75abd3f4f9b683896508e80.15aa750c2f7f25b1f604b7b9bc7fa7b5"
+          ],
+          "fingerprint": "21558a53bc26a0dcc1315f2a302779a438de79c593047910597ceb45f01ea1cb",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 2.1807000000000007,
+          "exclusiveMilliseconds": 1.9068999999999998,
+          "fingerprintMilliseconds": 0.0065,
+          "allocatedBytes": 79040,
+          "evaluationCount": 16
+        },
+        {
+          "key": "PrimitiveMir:test@f5522b5969b368addef55bf902a131bf4532caecef85310c60ff842e6c0a72bc",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "SpecializeMir:test@de0894d9ec0b0d7d4a7890367157e41218d54724dd2c6e08112c5bda3f8362a7"
+          ],
+          "fingerprint": "3d1934391b3cb6138b1e36d7ccd74e85ddb894647bea2f779c12535b48401fa7",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 455.0702,
+          "exclusiveMilliseconds": 68.37219999999996,
+          "fingerprintMilliseconds": 0.0077,
+          "allocatedBytes": 3126392,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "186e055e72190ad1f0a7754f6efe25722b96171b4fec30173233f6e77d844c3b",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 217.03349999999998,
+          "exclusiveMilliseconds": 1.016599999999994,
+          "fingerprintMilliseconds": 0.0112,
+          "allocatedBytes": 891544,
+          "evaluationCount": 3
+        },
+        {
+          "key": "SpecializeMir:test@de0894d9ec0b0d7d4a7890367157e41218d54724dd2c6e08112c5bda3f8362a7",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "InstantiateMir:test@805417bd94f6f37c65c0d1b9c22de826de282712313cb27e27c4cdbd831445f9",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "bd7c5263c5697488238d4b33e3672e9ea9b2853453ad0bd5f98f58270f5fc847",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 386.6746,
+          "exclusiveMilliseconds": 26.258399999999995,
+          "fingerprintMilliseconds": 0.0071,
+          "allocatedBytes": 2856968,
+          "evaluationCount": 1
+        },
+        {
+          "key": "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6",
+          "dependencies": [
+            "HirLower:test@bdb693b924bf95f14582e05b3fc7aae87bd4bd322a7decbe3646a10dabfda70f",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "0b78929cbdf00c09f11a964275394ef8993f8c537ef5513a220ca5a0f0b08b02",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 229.6561,
+          "exclusiveMilliseconds": 184.41240000000002,
+          "fingerprintMilliseconds": 0.022,
+          "allocatedBytes": 665200,
+          "evaluationCount": 2
+        }
+      ],
+      "phases": [
+        {
+          "name": "consumer-imports",
+          "inclusiveMilliseconds": 71.129,
+          "exclusiveMilliseconds": 11.130300000000005,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 284016,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-declarations",
+          "inclusiveMilliseconds": 8.2356,
+          "exclusiveMilliseconds": 8.2356,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 64344,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-dependencies",
+          "inclusiveMilliseconds": 0.0027,
+          "exclusiveMilliseconds": 0.0027,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 96,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-generic-inventory",
+          "inclusiveMilliseconds": 4.283,
+          "exclusiveMilliseconds": 4.283,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 1568,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-library-environment",
+          "inclusiveMilliseconds": 1.1717,
+          "exclusiveMilliseconds": 1.1717,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 880,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-load-closure",
+          "inclusiveMilliseconds": 2.0715,
+          "exclusiveMilliseconds": 2.0716,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 7256,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-overlay",
+          "inclusiveMilliseconds": 12.9367,
+          "exclusiveMilliseconds": 12.9367,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 2088,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-parse",
+          "inclusiveMilliseconds": 0.3457,
+          "exclusiveMilliseconds": 0.3458,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 56472,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-selection",
+          "inclusiveMilliseconds": 8.8977,
+          "exclusiveMilliseconds": 8.5504,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 65336,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-type-catalog",
+          "inclusiveMilliseconds": 12.0574,
+          "exclusiveMilliseconds": 12.0575,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 83304,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-wire-closure",
+          "inclusiveMilliseconds": 1.6446,
+          "exclusiveMilliseconds": 1.6446,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 504,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-wire-merge",
+          "inclusiveMilliseconds": 8.6684,
+          "exclusiveMilliseconds": 8.6684,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 49072,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "source-binding",
+          "inclusiveMilliseconds": 211.455,
+          "exclusiveMilliseconds": 211.4551,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 866456,
+          "callCount": 1,
+          "disposition": "completed"
+        }
+      ]
+    },
+    {
+      "label": "retained-repeat-check",
+      "operationId": "eb79ff1987624da991588f25e87e0083:1",
+      "startedUtc": "2026-10-13T21:04:44.7962945\u002B00:00",
+      "completedUtc": "2026-10-13T21:04:44.7965805\u002B00:00",
+      "snapshotIdentity": "2356c6e99b5eae4899837139b3e553aada0b716867820469863c7bebe9c18ddb",
+      "outcome": "ok",
+      "failure": "",
+      "wallMilliseconds": 0.2717,
+      "currentThreadAllocatedBytes": 8536,
+      "estimatedManagedLiveBytes": 148315784,
+      "workingSetBytes": 334299136,
+      "privateMemoryBytes": 225923072,
+      "requestEvaluations": 1,
+      "evaluations": 1,
+      "executedQueries": 0,
+      "cacheHits": 1,
+      "cutoffs": 0,
+      "cacheEntries": 13,
+      "retainedBackingGenerations": 13,
+      "requestWork": [
+        {
+          "name": "inference-work",
+          "value": 10
+        },
+        {
+          "name": "mir-work",
+          "value": 2473
+        }
+      ],
+      "counters": [
+        {
+          "name": "contracts-inferred",
+          "value": 0
+        },
+        {
+          "name": "files-parsed",
+          "value": 0
+        },
+        {
+          "name": "functions-lowered",
+          "value": 0
+        },
+        {
+          "name": "functions-verified",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-application-calls",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-application-elisions",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-component-size-1",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-component-size-2",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-evaluations",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-passes",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-reused-components",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-work",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-recursive-component-size-2",
+          "value": 0
+        }
+      ],
+      "queries": [
+        {
+          "key": "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+          "dependencies": [
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "3108320cef4ab6c5cd6f979290d8ab95f549254a35f331bc03c0694c7ce10cb4",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 213.8255,
+          "exclusiveMilliseconds": 2.3573000000000093,
+          "fingerprintMilliseconds": 0.5289,
+          "allocatedBytes": 873104,
+          "evaluationCount": 1
+        },
+        {
+          "key": "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "PrimitiveMir:test@f5522b5969b368addef55bf902a131bf4532caecef85310c60ff842e6c0a72bc"
+          ],
+          "fingerprint": "4739fa158343d145e3b285a172eed9045d82db84f051358e1eff34d8cb144389",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 682.6115,
+          "exclusiveMilliseconds": 7.632499999999936,
+          "fingerprintMilliseconds": 0.0074,
+          "allocatedBytes": 5698808,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Diagnostics:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35",
+            "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6"
+          ],
+          "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 1212.9638,
+          "exclusiveMilliseconds": 9.68959999999991,
+          "fingerprintMilliseconds": 0.5042,
+          "allocatedBytes": 7666344,
+          "evaluationCount": 2
+        },
+        {
+          "key": "HirLower:test@bdb693b924bf95f14582e05b3fc7aae87bd4bd322a7decbe3646a10dabfda70f",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35"
+          ],
+          "fingerprint": "397cd344dd72b73fc2ab9e2ef091719fd76512f02a861d47068e693f56d4ef79",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 45.2287,
+          "exclusiveMilliseconds": 45.2138,
+          "fingerprintMilliseconds": 0.0127,
+          "allocatedBytes": 291096,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+          "dependencies": [],
+          "fingerprint": "e1702f077bf2a2996efb6a3ed0defec0f2d275a051d8e0bc09c569a633936534",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 73.93539999999997,
+          "exclusiveMilliseconds": 2.805499999999995,
+          "fingerprintMilliseconds": 0.6936,
+          "allocatedBytes": 301184,
+          "evaluationCount": 15
+        },
+        {
+          "key": "InstantiateMir:test@805417bd94f6f37c65c0d1b9c22de826de282712313cb27e27c4cdbd831445f9",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "7b40b40fcfdf7d13267e4b479441b8347d26bb7d2517349a2ca22b52825ac3b4",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 360.3882,
+          "exclusiveMilliseconds": 360.36830000000003,
+          "fingerprintMilliseconds": 0.0173,
+          "allocatedBytes": 2718384,
+          "evaluationCount": 1
+        },
+        {
+          "key": "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6"
+          ],
+          "fingerprint": "d1d5ea16cef074dba050b4f520a6f0bdd85a47fd29db2895578a59ab807dae4f",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 219.891,
+          "exclusiveMilliseconds": 219.8652,
+          "fingerprintMilliseconds": 0.0069,
+          "allocatedBytes": 2538704,
+          "evaluationCount": 4
+        },
+        {
+          "key": "ParseFile:12:src/main.buk:102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472:4a9b608bd75abd3f4f9b683896508e80.15aa750c2f7f25b1f604b7b9bc7fa7b5",
+          "dependencies": [],
+          "fingerprint": "ee33e9675bd2a6a5c8e54e168cdc6460042828e777ee6880191f91a7102103d6",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.2154,
+          "exclusiveMilliseconds": 0.2155,
+          "fingerprintMilliseconds": 0.0065,
+          "allocatedBytes": 58208,
+          "evaluationCount": 1
+        },
+        {
+          "key": "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+          "dependencies": [
+            "ParseFile:12:src/main.buk:102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472:4a9b608bd75abd3f4f9b683896508e80.15aa750c2f7f25b1f604b7b9bc7fa7b5"
+          ],
+          "fingerprint": "21558a53bc26a0dcc1315f2a302779a438de79c593047910597ceb45f01ea1cb",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 2.1807000000000007,
+          "exclusiveMilliseconds": 1.9068999999999998,
+          "fingerprintMilliseconds": 0.0065,
+          "allocatedBytes": 79040,
+          "evaluationCount": 16
+        },
+        {
+          "key": "PrimitiveMir:test@f5522b5969b368addef55bf902a131bf4532caecef85310c60ff842e6c0a72bc",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "SpecializeMir:test@de0894d9ec0b0d7d4a7890367157e41218d54724dd2c6e08112c5bda3f8362a7"
+          ],
+          "fingerprint": "3d1934391b3cb6138b1e36d7ccd74e85ddb894647bea2f779c12535b48401fa7",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 455.0702,
+          "exclusiveMilliseconds": 68.37219999999996,
+          "fingerprintMilliseconds": 0.0077,
+          "allocatedBytes": 3126392,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "186e055e72190ad1f0a7754f6efe25722b96171b4fec30173233f6e77d844c3b",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 217.03349999999998,
+          "exclusiveMilliseconds": 1.016599999999994,
+          "fingerprintMilliseconds": 0.0112,
+          "allocatedBytes": 891544,
+          "evaluationCount": 3
+        },
+        {
+          "key": "SpecializeMir:test@de0894d9ec0b0d7d4a7890367157e41218d54724dd2c6e08112c5bda3f8362a7",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "InstantiateMir:test@805417bd94f6f37c65c0d1b9c22de826de282712313cb27e27c4cdbd831445f9",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "bd7c5263c5697488238d4b33e3672e9ea9b2853453ad0bd5f98f58270f5fc847",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 386.6746,
+          "exclusiveMilliseconds": 26.258399999999995,
+          "fingerprintMilliseconds": 0.0071,
+          "allocatedBytes": 2856968,
+          "evaluationCount": 1
+        },
+        {
+          "key": "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6",
+          "dependencies": [
+            "HirLower:test@bdb693b924bf95f14582e05b3fc7aae87bd4bd322a7decbe3646a10dabfda70f",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "0b78929cbdf00c09f11a964275394ef8993f8c537ef5513a220ca5a0f0b08b02",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 229.6561,
+          "exclusiveMilliseconds": 184.41240000000002,
+          "fingerprintMilliseconds": 0.022,
+          "allocatedBytes": 665200,
+          "evaluationCount": 2
+        }
+      ],
+      "phases": [
+        {
+          "name": "consumer-imports",
+          "inclusiveMilliseconds": 71.129,
+          "exclusiveMilliseconds": 11.130300000000005,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 284016,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-declarations",
+          "inclusiveMilliseconds": 8.2356,
+          "exclusiveMilliseconds": 8.2356,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 64344,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-dependencies",
+          "inclusiveMilliseconds": 0.0027,
+          "exclusiveMilliseconds": 0.0027,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 96,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-generic-inventory",
+          "inclusiveMilliseconds": 4.283,
+          "exclusiveMilliseconds": 4.283,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 1568,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-library-environment",
+          "inclusiveMilliseconds": 1.1717,
+          "exclusiveMilliseconds": 1.1717,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 880,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-load-closure",
+          "inclusiveMilliseconds": 2.0715,
+          "exclusiveMilliseconds": 2.0716,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 7256,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-overlay",
+          "inclusiveMilliseconds": 12.9367,
+          "exclusiveMilliseconds": 12.9367,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 2088,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-parse",
+          "inclusiveMilliseconds": 0.3457,
+          "exclusiveMilliseconds": 0.3458,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 56472,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-selection",
+          "inclusiveMilliseconds": 8.8977,
+          "exclusiveMilliseconds": 8.5504,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 65336,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-type-catalog",
+          "inclusiveMilliseconds": 12.0574,
+          "exclusiveMilliseconds": 12.0575,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 83304,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-wire-closure",
+          "inclusiveMilliseconds": 1.6446,
+          "exclusiveMilliseconds": 1.6446,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 504,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-wire-merge",
+          "inclusiveMilliseconds": 8.6684,
+          "exclusiveMilliseconds": 8.6684,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 49072,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "source-binding",
+          "inclusiveMilliseconds": 211.455,
+          "exclusiveMilliseconds": 211.4551,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 866456,
+          "callCount": 1,
+          "disposition": "completed"
+        }
+      ]
+    },
+    {
+      "label": "explain-after-check",
+      "operationId": "eb79ff1987624da991588f25e87e0083:2",
+      "startedUtc": "2026-10-13T21:04:44.8043092\u002B00:00",
+      "completedUtc": "2026-10-13T21:04:44.9125419\u002B00:00",
+      "snapshotIdentity": "2356c6e99b5eae4899837139b3e553aada0b716867820469863c7bebe9c18ddb",
+      "outcome": "ok",
+      "failure": "",
+      "wallMilliseconds": 108.2177,
+      "currentThreadAllocatedBytes": 4583104,
+      "estimatedManagedLiveBytes": 148267296,
+      "workingSetBytes": 340852736,
+      "privateMemoryBytes": 230158336,
+      "requestEvaluations": 2,
+      "evaluations": 20,
+      "executedQueries": 5,
+      "cacheHits": 15,
+      "cutoffs": 0,
+      "cacheEntries": 18,
+      "retainedBackingGenerations": 18,
+      "requestWork": [
+        {
+          "name": "explanation-work",
+          "value": 44
+        },
+        {
+          "name": "inference-work",
+          "value": 10
+        },
+        {
+          "name": "mir-work",
+          "value": 1296
+        }
+      ],
+      "counters": [
+        {
+          "name": "contracts-inferred",
+          "value": 2
+        },
+        {
+          "name": "files-parsed",
+          "value": 0
+        },
+        {
+          "name": "functions-lowered",
+          "value": 3
+        },
+        {
+          "name": "functions-verified",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-application-calls",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-application-elisions",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-component-size-1",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-component-size-2",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-evaluations",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-passes",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-reused-components",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-work",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-recursive-component-size-2",
+          "value": 0
+        }
+      ],
+      "queries": [
+        {
+          "key": "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+          "dependencies": [
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "3108320cef4ab6c5cd6f979290d8ab95f549254a35f331bc03c0694c7ce10cb4",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 213.8362,
+          "exclusiveMilliseconds": 2.3681000000000094,
+          "fingerprintMilliseconds": 0.5289,
+          "allocatedBytes": 876272,
+          "evaluationCount": 4
+        },
+        {
+          "key": "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "PrimitiveMir:test@f5522b5969b368addef55bf902a131bf4532caecef85310c60ff842e6c0a72bc"
+          ],
+          "fingerprint": "4739fa158343d145e3b285a172eed9045d82db84f051358e1eff34d8cb144389",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 682.6115,
+          "exclusiveMilliseconds": 7.632499999999936,
+          "fingerprintMilliseconds": 0.0074,
+          "allocatedBytes": 5698808,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Diagnostics:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35",
+            "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6"
+          ],
+          "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 1212.9638,
+          "exclusiveMilliseconds": 9.68959999999991,
+          "fingerprintMilliseconds": 0.5042,
+          "allocatedBytes": 7666344,
+          "evaluationCount": 2
+        },
+        {
+          "key": "HirLower:test@bdb693b924bf95f14582e05b3fc7aae87bd4bd322a7decbe3646a10dabfda70f",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35"
+          ],
+          "fingerprint": "397cd344dd72b73fc2ab9e2ef091719fd76512f02a861d47068e693f56d4ef79",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 45.2287,
+          "exclusiveMilliseconds": 45.2138,
+          "fingerprintMilliseconds": 0.0127,
+          "allocatedBytes": 291096,
+          "evaluationCount": 1
+        },
+        {
+          "key": "HirLower:test@d72af0fc6626805deb7fa7f3a0da51f5c3f1faaec1677e0f0cae97ada4172fbe",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@024d6707c0337d5282f270e8fd55e79a7da1ac468621bdbca384719714e415e9"
+          ],
+          "fingerprint": "14c5b735fd76e8b26410087ea7dc6a497b2196753a132dfd4aae254dc1d5616b",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.3705,
+          "exclusiveMilliseconds": 0.3307,
+          "fingerprintMilliseconds": 0.002,
+          "allocatedBytes": 246840,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+          "dependencies": [],
+          "fingerprint": "e1702f077bf2a2996efb6a3ed0defec0f2d275a051d8e0bc09c569a633936534",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 73.94399999999999,
+          "exclusiveMilliseconds": 2.8141999999999943,
+          "fingerprintMilliseconds": 0.6936,
+          "allocatedBytes": 306008,
+          "evaluationCount": 21
+        },
+        {
+          "key": "InstantiateMir:test@805417bd94f6f37c65c0d1b9c22de826de282712313cb27e27c4cdbd831445f9",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "7b40b40fcfdf7d13267e4b479441b8347d26bb7d2517349a2ca22b52825ac3b4",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 360.3882,
+          "exclusiveMilliseconds": 360.36830000000003,
+          "fingerprintMilliseconds": 0.0173,
+          "allocatedBytes": 2718384,
+          "evaluationCount": 1
+        },
+        {
+          "key": "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6"
+          ],
+          "fingerprint": "d1d5ea16cef074dba050b4f520a6f0bdd85a47fd29db2895578a59ab807dae4f",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 219.891,
+          "exclusiveMilliseconds": 219.8652,
+          "fingerprintMilliseconds": 0.0069,
+          "allocatedBytes": 2538704,
+          "evaluationCount": 4
+        },
+        {
+          "key": "PackageInterface:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "VerifyHir:test@e2058bec60d119665ab39a43801ebf3f7aa58fbf896c6991f04021ad5fd39fd5"
+          ],
+          "fingerprint": "5f1521fa0e1b1c990cc23cac4269ac5578845efe8f1e07dfb5972269b83c1ec1",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 85.2788,
+          "exclusiveMilliseconds": 84.13810000000001,
+          "fingerprintMilliseconds": 25.8211,
+          "allocatedBytes": 3544272,
+          "evaluationCount": 1
+        },
+        {
+          "key": "ParseFile:12:src/main.buk:102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472:4a9b608bd75abd3f4f9b683896508e80.15aa750c2f7f25b1f604b7b9bc7fa7b5",
+          "dependencies": [],
+          "fingerprint": "ee33e9675bd2a6a5c8e54e168cdc6460042828e777ee6880191f91a7102103d6",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.2154,
+          "exclusiveMilliseconds": 0.2155,
+          "fingerprintMilliseconds": 0.0065,
+          "allocatedBytes": 58208,
+          "evaluationCount": 1
+        },
+        {
+          "key": "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+          "dependencies": [
+            "ParseFile:12:src/main.buk:102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472:4a9b608bd75abd3f4f9b683896508e80.15aa750c2f7f25b1f604b7b9bc7fa7b5"
+          ],
+          "fingerprint": "21558a53bc26a0dcc1315f2a302779a438de79c593047910597ceb45f01ea1cb",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 2.201000000000001,
+          "exclusiveMilliseconds": 1.9271999999999998,
+          "fingerprintMilliseconds": 0.0065,
+          "allocatedBytes": 85352,
+          "evaluationCount": 22
+        },
+        {
+          "key": "PrimitiveMir:test@f5522b5969b368addef55bf902a131bf4532caecef85310c60ff842e6c0a72bc",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "SpecializeMir:test@de0894d9ec0b0d7d4a7890367157e41218d54724dd2c6e08112c5bda3f8362a7"
+          ],
+          "fingerprint": "3d1934391b3cb6138b1e36d7ccd74e85ddb894647bea2f779c12535b48401fa7",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 455.0702,
+          "exclusiveMilliseconds": 68.37219999999996,
+          "fingerprintMilliseconds": 0.0077,
+          "allocatedBytes": 3126392,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Program:test@024d6707c0337d5282f270e8fd55e79a7da1ac468621bdbca384719714e415e9",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "76a0786ea1be8d5a73f43b57e332703cc5f9f06985c78e3541972f5593b0810a",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.036,
+          "exclusiveMilliseconds": 0.0313,
+          "fingerprintMilliseconds": 0.0009,
+          "allocatedBytes": 15512,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "186e055e72190ad1f0a7754f6efe25722b96171b4fec30173233f6e77d844c3b",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 217.03349999999998,
+          "exclusiveMilliseconds": 1.016599999999994,
+          "fingerprintMilliseconds": 0.0112,
+          "allocatedBytes": 891544,
+          "evaluationCount": 3
+        },
+        {
+          "key": "SemanticExplanation:api@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "PackageInterface:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "653cee859396d2e7e072522b6256ffbce709884d821611d72066adae238acd7e",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 108.0023,
+          "exclusiveMilliseconds": 22.695200000000014,
+          "fingerprintMilliseconds": 7.8138,
+          "allocatedBytes": 4580464,
+          "evaluationCount": 1
+        },
+        {
+          "key": "SpecializeMir:test@de0894d9ec0b0d7d4a7890367157e41218d54724dd2c6e08112c5bda3f8362a7",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "InstantiateMir:test@805417bd94f6f37c65c0d1b9c22de826de282712313cb27e27c4cdbd831445f9",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "bd7c5263c5697488238d4b33e3672e9ea9b2853453ad0bd5f98f58270f5fc847",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 386.6746,
+          "exclusiveMilliseconds": 26.258399999999995,
+          "fingerprintMilliseconds": 0.0071,
+          "allocatedBytes": 2856968,
+          "evaluationCount": 1
+        },
+        {
+          "key": "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6",
+          "dependencies": [
+            "HirLower:test@bdb693b924bf95f14582e05b3fc7aae87bd4bd322a7decbe3646a10dabfda70f",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "0b78929cbdf00c09f11a964275394ef8993f8c537ef5513a220ca5a0f0b08b02",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 229.6561,
+          "exclusiveMilliseconds": 184.41240000000002,
+          "fingerprintMilliseconds": 0.022,
+          "allocatedBytes": 665200,
+          "evaluationCount": 2
+        },
+        {
+          "key": "VerifyHir:test@e2058bec60d119665ab39a43801ebf3f7aa58fbf896c6991f04021ad5fd39fd5",
+          "dependencies": [
+            "HirLower:test@d72af0fc6626805deb7fa7f3a0da51f5c3f1faaec1677e0f0cae97ada4172fbe",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "6424aa1884d398d0dc36f9cc5480cde5e392503fd8d4d25e0352a787e0ffe04f",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 1.124,
+          "exclusiveMilliseconds": 0.7498000000000001,
+          "fingerprintMilliseconds": 0.0052,
+          "allocatedBytes": 601704,
+          "evaluationCount": 1
+        }
+      ],
+      "phases": [
+        {
+          "name": "consumer-imports",
+          "inclusiveMilliseconds": 71.129,
+          "exclusiveMilliseconds": 11.130300000000005,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 284016,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-declarations",
+          "inclusiveMilliseconds": 8.2356,
+          "exclusiveMilliseconds": 8.2356,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 64344,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-dependencies",
+          "inclusiveMilliseconds": 0.0027,
+          "exclusiveMilliseconds": 0.0027,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 96,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-generic-inventory",
+          "inclusiveMilliseconds": 4.283,
+          "exclusiveMilliseconds": 4.283,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 1568,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-library-environment",
+          "inclusiveMilliseconds": 1.1717,
+          "exclusiveMilliseconds": 1.1717,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 880,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-load-closure",
+          "inclusiveMilliseconds": 2.0715,
+          "exclusiveMilliseconds": 2.0716,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 7256,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-overlay",
+          "inclusiveMilliseconds": 12.9367,
+          "exclusiveMilliseconds": 12.9367,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 2088,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-parse",
+          "inclusiveMilliseconds": 0.3457,
+          "exclusiveMilliseconds": 0.3458,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 56472,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-selection",
+          "inclusiveMilliseconds": 8.8977,
+          "exclusiveMilliseconds": 8.5504,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 65336,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-type-catalog",
+          "inclusiveMilliseconds": 12.0574,
+          "exclusiveMilliseconds": 12.0575,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 83304,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-wire-closure",
+          "inclusiveMilliseconds": 1.6446,
+          "exclusiveMilliseconds": 1.6446,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 504,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-wire-merge",
+          "inclusiveMilliseconds": 8.6684,
+          "exclusiveMilliseconds": 8.6684,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 49072,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "source-binding",
+          "inclusiveMilliseconds": 211.455,
+          "exclusiveMilliseconds": 211.4551,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 866456,
+          "callCount": 1,
+          "disposition": "completed"
+        }
+      ]
+    },
+    {
+      "label": "retained-repeat-explain",
+      "operationId": "eb79ff1987624da991588f25e87e0083:3",
+      "startedUtc": "2026-10-13T21:04:44.9216998\u002B00:00",
+      "completedUtc": "2026-10-13T21:04:44.9218402\u002B00:00",
+      "snapshotIdentity": "2356c6e99b5eae4899837139b3e553aada0b716867820469863c7bebe9c18ddb",
+      "outcome": "ok",
+      "failure": "",
+      "wallMilliseconds": 0.1162,
+      "currentThreadAllocatedBytes": 5664,
+      "estimatedManagedLiveBytes": 156612912,
+      "workingSetBytes": 340852736,
+      "privateMemoryBytes": 230158336,
+      "requestEvaluations": 1,
+      "evaluations": 1,
+      "executedQueries": 0,
+      "cacheHits": 1,
+      "cutoffs": 0,
+      "cacheEntries": 18,
+      "retainedBackingGenerations": 18,
+      "requestWork": [
+        {
+          "name": "explanation-work",
+          "value": 44
+        },
+        {
+          "name": "inference-work",
+          "value": 10
+        },
+        {
+          "name": "mir-work",
+          "value": 1296
+        }
+      ],
+      "counters": [
+        {
+          "name": "contracts-inferred",
+          "value": 0
+        },
+        {
+          "name": "files-parsed",
+          "value": 0
+        },
+        {
+          "name": "functions-lowered",
+          "value": 0
+        },
+        {
+          "name": "functions-verified",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-application-calls",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-application-elisions",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-component-size-1",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-component-size-2",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-evaluations",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-passes",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-reused-components",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-work",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-recursive-component-size-2",
+          "value": 0
+        }
+      ],
+      "queries": [
+        {
+          "key": "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+          "dependencies": [
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "3108320cef4ab6c5cd6f979290d8ab95f549254a35f331bc03c0694c7ce10cb4",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 213.8362,
+          "exclusiveMilliseconds": 2.3681000000000094,
+          "fingerprintMilliseconds": 0.5289,
+          "allocatedBytes": 876272,
+          "evaluationCount": 4
+        },
+        {
+          "key": "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "PrimitiveMir:test@f5522b5969b368addef55bf902a131bf4532caecef85310c60ff842e6c0a72bc"
+          ],
+          "fingerprint": "4739fa158343d145e3b285a172eed9045d82db84f051358e1eff34d8cb144389",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 682.6115,
+          "exclusiveMilliseconds": 7.632499999999936,
+          "fingerprintMilliseconds": 0.0074,
+          "allocatedBytes": 5698808,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Diagnostics:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35",
+            "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6"
+          ],
+          "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 1212.9638,
+          "exclusiveMilliseconds": 9.68959999999991,
+          "fingerprintMilliseconds": 0.5042,
+          "allocatedBytes": 7666344,
+          "evaluationCount": 2
+        },
+        {
+          "key": "HirLower:test@bdb693b924bf95f14582e05b3fc7aae87bd4bd322a7decbe3646a10dabfda70f",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35"
+          ],
+          "fingerprint": "397cd344dd72b73fc2ab9e2ef091719fd76512f02a861d47068e693f56d4ef79",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 45.2287,
+          "exclusiveMilliseconds": 45.2138,
+          "fingerprintMilliseconds": 0.0127,
+          "allocatedBytes": 291096,
+          "evaluationCount": 1
+        },
+        {
+          "key": "HirLower:test@d72af0fc6626805deb7fa7f3a0da51f5c3f1faaec1677e0f0cae97ada4172fbe",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@024d6707c0337d5282f270e8fd55e79a7da1ac468621bdbca384719714e415e9"
+          ],
+          "fingerprint": "14c5b735fd76e8b26410087ea7dc6a497b2196753a132dfd4aae254dc1d5616b",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.3705,
+          "exclusiveMilliseconds": 0.3307,
+          "fingerprintMilliseconds": 0.002,
+          "allocatedBytes": 246840,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+          "dependencies": [],
+          "fingerprint": "e1702f077bf2a2996efb6a3ed0defec0f2d275a051d8e0bc09c569a633936534",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 73.94399999999999,
+          "exclusiveMilliseconds": 2.8141999999999943,
+          "fingerprintMilliseconds": 0.6936,
+          "allocatedBytes": 306008,
+          "evaluationCount": 21
+        },
+        {
+          "key": "InstantiateMir:test@805417bd94f6f37c65c0d1b9c22de826de282712313cb27e27c4cdbd831445f9",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "7b40b40fcfdf7d13267e4b479441b8347d26bb7d2517349a2ca22b52825ac3b4",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 360.3882,
+          "exclusiveMilliseconds": 360.36830000000003,
+          "fingerprintMilliseconds": 0.0173,
+          "allocatedBytes": 2718384,
+          "evaluationCount": 1
+        },
+        {
+          "key": "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6"
+          ],
+          "fingerprint": "d1d5ea16cef074dba050b4f520a6f0bdd85a47fd29db2895578a59ab807dae4f",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 219.891,
+          "exclusiveMilliseconds": 219.8652,
+          "fingerprintMilliseconds": 0.0069,
+          "allocatedBytes": 2538704,
+          "evaluationCount": 4
+        },
+        {
+          "key": "PackageInterface:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "VerifyHir:test@e2058bec60d119665ab39a43801ebf3f7aa58fbf896c6991f04021ad5fd39fd5"
+          ],
+          "fingerprint": "5f1521fa0e1b1c990cc23cac4269ac5578845efe8f1e07dfb5972269b83c1ec1",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 85.2788,
+          "exclusiveMilliseconds": 84.13810000000001,
+          "fingerprintMilliseconds": 25.8211,
+          "allocatedBytes": 3544272,
+          "evaluationCount": 1
+        },
+        {
+          "key": "ParseFile:12:src/main.buk:102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472:4a9b608bd75abd3f4f9b683896508e80.15aa750c2f7f25b1f604b7b9bc7fa7b5",
+          "dependencies": [],
+          "fingerprint": "ee33e9675bd2a6a5c8e54e168cdc6460042828e777ee6880191f91a7102103d6",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.2154,
+          "exclusiveMilliseconds": 0.2155,
+          "fingerprintMilliseconds": 0.0065,
+          "allocatedBytes": 58208,
+          "evaluationCount": 1
+        },
+        {
+          "key": "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+          "dependencies": [
+            "ParseFile:12:src/main.buk:102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472:4a9b608bd75abd3f4f9b683896508e80.15aa750c2f7f25b1f604b7b9bc7fa7b5"
+          ],
+          "fingerprint": "21558a53bc26a0dcc1315f2a302779a438de79c593047910597ceb45f01ea1cb",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 2.201000000000001,
+          "exclusiveMilliseconds": 1.9271999999999998,
+          "fingerprintMilliseconds": 0.0065,
+          "allocatedBytes": 85352,
+          "evaluationCount": 22
+        },
+        {
+          "key": "PrimitiveMir:test@f5522b5969b368addef55bf902a131bf4532caecef85310c60ff842e6c0a72bc",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "SpecializeMir:test@de0894d9ec0b0d7d4a7890367157e41218d54724dd2c6e08112c5bda3f8362a7"
+          ],
+          "fingerprint": "3d1934391b3cb6138b1e36d7ccd74e85ddb894647bea2f779c12535b48401fa7",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 455.0702,
+          "exclusiveMilliseconds": 68.37219999999996,
+          "fingerprintMilliseconds": 0.0077,
+          "allocatedBytes": 3126392,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Program:test@024d6707c0337d5282f270e8fd55e79a7da1ac468621bdbca384719714e415e9",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "76a0786ea1be8d5a73f43b57e332703cc5f9f06985c78e3541972f5593b0810a",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.036,
+          "exclusiveMilliseconds": 0.0313,
+          "fingerprintMilliseconds": 0.0009,
+          "allocatedBytes": 15512,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "186e055e72190ad1f0a7754f6efe25722b96171b4fec30173233f6e77d844c3b",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 217.03349999999998,
+          "exclusiveMilliseconds": 1.016599999999994,
+          "fingerprintMilliseconds": 0.0112,
+          "allocatedBytes": 891544,
+          "evaluationCount": 3
+        },
+        {
+          "key": "SemanticExplanation:api@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "PackageInterface:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "653cee859396d2e7e072522b6256ffbce709884d821611d72066adae238acd7e",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 108.04660000000001,
+          "exclusiveMilliseconds": 22.739500000000014,
+          "fingerprintMilliseconds": 7.8138,
+          "allocatedBytes": 4584792,
+          "evaluationCount": 2
+        },
+        {
+          "key": "SpecializeMir:test@de0894d9ec0b0d7d4a7890367157e41218d54724dd2c6e08112c5bda3f8362a7",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "InstantiateMir:test@805417bd94f6f37c65c0d1b9c22de826de282712313cb27e27c4cdbd831445f9",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "bd7c5263c5697488238d4b33e3672e9ea9b2853453ad0bd5f98f58270f5fc847",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 386.6746,
+          "exclusiveMilliseconds": 26.258399999999995,
+          "fingerprintMilliseconds": 0.0071,
+          "allocatedBytes": 2856968,
+          "evaluationCount": 1
+        },
+        {
+          "key": "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6",
+          "dependencies": [
+            "HirLower:test@bdb693b924bf95f14582e05b3fc7aae87bd4bd322a7decbe3646a10dabfda70f",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "0b78929cbdf00c09f11a964275394ef8993f8c537ef5513a220ca5a0f0b08b02",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 229.6561,
+          "exclusiveMilliseconds": 184.41240000000002,
+          "fingerprintMilliseconds": 0.022,
+          "allocatedBytes": 665200,
+          "evaluationCount": 2
+        },
+        {
+          "key": "VerifyHir:test@e2058bec60d119665ab39a43801ebf3f7aa58fbf896c6991f04021ad5fd39fd5",
+          "dependencies": [
+            "HirLower:test@d72af0fc6626805deb7fa7f3a0da51f5c3f1faaec1677e0f0cae97ada4172fbe",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "6424aa1884d398d0dc36f9cc5480cde5e392503fd8d4d25e0352a787e0ffe04f",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 1.124,
+          "exclusiveMilliseconds": 0.7498000000000001,
+          "fingerprintMilliseconds": 0.0052,
+          "allocatedBytes": 601704,
+          "evaluationCount": 1
+        }
+      ],
+      "phases": [
+        {
+          "name": "consumer-imports",
+          "inclusiveMilliseconds": 71.129,
+          "exclusiveMilliseconds": 11.130300000000005,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 284016,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-declarations",
+          "inclusiveMilliseconds": 8.2356,
+          "exclusiveMilliseconds": 8.2356,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 64344,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-dependencies",
+          "inclusiveMilliseconds": 0.0027,
+          "exclusiveMilliseconds": 0.0027,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 96,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-generic-inventory",
+          "inclusiveMilliseconds": 4.283,
+          "exclusiveMilliseconds": 4.283,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 1568,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-library-environment",
+          "inclusiveMilliseconds": 1.1717,
+          "exclusiveMilliseconds": 1.1717,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 880,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-load-closure",
+          "inclusiveMilliseconds": 2.0715,
+          "exclusiveMilliseconds": 2.0716,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 7256,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-overlay",
+          "inclusiveMilliseconds": 12.9367,
+          "exclusiveMilliseconds": 12.9367,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 2088,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-parse",
+          "inclusiveMilliseconds": 0.3457,
+          "exclusiveMilliseconds": 0.3458,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 56472,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-selection",
+          "inclusiveMilliseconds": 8.8977,
+          "exclusiveMilliseconds": 8.5504,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 65336,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-type-catalog",
+          "inclusiveMilliseconds": 12.0574,
+          "exclusiveMilliseconds": 12.0575,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 83304,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-wire-closure",
+          "inclusiveMilliseconds": 1.6446,
+          "exclusiveMilliseconds": 1.6446,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 504,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-wire-merge",
+          "inclusiveMilliseconds": 8.6684,
+          "exclusiveMilliseconds": 8.6684,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 49072,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "source-binding",
+          "inclusiveMilliseconds": 211.455,
+          "exclusiveMilliseconds": 211.4551,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 866456,
+          "callCount": 1,
+          "disposition": "completed"
+        }
+      ]
+    },
+    {
+      "label": "codegen-after-explain",
+      "operationId": "eb79ff1987624da991588f25e87e0083:4",
+      "startedUtc": "2026-10-13T21:04:44.9294490\u002B00:00",
+      "completedUtc": "2026-10-13T21:04:45.0505478\u002B00:00",
+      "snapshotIdentity": "2356c6e99b5eae4899837139b3e553aada0b716867820469863c7bebe9c18ddb",
+      "outcome": "ok",
+      "failure": "",
+      "wallMilliseconds": 121.0783,
+      "currentThreadAllocatedBytes": 12264936,
+      "estimatedManagedLiveBytes": 176570528,
+      "workingSetBytes": 344035328,
+      "privateMemoryBytes": 231555072,
+      "requestEvaluations": 0,
+      "evaluations": 15,
+      "executedQueries": 1,
+      "cacheHits": 14,
+      "cutoffs": 0,
+      "cacheEntries": 19,
+      "retainedBackingGenerations": 19,
+      "requestWork": [
+        {
+          "name": "inference-work",
+          "value": 10
+        },
+        {
+          "name": "mir-work",
+          "value": 2473
+        }
+      ],
+      "counters": [
+        {
+          "name": "contracts-inferred",
+          "value": 0
+        },
+        {
+          "name": "files-parsed",
+          "value": 0
+        },
+        {
+          "name": "functions-lowered",
+          "value": 0
+        },
+        {
+          "name": "functions-verified",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-application-calls",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-application-elisions",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-component-size-1",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-component-size-2",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-evaluations",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-passes",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-reused-components",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-work",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-recursive-component-size-2",
+          "value": 0
+        }
+      ],
+      "queries": [
+        {
+          "key": "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+          "dependencies": [
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "3108320cef4ab6c5cd6f979290d8ab95f549254a35f331bc03c0694c7ce10cb4",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 213.8362,
+          "exclusiveMilliseconds": 2.3681000000000094,
+          "fingerprintMilliseconds": 0.5289,
+          "allocatedBytes": 876272,
+          "evaluationCount": 4
+        },
+        {
+          "key": "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "PrimitiveMir:test@f5522b5969b368addef55bf902a131bf4532caecef85310c60ff842e6c0a72bc"
+          ],
+          "fingerprint": "4739fa158343d145e3b285a172eed9045d82db84f051358e1eff34d8cb144389",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 682.6456999999999,
+          "exclusiveMilliseconds": 7.666699999999937,
+          "fingerprintMilliseconds": 0.0074,
+          "allocatedBytes": 5704304,
+          "evaluationCount": 3
+        },
+        {
+          "key": "CodegenUnit:test@263c9c00d078639ad1d835ae0953e0b2d4cc656d41636016e39b4d17b3975074",
+          "dependencies": [
+            "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "8cbd97b2b066cf26208365dc0016ae011dbad47afb6574c1de89800c23117bbd",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 120.3283,
+          "exclusiveMilliseconds": 120.3092,
+          "fingerprintMilliseconds": 0.0036,
+          "allocatedBytes": 12207632,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Diagnostics:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35",
+            "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6"
+          ],
+          "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 1212.9638,
+          "exclusiveMilliseconds": 9.68959999999991,
+          "fingerprintMilliseconds": 0.5042,
+          "allocatedBytes": 7666344,
+          "evaluationCount": 2
+        },
+        {
+          "key": "HirLower:test@bdb693b924bf95f14582e05b3fc7aae87bd4bd322a7decbe3646a10dabfda70f",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35"
+          ],
+          "fingerprint": "397cd344dd72b73fc2ab9e2ef091719fd76512f02a861d47068e693f56d4ef79",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 45.2287,
+          "exclusiveMilliseconds": 45.2138,
+          "fingerprintMilliseconds": 0.0127,
+          "allocatedBytes": 291096,
+          "evaluationCount": 1
+        },
+        {
+          "key": "HirLower:test@d72af0fc6626805deb7fa7f3a0da51f5c3f1faaec1677e0f0cae97ada4172fbe",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@024d6707c0337d5282f270e8fd55e79a7da1ac468621bdbca384719714e415e9"
+          ],
+          "fingerprint": "14c5b735fd76e8b26410087ea7dc6a497b2196753a132dfd4aae254dc1d5616b",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.3705,
+          "exclusiveMilliseconds": 0.3307,
+          "fingerprintMilliseconds": 0.002,
+          "allocatedBytes": 246840,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+          "dependencies": [],
+          "fingerprint": "e1702f077bf2a2996efb6a3ed0defec0f2d275a051d8e0bc09c569a633936534",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 73.95499999999998,
+          "exclusiveMilliseconds": 2.8251999999999944,
+          "fingerprintMilliseconds": 0.6936,
+          "allocatedBytes": 309768,
+          "evaluationCount": 26
+        },
+        {
+          "key": "InstantiateMir:test@805417bd94f6f37c65c0d1b9c22de826de282712313cb27e27c4cdbd831445f9",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "7b40b40fcfdf7d13267e4b479441b8347d26bb7d2517349a2ca22b52825ac3b4",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 360.3882,
+          "exclusiveMilliseconds": 360.36830000000003,
+          "fingerprintMilliseconds": 0.0173,
+          "allocatedBytes": 2718384,
+          "evaluationCount": 1
+        },
+        {
+          "key": "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6"
+          ],
+          "fingerprint": "d1d5ea16cef074dba050b4f520a6f0bdd85a47fd29db2895578a59ab807dae4f",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 219.891,
+          "exclusiveMilliseconds": 219.8652,
+          "fingerprintMilliseconds": 0.0069,
+          "allocatedBytes": 2538704,
+          "evaluationCount": 4
+        },
+        {
+          "key": "PackageInterface:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "VerifyHir:test@e2058bec60d119665ab39a43801ebf3f7aa58fbf896c6991f04021ad5fd39fd5"
+          ],
+          "fingerprint": "5f1521fa0e1b1c990cc23cac4269ac5578845efe8f1e07dfb5972269b83c1ec1",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 85.2788,
+          "exclusiveMilliseconds": 84.13810000000001,
+          "fingerprintMilliseconds": 25.8211,
+          "allocatedBytes": 3544272,
+          "evaluationCount": 1
+        },
+        {
+          "key": "ParseFile:12:src/main.buk:102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472:4a9b608bd75abd3f4f9b683896508e80.15aa750c2f7f25b1f604b7b9bc7fa7b5",
+          "dependencies": [],
+          "fingerprint": "ee33e9675bd2a6a5c8e54e168cdc6460042828e777ee6880191f91a7102103d6",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.2154,
+          "exclusiveMilliseconds": 0.2155,
+          "fingerprintMilliseconds": 0.0065,
+          "allocatedBytes": 58208,
+          "evaluationCount": 1
+        },
+        {
+          "key": "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+          "dependencies": [
+            "ParseFile:12:src/main.buk:102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472:4a9b608bd75abd3f4f9b683896508e80.15aa750c2f7f25b1f604b7b9bc7fa7b5"
+          ],
+          "fingerprint": "21558a53bc26a0dcc1315f2a302779a438de79c593047910597ceb45f01ea1cb",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 2.231800000000001,
+          "exclusiveMilliseconds": 1.9580999999999997,
+          "fingerprintMilliseconds": 0.0065,
+          "allocatedBytes": 90264,
+          "evaluationCount": 27
+        },
+        {
+          "key": "PrimitiveMir:test@f5522b5969b368addef55bf902a131bf4532caecef85310c60ff842e6c0a72bc",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "SpecializeMir:test@de0894d9ec0b0d7d4a7890367157e41218d54724dd2c6e08112c5bda3f8362a7"
+          ],
+          "fingerprint": "3d1934391b3cb6138b1e36d7ccd74e85ddb894647bea2f779c12535b48401fa7",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 455.0702,
+          "exclusiveMilliseconds": 68.37219999999996,
+          "fingerprintMilliseconds": 0.0077,
+          "allocatedBytes": 3126392,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Program:test@024d6707c0337d5282f270e8fd55e79a7da1ac468621bdbca384719714e415e9",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "76a0786ea1be8d5a73f43b57e332703cc5f9f06985c78e3541972f5593b0810a",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.036,
+          "exclusiveMilliseconds": 0.0313,
+          "fingerprintMilliseconds": 0.0009,
+          "allocatedBytes": 15512,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "186e055e72190ad1f0a7754f6efe25722b96171b4fec30173233f6e77d844c3b",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 217.04489999999998,
+          "exclusiveMilliseconds": 1.028099999999994,
+          "fingerprintMilliseconds": 0.0112,
+          "allocatedBytes": 893232,
+          "evaluationCount": 4
+        },
+        {
+          "key": "SemanticExplanation:api@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "PackageInterface:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "653cee859396d2e7e072522b6256ffbce709884d821611d72066adae238acd7e",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 108.04660000000001,
+          "exclusiveMilliseconds": 22.739500000000014,
+          "fingerprintMilliseconds": 7.8138,
+          "allocatedBytes": 4584792,
+          "evaluationCount": 2
+        },
+        {
+          "key": "SpecializeMir:test@de0894d9ec0b0d7d4a7890367157e41218d54724dd2c6e08112c5bda3f8362a7",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "InstantiateMir:test@805417bd94f6f37c65c0d1b9c22de826de282712313cb27e27c4cdbd831445f9",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "bd7c5263c5697488238d4b33e3672e9ea9b2853453ad0bd5f98f58270f5fc847",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 386.6746,
+          "exclusiveMilliseconds": 26.258399999999995,
+          "fingerprintMilliseconds": 0.0071,
+          "allocatedBytes": 2856968,
+          "evaluationCount": 1
+        },
+        {
+          "key": "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6",
+          "dependencies": [
+            "HirLower:test@bdb693b924bf95f14582e05b3fc7aae87bd4bd322a7decbe3646a10dabfda70f",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "0b78929cbdf00c09f11a964275394ef8993f8c537ef5513a220ca5a0f0b08b02",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 229.66420000000002,
+          "exclusiveMilliseconds": 184.42050000000003,
+          "fingerprintMilliseconds": 0.022,
+          "allocatedBytes": 667080,
+          "evaluationCount": 3
+        },
+        {
+          "key": "VerifyHir:test@e2058bec60d119665ab39a43801ebf3f7aa58fbf896c6991f04021ad5fd39fd5",
+          "dependencies": [
+            "HirLower:test@d72af0fc6626805deb7fa7f3a0da51f5c3f1faaec1677e0f0cae97ada4172fbe",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "6424aa1884d398d0dc36f9cc5480cde5e392503fd8d4d25e0352a787e0ffe04f",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 1.124,
+          "exclusiveMilliseconds": 0.7498000000000001,
+          "fingerprintMilliseconds": 0.0052,
+          "allocatedBytes": 601704,
+          "evaluationCount": 1
+        }
+      ],
+      "phases": [
+        {
+          "name": "consumer-imports",
+          "inclusiveMilliseconds": 71.129,
+          "exclusiveMilliseconds": 11.130300000000005,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 284016,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-declarations",
+          "inclusiveMilliseconds": 8.2356,
+          "exclusiveMilliseconds": 8.2356,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 64344,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-dependencies",
+          "inclusiveMilliseconds": 0.0027,
+          "exclusiveMilliseconds": 0.0027,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 96,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-generic-inventory",
+          "inclusiveMilliseconds": 4.283,
+          "exclusiveMilliseconds": 4.283,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 1568,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-library-environment",
+          "inclusiveMilliseconds": 1.1717,
+          "exclusiveMilliseconds": 1.1717,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 880,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-load-closure",
+          "inclusiveMilliseconds": 2.0715,
+          "exclusiveMilliseconds": 2.0716,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 7256,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-overlay",
+          "inclusiveMilliseconds": 12.9367,
+          "exclusiveMilliseconds": 12.9367,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 2088,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-parse",
+          "inclusiveMilliseconds": 0.3457,
+          "exclusiveMilliseconds": 0.3458,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 56472,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-selection",
+          "inclusiveMilliseconds": 8.8977,
+          "exclusiveMilliseconds": 8.5504,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 65336,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-type-catalog",
+          "inclusiveMilliseconds": 12.0574,
+          "exclusiveMilliseconds": 12.0575,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 83304,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-wire-closure",
+          "inclusiveMilliseconds": 1.6446,
+          "exclusiveMilliseconds": 1.6446,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 504,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-wire-merge",
+          "inclusiveMilliseconds": 8.6684,
+          "exclusiveMilliseconds": 8.6684,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 49072,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "source-binding",
+          "inclusiveMilliseconds": 211.455,
+          "exclusiveMilliseconds": 211.4551,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 866456,
+          "callCount": 1,
+          "disposition": "completed"
+        }
+      ]
+    },
+    {
+      "label": "retained-repeat-codegen",
+      "operationId": "eb79ff1987624da991588f25e87e0083:5",
+      "startedUtc": "2026-10-13T21:04:45.0610576\u002B00:00",
+      "completedUtc": "2026-10-13T21:04:45.0613965\u002B00:00",
+      "snapshotIdentity": "2356c6e99b5eae4899837139b3e553aada0b716867820469863c7bebe9c18ddb",
+      "outcome": "ok",
+      "failure": "",
+      "wallMilliseconds": 0.323,
+      "currentThreadAllocatedBytes": 58880,
+      "estimatedManagedLiveBytes": 181141560,
+      "workingSetBytes": 346800128,
+      "privateMemoryBytes": 234348544,
+      "requestEvaluations": 0,
+      "evaluations": 12,
+      "executedQueries": 0,
+      "cacheHits": 12,
+      "cutoffs": 0,
+      "cacheEntries": 19,
+      "retainedBackingGenerations": 19,
+      "requestWork": [
+        {
+          "name": "inference-work",
+          "value": 10
+        },
+        {
+          "name": "mir-work",
+          "value": 2473
+        }
+      ],
+      "counters": [
+        {
+          "name": "contracts-inferred",
+          "value": 0
+        },
+        {
+          "name": "files-parsed",
+          "value": 0
+        },
+        {
+          "name": "functions-lowered",
+          "value": 0
+        },
+        {
+          "name": "functions-verified",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-application-calls",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-application-elisions",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-component-size-1",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-component-size-2",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-evaluations",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-passes",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-reused-components",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-inference-work",
+          "value": 0
+        },
+        {
+          "name": "instantiated-summary-recursive-component-size-2",
+          "value": 0
+        }
+      ],
+      "queries": [
+        {
+          "key": "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+          "dependencies": [
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "3108320cef4ab6c5cd6f979290d8ab95f549254a35f331bc03c0694c7ce10cb4",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 213.8362,
+          "exclusiveMilliseconds": 2.3681000000000094,
+          "fingerprintMilliseconds": 0.5289,
+          "allocatedBytes": 876272,
+          "evaluationCount": 4
+        },
+        {
+          "key": "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "PrimitiveMir:test@f5522b5969b368addef55bf902a131bf4532caecef85310c60ff842e6c0a72bc"
+          ],
+          "fingerprint": "4739fa158343d145e3b285a172eed9045d82db84f051358e1eff34d8cb144389",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 682.6673,
+          "exclusiveMilliseconds": 7.688299999999937,
+          "fingerprintMilliseconds": 0.0074,
+          "allocatedBytes": 5708600,
+          "evaluationCount": 4
+        },
+        {
+          "key": "CodegenUnit:test@263c9c00d078639ad1d835ae0953e0b2d4cc656d41636016e39b4d17b3975074",
+          "dependencies": [
+            "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "8cbd97b2b066cf26208365dc0016ae011dbad47afb6574c1de89800c23117bbd",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 120.3406,
+          "exclusiveMilliseconds": 120.3215,
+          "fingerprintMilliseconds": 0.0036,
+          "allocatedBytes": 12209104,
+          "evaluationCount": 2
+        },
+        {
+          "key": "Diagnostics:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "CodegenReadyMir:test@b511ff2ee0883be381884a2f2c3759ed0c8cde0b9e02218c7d131d2c63697750",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35",
+            "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6"
+          ],
+          "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 1212.9638,
+          "exclusiveMilliseconds": 9.68959999999991,
+          "fingerprintMilliseconds": 0.5042,
+          "allocatedBytes": 7666344,
+          "evaluationCount": 2
+        },
+        {
+          "key": "HirLower:test@bdb693b924bf95f14582e05b3fc7aae87bd4bd322a7decbe3646a10dabfda70f",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35"
+          ],
+          "fingerprint": "397cd344dd72b73fc2ab9e2ef091719fd76512f02a861d47068e693f56d4ef79",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 45.2287,
+          "exclusiveMilliseconds": 45.2138,
+          "fingerprintMilliseconds": 0.0127,
+          "allocatedBytes": 291096,
+          "evaluationCount": 1
+        },
+        {
+          "key": "HirLower:test@d72af0fc6626805deb7fa7f3a0da51f5c3f1faaec1677e0f0cae97ada4172fbe",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "Program:test@024d6707c0337d5282f270e8fd55e79a7da1ac468621bdbca384719714e415e9"
+          ],
+          "fingerprint": "14c5b735fd76e8b26410087ea7dc6a497b2196753a132dfd4aae254dc1d5616b",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.3705,
+          "exclusiveMilliseconds": 0.3307,
+          "fingerprintMilliseconds": 0.002,
+          "allocatedBytes": 246840,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+          "dependencies": [],
+          "fingerprint": "e1702f077bf2a2996efb6a3ed0defec0f2d275a051d8e0bc09c569a633936534",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 73.96729999999998,
+          "exclusiveMilliseconds": 2.8375999999999943,
+          "fingerprintMilliseconds": 0.6936,
+          "allocatedBytes": 312744,
+          "evaluationCount": 30
+        },
+        {
+          "key": "InstantiateMir:test@805417bd94f6f37c65c0d1b9c22de826de282712313cb27e27c4cdbd831445f9",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "7b40b40fcfdf7d13267e4b479441b8347d26bb7d2517349a2ca22b52825ac3b4",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 360.3882,
+          "exclusiveMilliseconds": 360.36830000000003,
+          "fingerprintMilliseconds": 0.0173,
+          "allocatedBytes": 2718384,
+          "evaluationCount": 1
+        },
+        {
+          "key": "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6"
+          ],
+          "fingerprint": "d1d5ea16cef074dba050b4f520a6f0bdd85a47fd29db2895578a59ab807dae4f",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 219.891,
+          "exclusiveMilliseconds": 219.8652,
+          "fingerprintMilliseconds": 0.0069,
+          "allocatedBytes": 2538704,
+          "evaluationCount": 4
+        },
+        {
+          "key": "PackageInterface:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "VerifyHir:test@e2058bec60d119665ab39a43801ebf3f7aa58fbf896c6991f04021ad5fd39fd5"
+          ],
+          "fingerprint": "5f1521fa0e1b1c990cc23cac4269ac5578845efe8f1e07dfb5972269b83c1ec1",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 85.2788,
+          "exclusiveMilliseconds": 84.13810000000001,
+          "fingerprintMilliseconds": 25.8211,
+          "allocatedBytes": 3544272,
+          "evaluationCount": 1
+        },
+        {
+          "key": "ParseFile:12:src/main.buk:102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472:4a9b608bd75abd3f4f9b683896508e80.15aa750c2f7f25b1f604b7b9bc7fa7b5",
+          "dependencies": [],
+          "fingerprint": "ee33e9675bd2a6a5c8e54e168cdc6460042828e777ee6880191f91a7102103d6",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.2154,
+          "exclusiveMilliseconds": 0.2155,
+          "fingerprintMilliseconds": 0.0065,
+          "allocatedBytes": 58208,
+          "evaluationCount": 1
+        },
+        {
+          "key": "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+          "dependencies": [
+            "ParseFile:12:src/main.buk:102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472:4a9b608bd75abd3f4f9b683896508e80.15aa750c2f7f25b1f604b7b9bc7fa7b5"
+          ],
+          "fingerprint": "21558a53bc26a0dcc1315f2a302779a438de79c593047910597ceb45f01ea1cb",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 2.2577000000000007,
+          "exclusiveMilliseconds": 1.9843,
+          "fingerprintMilliseconds": 0.0065,
+          "allocatedBytes": 94136,
+          "evaluationCount": 31
+        },
+        {
+          "key": "PrimitiveMir:test@f5522b5969b368addef55bf902a131bf4532caecef85310c60ff842e6c0a72bc",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb",
+            "SpecializeMir:test@de0894d9ec0b0d7d4a7890367157e41218d54724dd2c6e08112c5bda3f8362a7"
+          ],
+          "fingerprint": "3d1934391b3cb6138b1e36d7ccd74e85ddb894647bea2f779c12535b48401fa7",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 455.0702,
+          "exclusiveMilliseconds": 68.37219999999996,
+          "fingerprintMilliseconds": 0.0077,
+          "allocatedBytes": 3126392,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Program:test@024d6707c0337d5282f270e8fd55e79a7da1ac468621bdbca384719714e415e9",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "76a0786ea1be8d5a73f43b57e332703cc5f9f06985c78e3541972f5593b0810a",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 0.036,
+          "exclusiveMilliseconds": 0.0313,
+          "fingerprintMilliseconds": 0.0009,
+          "allocatedBytes": 15512,
+          "evaluationCount": 1
+        },
+        {
+          "key": "Program:test@7535f6a2803229274730236387efe47b16aefb3daade18eacce35ff847970e35",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "186e055e72190ad1f0a7754f6efe25722b96171b4fec30173233f6e77d844c3b",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 217.06199999999998,
+          "exclusiveMilliseconds": 1.045199999999994,
+          "fingerprintMilliseconds": 0.0112,
+          "allocatedBytes": 894920,
+          "evaluationCount": 5
+        },
+        {
+          "key": "SemanticExplanation:api@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+          "dependencies": [
+            "Bind:test@9a3228859e1a6e9f45abbe00641134b6226544c41690a36e0f8455b6cd9cbc9b",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "PackageInterface:entry@6bf12fc53fbd64108e873811a1bbf77b15c39ef464b0273466e70a3e78f4168e",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "653cee859396d2e7e072522b6256ffbce709884d821611d72066adae238acd7e",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 108.04660000000001,
+          "exclusiveMilliseconds": 22.739500000000014,
+          "fingerprintMilliseconds": 7.8138,
+          "allocatedBytes": 4584792,
+          "evaluationCount": 2
+        },
+        {
+          "key": "SpecializeMir:test@de0894d9ec0b0d7d4a7890367157e41218d54724dd2c6e08112c5bda3f8362a7",
+          "dependencies": [
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "InstantiateMir:test@805417bd94f6f37c65c0d1b9c22de826de282712313cb27e27c4cdbd831445f9",
+            "MirGeneric:test@c08bd3eee47d2731d888dc3117137c7f4f5b3459b409ed922decb28604644211",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "bd7c5263c5697488238d4b33e3672e9ea9b2853453ad0bd5f98f58270f5fc847",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 386.6746,
+          "exclusiveMilliseconds": 26.258399999999995,
+          "fingerprintMilliseconds": 0.0071,
+          "allocatedBytes": 2856968,
+          "evaluationCount": 1
+        },
+        {
+          "key": "VerifyHir:test@b01163cc974ac8bcbf62576f5f07d58308098b9e1bb08671bf1c485bf6bed5b6",
+          "dependencies": [
+            "HirLower:test@bdb693b924bf95f14582e05b3fc7aae87bd4bd322a7decbe3646a10dabfda70f",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "0b78929cbdf00c09f11a964275394ef8993f8c537ef5513a220ca5a0f0b08b02",
+          "disposition": "Hit",
+          "why": "successful cache entry",
+          "inclusiveMilliseconds": 229.67090000000002,
+          "exclusiveMilliseconds": 184.42720000000003,
+          "fingerprintMilliseconds": 0.022,
+          "allocatedBytes": 668960,
+          "evaluationCount": 4
+        },
+        {
+          "key": "VerifyHir:test@e2058bec60d119665ab39a43801ebf3f7aa58fbf896c6991f04021ad5fd39fd5",
+          "dependencies": [
+            "HirLower:test@d72af0fc6626805deb7fa7f3a0da51f5c3f1faaec1677e0f0cae97ada4172fbe",
+            "Imports:test@bdd2dc5b7898bef37108f662f17c4dbd7ebde1ec9ff865096a8f11f912f02d2d",
+            "ParsePackage:test@a075425412d8f13f51d74b1e54b47028bd09a388a2557fa8a9a3b911688e5abb"
+          ],
+          "fingerprint": "6424aa1884d398d0dc36f9cc5480cde5e392503fd8d4d25e0352a787e0ffe04f",
+          "disposition": "Recomputed",
+          "why": "cold query",
+          "inclusiveMilliseconds": 1.124,
+          "exclusiveMilliseconds": 0.7498000000000001,
+          "fingerprintMilliseconds": 0.0052,
+          "allocatedBytes": 601704,
+          "evaluationCount": 1
+        }
+      ],
+      "phases": [
+        {
+          "name": "consumer-imports",
+          "inclusiveMilliseconds": 71.129,
+          "exclusiveMilliseconds": 11.130300000000005,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 284016,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-declarations",
+          "inclusiveMilliseconds": 8.2356,
+          "exclusiveMilliseconds": 8.2356,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 64344,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-dependencies",
+          "inclusiveMilliseconds": 0.0027,
+          "exclusiveMilliseconds": 0.0027,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 96,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-generic-inventory",
+          "inclusiveMilliseconds": 4.283,
+          "exclusiveMilliseconds": 4.283,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 1568,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-library-environment",
+          "inclusiveMilliseconds": 1.1717,
+          "exclusiveMilliseconds": 1.1717,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 880,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-load-closure",
+          "inclusiveMilliseconds": 2.0715,
+          "exclusiveMilliseconds": 2.0716,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 7256,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-overlay",
+          "inclusiveMilliseconds": 12.9367,
+          "exclusiveMilliseconds": 12.9367,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 2088,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-parse",
+          "inclusiveMilliseconds": 0.3457,
+          "exclusiveMilliseconds": 0.3458,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 56472,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-selection",
+          "inclusiveMilliseconds": 8.8977,
+          "exclusiveMilliseconds": 8.5504,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 65336,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-type-catalog",
+          "inclusiveMilliseconds": 12.0574,
+          "exclusiveMilliseconds": 12.0575,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 83304,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-wire-closure",
+          "inclusiveMilliseconds": 1.6446,
+          "exclusiveMilliseconds": 1.6446,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 504,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "import-wire-merge",
+          "inclusiveMilliseconds": 8.6684,
+          "exclusiveMilliseconds": 8.6684,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 49072,
+          "callCount": 1,
+          "disposition": "completed"
+        },
+        {
+          "name": "source-binding",
+          "inclusiveMilliseconds": 211.455,
+          "exclusiveMilliseconds": 211.4551,
+          "fingerprintMilliseconds": 0,
+          "allocatedBytes": 866456,
+          "callCount": 1,
+          "disposition": "completed"
+        }
+      ]
+    },
+    {
+      "label": "released",
+      "operationId": "eb79ff1987624da991588f25e87e0083:6",
+      "startedUtc": "2026-10-13T21:04:45.0701060\u002B00:00",
+      "completedUtc": "2026-10-13T21:04:45.0715608\u002B00:00",
+      "snapshotIdentity": "2356c6e99b5eae4899837139b3e553aada0b716867820469863c7bebe9c18ddb",
+      "outcome": "ok",
+      "failure": "",
+      "wallMilliseconds": 1.4489,
+      "currentThreadAllocatedBytes": 88,
+      "estimatedManagedLiveBytes": 134609320,
+      "workingSetBytes": 346808320,
+      "privateMemoryBytes": 234348544,
+      "requestEvaluations": 0,
+      "evaluations": 0,
+      "executedQueries": 0,
+      "cacheHits": 0,
+      "cutoffs": 0,
+      "cacheEntries": 0,
+      "retainedBackingGenerations": 0,
+      "requestWork": [],
+      "counters": [],
+      "queries": [],
+      "phases": []
+    }
+  ]
+}

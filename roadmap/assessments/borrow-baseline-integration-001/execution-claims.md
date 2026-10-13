@@ -216,3 +216,29 @@ The generated first packet's original working bytes are retained in an
 top-level path and committed history remain intact, and all19 raw artifacts
 remain exact. This supplies packet portability without inventing a new run,
 source/image proof, receipt or clearance.
+
+## I4b bounded PASS, RELEASED
+
+[Actual I4b packet](i4b-results.json) binds clean04a69c42/tree0bf75f6a to actual
+58/58/0/0, compiler-free harness PASS and guarded33/33/0/0 check/ten current
+locks. Sole TRX owner counts the actual40 summary/16 measurement/one MirFamily/
+one current-pin ledger rows. Five actual wrapper selections,28 N5 cell
+projections and71 architecture negatives passed, with one real Administrator
+fixture skip reported. Two full session reports/three construction/query/work
+snapshots and input packages are copied unchanged in the53-file manifest.
+
+Actual source,131 output images,431 inputs,PS/parser and canonical3249 source
+inputs stayed stable. The existing test's initial R2R/client preparation changed
+the selected CLI catalogue/directory/dependency tuple before dotnet test. Its
+old/new captures and full log order remain separate; principal image hash
+equality is not whole compiler equality. In-process IL reports supply this
+bounded regression evidence, without CLI telemetry or numeric-gate claims.
+Whole post-preparation CLI38-file/harness/check boundaries stayed stable.
+All owned processes ended and RELEASE21:16:42.1541530UTC is retained.
+
+Four verbatim original source consultations remain historical, including the
+[04a69c42 recheck](evidence/i4b/measurements-source-04a69c42-delta-consultation-original.md)
+SHA652b4ac9. Same-reviewer actual-result reconciliation still precedes local
+closure; no final attestation follows. Failed first I4, native25 and every old
+member/observation/receipt tuple remain unchanged. No post-PERF numerical/native42/
+C11/affected/S3/main/lane/nextGoal/Sprint2 clearance is inferred.

@@ -1,5 +1,5 @@
 {
-  "phase": "formatted I4b candidate; build/focus/harness/check unexecuted",
+  "phase": "I4b bounded PASS/released; same-reviewer actual-result reconciliation pending",
   "repairBase": {
     "commit": "09e24e87592903891e0614d112128e1cc68416d8",
     "tree": "599a983ce761d4ced9cba64dc1a8e8af01eeb014"
@@ -109,5 +109,24 @@
     "tree": "9e0ed7a908a966cb949a44786e7042cc50ed873c",
     "changedAuthoredSourceFiles": [],
     "meaning": "Supported format passed without changing source bytes; no current hash refresh needed."
+  },
+  "actualExecution": {
+    "sourceCommit": "04a69c42989b53fb5f4c82f5e723fa85f53bba7f",
+    "tree": "0bf75f6a7eb55440f4032a3e2e75614d356cf6cf",
+    "resultsPath": "roadmap/assessments/borrow-baseline-integration-001/i4b-results.json",
+    "resultsSha256": "b2fec2f04581417a95b32e555bd969d2ead4a4a031a5c7cd35829a4a50449761",
+    "artifactManifestPath": "roadmap/assessments/borrow-baseline-integration-001/i4b-artifact-manifest.json",
+    "artifactManifestSha256": "5099ebdb6e872fb50b47f6e7697b8eabb120ce7597e875fd9f2e5ff907ba423e",
+    "authenticCopiedFiles": 53,
+    "focus": "58/58/0/0",
+    "harness": "PASS5 wrapper/28N5 cells/71 architecture rejection cases +one Adminskip",
+    "check": "33/33/0/0+ten current locks",
+    "releasedUtc": "2026-10-13T21:16:42.1541530Z",
+    "scope": "Current in-process IL regression evidence; initial CLI preparation transition separately retained, subsequent whole post-preparation boundaries stable. No final/numeric/native42/S3 claim."
+  },
+  "fourthOriginalSourceOnlyReport": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/measurements-source-04a69c42-delta-consultation-original.md",
+    "sha256": "652b4ac93998b525ecc6d37e78f21ce72b137469cadc4172caeb00942399a824",
+    "scope": "Verbatim source-only original, actual-result reconciliation still pending."
   }
 }

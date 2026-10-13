@@ -1,0 +1,370 @@
+CLEAN dry-run (retention 72h; cutoff 2026-10-10T21:07:37.4981184Z)
+  .buk/test-artifacts: 2 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+  artifacts/tests: 1 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+  .buk/test-results: 3 directories, 2 older than retention, 1 receipt-protected; 0.0 MiB
+  .buk/linux-lane: 1 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+  .buk/compiler: 3 directories, 3 older than retention, 2 receipt-protected; 0.0 MiB
+  .buk/verify-shadow: 2 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+CLEAN dry run only; re-run with -Apply to delete the eligible directories.
+CLEAN apply (retention 72h; cutoff 2026-10-10T21:07:37.5632469Z)
+  .buk/test-artifacts: 2 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  .buk/test-artifacts: removed 1
+  artifacts/tests: 1 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  artifacts/tests: removed 1
+  .buk/test-results: 3 directories, 2 older than retention, 1 receipt-protected; size: pass -Measure
+  .buk/test-results: removed 1
+  .buk/linux-lane: 1 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  .buk/linux-lane: removed 1
+  .buk/compiler: 3 directories, 3 older than retention, 2 receipt-protected; size: pass -Measure
+  .buk/compiler: removed 1
+  .buk/verify-shadow: 2 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  .buk/verify-shadow: removed 1
+PASS scalars: lib/Std.Kernel/src/scalars.buk is current
+SCALARS regenerated lib/Std.Kernel/src/scalars.buk
+VERIFY-SHADOW 0 program(s), 0 record(s) with a later-only rejection -> C:\Users\k3nig\AppData\Local\Temp\buk-harness-verify-shadow-64ccadb2861a41b696edb5a632a1eba0\failed-run.json (raw: C:\Users\k3nig\AppData\Local\Temp\buk-harness-verify-shadow-64ccadb2861a41b696edb5a632a1eba0\shadow-runs\c815d0975cd345d7891f13dbcc73db0b)
+PASS shadow-assert routing
+PASS scale wrapper: 5 bound/omitted/empty/null selections with actual generated identities
+PASS dogfood telemetry: 4 populations x 7 actual N5 cell projections
+PASS scale host edits: per-round and per-program distinct edits, premise table, memory hits only for warm-process rows, work-less edits refused
+PASS scale routes: client one-shot (every call BUK_HOST=0), informative direct bsum, historical direct, host samples only from a serving host
+PASS compile-scale self-test
+PASS trx-summary self-test
+PASS user compiler reference catalogs: transitive/diamond closure, unrelated cutoff, own-ref cutoff and missing-image refusal
+PASS user compiler: exact bytes/file set, schema, path, host, client, manifest copy and linked-parent refusal
+Buk repository harness: pwsh ./tools/buk.ps1 <command> [options]
+Run it from inside (normally the root of) the worktree whose tools/buk.ps1 you invoke; it refuses any other worktree, and a directory outside every worktree (one root per invocation).
+
+session:
+  context         Briefing: branch, origin/main, slice, changed paths, review tier, affected tests, specs.
+                    e.g. pwsh ./tools/buk.ps1 context [-Fetch]
+  slice-start     Create ../Buk-worktrees/<id> on slice/<id> from fetched origin/main.
+                    e.g. pwsh ./tools/buk.ps1 slice-start -SliceId SCALAR-001
+  slice-pr        Push the slice branch and open (or show) its draft PR.
+                    e.g. pwsh ./tools/buk.ps1 slice-pr [-DryRun]
+  identity        Print the candidate identity, changed paths and review tier for the review JSON.
+                    e.g. pwsh ./tools/buk.ps1 identity
+
+inner loop:
+  build           Verified Release IL build; -Full forces locked restore + rebuild; -UserCompiler also publishes incremental ReadyToRun.
+                    e.g. pwsh ./tools/buk.ps1 build [-Full] [-UserCompiler]
+  test            Run tests: -Affected (changed paths), -Filter/-Slice, or -FullSuite; -VerifyShadow <out.json> lists later-only MIR rejections.
+                    e.g. pwsh ./tools/buk.ps1 test -Affected | test -Filter "Category=Corpus" [-VerifyShadow out.json]
+  format          Format F# with the pinned Fantomas (-Check verifies only).
+                    e.g. pwsh ./tools/buk.ps1 format [-Check]
+  check           Pre-review checkpoint: truth, format -Check, build, architecture, locks, scalars, diff --check.
+                    e.g. pwsh ./tools/buk.ps1 check
+
+gates:
+  validate        S3: run one profile for the reviewed candidate and write its receipt (holds the S3 slot).
+                    e.g. pwsh ./tools/buk.ps1 validate -Profile stdlib-core -ReviewReport .buk/reviews/<id>/review.json [-WaitMinutes 240]
+  land            Fast-forward origin/main to the validated slice branch; -Rebase first rebases with review/evidence carry-over.
+                    e.g. pwsh ./tools/buk.ps1 land -Receipt .buk/receipts/<profile>/<base>-<digest>.json [-Rebase [-WaitMinutes 240]]
+  publish         Commit and push a validated candidate on local main.
+                    e.g. pwsh ./tools/buk.ps1 publish -Receipt <receipt.json> -Message "<outcome>"
+  train-enqueue   Queue this reviewed slice branch for the merge train (entry gate: check, or truth and diff-check for docs).
+                    e.g. pwsh ./tools/buk.ps1 train-enqueue -Profile stdlib-core -ReviewReport .buk/reviews/<id>/review.json
+  train-leave     Take this slice branch (or -SliceId) out of the train queue.
+                    e.g. pwsh ./tools/buk.ps1 train-leave [-SliceId <ID>]
+  train-status    Show the train queue, its members and the S3 slot.
+                    e.g. pwsh ./tools/buk.ps1 train-status
+  train           Stack the queue on origin/main, run one full S3 on the combined tree and land the stack (holds the S3 slot).
+                    e.g. pwsh ./tools/buk.ps1 train [-WaitMinutes 240]
+  slot            Show who holds this clone's S3 slot (validate of a building profile waits for it).
+                    e.g. pwsh ./tools/buk.ps1 slot
+  locks           Verify every tracked buk.lock against its resolved graph (-Apply regenerates stale ones).
+                    e.g. pwsh ./tools/buk.ps1 locks [-Apply]
+  scalars         Verify lib/Std.Kernel/src/scalars.buk against tools/generate-scalars.ps1 (-Apply regenerates it).
+                    e.g. pwsh ./tools/buk.ps1 scalars [-Apply]
+  grants          Issue the PRJ032 authority grants for lib (strict numeric policy), then prepare every lib package into the library store; or grant one tracked manifest.
+                    e.g. pwsh ./tools/buk.ps1 grants [-Manifest dogfood/Rift/buk.toml]
+
+maintenance:
+  truth           Check status ledgers, profiles and Markdown links/anchors.
+                    e.g. pwsh ./tools/buk.ps1 truth
+  doctor          Check PowerShell, SDK pin, NuGet sources, git and linker.
+                    e.g. pwsh ./tools/buk.ps1 doctor
+  clean           List (-Apply: delete) old generated test and Linux lane directories.
+                    e.g. pwsh ./tools/buk.ps1 clean [-Apply] [-RetentionHours 72] [-Measure]
+  restore         Restore tools and packages; without -Locked lock files may change.
+                    e.g. pwsh ./tools/buk.ps1 restore [-Locked]
+  harness-test    Harness self-tests (-WithCompiler adds real-compiler fixtures).
+                    e.g. pwsh ./tools/buk.ps1 harness-test [-WithCompiler]
+
+tools:
+  measure         Time one compiler invocation; -Mode session -Requests also records fresh-request operation latency in a retained session.
+                    e.g. pwsh ./tools/buk.ps1 measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>] | measure -Mode session -Requests -Manifest <buk.toml> -Output <sample.json>
+  scale           Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; private Std.Kernel edit and prepared Std (std); chained/independent/generic statement growth (pathology); shared-view loan widths and genuine summary rings with controls (borrow). Borrow/pathology are cold one-shot only; measure -Trace supplies separate diagnostic traces. Supplementary generated Buk/Rust scaling and retained sessions; private caches and optional historical compiler.
+                    e.g. pwsh ./tools/buk.ps1 scale [-Workloads scale,bsum,rift,weave,std,pathology,borrow] [-ViaHost] [-Sizes 1000,5000] [-PathologyStatements 1000,8000 | -PathologyGrowth] [-LoanCounts 8,32,64] [-SummaryMembers 2,8,32] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]
+  trx-summary     Summarize an xUnit TRX: wall, test-seconds, concurrency per minute, classes, corpus by mode (plan §6 M4).
+                    e.g. pwsh ./tools/buk.ps1 trx-summary -Trx <run.trx> -Output <summary.json>
+  numeric-policy  Numeric-policy report for lib (-Strict), or -Check an existing report.
+                    e.g. pwsh ./tools/buk.ps1 numeric-policy [-Strict] [-Output <report.json>] | numeric-policy -Check -Output <report.json>
+  linux-test      Build and test a committed copy of the candidate in the pinned Linux container.
+                    e.g. pwsh ./tools/buk.ps1 linux-test -Slice native
+
+other:
+  help            Show this command list (default).
+                    e.g. pwsh ./tools/buk.ps1 help
+  profile-step    Internal: one isolated validation step (validate runs these next to the tests).
+                    e.g. pwsh ./tools/buk.ps1 profile-step -Step truth -Profile stdlib-core -Output <record.json>
+PREPARED 1 lib package(s) into the library store in 0.0 s
+PASS grants: the strict numeric policy over lib needs no further grant after 0 grant pass(es)
+GRANT bukc authority grant C:\Users\k3nig\AppData\Local\Temp\buk-harness-grants-fbe8f1cc07454caeae834267c51ffaa6\lib\Std.A\buk.toml Buk.Std.A
+GRANT bukc authority grant C:\Users\k3nig\AppData\Local\Temp\buk-harness-grants-fbe8f1cc07454caeae834267c51ffaa6\lib\Std.A\buk.toml Buk.Std.B
+PREPARED 1 lib package(s) into the library store in 0.0 s
+PASS grants: the strict numeric policy over lib needs no further grant after 2 grant pass(es)
+GRANT bukc authority grant C:\Users\k3nig\AppData\Local\Temp\buk-harness-grants-fbe8f1cc07454caeae834267c51ffaa6\lib\Std.A\buk.toml Buk.Std.A
+PREPARED 1 lib package(s) into the library store in 0.0 s
+PASS grants: the strict numeric policy over lib needs no further grant after 1 grant pass(es)
+GRANT bukc authority grant C:\Users\k3nig\AppData\Local\Temp\buk-harness-grants-fbe8f1cc07454caeae834267c51ffaa6\lib\Std.A\buk.toml Buk.Std.A
+GRANT bukc authority grant C:\Users\k3nig\AppData\Local\Temp\buk-harness-grants-fbe8f1cc07454caeae834267c51ffaa6\lib\Std.A\buk.toml Buk.Std.A
+GRANT bukc authority grant C:\Users\k3nig\AppData\Local\Temp\buk-harness-grants-fbe8f1cc07454caeae834267c51ffaa6\lib\Std.A\buk.toml Buk.Std.A
+GRANT bukc authority grant C:\Users\k3nig\AppData\Local\Temp\buk-harness-grants-fbe8f1cc07454caeae834267c51ffaa6\lib\Std.A\buk.toml Buk.Std.Fail
+PASS grants: dogfood/my app/buk.toml needs no further grant after 0 grant pass(es)
+GRANT bukc authority grant "C:\Users\k3nig\AppData\Local\Temp\buk-harness-grants-fbe8f1cc07454caeae834267c51ffaa6\dogfood\my app\buk.toml" App
+PASS grants: dogfood/my app/buk.toml needs no further grant after 1 grant pass(es)
+GRANT bukc authority grant "C:\Users\k3nig\AppData\Local\Temp\buk-harness-grants-fbe8f1cc07454caeae834267c51ffaa6\dogfood\my app\buk.toml" App
+PASS lock-check: 2 tracked lock(s) current
+LOCK regenerated dogfood/App/buk.lock
+PASS lock-check: 2 tracked lock(s) current
+PASS diff-check
+bad.txt:1: trailing whitespace.
++trailing whitespace   
+bad.txt:1: trailing whitespace.
++trailing whitespace   
+PASS diff-check
+seed.txt:1: trailing whitespace.
++seed   
+CONCURRENT start truth (pid 20916)
+[truth] PASS truth: status ledgers, profiles, agent guides and Markdown links (structure only; review and executed evidence establish sufficiency)
+CONCURRENT done truth
+CONCURRENT start tests (pid 28820)
+S3 SLOT acquired by first (pid 35108)
+S3 SLOT acquired by second (pid 35108)
+S3 SLOT waiting: held by fixture-holder (pid 43108 on NULLPTRXDE, worktree , since 2026-10-13T21:08:02.7989971Z)
+S3 SLOT acquired by waiter (pid 35108)
+S3 SLOT acquired by contended (pid 35108)
+S3 SLOT acquired by next (pid 35108)
+WARNING: harness self-test: file symbolic links are unavailable here (Administrator privilege required for this operation.); the linked-file case is skipped
+PASS test-evidence: 1 executed, 1 passed, 0 skipped
+PASS test-evidence: 1 executed, 1 passed, 0 skipped
+PASS test-evidence: 1 executed, 1 passed, 0 skipped
+PASS RT1 exact-candidate classification/admission: non-gates, critical owners, mixed paths, unsafe before/after, renames, additions, modes and rollout
+RECEIPT accepted: fresh S3 of tree 2f2844796ff0829fc32ccee1e56641b0b341637b
+RECEIPT accepted: fresh S3 of tree 2f2844796ff0829fc32ccee1e56641b0b341637b
+RECEIPT accepted: fresh S3 of tree 2f2844796ff0829fc32ccee1e56641b0b341637b
+RECEIPT accepted: fresh S3 of tree 2f2844796ff0829fc32ccee1e56641b0b341637b
+RECEIPT accepted: fresh S3 of tree 2f2844796ff0829fc32ccee1e56641b0b341637b
+PUBLISHED 619f9a79f9031dd61582f9d4bbacbf2bfd4c8642
+RECEIPT accepted: fresh S3 of tree dadee596fe919f8b2c3678007bcd5dc23b5f1c2b
+RECEIPT accepted: fresh S3 of tree dadee596fe919f8b2c3678007bcd5dc23b5f1c2b
+RECEIPT accepted: fresh S3 of tree dadee596fe919f8b2c3678007bcd5dc23b5f1c2b
+PUBLISHED aed0e9c0c4b8f14bc8be8e904a7a05343e7f559d
+RECEIPT accepted: fresh S3 of tree 5f2a75c18f5bb653717d7e677f8595b865ef41e1
+RECEIPT accepted: fresh S3 of tree 2ce0144dd21f090cf4b107afc58fefe37ccf0a76
+LANDED 9baeeb44fddc4b9de0dbcd62c7a667f69e37b02d on origin/main from slice/land-fixture; update the main checkout with: git fetch origin; git merge --ff-only --no-overwrite-ignore origin/main
+LANDED 9baeeb44fddc4b9de0dbcd62c7a667f69e37b02d (already remote)
+RECEIPT accepted: fresh S3 of tree 3984f0e9dddb6638dcf810d8ec4b99ad00cb4507
+RECEIPT accepted: fresh S3 of tree 3984f0e9dddb6638dcf810d8ec4b99ad00cb4507
+LANDED 9f181f7d1d214163c8fa679f33c0f38ad54b18cd on origin/main from slice/land-fixture; update the main checkout with: git fetch origin; git merge --ff-only --no-overwrite-ignore origin/main
+SLICE S99-Fixture started: C:\Users\k3nig\AppData\Local\Temp\buk-harness-slices-c5843f8f3d6f4f1da1da2d7e6137fe5b\s99-fixture on slice/s99-fixture at origin/main 9f181f7d1d214163c8fa679f33c0f38ad54b18cd
+  note: spec roadmap/slices/S99-Fixture.md is not on origin/main yet
+  next: cd "C:\Users\k3nig\AppData\Local\Temp\buk-harness-slices-c5843f8f3d6f4f1da1da2d7e6137fe5b\s99-fixture"; pwsh ./tools/buk.ps1 context; implement and commit; build; test -Affected; check; slice-pr;
+        identity; tiered review; validate -Profile <profile> -ReviewReport .buk/reviews/s99-fixture/review.json; land -Receipt <receipt>
+DRY-RUN git push -u origin slice/s99-fixture
+DRY-RUN gh pr view slice/s99-fixture --json url --jq .url
+DRY-RUN gh pr create --draft --base main --head slice/s99-fixture --title 'S99-Fixture: Fixture slice' --body-file C:\Users\k3nig\AppData\Local\Temp\buk-harness-slices-c5843f8f3d6f4f1da1da2d7e6137fe5b\s99-fixture\.buk\pr\slice-s99-fixture.md
+DRY-RUN body (C:\Users\k3nig\AppData\Local\Temp\buk-harness-slices-c5843f8f3d6f4f1da1da2d7e6137fe5b\s99-fixture\.buk\pr\slice-s99-fixture.md):
+Slice: S99-Fixture
+Spec: roadmap/slices/S99-Fixture.md
+Review tier: A (one independent reviewer; computed from 1 changed paths vs merge-base 9f181f7d1d214163c8fa679f33c0f38ad54b18cd)
+
+Landing checklist (validated land of this branch is publication):
+- [ ] Spec acceptance implemented; canonical owners and status ledgers updated
+- [ ] test -Affected and focused tests pass; check passes
+- [ ] Tier A review attestation with zero unresolved confirmed findings
+- [ ] validate (S3) receipt for the frozen identity
+- [ ] land -Receipt <receipt> (fast-forward origin/main; never force)
+DRY-RUN git push -u origin slice/s99-fixture
+DRY-RUN gh pr view slice/s99-fixture --json url --jq .url
+DRY-RUN gh pr create --draft --base main --head slice/s99-fixture --title 'S99-Fixture: Fixture heading' --body-file C:\Users\k3nig\AppData\Local\Temp\buk-harness-slices-c5843f8f3d6f4f1da1da2d7e6137fe5b\s99-fixture\.buk\pr\slice-s99-fixture.md
+DRY-RUN body (C:\Users\k3nig\AppData\Local\Temp\buk-harness-slices-c5843f8f3d6f4f1da1da2d7e6137fe5b\s99-fixture\.buk\pr\slice-s99-fixture.md):
+Slice: S99-Fixture
+Spec: roadmap/slices/S99-Fixture.md
+Review tier: C (three independent reviewers on distinct surfaces; computed from 2 changed paths vs merge-base 9f181f7d1d214163c8fa679f33c0f38ad54b18cd)
+
+Landing checklist (validated land of this branch is publication):
+- [ ] Spec acceptance implemented; canonical owners and status ledgers updated
+- [ ] test -Affected and focused tests pass; check passes
+- [ ] Tier C review attestation with zero unresolved confirmed findings
+- [ ] validate (S3) receipt for the frozen identity
+- [ ] land -Receipt <receipt> (fast-forward origin/main; never force)
+RECEIPT accepted: fresh S3 of tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece
+RECEIPT accepted: fresh S3 of tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece
+RECEIPT accepted: fresh S3 of tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece
+RECEIPT accepted: fresh S3 of tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece
+REBASE slice/carry from 683df310948b5ec96016ffb5e75024b680bc19d4 onto origin/main db89002a9f82aba1fae4da9fbc741e0e42c3d9dd (1 upstream path(s) since the reviewed base, none in the slice)
+RECEIPT accepted: fresh S3 of tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece
+REBASE slice/carry from 683df310948b5ec96016ffb5e75024b680bc19d4 onto origin/main a53f4a9b7150fbe1db7486922a3eaddba23d1364 (1 upstream path(s) since the reviewed base, none in the slice)
+RECEIPT accepted: fresh S3 of tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece
+RECEIPT accepted: fresh S3 of tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece
+REBASE slice/carry from 683df310948b5ec96016ffb5e75024b680bc19d4 onto origin/main 3bdf746b94d012715e081b05e7aa55719bd1ac02 (1 upstream path(s) since the reviewed base, none in the slice)
+REBASED slice/carry onto 3bdf746b94d012715e081b05e7aa55719bd1ac02 (patch identity 653c0f07c66c50c2ca79c44d9ee668a38a05ff6b330153720e2506fe9559c347); the landing continues in a harness process of the rebased tree. If it fails, the branch stays rebased: fix the cause and rerun land -Rebase -Receipt C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\carry-first.json (git reset --hard 683df310948b5ec96016ffb5e75024b680bc19d4 restores the pre-rebase branch).
+EVIDENCE carried from tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece: every differing path is inert
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\foundation\3bdf746b94d012715e081b05e7aa55719bd1ac02-b4e66bbf2bd41dd9732ecba22fc0ad1211cbc14697510499ce42070f718a79a0.json (carried over)
+RECEIPT accepted: review carried by patch identity 653c0f07c66c50c2ca79c44d9ee668a38a05ff6b330153720e2506fe9559c347 from reviewed tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece (upstream changed 1 path(s), none in the slice); evidence carried from tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece (1 differing path(s), all inert); reran truth, diff-check on this tree
+RECEIPT accepted: review carried by patch identity 653c0f07c66c50c2ca79c44d9ee668a38a05ff6b330153720e2506fe9559c347 from reviewed tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece (upstream changed 1 path(s), none in the slice); evidence carried from tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece (1 differing path(s), all inert); reran truth, diff-check on this tree
+REBASE slice/carry from daa653f887ef8df7382bb778c4d08795d64e269a onto origin/main 85f7ce18801a75cec697e7dc83ff0292daecdf88 (2 upstream path(s) since the reviewed base, none in the slice)
+REBASED slice/carry onto 85f7ce18801a75cec697e7dc83ff0292daecdf88 (patch identity 653c0f07c66c50c2ca79c44d9ee668a38a05ff6b330153720e2506fe9559c347); the landing continues in a harness process of the rebased tree. If it fails, the branch stays rebased: fix the cause and rerun land -Rebase -Receipt C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\foundation\3bdf746b94d012715e081b05e7aa55719bd1ac02-b4e66bbf2bd41dd9732ecba22fc0ad1211cbc14697510499ce42070f718a79a0.json (git reset --hard daa653f887ef8df7382bb778c4d08795d64e269a restores the pre-rebase branch).
+EVIDENCE carried from tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece: every differing path is inert
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\foundation\85f7ce18801a75cec697e7dc83ff0292daecdf88-a1270bccaf6579db20457242f246a19d6032882aacf58fd14169a8e1f1ac3303.json (carried over)
+RECEIPT accepted: review carried by patch identity 653c0f07c66c50c2ca79c44d9ee668a38a05ff6b330153720e2506fe9559c347 from reviewed tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece (upstream changed 2 path(s), none in the slice); evidence carried from tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece (2 differing path(s), all inert); reran truth, diff-check on this tree
+RECEIPT accepted: review carried by patch identity 653c0f07c66c50c2ca79c44d9ee668a38a05ff6b330153720e2506fe9559c347 from reviewed tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece (upstream changed 2 path(s), none in the slice); evidence carried from tree bcbb556d415f8759b2cc3d6dfeaf1a27accfaece (2 differing path(s), all inert); reran truth, diff-check on this tree
+LANDED 74ef8a283e93c835a048db6017cecb70f2016e96 on origin/main from slice/carry; update the main checkout with: git fetch origin; git merge --ff-only --no-overwrite-ignore origin/main
+RECEIPT accepted: fresh S3 of tree 53f81d38dba1c797cee33547cda95c6e5921c65e
+REBASE slice/carry-rerun from b18265ec6a16952ecaadf8f4e79e34d65a6fd556 onto origin/main e13064d1b9155ce64bb58fc4eb2dac5735f68ef1 (1 upstream path(s) since the reviewed base, none in the slice)
+REBASED slice/carry-rerun onto e13064d1b9155ce64bb58fc4eb2dac5735f68ef1 (patch identity a316c8057725cdb33c9d36dbcbea14a53b0593be1de272cf2149b72f8ae186dd); the landing continues in a harness process of the rebased tree. If it fails, the branch stays rebased: fix the cause and rerun land -Rebase -Receipt C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipt.json (git reset --hard b18265ec6a16952ecaadf8f4e79e34d65a6fd556 restores the pre-rebase branch).
+EVIDENCE rerun on the rebased tree: non-inert paths development/validation-policy.md
+EVIDENCE rerun on the rebased tree: non-inert paths development/validation-policy.md
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\foundation\e13064d1b9155ce64bb58fc4eb2dac5735f68ef1-69efa7c651d4198de603bf6e561108db30d71fad489b6381ff98feca3dd1586c.json
+RECEIPT accepted: review carried by patch identity a316c8057725cdb33c9d36dbcbea14a53b0593be1de272cf2149b72f8ae186dd from reviewed tree 53f81d38dba1c797cee33547cda95c6e5921c65e (upstream changed 1 path(s), none in the slice); full profile rerun on tree a6f9de8cd923cc79a23d853f294d61ab96f200c8
+LANDED 03f1197532cd1fba5842845ce13371fa69092bcd on origin/main from slice/carry-rerun; update the main checkout with: git fetch origin; git merge --ff-only --no-overwrite-ignore origin/main
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\docs\03f1197532cd1fba5842845ce13371fa69092bcd-b3e68be117da4f8dbf411eb0e8d804e000192fc9f6b1eec59edf221977674359.json
+RECEIPT accepted: fresh S3 of tree a9373b7a032ba136065947ddae3986ffb371ae41
+PUBLISHED a09fa9e06e65e16bde58fb6a1a83095fdbe32ae9
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\docs\a09fa9e06e65e16bde58fb6a1a83095fdbe32ae9-ee4868924149108e7050f59cea9918c74947e68cbf5bb737ea1de9040f055a9c.json
+RECEIPT accepted: fresh S3 of tree 21c737692f7255feeff1616026460aa5af6dd160
+RECEIPT accepted: fresh S3 of tree 21c737692f7255feeff1616026460aa5af6dd160
+REBASE slice/docs from 139b5a12a864348affff94ddff437f1720654d15 onto origin/main b84ec548257d05d02ccd4d9dd4c9cc6603518a68 (1 upstream path(s) since the reviewed base, none in the slice)
+REBASED slice/docs onto b84ec548257d05d02ccd4d9dd4c9cc6603518a68 (patch identity 8bd1de8c2fc4e8f9d5356e3be2312134a6618d038cee6549fea132deed459ba3); the landing continues in a harness process of the rebased tree. If it fails, the branch stays rebased: fix the cause and rerun land -Rebase -Receipt C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\docs\a09fa9e06e65e16bde58fb6a1a83095fdbe32ae9-ee4868924149108e7050f59cea9918c74947e68cbf5bb737ea1de9040f055a9c.json (git reset --hard 139b5a12a864348affff94ddff437f1720654d15 restores the pre-rebase branch).
+EVIDENCE carried from tree 21c737692f7255feeff1616026460aa5af6dd160: every differing path is inert
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\docs\b84ec548257d05d02ccd4d9dd4c9cc6603518a68-9701b113a16fe13797c9f3426d789f6b0586844020b6d7027b776d4d3c3d1d9d.json (carried over)
+RECEIPT accepted: review carried by patch identity 8bd1de8c2fc4e8f9d5356e3be2312134a6618d038cee6549fea132deed459ba3 from reviewed tree 21c737692f7255feeff1616026460aa5af6dd160 (upstream changed 1 path(s), none in the slice); evidence carried from tree 21c737692f7255feeff1616026460aa5af6dd160 (1 differing path(s), all inert); reran truth, diff-check on this tree
+LANDED 79ee93532bb306208bccc2509dcd5d02ceca42b9 on origin/main from slice/docs; update the main checkout with: git fetch origin; git merge --ff-only --no-overwrite-ignore origin/main
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\docs\79ee93532bb306208bccc2509dcd5d02ceca42b9-ea30968e9c9d8bdb1c3755d9ee1cfdc51ecfedd74307a34c57313fb183ad305a.json
+RECEIPT accepted: fresh S3 of tree eee09b3e8c86e7301b4dde898a56f1f4f815314e
+REBASE slice/docs-recheck from 3103707f7bb3a3a9b45255a01ea1fac7f166d51a onto origin/main 268c00b667cc736042bd16e948e12b36232106aa (1 upstream path(s) since the reviewed base, none in the slice)
+REBASED slice/docs-recheck onto 268c00b667cc736042bd16e948e12b36232106aa (patch identity 6bca99419c92df2d41f6d0d64647b88d271d047009fb9969aecbdd962e7dba66); the landing continues in a harness process of the rebased tree. If it fails, the branch stays rebased: fix the cause and rerun land -Rebase -Receipt C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\docs\79ee93532bb306208bccc2509dcd5d02ceca42b9-ea30968e9c9d8bdb1c3755d9ee1cfdc51ecfedd74307a34c57313fb183ad305a.json (git reset --hard 3103707f7bb3a3a9b45255a01ea1fac7f166d51a restores the pre-rebase branch).
+EVIDENCE rerun on the rebased tree: non-inert paths development/validation-policy.md
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\docs\268c00b667cc736042bd16e948e12b36232106aa-d260c4263380c7480c3c84cba178c2d6915c642c71d1eb29d78e5c317411b55c.json
+RECEIPT accepted: fresh S3 of tree 7a74e7cf406bf30da028133c1fc5130152707456
+LANDED 1c757f1c037907540f04ee7996c0f407a5537430 on origin/main from slice/docs-direct; update the main checkout with: git fetch origin; git merge --ff-only --no-overwrite-ignore origin/main
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\docs\1c757f1c037907540f04ee7996c0f407a5537430-0ce515b034cabc7aef69aaff6514dc110d43d129f12a6b1bbfb27b9076da8361.json
+RECEIPT accepted: fresh S3 of tree 07db956f13a16670bf9f178b4e7530d5688e9911
+REBASE slice/docs-rerun from 75ee0f802c094298d33dcf70972c241c24a3aa6b onto origin/main 6fefc7170012b68c717e16349ad5c810a9285f8a (1 upstream path(s) since the reviewed base, none in the slice)
+REBASED slice/docs-rerun onto 6fefc7170012b68c717e16349ad5c810a9285f8a (patch identity a4bf9d5a4e8fe06e643d242d956b15db642fe7490aca19b3b194a0b58613c5db); the landing continues in a harness process of the rebased tree. If it fails, the branch stays rebased: fix the cause and rerun land -Rebase -Receipt C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\docs\1c757f1c037907540f04ee7996c0f407a5537430-0ce515b034cabc7aef69aaff6514dc110d43d129f12a6b1bbfb27b9076da8361.json (git reset --hard 75ee0f802c094298d33dcf70972c241c24a3aa6b restores the pre-rebase branch).
+EVIDENCE rerun on the rebased tree: non-inert paths tools/upstream.ps1
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\docs\6fefc7170012b68c717e16349ad5c810a9285f8a-3362e97d6a5abcd2bb064a00891e7cfdb407db56702706da7efefe70b21ea923.json
+RECEIPT accepted: review carried by patch identity a4bf9d5a4e8fe06e643d242d956b15db642fe7490aca19b3b194a0b58613c5db from reviewed tree 07db956f13a16670bf9f178b4e7530d5688e9911 (upstream changed 1 path(s), none in the slice); full profile rerun on tree b1e252431b10dc557a57bb9eba3a9e53017e8c5e
+LANDED 855fa7cc092b0619c72292df626249c8e9c92b48 on origin/main from slice/docs-rerun; update the main checkout with: git fetch origin; git merge --ff-only --no-overwrite-ignore origin/main
+QUEUED td (slice/td at 84a1b9df046aa6b69d9ee450161b3343f0a0941f, patch identity 3f8892324625ee84e5c8e0a257bf8cea61b4a1e300e1417156bcda26eed05d11, profile docs) as 0639275226439182546-td
+TRAIN worktree C:\Users\k3nig\AppData\Local\Temp\buk-harness-train-d679b4a48c284c5c8b30eb35497bdffb at origin/main 5c75823ceeb12def9780f4479094a967fb1cfb39; the train continues in its harness
+S3 SLOT acquired by train (pid 35108)
+LEFT the train: td (0639275226439182546-td)
+QUEUED td (slice/td at 72e46b4cdf2d5d290c286706514b14ddebda84f9, patch identity 3f8892324625ee84e5c8e0a257bf8cea61b4a1e300e1417156bcda26eed05d11, profile docs) as 0639275226465744046-td
+QUEUED ta (slice/ta at f76617bc3d499a8464d5e51d40d786680559c6b0, patch identity da3af3e8e27cb250a22f080270cf0f09d19935d7ab93eddb25edcab7c034e17f, profile train-fixture) as 0639275226488091045-ta
+QUEUED tb (slice/tb at fb1f5fa62b3cd284a3976011c807605d13a8a176, patch identity 95552ec8249a547cad086ba61564cfd58815f6e1ce1e204ccd8698066962bed7, profile train-fixture) as 0639275226504217201-tb
+TRAIN worktree C:\Users\k3nig\AppData\Local\Temp\buk-harness-train-d679b4a48c284c5c8b30eb35497bdffb at origin/main 5c75823ceeb12def9780f4479094a967fb1cfb39; the train continues in its harness
+S3 SLOT acquired by train (pid 35108)
+TRAIN position 1: td (1 commit(s), patch identity 3f8892324625ee84e5c8e0a257bf8cea61b4a1e300e1417156bcda26eed05d11)
+TRAIN position 2: ta (2 commit(s), patch identity da3af3e8e27cb250a22f080270cf0f09d19935d7ab93eddb25edcab7c034e17f)
+TRAIN position 3: tb (1 commit(s), patch identity 95552ec8249a547cad086ba61564cfd58815f6e1ce1e204ccd8698066962bed7)
+TRAIN S3 of 3 member(s) on tree 40275d12858d9b944b3b18d526b929bf326eaf2c with profile train-fixture
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-train-d679b4a48c284c5c8b30eb35497bdffb\.buk\receipts\train\5c75823ceeb12def9780f4479094a967fb1cfb39-ba9fcc6f6800e2d27b2a5642081186333892f5b51352a28d38cfedbf66d713f3.json (train)
+RECEIPT accepted: train of 3 member(s), one S3 of tree 40275d12858d9b944b3b18d526b929bf326eaf2c
+LANDED train stack bb4f99d5dcffd4d6768126974ce9cddaf680b81f on origin/main: td, ta, tb
+RECEIPT accepted: train of 3 member(s), one S3 of tree 40275d12858d9b944b3b18d526b929bf326eaf2c
+S3 SLOT acquired by train-land (pid 35108)
+S3 SLOT acquired by train-land (pid 35108)
+LANDED bb4f99d5dcffd4d6768126974ce9cddaf680b81f (already remote)
+QUEUED tj (slice/tj at 74c8bf0234630accc0bed2c90ac2ce9ccb074895, patch identity 730f544808bb6cd3aa41f6426f1dfea77427c75fcd369de9549143d4288410ab, profile train-fixture) as 0639275226691442015-tj
+TRAIN worktree C:\Users\k3nig\AppData\Local\Temp\buk-harness-train-d679b4a48c284c5c8b30eb35497bdffb at origin/main bb4f99d5dcffd4d6768126974ce9cddaf680b81f; the train continues in its harness
+S3 SLOT acquired by train (pid 35108)
+TRAIN position 1: tj (1 commit(s), patch identity 730f544808bb6cd3aa41f6426f1dfea77427c75fcd369de9549143d4288410ab)
+TRAIN S3 of 1 member(s) on tree 2c380c7fd180486f35b39cf51e164844a57df844 with profile train-fixture
+LEFT the train: tj (0639275226691442015-tj)
+QUEUED tc (slice/tc at eda9df7a6b58ae5dab98dac1ee67e115d5d46a6b, patch identity fcaaa3d89073daa3ac9d35a9292f090a982c318d0c91176ac574710a978d7d17, profile train-fixture) as 0639275226731750149-tc
+QUEUED te (slice/te at 35206b883471d3a80aede94d302297b7b736e8eb, patch identity 4276fc33e42d17a5f040b894cb696d24db0aece863f3269c0785f07d694db4fe, profile train-fixture) as 0639275226746655707-te
+TRAIN worktree C:\Users\k3nig\AppData\Local\Temp\buk-harness-train-d679b4a48c284c5c8b30eb35497bdffb at origin/main bb4f99d5dcffd4d6768126974ce9cddaf680b81f; the train continues in its harness
+S3 SLOT acquired by train (pid 35108)
+TRAIN position 1: tc (1 commit(s), patch identity fcaaa3d89073daa3ac9d35a9292f090a982c318d0c91176ac574710a978d7d17)
+TRAIN position 2: te (1 commit(s), patch identity 4276fc33e42d17a5f040b894cb696d24db0aece863f3269c0785f07d694db4fe)
+TRAIN S3 of 2 member(s) on tree b69434bb41034a041917593eb513dbc710dd57da with profile train-fixture
+QUEUED tf (slice/tf at 0bb95ccaf108fb4f972d5104328d4fd2cf29eb8b, patch identity a072b13247689d5a9a52d0f4166d10c1dede3a5263bf07439ef579ca93d5f67a, profile train-fixture) as 0639275226796665753-tf
+QUEUED tl1 (slice/tl1 at 9a249ebdb0c950543d810f40445783d7bc20d317, patch identity eb0dd5012e0a878fb281fa682a4c448f5c9a15685576e030db7ea0a630452ef4, profile train-fixture) as 0639275226813680118-tl1
+QUEUED tl2 (slice/tl2 at 4cb98bced45bb18ac55aca77c84a8383fa7390cd, patch identity 15f5e54013b102a8281c788149bb077ae8b91e683e74646d79d81df8ef8b9cd7, profile train-fixture) as 0639275226829850720-tl2
+QUEUED tm (slice/tm at 4f91c1dad7cd0cbbdf7fbea01181cca1d16f13f0, patch identity 1eaad4a0f23ef46155b4ca2a7ec9a5a4b54c06383f9deaf85467317a84f927f2, profile train-fixture) as 0639275226844914196-tm
+QUEUED tn (slice/tn at 8cc0079e8e862910a7f1e764a2748318c44fd405, patch identity da5782e4c931386e54726a0a1d487b63c50024d4134f04f82b4035af10baed0a, profile train-fixture) as 0639275226860456879-tn
+QUEUED to (slice/to at 5a4896008138bb5f1bb5a74c700c5fb6533ecbdf, patch identity f6ca0da4f9faced16f49a461cab6ff48be53136a75da6d34f4e83945c8e3308f, profile train-fixture) as 0639275226876705395-to
+QUEUED tp (slice/tp at fac50cfb412aa7feb2609c6af0b9110e21015b86, patch identity db93cae7f9fba73fce2cd7691b82178fca5f1658f75d0d5298577b5d23cefecd, profile train-fixture) as 0639275226892565507-tp
+QUEUED tq (slice/tq at fc990d13b434a30c89fa2bfe422a1eb9b32df28f, patch identity fb2471bbcc6a16307427e0946c93f7b3d303289f8096f516d5b0c8a1da2fc992, profile train-fixture) as 0639275226914828937-tq
+QUEUED tr (slice/tr at d0d85d5f033cde7486fcb9e7ba67dc8618429f26, patch identity 6c768c89816d1d11da445ea5e45a061b2968d6bfdf5accdf8e903db90d74053f, profile train-fixture) as 0639275226929735221-tr
+QUEUED ts1 (slice/ts1 at 667d69af42c629878925c5bfdb40c729ebad1f4f, patch identity 055020f2b9be1145d3839dbd47ab2dde73fa97dad71926d5ff2ae454311d7e8f, profile train-fixture) as 0639275226945085764-ts1
+QUEUED ts2 (slice/ts2 at fed0f3a394ea6410867ff469bda14483d9574d4e, patch identity 3468427a1b2ac6e1a57293f3fc0a268d0e8e2ab0fcddd927fd9cd36d91cb978c, profile train-fixture) as 0639275226959938376-ts2
+QUEUED tt (slice/tt at eac1ef3b40527c66f8345072e217d7096b453b40, patch identity 8fac479f088d9f870a5d85fb2672cbbe136d41ed9f5c5ca4e421aef1a9bb6fd1, profile train-fixture) as 0639275226974320412-tt
+QUEUED tu (slice/tu at 44e408158961c26c32885c01c77b8ac6a9043355, patch identity 42dc3577e9bdc90c2120a6ed84ecd7d4416b717c63f50f79f9236a6a99ec1057, profile train-fixture) as 0639275226989428508-tu
+QUEUED tv (slice/tv at 56a45eb9f45643f1b61451ece47d05c1c6664ab5, patch identity f7b66fdb95a4270ccdfecd1ee110dab5488559b4ea44d8c98ad5df40a7a14267, profile train-fixture) as 0639275227005400542-tv
+QUEUED tx (slice/tx at 31b6cd2de2ab947e044c3cc5edc99fca6f29d75c, patch identity 2a3bcd6efb8ecaed2fdbe59b712f0d60d9ac5eef6d19d89e63ef916c406a3e2d, profile train-fixture) as 0639275227023823831-tx
+QUEUED tw (slice/tw at d81afc62a697a90ef7ca43e18b580ce5dd6c1575, patch identity 169da4bafdc431d5616797f2060f4ef32f92d6010cc4da83158c83c58bf3f177, profile docs) as 0639275227039020847-tw
+QUEUED tg (slice/tg at e108d888b9ebf856eebb526d0fcd6d5fb6c68570, patch identity a56d99fb0998506ea505fe2137a3ca61b00c102ceba0e267cf4b93e7fd2e9f18, profile train-fixture) as 0639275227054171659-tg
+QUEUED th (slice/th at b51a7591f44f9d51c05d572cd44fe6de7c2273cc, patch identity 934874bdd0a29f2c490cfd343d6632d28975f2d32fa1e78bbc71343a0d90ad1b, profile stdlib-core) as 0639275227068882207-th
+TRAIN worktree C:\Users\k3nig\AppData\Local\Temp\buk-harness-train-d679b4a48c284c5c8b30eb35497bdffb at origin/main c5e099f970fb0152dbb59064762f16a1a2a04134; the train continues in its harness
+S3 SLOT acquired by train (pid 35108)
+TRAIN ejected tr: profile 'foundation' does not build and test; a train member declares docs or a full profile, and other slices land alone (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected tc: branch slice/tc moved after entry (queued eda9df7a6b58ae5dab98dac1ee67e115d5d46a6b, now edb33fd348b69e7b562b8cd5380a304a937658b3) (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected te: the queued patch identity does not match the queued base and tree (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected tf: review carry-over refused: upstream commits since the reviewed base changed slice paths (tf/a.txt); rebase manually, have the reviewers recheck the new identity, and validate again (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN position 1: tl1 (1 commit(s), patch identity eb0dd5012e0a878fb281fa682a4c448f5c9a15685576e030db7ea0a630452ef4)
+TRAIN ejected tl2: review carry-over refused: upstream commits since the reviewed base changed slice paths (tl/shared.txt); rebase manually, have the reviewers recheck the new identity, and validate again (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected tm: the member lands solo (tools/x.ps1) (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected tn: the member lands solo (sub/directory.build.props) (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected to: the review snapshot changed: .buk/reviews/train-to/review.json (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected tp: the queued tree is not the tree of the queued head (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected tq: merge commit fc990d13b434a30c89fa2bfe422a1eb9b32df28f in the member's history (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN position 2: ts1 (1 commit(s), patch identity 055020f2b9be1145d3839dbd47ab2dde73fa97dad71926d5ff2ae454311d7e8f)
+TRAIN ejected ts2: review file .buk/reviews/train-shared/review.json collides with an earlier member's (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected tt: the attestation is not part of the review snapshot (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected tu: review file is not a path under .buk/reviews/: .buk/reviews/../../escape.json (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected tv: the remote copy of slice/tv (6dc59ecfbbf40f916b07ccf7d0cbee3852b1a220) is not an earlier version of the queued head; reconcile that branch copy (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected tx: the queued base is not an ancestor of the queued head (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN ejected tw: profile 'docs' runs no build, test or harness self-test, so every changed path must be docs-eligible under the buk-docs-paths list at c5e099f970fb0152dbb59064762f16a1a2a04134; not eligible: roadmap/tw.md (fix the cause; if the tree changes, get the reviews rechecked; then enqueue again)
+TRAIN position 3: tg (1 commit(s), patch identity a56d99fb0998506ea505fe2137a3ca61b00c102ceba0e267cf4b93e7fd2e9f18)
+TRAIN skips th: profile stdlib-core waits for a stdlib-core train
+TRAIN S3 of 3 member(s) on tree 57d62db5ab4673bff57112ecbe8f3ce98df9d76a with profile train-fixture
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-train-d679b4a48c284c5c8b30eb35497bdffb\.buk\receipts\train\c5e099f970fb0152dbb59064762f16a1a2a04134-a98457f7e29db8041f8894d3370c7e0fafb2214a020e15a69527cd0dddde9b2e.json (train)
+RECEIPT accepted: train of 3 member(s), one S3 of tree 57d62db5ab4673bff57112ecbe8f3ce98df9d76a
+LANDED train stack 48258f073832b6bf570f5b711b30397394ddcc7c on origin/main: tl1, ts1, tg
+LEFT the train: th (0639275227068882207-th)
+QUEUED ua (slice/ua at 2ac5a5e230b27a6193d011142611109135a812ca, patch identity 248e9b831c4b4b074e04e34f3b8235c65d53b7452685a97c74a92150169d6202, profile train-fixture) as 0639275227178395627-ua
+QUEUED ub (slice/ub at 3fbfaa5a7f70c1ec4d276dd758ea893f6352f707, patch identity 16092ffb16b671cb2fddcb336038844b084ee6e0c82f47b946922a131f0a0511, profile train-fixture) as 0639275227192143481-ub
+TRAIN worktree C:\Users\k3nig\AppData\Local\Temp\buk-harness-train-d679b4a48c284c5c8b30eb35497bdffb at origin/main 48258f073832b6bf570f5b711b30397394ddcc7c; the train continues in its harness
+S3 SLOT acquired by train (pid 35108)
+TRAIN position 1: ua (1 commit(s), patch identity 248e9b831c4b4b074e04e34f3b8235c65d53b7452685a97c74a92150169d6202)
+TRAIN position 2: ub (1 commit(s), patch identity 16092ffb16b671cb2fddcb336038844b084ee6e0c82f47b946922a131f0a0511)
+TRAIN S3 of 2 member(s) on tree b3d9359b80b89942ed8d6412aaec72ef9bcce9c5 with profile train-fixture
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-train-d679b4a48c284c5c8b30eb35497bdffb\.buk\receipts\train\48258f073832b6bf570f5b711b30397394ddcc7c-ae0dc062599d6c1617d258eca441c65ad41dafd620cde2de87094ca86b56a8d5.json (train)
+RECEIPT accepted: train of 2 member(s), one S3 of tree b3d9359b80b89942ed8d6412aaec72ef9bcce9c5
+S3 SLOT acquired by train-land (pid 35108)
+RECEIPT accepted: train of 2 member(s), one S3 of tree b3d9359b80b89942ed8d6412aaec72ef9bcce9c5
+LANDED train stack 3e9577b43ffd727d1109029831aabe117b85437a on origin/main: ua, ub
+QUEUED ti (slice/ti at c5b385eea217e0fc7125ef2ddbccad6cdaca028b, patch identity dcc532e17b6d5d726d72b7b551113bdbbf17e86deea5be835a96671cd69a6e5b, profile train-fixture) as 0639275227284000122-ti
+TRAIN worktree C:\Users\k3nig\AppData\Local\Temp\buk-harness-train-d679b4a48c284c5c8b30eb35497bdffb at origin/main 3e9577b43ffd727d1109029831aabe117b85437a; the train continues in its harness
+S3 SLOT acquired by train (pid 35108)
+TRAIN worktree C:\Users\k3nig\AppData\Local\Temp\buk-harness-train-d679b4a48c284c5c8b30eb35497bdffb at origin/main 71bdf830438e00c3133930a416a7ce456fffccf3; the train continues in its harness
+S3 SLOT acquired by train (pid 35108)
+TRAIN position 1: ti (1 commit(s), patch identity dcc532e17b6d5d726d72b7b551113bdbbf17e86deea5be835a96671cd69a6e5b)
+TRAIN S3 of 1 member(s) on tree 737b15787a49efa872b5ec2397c4bb7687088be1 with profile train-fixture
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-train-d679b4a48c284c5c8b30eb35497bdffb\.buk\receipts\train\71bdf830438e00c3133930a416a7ce456fffccf3-8993c19d33a7fddfb2b4aa64b30710c31167d7b5bbde42dd6da9836a3d4bd04a.json (train)
+LEFT the train: ti (0639275227284000122-ti)
+S3 SLOT acquired by main (pid 35108)
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\slot-fixture\1d7ccad91a9bcbd2646357392cd2ba9950839514-878ba35a35171927077c5cc6b14033414d14501ff20f6da7602fb6928a5559e4.json
+S3 SLOT acquired by main (pid 35108)
+RECEIPT C:\Users\k3nig\AppData\Local\Temp\buk-harness-state-e67638e8d85a46f0aad8c150b2c186d5\.buk\receipts\slot-fixture\1d7ccad91a9bcbd2646357392cd2ba9950839514-c3a8c61723a4dabec6abc358ff223010c161812f9967e9f964fdd044d82d71a6.json
+PASS harness-state: S3 slot, identity, build stamp, TRX, numeric policy, tiered review, truth claims, publish, land, slice flow, rebase carry-over, the docs profile and the merge train
+PASS architecture
+PASS architecture
+PASS architecture
+PASS architecture
+PASS architecture
+PASS architecture-self-test (71 rejection cases)
+PASS harness-self-test
