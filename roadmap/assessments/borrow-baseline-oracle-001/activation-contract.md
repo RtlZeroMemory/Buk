@@ -24,18 +24,63 @@ and refusal/infrastructure outcomes. These consumers never implement storage.
 The exact shared harness/matrix patch is staged privately under `.buk/oracle` for
 INT/CENSUS adoption, without competing edits to their owned files.
 
-A nonproduction H08 image sets `BukOracleCallAccessControl=true` in the Mir
-project. Its one define suppresses only callable-site `addArgumentAccesses`.
+Private transfer artifacts at this checkpoint (not executed evidence):
+
+| File under `.buk/oracle/` | SHA256 | Basis |
+| --- | --- | --- |
+| `consumer-seam.patch` | `05eae1d8e22329e42cc3720927490d85d19b1696d54498525b9c493bb49b25ed` | Shared consumer files at fetched base `f542889c50698bcf42873b74bb2dd5ba39918eeb`; `git apply --check --ignore-space-change` passed. |
+| `call-access-control.patch` | `794274ffaf802027c8fb6f99c2bc85c29bda0a10e002bc98e7030dad15700d35` | Explicit Mir project DefineConstants delta; no faulty image built. |
+
+INT must retain adopted patch metadata and actual image observations in its public
+assessment. These private patch paths are not required inputs of a qualifying
+CENSUS anchor and do not attest matrix execution or CALL-ACCESS detection.
+
+A nonproduction H08 image applies an exact tracked Mir project delta defining
+`BUK_ORACLE_CALL_ACCESS_CONTROL`. Its one define suppresses only callable-site `addArgumentAccesses`.
 Boundary invalidation/crossing and ordinary operand/loan analysis remain;
 direct/interface application is unchanged. Record the control source/project
 delta, compiler bytes, assembly bytes and pinned native outputs. A fresh normal
 build must restore production SEM202. An environment-only toggle without a
 changed compiler image is not control evidence. The harness's build identity
-must include this property or the control must be built under an exact tracked
-project delta; the first member lease does neither.
+binds that exact tracked project delta; the first member lease does not build a
+control image. No optional environment/MSBuild control property ships.
+
+`RuntimeInstrumentation` in Codegen owns the admitted mode, native anchor and
+reserved violation marker `BUK_RUNTIME_ORACLE_VIOLATION_V1`. LlvmStorage emits
+that exact stderr line through AbiPlan's existing target process-error sink and
+then exits with 125 on Windows. Startup failure reporting uses the same sink
+owner. The logical outstanding-allocation trap retains its existing ordering.
+Corpus rejects the marker independently of its expected exit. The private matrix
+patch preserves the actual native exit and full stderr, copies an exact marker
+to the existing outcome `failure` field, and classifies it as wrong-code before
+comparing expectations. Ordinary stderr and a clean expected exit125 keep their
+prior behavior. Replayed matrix outcomes retain that failure marker. No program
+is judged safe merely because the marker was absent.
 
 Positive activation evidence names request source/tree, source hash, mode/version,
 compiler/test assembly hashes, ordered native objects, toolchain/link identity,
 optimization profile and stdout/stderr/exit/termination. Warm/prepared/source-free
 outputs bind those same facts. PR78 may change object-set/cache owners; INT must
 re-anchor and re-execute them on the landed performance tree.
+
+Qualifying CENSUS observations name an `anchorId` whose retained public assessment
+JSON binds the actual source commit/tree and compiler/test/driver identity tuple,
+command, counted result and evidence hash. Private native artifacts and TRX are
+supplemental. Earlier observations remain tied to their original tuple when INT
+refreshes the post-performance baseline; no later image can repair a missing pin.
+
+## Inspected performance overlap
+
+Read-only overlap check on 13 October: fetched performance ref
+`origin/slice/perf-parallel-001` is `591789fccff121f6a83e241496585d1b122486da`,
+not a landed dependency. Comparing it with `f542889c` confirms changes in
+LlvmStorage, LlvmDeclarations and LlvmLowering, BuildRequest, CompilerBuildIdentity,
+CompilationDriver, CompilerSession, LibraryCompilationMemo, NativeBuild,
+SourceFreeCompilation and NativeSupport. Its storage declaration adds `ownsSupport`
+and `HelperNaming`; allocator operations/providers become externally named per
+package/policy and only the support owner defines provider globals. Its native
+route adds EmissionPlan/NativeObjects and ordered object sets. INT must attach
+these oracle globals to the actual final executable/support partition, preserve
+one process definition, derive every ordered object from the final artifact
+owner and refresh anchor/cache/source-free evidence. This observed overlap is
+not review clearance or authority on the eventual landed performance tree.

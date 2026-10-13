@@ -63,7 +63,7 @@ module Abi =
           ToolchainIdentity = toolchainIdentity }
 
     let private policyForLoaderProfile instrumentation loaderProfile target toolchainIdentity =
-        if instrumentation <> "none" && instrumentation <> "poison-quarantine-v1" then
+        if not (RuntimeInstrumentation.isAdmitted instrumentation) then
             Error $"CGN004 unsupported native instrumentation '{instrumentation}'"
         elif String.IsNullOrWhiteSpace toolchainIdentity then
             Error "CGN001 toolchain identity is empty"
@@ -142,7 +142,7 @@ module Abi =
             && policy.SectionPolicy = "default"
             && policy.CodeModel = "default"
             && policy.DebugInfo = "none"
-            && (policy.Instrumentation = "none" || policy.Instrumentation = "poison-quarantine-v1")
+            && RuntimeInstrumentation.isAdmitted policy.Instrumentation
 
         let pipeline =
             match policy.Profile, policy.PassPipeline, policy.CodegenOptLevel with

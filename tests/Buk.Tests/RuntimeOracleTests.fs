@@ -28,7 +28,17 @@ type RuntimeOracleTests() =
     let digest bytes = Convert.ToHexString(SHA256.HashData(bytes: byte array)).ToLowerInvariant()
     let request mode = BuildRequest.ofProcess () |> BuildRequest.withRuntimeInstrumentation mode
 
-    let observe (root: string) (case: string) (mode: string) (source: string) (identity: string) (objectPaths: string list) (executable: string) =
+    let observe (root: string) (case: string) (mode: string) (route: string) (source: string) (identity: string) (objectPaths: string list) (executable: string) =
+        let images () =
+            {| compiler = digest (Encoding.UTF8.GetBytes(CompilerBuildIdentity.currentPhysicalImage ()))
+               assembly = digest (File.ReadAllBytes typeof<RuntimeOracleTests>.Assembly.Location)
+               driver = digest (File.ReadAllBytes(Path.Combine(repository, "tests/Buk.Tests/RuntimeOracleTests.fs")))
+               linker = digest (File.ReadAllBytes(Helpers.nativeLinker ()))
+               cCompiler = digest (File.ReadAllBytes(Helpers.nativeCCompiler ())) |}
+        let objects () = objectPaths |> List.map (fun path -> {| path = path; sha256 = digest (File.ReadAllBytes path) |})
+        let before = images ()
+        let beforeObjects = objects ()
+        let executableHash = digest (File.ReadAllBytes executable)
         let start = ProcessStartInfo(executable, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true)
         use child = Process.Start start
         let stdout = child.StandardOutput.ReadToEndAsync()
@@ -38,26 +48,35 @@ type RuntimeOracleTests() =
             failwith "runtime oracle fixture timed out"
         let output = stdout.Result
         let error = stderr.Result
+        Assert.Equal(before, images ())
+        Assert.Equal(beforeObjects, objects ())
+        Assert.Equal(executableHash, digest (File.ReadAllBytes executable))
         let observation =
             {| phase = "provisional"
+               anchorId = Environment.GetEnvironmentVariable "BUK_ORACLE_ANCHOR"
                caseId = case
                inputSha256 = digest (Encoding.UTF8.GetBytes source)
                tree = Environment.GetEnvironmentVariable "BUK_ORACLE_TREE"
-               compilerSha256 = digest (Encoding.UTF8.GetBytes CompilerBuildIdentity.physicalImage.Value)
-               assemblySha256 = digest (File.ReadAllBytes typeof<RuntimeOracleTests>.Assembly.Location)
-               driverSha256 = digest (File.ReadAllBytes(Path.Combine(repository, "tests/Buk.Tests/RuntimeOracleTests.fs")))
+               compilerSha256 = before.compiler
+               assemblySha256 = before.assembly
+               driverSha256 = before.driver
                verificationPolicy = BuildRequest.verification (request mode) |> Helpers.get |> VerificationPolicy.name
-               route = "native"
+               route = route
                command = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMAND"
-               outcome = "non-detection"
+               outcome = "accepted"
                diagnosticIds = Array.empty<string>
                stage = "native"
                exitCode = child.ExitCode
                evidencePath = root
                classificationArgument = Option<string>.None
+               memoryOutcome = if NativeSupport.hasRuntimeOracleViolation error then "canary-detected" else "recorded-output"
                instrumentation = mode
                codegenIdentity = identity
-               objects = objectPaths |> List.map (fun path -> {| path = path; sha256 = digest (File.ReadAllBytes path) |})
+               objects = beforeObjects
+               executableSha256 = executableHash
+               identityStable = true
+               linkerSha256 = before.linker
+               cCompilerSha256 = before.cCompiler
                stdout = output
                stderr = error |}
         File.WriteAllText(Path.Combine(root, "observation.json"), JsonSerializer.Serialize(observation, JsonSerializerOptions(WriteIndented = true)))
@@ -73,7 +92,7 @@ type RuntimeOracleTests() =
         if mode = "poison-quarantine-v1" then Assert.Contains("buk_oracle_allocate_v1", text)
         else Assert.DoesNotContain("buk_oracle_allocate_v1", text)
 
-    let native mode name body =
+    let nativeResultWithOptions options mode name body =
         let source = "@link(test) module Main; export extern unsafe func oracle_probe(): i32 [noalloc, no_panic, no_trap]; export func Main(): i32 { unsafe \"native oracle fixture controls raw storage lifetime\" { return oracle_probe(); } }"
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -107,19 +126,29 @@ type RuntimeOracleTests() =
             let error = child.StandardError.ReadToEndAsync()
             child.WaitForExit()
             Assert.True(child.ExitCode = 0, output.Result + error.Result)
-        run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
+        let cArguments = options @ Helpers.nativeCCompileArguments cSource cObject
+        run (Helpers.nativeCCompiler ()) cArguments
         let plan = Service.createLinkPlanMany Helpers.target (Helpers.nativeLinker ()) [bukObject; cObject] executable |> Service.verifyLinkPlan |> Helpers.get |> LinkPlan.value
+        File.WriteAllText(Path.Combine(root, "native-command.json"), JsonSerializer.Serialize({| cCompiler = Helpers.nativeCCompiler (); cArguments = cArguments; linker = plan.LinkerPath; linkArguments = plan.Arguments |}, JsonSerializerOptions(WriteIndented = true)))
         run plan.LinkerPath plan.Arguments
-        observe root name mode nativeSource artifact.CodegenIdentity [bukObject; cObject] executable
+        let exit = observe root name mode "native" nativeSource artifact.CodegenIdentity [bukObject; cObject] executable
+        use record = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "observation.json")))
+        exit, record.RootElement.GetProperty("stderr").GetString()
 
-    let observedScratch mode source =
+    let nativeResult mode name body = nativeResultWithOptions [] mode name body
+    let native mode name body = nativeResult mode name body |> fst
+
+    let sourceWithNative mode linkName source native =
         let root = Helpers.tempKernelSourcePackage source
-        let observer = "__declspec(dllimport) void* GetStdHandle(unsigned int); __declspec(dllimport) int WriteFile(void*,const void*,unsigned int,unsigned int*,void*); int oracle_observe(int value){ char out[9]; unsigned int bits=(unsigned int)value; const char hex[]=\"0123456789abcdef\"; for(int i=0;i<8;i++) out[i]=hex[(bits >> ((7-i)*4)) & 15]; out[8]='\\n'; unsigned int written=0; WriteFile(GetStdHandle((unsigned int)-11),out,9,&written,0); return value; }"
-        NativeSupport.compileWindowsProbe Helpers.target.Triple root observer |> ignore
+        NativeSupport.compileWindowsProbe Helpers.target.Triple root native |> ignore
         let manifest = Path.Combine(root, "buk.toml")
-        File.AppendAllText(manifest, $"\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n[native.oracle_observe.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"observer\" }}]\n[native.oracle_observe.targets.\"{Helpers.target.Triple}\".inputs.observer]\nkind = \"object\"\npath = \"probe.obj\"\n")
+        File.AppendAllText(manifest, $"\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n[native.{linkName}.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"consumer\" }}]\n[native.{linkName}.targets.\"{Helpers.target.Triple}\".inputs.consumer]\nkind = \"object\"\npath = \"probe.obj\"\n")
         Service.grantResolvedAuthority manifest ["test"] |> Helpers.get |> ignore
         Service.buildWithOptionsFor (request mode) { Inspect = true } "baseline" manifest (Path.Combine(root, "out")) |> Helpers.get
+
+    let observedScratch mode source =
+        let observer = "__declspec(dllimport) void* GetStdHandle(unsigned int); __declspec(dllimport) int WriteFile(void*,const void*,unsigned int,unsigned int*,void*); int oracle_observe(int value){ char out[9]; unsigned int bits=(unsigned int)value; const char hex[]=\"0123456789abcdef\"; for(int i=0;i<8;i++) out[i]=hex[(bits >> ((7-i)*4)) & 15]; out[8]='\\n'; unsigned int written=0; WriteFile(GetStdHandle((unsigned int)-11),out,9,&written,0); return value; }"
+        sourceWithNative mode "oracle_observe" source observer
 
     [<Fact>]
     member _.``request mode is snapshotted closed and keyed through normal oracle normal``() =
@@ -174,6 +203,17 @@ type RuntimeOracleTests() =
             for mode in ["none"; "poison-quarantine-v1"] do Assert.Equal(42, native mode "O05-failed-resize" body)
 
     [<Fact>]
+    member _.``physical allocation failure returns null without a quarantine record``() =
+        if OperatingSystem.IsWindows() then
+            for mode in ["none"; "poison-quarantine-v1"] do
+                Assert.Equal(42, native mode "O05-failed-allocation" "unsigned char* p=alloc(~(U)0); if(p) return 2; return 42;")
+
+    [<Fact>]
+    member _.``writes through old resize storage are detected after successful movement``() =
+        if OperatingSystem.IsWindows() then
+            Assert.Equal(125, native "poison-quarantine-v1" "O10-resize-write" "unsigned char* p=alloc(8); p[0]=42; unsigned char* q=resize(p,16); if(!q) return 2; ((volatile unsigned char*)p)[0]=7; release(q); return 42;")
+
+    [<Fact>]
     member _.``quarantine forbids reuse across intervening allocations``() =
         if OperatingSystem.IsWindows() then
             Assert.Equal(42, native "poison-quarantine-v1" "O08-reuse" "unsigned char* p=alloc(64); release(p); for(int i=0;i<100;i++){ unsigned char* q=alloc(64); if(p==q) return 2; release(q); } return ((volatile unsigned char*)p)[0]==221 ? 42 : 3;")
@@ -195,6 +235,10 @@ type RuntimeOracleTests() =
             for body in ["unsigned char* p=alloc(8); release(p); (void)((volatile unsigned char*)p)[0]; return 42;"; "unsigned char* p=alloc(8); release(p); return ((volatile unsigned char*)p)[0]==((volatile unsigned char*)p)[0] ? 42 : 2;"] do
                 Assert.Equal(42, native "poison-quarantine-v1" "O06-read-limit" body)
 
+            let exit, stderr = nativeResultWithOptions ["-O2"] "poison-quarantine-v1" "O06-elided-read" "unsigned char* p=alloc(8); release(p); (void)p[0]; return 42;"
+            Assert.Equal(42, exit)
+            Assert.False(NativeSupport.hasRuntimeOracleViolation stderr)
+
     [<Theory>]
     [<InlineData("scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); return Consume(take v); }", 42)>]
     [<InlineData("var total = 0; scratch 4 as temp { let v = try Box[i32].Create(42, in: temp); total = Consume(take v); } return total;", 42)>]
@@ -212,6 +256,68 @@ type RuntimeOracleTests() =
             assertMode mode artifact
             Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
 
+    [<Theory; InlineData(16, 42); InlineData(15, 101)>]
+    member _.``oracle scratch preserves alignment padding and capacity admission``(capacity: int, expected: int) =
+        let source = $"module Main; func Byte(take value: Box[u8]): i32 {{ return 20; }} func Wide(take value: Box[i64]): i32 {{ return 22; }} func Run(): i32 fails AllocError {{ scratch {capacity} as temp {{ let first = try Box[u8].Create(1, in: temp); let left = Byte(take first); let second = try Box[i64].Create(2, in: temp); return left + Wide(take second); }} }} export func Main(): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+        for mode in ["none"; "poison-quarantine-v1"] do
+            let artifact = build mode source
+            assertMode mode artifact
+            Assert.Equal(expected, observe (Path.GetDirectoryName artifact.ObjectPath) "O13-alignment" mode "source" source artifact.CodegenIdentity [artifact.ObjectPath] artifact.ExecutablePath)
+
+    [<Theory>]
+    [<InlineData("scratch 0 as temp { return 42; }", 42)>]
+    [<InlineData("scratch 4 as temp { let first = try Box[i32].Create(20, in: temp); let ignored = Consume(take first); let second = try Box[i32].Create(22, in: temp); return ignored + Consume(take second); }", 101)>]
+    [<InlineData("scratch 28 as temp { var values = try List[i32].Create(1, in: temp); values.AddReserved(42); try values.Reserve(1); try values.Reserve(2); return 42; }", 42)>]
+    member _.``oracle scratch keeps zero monotonic reclaim and multiple growth boundaries``(body: string, expected: int) =
+        let source = "module Main; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Run(): i32 fails AllocError { " + body + " } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+        for mode in ["none"; "poison-quarantine-v1"] do
+            let artifact = build mode source
+            assertMode mode artifact
+            Assert.Equal(expected, observe (Path.GetDirectoryName artifact.ObjectPath) "O10-O13-scratch-bounds" mode "source" source artifact.CodegenIdentity [artifact.ObjectPath] artifact.ExecutablePath)
+
+    [<Theory; InlineData(0); InlineData(1); InlineData(2); InlineData(3)>]
+    member _.``captured allocator hostile native words reach existing authentication guards``(fault: int) =
+        if OperatingSystem.IsWindows() then
+            let source = "@link(oracle_corrupt) module Main; export extern unsafe func oracle_corrupt(value: MutPtr[C.Void], fault: i32): C.Void [noalloc, no_panic, no_trap]; func Consume(take value: Box[i32]): i32 { return value.Get(); } func Run(in storage: Allocator): i32 fails AllocError { var capabilities: [Allocator; 1] = [storage]; unsafe \"native fixture corrupts exactly this local capability to test the existing ABI guard\" { oracle_corrupt(capabilities.AsMutableSpan().AsPointer().Reinterpret[C.Void](), " + string fault + "); } let value = try Box[i32].Create(42, in: capabilities[0]); return Consume(take value); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+            let native = "typedef unsigned long long U; struct Table { U abi; void* allocate; void* resize; void* reclaim; }; static struct Table wrong={2,0,0,0}; static struct Table missing={1,0,0,0}; void oracle_corrupt(void* value,int fault) { U* words=(U*)value; if(fault==0) words[0]=0; else if(fault==1) words[1]=0; else if(fault==2) words[0]=(U)&wrong; else words[0]=(U)&missing; }"
+            for mode in ["none"; "poison-quarantine-v1"] do
+                let artifact = sourceWithNative mode "oracle_corrupt" source native
+                assertMode mode artifact
+                let raw = artifact.RawLlvmText.Value |> Helpers.get
+                for guard in ["allocator_provider_present"; "allocator_context_valid"; "allocator_abi_matches"; "allocator_operation_present"] do Assert.Contains(guard, raw)
+                Assert.Equal(103, observe (Path.GetDirectoryName artifact.ObjectPath) ("O09-capability-" + string fault) mode "source" (source + native) artifact.CodegenIdentity [artifact.ObjectPath] artifact.ExecutablePath)
+
+    [<Fact>]
+    member _.``logical outstanding trap remains before oracle sweep``() =
+        let source = "module Main; export func Main(in storage: Allocator): i32 { return 42; }"
+        for mode in ["none"; "poison-quarantine-v1"] do
+            let artifact = build mode source
+            assertMode mode artifact
+            let raw = artifact.RawLlvmText.Value |> Helpers.get
+            Assert.Contains("storage_leaked", raw)
+            if mode = "poison-quarantine-v1" then
+                let balanced = raw.IndexOf("storage_balanced:", StringComparison.Ordinal)
+                Assert.True(balanced >= 0)
+                Assert.Contains("call void @buk_oracle_sweep_v1", raw.Substring balanced)
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact>]
+    member _.``Shared Weak and executable closure cleanup retain logical balance``() =
+        let source = "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func With(func action(): i32 fails AllocError): i32 fails AllocError { return try action(); } func Run(in storage: Allocator): i32 fails AllocError { return try With(|| { use owner = try Shared[Cell].Create(Cell { Value: 42 }); use retained = owner.Retain(); use weak = owner.Downgrade(); return retained.Get().Value; }); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+        for mode in ["none"; "poison-quarantine-v1"] do
+            let artifact = build mode source
+            assertMode mode artifact
+            Assert.Equal(42, observe (Path.GetDirectoryName artifact.ObjectPath) "O25-shared-closure" mode "source" source artifact.CodegenIdentity [artifact.ObjectPath] artifact.ExecutablePath)
+
+    [<Fact>]
+    member _.``abrupt trap preserves fatal exit without promising a canary sweep``() =
+        if OperatingSystem.IsWindows() then
+            let source = "module Main; export func Main(): i32 { scratch 4 as temp { trap; } }"
+            for mode in ["none"; "poison-quarantine-v1"] do
+                let artifact = build mode source
+                assertMode mode artifact
+                Assert.Equal(103, observe (Path.GetDirectoryName artifact.ObjectPath) "O17-trap" mode "source" source artifact.CodegenIdentity [artifact.ObjectPath] artifact.ExecutablePath)
+
     [<Fact>]
     member _.``H08 production sibling rejects and isolated control image exposes stale resize``() =
         let source = File.ReadAllText(Path.Combine(repository, "tests/corpus/fail/memory-safety/call-access-callable-local.buk"))
@@ -222,8 +328,8 @@ type RuntimeOracleTests() =
             let oracle = compile "poison-quarantine-v1" "oracle" |> Helpers.get
             assertMode "none" ordinary
             assertMode "poison-quarantine-v1" oracle
-            Assert.Equal(42, observe (Path.GetDirectoryName ordinary.ObjectPath) "O01-H08" "none" source ordinary.CodegenIdentity [ordinary.ObjectPath] ordinary.ExecutablePath)
-            Assert.Equal(221, observe (Path.GetDirectoryName oracle.ObjectPath) "O01-H08" "poison-quarantine-v1" source oracle.CodegenIdentity [oracle.ObjectPath] oracle.ExecutablePath)
+            Assert.Equal(42, observe (Path.GetDirectoryName ordinary.ObjectPath) "O01-H08" "none" "source" source ordinary.CodegenIdentity [ordinary.ObjectPath] ordinary.ExecutablePath)
+            Assert.Equal(221, observe (Path.GetDirectoryName oracle.ObjectPath) "O01-H08" "poison-quarantine-v1" "source" source oracle.CodegenIdentity [oracle.ObjectPath] oracle.ExecutablePath)
         else
             for mode in ["none"; "poison-quarantine-v1"] do
                 match compile mode mode with
@@ -237,7 +343,7 @@ type RuntimeOracleTests() =
         for mode in ["none"; "poison-quarantine-v1"] do
             let artifact = build mode source
             assertMode mode artifact
-            let result = observe (Path.GetDirectoryName artifact.ObjectPath) ("O20-O21-" + case) mode source artifact.CodegenIdentity [artifact.ObjectPath] artifact.ExecutablePath
+            let result = observe (Path.GetDirectoryName artifact.ObjectPath) ("O20-O21-" + case) mode "source" source artifact.CodegenIdentity [artifact.ObjectPath] artifact.ExecutablePath
             if mode = "none" then Assert.Equal(42, result)
 
     [<Fact>]
@@ -250,7 +356,7 @@ type RuntimeOracleTests() =
             assertMode "poison-quarantine-v1" oracle
             let run mode (artifact: BuildArtifact) =
                 let directory = Path.GetDirectoryName artifact.ObjectPath
-                let exit = observe directory "O03-c1-read" mode source artifact.CodegenIdentity [artifact.ObjectPath] artifact.ExecutablePath
+                let exit = observe directory "O03-c1-read" mode "source" source artifact.CodegenIdentity [artifact.ObjectPath] artifact.ExecutablePath
                 use record = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
                 exit, record.RootElement.GetProperty("stdout").GetString()
             let normalExit, normalOutput = run "none" ordinary
@@ -275,3 +381,14 @@ type RuntimeOracleTests() =
             let artifact = build mode source
             assertMode mode artifact
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact>]
+    member _.``oracle marker distinguishes ordinary exit125 from a canary collision``() =
+        if OperatingSystem.IsWindows() then
+            for mode in ["none"; "poison-quarantine-v1"] do
+                let exit, stderr = nativeResult mode "O25-normal-exit125" "return 125;"
+                Assert.Equal(125, exit)
+                Assert.False(NativeSupport.hasRuntimeOracleViolation stderr)
+            let exit, stderr = nativeResult "poison-quarantine-v1" "O07-exit125-collision" "unsigned char* p=alloc(8); release(p); p[0]=7; return 125;"
+            Assert.Equal(125, exit)
+            Assert.True(NativeSupport.hasRuntimeOracleViolation stderr)

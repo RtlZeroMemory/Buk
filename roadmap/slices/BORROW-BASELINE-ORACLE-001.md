@@ -32,7 +32,7 @@ classification regardless of detection.
 
 The [assessment](../assessments/borrow-baseline-oracle-001/README.md) and
 [completion matrix](../assessments/borrow-baseline-oracle-001/completion-matrix.md)
-retain O01–O25 and R1–R13. The mandatory region proof uses the same emitted
+retain O01â€“O25 and R1â€“R13. The mandatory region proof uses the same emitted
 reservation/child/end helpers as Scratch; unavailable Arena source routing is an
 explicit acceptance question, never a waiver or an executed Arena claim. Final
 measurement, reviews, S3 and sprint completion belong to post-performance INT.

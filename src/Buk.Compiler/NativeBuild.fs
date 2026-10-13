@@ -566,12 +566,12 @@ module internal NativeBuild =
 
                     authorityBracketed authorityInputs (FfiBindgen.capturedInputs authority) (fun () -> physical) ()
                     |> Result.bind (fun result ->
-                        if BuildRequest.runtimeInstrumentation work.Request <> "poison-quarantine-v1" then Ok result
+                        if BuildRequest.runtimeInstrumentation work.Request <> RuntimeInstrumentation.poisonQuarantine then Ok result
                         else
                             compiled.Values
                             |> Seq.tryFind (fun dependency ->
                                 let bytes = File.ReadAllBytes dependency.ObjectPath
-                                bytes.Length > 0 && not (Encoding.ASCII.GetString(bytes).Contains("__buk_runtime_instrumentation_poison_quarantine_v1", StringComparison.Ordinal)))
+                                bytes.Length > 0 && not (Encoding.ASCII.GetString(bytes).Contains(RuntimeInstrumentation.anchor RuntimeInstrumentation.poisonQuarantine, StringComparison.Ordinal)))
                             |> function
                                 | Some dependency -> Error(InfrastructureFailure $"ORC002 dependency object lacks oracle identity: {dependency.ObjectPath}")
                                 | None -> Ok result)

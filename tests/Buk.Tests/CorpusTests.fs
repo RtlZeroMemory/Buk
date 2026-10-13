@@ -545,7 +545,7 @@ module internal CorpusCase =
                     case.Stdout
                     |> Option.forall (fun expected -> String.Equals(expected, stdout, StringComparison.Ordinal))
 
-                if exitCode <> case.ExitCode || not expectedStdout then
+                if exitCode <> case.ExitCode || not expectedStdout || NativeSupport.hasRuntimeOracleViolation stderr then
                     let expected =
                         case.Stdout
                         |> Option.map (fun text -> $"\nexpected stdout: %A{text}")
