@@ -1219,7 +1219,12 @@ type NativeImageTests() =
 
                 if qualified then
                     Assert.Contains("executable-publish", first.Sites)
-                    Assert.Contains(CacheDisposition.Hit, second.Emit)
+                    // The retained Emit is accepted through its current gate
+                    // with no backend emission; its Hit record itself is
+                    // swept by the completion sweep, so the sites and the
+                    // zero emission count are the reuse evidence.
+                    Assert.Contains("driver-emit-current", second.Sites)
+                    Assert.DoesNotContain("driver-emit-backend", second.Sites)
             | _ ->
                 // executable-replay: the latched root replay refuses the
                 // served executable product, so only the root re-emits.
