@@ -182,3 +182,21 @@ links are planned after I4 RELEASE. Actual results, the same reviewer's source
 delta recheck, post-PERF qualification, all numerical policy cells and final
 independent review/S3 remain required. Historical counts never become current
 clearance; no lane, nextGoal or Sprint2 advancement follows from source repairs.
+
+## I4 first attempt: FAILED, focus/check unexecuted
+
+[First I4 packet](i4-first-results.json) retains format PASS and build/harness
+FAILED on clean formattedeac47946/tree1128d159. FS0072 prevented a compiled new
+test assembly, so no focus58 result/TRX exists. The independently authorized
+compiler-free harness failed the actual dictionary Contains call; neither five
+wrapper cases nor28 cell projections is qualified. Check stayed unexecuted.
+All owned processes ended and explicit RELEASE is retained. Source/431 inputs/
+actual PowerShell+parser/38 selected old CLI files and four partial test files
+stayed stable; those incomplete build outputs are not a loaded-test image proof.
+
+The [original MSR consultation](evidence/i4/measurements-source-741c7733-consultation-original.md)
+and [counter supplement](evidence/i4/measurements-counter-provenance-741c7733-supplement-original.md)
+are exact portable source-only copies after RELEASE. Original hashes/scope and
+every old member run remain unchanged. Both failures and the same reviewer's
+MSR4 whole-histogram assertion must be repaired and actually qualified before
+closure. No failed attempt supplies current or final clearance.

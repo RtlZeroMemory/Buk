@@ -1,5 +1,5 @@
 {
-  "phase": "formatted implemented I4 candidate; build/focus/harness/check unexecuted",
+  "phase": "I4 first build/harness FAILED and RELEASED; focus/check unexecuted; authentic retention before owning repairs",
   "repairBase": {
     "commit": "67c44e533840b17ab83ea7176aab96da4d7b8e83",
     "tree": "c7a76959c8987b825645a7fd14e93aaf7ea9d7bc"
@@ -11,7 +11,7 @@
   },
   "sourceOnlyReports": [
     {
-      "copyStatus": "Pending compiler-free retention after I4 RELEASE",
+      "copyStatus": "Retained verbatim as public tracked evidence after RELEASE",
       "publicRetentionPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-source-741c7733-consultation-original.md",
       "name": "measurements-source-741c7733-consultation-original.md",
       "sha256": "495b6eda9a9548c1129ea36e36274a37fa56a827dd08cb16984de6795b4fe58a",
@@ -19,7 +19,7 @@
       "scope": "Original independent source-only consultation; not final review or execution qualification"
     },
     {
-      "copyStatus": "Pending compiler-free retention after I4 RELEASE",
+      "copyStatus": "Retained verbatim as public tracked evidence after RELEASE",
       "publicRetentionPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-counter-provenance-741c7733-supplement-original.md",
       "name": "measurements-counter-provenance-741c7733-supplement-original.md",
       "sha256": "13d75209dc584b07b0b375841f991097f44083563da242e4fb7b59cff6561e9c",
@@ -275,5 +275,11 @@
       }
     ],
     "meaning": "Only two authored F# test files formatted; no semantic or canonical catalogue pin change."
+  },
+  "firstAttempt": "i4-first-results.json",
+  "deltaSourceReport": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-source-eac47946-delta-consultation-original.md",
+    "sha256": "1da66cff561220f04109b473fad07eaf7ccd14152192288b5ac89513e3f53fd8",
+    "scope": "Original source-only delta consultation; not final review or execution qualification"
   }
 }

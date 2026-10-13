@@ -2,9 +2,11 @@
 
 The [integration matrix](completion-matrix.md) retains the original preparation
 IDs. The frozen MEASUREMENTS member repurposed CM01–CM04; those labels are not
-substitutes for the original assignments below. The preliminary source
-consultation (SHA256495b6eda9a9548c1129ea36e36274a37fa56a827dd08cb16984de6795b4fe58a)
-and counter supplement (SHA25613d75209dc584b07b0b375841f991097f44083563da242e4fb7b59cff6561e9c)
+substitutes for the original assignments below. The [preliminary source
+consultation](evidence/i4/measurements-source-741c7733-consultation-original.md)
+(SHA256495b6eda9a9548c1129ea36e36274a37fa56a827dd08cb16984de6795b4fe58a)
+and [counter supplement](evidence/i4/measurements-counter-provenance-741c7733-supplement-original.md)
+(SHA25613d75209dc584b07b0b375841f991097f44083563da242e4fb7b59cff6561e9c)
 are source inputs, not final review or executed qualification.
 
 | Original ID / assignment | Joined owner and member alias | Disposition and remaining acceptance |
@@ -32,3 +34,11 @@ component-family seams remain unexecuted. Existing driver, query, counter and
 work semantics are unchanged. [I4 request](i4-request.md) names the bounded
 selection; every original member artifact/failure/source/time tuple remains
 preserved by the [merge provenance](measurements-merge-provenance.json).
+[First I4 evidence](i4-first-results.json) retains build and independent harness
+failures on the formatted clean tuple; focus58/check remain unexecuted. No
+assignment is qualified by that failed attempt. The source reviewer's MSR4
+requires whole actual stage-qualified histogram equality, pending repair and
+execution without a new SCC algorithm or weaker subset assertion.
+Its [original formatted-candidate delta](evidence/i4/measurements-source-eac47946-delta-consultation-original.md)
+is retained verbatim (SHA2561da66cff561220f04109b473fad07eaf7ccd14152192288b5ac89513e3f53fd8),
+still source-only with reported failures and pending repaired qualification.

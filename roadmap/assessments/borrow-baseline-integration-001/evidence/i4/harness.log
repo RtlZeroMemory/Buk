@@ -1,0 +1,26 @@
+CLEAN dry-run (retention 72h; cutoff 2026-10-10T20:46:02.8954939Z)
+  .buk/test-artifacts: 2 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+  artifacts/tests: 1 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+  .buk/test-results: 3 directories, 2 older than retention, 1 receipt-protected; 0.0 MiB
+  .buk/linux-lane: 1 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+  .buk/compiler: 3 directories, 3 older than retention, 2 receipt-protected; 0.0 MiB
+  .buk/verify-shadow: 2 directories, 1 older than retention, 0 receipt-protected; 0.0 MiB
+CLEAN dry run only; re-run with -Apply to delete the eligible directories.
+CLEAN apply (retention 72h; cutoff 2026-10-10T20:46:02.9551635Z)
+  .buk/test-artifacts: 2 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  .buk/test-artifacts: removed 1
+  artifacts/tests: 1 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  artifacts/tests: removed 1
+  .buk/test-results: 3 directories, 2 older than retention, 1 receipt-protected; size: pass -Measure
+  .buk/test-results: removed 1
+  .buk/linux-lane: 1 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  .buk/linux-lane: removed 1
+  .buk/compiler: 3 directories, 3 older than retention, 2 receipt-protected; size: pass -Measure
+  .buk/compiler: removed 1
+  .buk/verify-shadow: 2 directories, 1 older than retention, 0 receipt-protected; size: pass -Measure
+  .buk/verify-shadow: removed 1
+PASS scalars: lib/Std.Kernel/src/scalars.buk is current
+SCALARS regenerated lib/Std.Kernel/src/scalars.buk
+VERIFY-SHADOW 0 program(s), 0 record(s) with a later-only rejection -> C:\Users\k3nig\AppData\Local\Temp\buk-harness-verify-shadow-4e56c4f22ba44c88bb127e166b3f7815\failed-run.json (raw: C:\Users\k3nig\AppData\Local\Temp\buk-harness-verify-shadow-4e56c4f22ba44c88bb127e166b3f7815\shadow-runs\db76a1945e3343ef8f645524694b839f)
+PASS shadow-assert routing
+buk harness-test failed: Cannot find an overload for "Contains" and the argument count: "1".

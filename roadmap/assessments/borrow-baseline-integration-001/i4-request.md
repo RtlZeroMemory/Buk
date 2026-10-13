@@ -94,9 +94,12 @@ explicit RELEASE after owned processes end, compiler-free retention afterwards.
 No unchanged native25/C28nine/policy16/SOLVER146/CONTRACT40/I3b91, full suite,
 timing/gate freeze, next member merge, final review/S3, lane advancement or Sprint2.
 
-After RELEASE, retain the original MSR consultation and counter-provenance
-supplement verbatim as public tracked assessment evidence, with their original
-SHA-256s and source-only scope. Link those local copies from this packet, the
-crosswalk and matrix. The same independent source reviewer must recheck the
-repaired source delta; actual results and that recheck remain pending. Neither
-the original consultation nor its delta recheck is a final TierC attestation.
+I4 is now RELEASED with [authentic first results](i4-first-results.json): format
+passed, ordinary build failed FS0072 and independent compiler-free harness
+failed the actual dictionary Contains call. Focus/check remain unexecuted.
+The original [MSR consultation](evidence/i4/measurements-source-741c7733-consultation-original.md)
+and [counter-provenance supplement](evidence/i4/measurements-counter-provenance-741c7733-supplement-original.md)
+are retained verbatim with original SHA-256s and source-only scope. The same
+independent source reviewer must recheck the repaired source delta; actual
+results and that recheck remain pending. Neither original report nor delta
+recheck is a final TierC attestation. No first-run failure is clearance.

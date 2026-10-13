@@ -78,11 +78,14 @@ conflict or registration duplication occurred. Three preliminary owning source
 findings now have compiler-free repairs: actual outer scale-argument forwarding,
 one complete-or-missing telemetry owner used by the live dogfood cell consumer,
 and an honest instantiated-summary construction/report contract with genuine
-report/cache regression seams. [I4 request](i4-request.md) proposes the first
-combined56 measurement/summary rows plus two materially changed owner checks,
-existing compiler-free harness selftests and check. All new fixtures remain
-unexecuted; no heavy GO is present. The [original CM01–CM16 crosswalk](measurements-assignment-crosswalk.md)
+report/cache regression seams. [First I4](i4-first-results.json) failed its build
+(FS0072) and independent harness (actual dictionary Contains); focus58/check
+remain unexecuted. I4 is RELEASED with stable source/431 input hashes/PowerShell/
+old selected CLI physical files; no successful loaded-test tuple is claimed.
+The [original CM01–CM16 crosswalk](measurements-assignment-crosswalk.md)
 and [repair provenance](i4-repair-provenance.json) keep original scope and exact
 source-only report hashes visible. Actual results, the same independent source
 reviewer's delta recheck, post-PERF qualification and every numeric freeze remain
-pending. Original reports will be copied verbatim as public evidence after RELEASE.
+pending. The original [MSR report](evidence/i4/measurements-source-741c7733-consultation-original.md)
+and [counter supplement](evidence/i4/measurements-counter-provenance-741c7733-supplement-original.md)
+are retained verbatim as portable source-only evidence, not final review.

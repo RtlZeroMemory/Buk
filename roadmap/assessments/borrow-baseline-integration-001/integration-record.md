@@ -511,3 +511,34 @@ recheck are required before closure. Final reviews require at least three core
 TierC surfaces plus dedicated previously unreviewed SOLVER/CONTRACT surfaces,
 with every reviewer's own row and bounded-benchmark evidence. Post-PERF/S3 and
 every completion/lane/nextGoal boundary remain pending.
+
+## I4 first attempt: failed before focus, independent harness failed
+
+[Whole first evidence](i4-first-results.json) retains actual formatted clean
+sourceeac47946a626829f97e21b3a62d45a51079802ea /
+tree1128d1591f072779d460be8dccfedf23c6ab2f29. Format passed; ordinary incremental
+build failed FS0072 at the new MirFamily histogram lambda379/380. Each compiler
+project completed with zero warnings/errors, but the new test assembly did not
+compile. No58 focus/whole TRX exists and check was withheld. The strict physical
+capture stopped on missing test-output bukc-host.dll; this genuine partial-build
+gap is retained instead of inventing a loaded-test tuple.
+
+Root separately authorized the independent compiler-free harness on this same
+unchanged candidate. It failed the actual Invoke-Scale dictionary Contains
+method resolution before new wrapper/cell qualification. Complete log/exit,
+before/after source, actual PS executable/parser,431 input hashes,38 old selected
+CLI files and four partial test physical files are retained. All boundaries
+stayed stable; physical partial files are not loaded focus/image clearance.
+All owned processes ended and I4 explicitly RELEASED20:46:49.1465550UTC.
+
+Nineteen authentic artifacts are copied unchanged, including the original
+[MSR consultation](evidence/i4/measurements-source-741c7733-consultation-original.md)
+and [counter supplement](evidence/i4/measurements-counter-provenance-741c7733-supplement-original.md).
+Their original SHA495b6eda/13d75209 and source-only scope remain exact. The
+[original formatted-candidate delta report](evidence/i4/measurements-source-eac47946-delta-consultation-original.md)
+SHA1da66cff is also retained verbatim; it is source-only and records the reported
+build failure and MSR4 assertion gap. After this retention boundary, root permits
+the minimal public ContainsKey dictionary contract, string annotation and MSR4
+whole stage-prefixed genuine product/report histogram equality. No source repair or heavy
+retry occurred during this attempt. Unexecuted58, failed harness, guarded check
+and same-reviewer delta recheck still require an honest new bounded request.
