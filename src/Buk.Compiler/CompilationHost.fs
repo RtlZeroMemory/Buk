@@ -198,6 +198,8 @@ module internal CompilationHost =
             Imports: ImportAdmission.Session
             /// Per-(package, target) attribution of aggregate mir-work (aggregate sessions only).
             Attribution: WorkAttribution
+            /// Borrowed native image authority only during the owning held file scope.
+            NativeImages: NativeImageScope option ref
         }
 
         /// The request's cancellation token.
@@ -218,7 +220,8 @@ module internal CompilationHost =
               Queries = queries
               BoundAggregateWork = false
               Imports = ImportAdmission.create ()
-              Attribution = WorkAttribution() })
+              Attribution = WorkAttribution()
+              NativeImages = ref None })
 
     let compilationWorkMeasured (request: BuildRequest) limits measure =
         compilationWorkOn request (QueryExecutor(limits, measure = measure))

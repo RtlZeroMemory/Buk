@@ -293,6 +293,17 @@ and request-work trace. A library receipt holds exact producer-verified `.bki`
 bytes; an executable receipt holds only CodegenIdentity; ordinary object emission never renders LLVM text.
 An interface and an object from different entries can
 therefore never be paired, and an entry renamed to another key is rejected.
+
+Native physical reuse additionally requires a complete loaded-image observation.
+One root-owned ToolchainFileLease spans dependency/root emission, global cleanup
+admission, object/root receipt publication and linking; nested memo, driver Emit
+and session ObjectFile consumers borrow its status. Link inputs use that same
+scope. Refusal keeps semantic preparation and demand/work accounting, emits fresh
+native objects, and serves/publishes no retained native artifact or link receipt.
+The current PERF-PARALLEL-001 checkpoint refuses all native physical authority
+until R63's complete typed IAT binding/current witness is implemented; file hashes
+alone cannot certify a same-provider export rebind. Root/leaf keys remain
+conservative complete-input keys, with no sliced native cache qualification.
 Entries are published by atomic rename from a private temporary file in the
 store directory and read once with bounds into a private array. A missing key
 is generated once. A key store that cannot be used (no location, an unreadable,
@@ -477,6 +488,13 @@ reuses unchanged assembly images behind exact IL, outgoing reference-catalog, to
 pack and publisher guards. R2R preserves module MVIDs, so physical compilation
 keys also bind the actual loaded compiler/FSharp images; authority identities
 continue to bind the unchanged IL contract.
+Native physical identities additionally bind the fixed resolver's actual image
+closure, import target RVAs and delay-module slot relations through one live
+observation and the same held file lease. Current checks precede physical hits,
+work replay and publication. A late refusal suppresses native query retention and
+dependent physical ancestors through existing cacheability, retaining independent
+semantic products. The R75 checkpoint still refuses all native physical authority
+pending the complete runtime/hostile/consumer matrix; it is not native-hit evidence.
 The [frozen Windows comparison](../roadmap/assessments/compiler-performance-r2r-2026-10-05.md)
 measures JIT/R2R bsum private edits at 4.047/2.508 s and unchanged builds at
 1.011/0.729 s, with strict native/BKI parity. The leaf compiler edit recrosses

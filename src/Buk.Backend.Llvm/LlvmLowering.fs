@@ -17,28 +17,44 @@ open LlvmState
 
 module internal LlvmLowering =
     let emit
-        (functionSymbols: Map<FunctionId, string>)
-        (symbols: Map<FunctionId, string>)
-        emitStartup
-        (providedAsyncAbiAnchor: string option)
-        (requiredAsyncAbiAnchors: string list)
-        (verified: VerifiedCodegenUnit)
+        (plan: EmissionPlan)
+        (partition: NativePartition)
+        (cleanupState: CleanupState)
         (context: LLVMContextRef)
         (llvmModule: LLVMModuleRef)
         =
+        let verified = EmissionPlan.unit plan
         let unit = Abi.value verified
+        let functionSymbols = EmissionPlan.functionSymbols plan
+        let symbols = EmissionPlan.symbols plan
+        let ownsSupport = EmissionPlan.isSupport partition
+        let emitStartup = ownsSupport && EmissionPlan.emitStartup plan
         let mutable llvmModule = llvmModule
         llvmModule.Target <- unit.Abi.Target.Triple
         llvmModule.DataLayout <- unit.Abi.Target.DataLayout
 
-        LlvmDeclarations.declareAbiAnchors context llvmModule unit providedAsyncAbiAnchor requiredAsyncAbiAnchors
+        if ownsSupport then
+            LlvmDeclarations.declareAbiAnchors
+                context
+                llvmModule
+                unit
+                (EmissionPlan.providedAnchor plan)
+                (EmissionPlan.requiredAnchors plan)
 
         let moduleState: ModuleState =
             { Context = context
               Module = llvmModule
               Unit = unit }
 
-        let mir = Pipeline.value unit.Mir
+        // LLVM emits definitions in declaration order. The plan fixes that order as well
+        // as body order, so source declaration permutations cannot reorder object code.
+        let mir =
+            { Pipeline.value unit.Mir with
+                Functions = EmissionPlan.orderedFunctions plan }
+
+        let bodyMir =
+            { mir with
+                Functions = EmissionPlan.functions partition }
 
         // Helper and literal names (NativeSymbols): functions by stable key (an import by its
         // link name), types by the program's type keys, literals by content and policy.
@@ -155,7 +171,7 @@ module internal LlvmLowering =
              allocatorAllocate,
              allocatorResize,
              allocatorReclaim) =
-            LlvmStorage.declareStorage context llvmModule unit emitStartup systemContextType
+            LlvmStorage.declareStorage context llvmModule unit emitStartup ownsSupport naming systemContextType
 
         let ownsStorage = LlvmCleanup.ownsStorage storageTypes
 
@@ -163,7 +179,7 @@ module internal LlvmLowering =
 
         let needsDischarge = LlvmCleanup.needsDischarge dischargeTypes
 
-        let cleanupState: CleanupState = { EmissionWork = 0 }
+
 
         let reclaimValueWith =
             LlvmCleanup.reclaimValueWith
@@ -230,26 +246,27 @@ module internal LlvmLowering =
 
         // System is one provider implementation of the generic operation-table ABI. Its
         // accounting remains private to its context; callers preserve provider/context words.
-        LlvmStorage.emitSystemAllocator
-            context
-            usesSystemAllocator
-            pointerType
-            allocateHeap
-            resizeHeap
-            systemAllocate
-            systemResize
-            systemReclaim
-            incrementSystemOutstanding
-            freeSystemBacking
-            systemAllocatorContext
+        if ownsSupport then
+            LlvmStorage.emitSystemAllocator
+                context
+                usesSystemAllocator
+                pointerType
+                allocateHeap
+                resizeHeap
+                systemAllocate
+                systemResize
+                systemReclaim
+                incrementSystemOutstanding
+                freeSystemBacking
+                systemAllocatorContext
 
-        LlvmStorage.emitScratchAllocator
-            context
-            pointerType
-            scratchContextType
-            scratchAllocate
-            scratchResize
-            scratchReclaim
+            LlvmStorage.emitScratchAllocator
+                context
+                pointerType
+                scratchContextType
+                scratchAllocate
+                scratchResize
+                scratchReclaim
 
         let sizeOf = LlvmTypes.sizeOf moduleState typeState
 
@@ -311,6 +328,7 @@ module internal LlvmLowering =
              asyncRequestCancelType,
              asyncRequestCancel) =
             LlvmRuntimePrograms.emitPrograms
+                ownsSupport
                 context
                 llvmModule
                 unit
@@ -368,7 +386,7 @@ module internal LlvmLowering =
 
         LlvmAsyncFunctions.emitInitializers
             context
-            mir
+            bodyMir
             functions
             pointerType
             asyncHeaderType
@@ -511,7 +529,7 @@ module internal LlvmLowering =
         LlvmAsyncFunctions.emitCancellationFunctions
             context
             unit
-            mir
+            bodyMir
             llvmType
             functions
             trapType
@@ -538,7 +556,7 @@ module internal LlvmLowering =
             context
             llvmModule
             unit
-            mir
+            bodyMir
             foreignAbi
             mirTypes
             unitType

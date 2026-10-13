@@ -107,7 +107,7 @@ type BackendTests() =
         Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
         Assert.Equal(expected.Inspection.Value.LlvmText, actual.Inspection.Value.LlvmText)
         Assert.Equal(expected.CodegenIdentity, actual.CodegenIdentity)
-        Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
+        NativeSupport.assertObjects expected.Objects actual.Objects
 
         let repeated =
             finish ()
@@ -122,7 +122,7 @@ type BackendTests() =
         Assert.Equal(expected.Inspection.Value.RawLlvmText, repeated.Inspection.Value.RawLlvmText)
         Assert.Equal(expected.Inspection.Value.LlvmText, repeated.Inspection.Value.LlvmText)
         Assert.Equal(expected.CodegenIdentity, repeated.CodegenIdentity)
-        Assert.Equal<byte>(expected.ObjectBytes, repeated.ObjectBytes)
+        NativeSupport.assertObjects expected.Objects repeated.Objects
 
         let rawHir = Hir.value hir
         let nullLiteral = Unchecked.defaultof<ImmutableBytes>
@@ -254,7 +254,7 @@ type BackendTests() =
 
         Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
         Assert.Equal(expected.Inspection.Value.LlvmText, actual.Inspection.Value.LlvmText)
-        Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
+        NativeSupport.assertObjects expected.Objects actual.Objects
         Assert.Equal(expected.CodegenIdentity, actual.CodegenIdentity)
         let forged = { raw with ModuleName = "forged" }
         Assert.True(Abi.admit forged |> Option.isNone)
@@ -293,7 +293,7 @@ type BackendTests() =
             |> Helpers.get
 
         Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
-        Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
+        NativeSupport.assertObjects expected.Objects actual.Objects
         let provided = raw.Runtime.AsyncAbiSymbol
 
         let expectedLibrary =
@@ -318,7 +318,7 @@ type BackendTests() =
             |> Helpers.get
 
         Assert.Equal(expectedLibrary.Inspection.Value.RawLlvmText, actualLibrary.Inspection.Value.RawLlvmText)
-        Assert.Equal<byte>(expectedLibrary.ObjectBytes, actualLibrary.ObjectBytes)
+        NativeSupport.assertObjects expectedLibrary.Objects actualLibrary.Objects
         let mismatch = [ provided + "_wrong" ]
 
         let expectedMismatch =
@@ -440,7 +440,7 @@ type BackendTests() =
             Backend.emitObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None unit
             |> Helpers.get
 
-        Assert.NotEmpty artifact.ObjectBytes
+        Assert.NotEmpty(NativeObjects.entries artifact.Objects)
         Assert.True(artifact.Inspection.IsNone)
         Assert.Equal(0, artifact.LlvmTextRenderCount)
 
@@ -448,8 +448,8 @@ type BackendTests() =
             Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None unit
             |> Helpers.get
 
-        Assert.Equal(2, inspected.LlvmTextRenderCount)
-        Assert.Equal<byte[]>(artifact.ObjectBytes, inspected.ObjectBytes)
+        Assert.Equal(2 * (NativeObjects.entries inspected.Objects).Length + 2, inspected.LlvmTextRenderCount)
+        NativeSupport.assertObjects artifact.Objects inspected.Objects
         Assert.Contains("ret i32", inspected.Inspection.Value.LlvmText)
 
     [<Theory; Trait("Category", "LLVM"); Trait("Category", "Native")>]
@@ -1174,8 +1174,8 @@ type BackendTests() =
 
         Assert.Empty plan.SdkLibraries
 
-    // RECURSIVE-STORAGE-001 evidence item 5 (RS4): one private reclaim routine per recursive
-    // cleanup component, named by its component index (stable: byte-identical IR across runs). A
+    // RECURSIVE-STORAGE-001 evidence item 5 (RS4): one content-named COMDAT reclaim routine per
+    // recursive cleanup component (stable: byte-identical IR across runs). A
     // linked list, a mutual forest and a generic tree at one argument are three components.
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     member _.``recursive reclaim routines are one per component with stable names``() =
@@ -1195,7 +1195,7 @@ type BackendTests() =
         let routines =
             Text.RegularExpressions.Regex.Matches(
                 first,
-                @"define private void @(__buk_helper_[0-9a-f]{64})\(i32 %0, ptr %1\)"
+                @"define linkonce_odr void @(__buk_helper_[0-9a-f]{64})\(i32 %0, ptr %1\) comdat"
             )
             |> Seq.map _.Groups[1].Value
             |> Seq.toList
@@ -1490,7 +1490,7 @@ export func Main(in storage: Allocator): i32
         Assert.Single(
             Text.RegularExpressions.Regex.Matches(
                 llvm,
-                @"define private void @__buk_helper_[0-9a-f]{64}\(i32 %0, ptr %1\)"
+                @"define linkonce_odr void @__buk_helper_[0-9a-f]{64}\(i32 %0, ptr %1\) comdat"
             )
         )
         |> ignore

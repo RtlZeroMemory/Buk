@@ -1350,7 +1350,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
                 |> Helpers.get
 
             let objectPath = Path.Combine(output, name + ".obj")
-            File.WriteAllBytes(objectPath, compiled.Artifact.ObjectBytes)
+            let objectPaths = NativeSupport.writeObjects objectPath compiled.Artifact.Objects
             let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
             let executable = Path.Combine(output, name + ".exe")
 
@@ -1358,9 +1358,9 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
                 Buk.Compiler.Service.createLinkPlanManyWithNative
                     host
                     (Helpers.nativeLinker ())
-                    (objectPath
-                     :: ([ "Buk.Std.Kernel"; "Buk.Std.Memory"; "resourcemodel" ]
-                         |> List.map (fun package -> Path.Combine(output, package + extension))))
+                    (objectPaths
+                     @ ([ "Buk.Std.Kernel"; "Buk.Std.Memory"; "resourcemodel" ]
+                        |> List.collect (fun package -> NativeSupport.packageObjects output package extension)))
                     executable
                     [ native ]
                     [ NativeInput native.Id ]

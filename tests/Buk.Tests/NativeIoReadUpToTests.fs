@@ -197,7 +197,7 @@ export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 0, }}
 
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
             |> run

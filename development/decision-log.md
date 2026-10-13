@@ -73,6 +73,81 @@ retain no request budget. Keys, capacities, work, authority and gate publication
 cleanup remain with their existing owners. The BUDGET-DELTA member matrix records
 scoped runtime, neighbor and numeric qualification; fresh independent review remains pending.
 
+## 2026-10-12: native partition policy and cleanup admission
+
+| ID | Decision | Status | Owner |
+| --- | --- | --- | --- |
+| CS-NATIVE2-PARTITION1 | Policy `buk.native.partition.v1`: support first, then numeric buckets; count is the smallest power of two >= ceil(concrete emitted functions/64), clamped to1..256. Bucket selection uses FunctionKeys.digest's first eight raw SHA-256 bytes interpreted unsigned big endian modulo count, and functions follow ordinal FunctionKeys.text. Jobs do not enter identity. Crossing a count threshold deliberately repartitions. Same-policy fresh/incremental/jobs parity replaces the historical single-object bytes; INT recaptures only attributed object/executable goldens once on the settled implementation with old/new hashes. Public ABI, .bki, work/capacity and runtime/cleanup stay exact. | decided by coordinator under owner delegation, S5-R3/R4 (2026-10-12); implementation/evidence in progress | [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md) |
+| CLEANUP-BUDGET-PARTITION1 | Record the existing LlvmCleanup.reclaimValueWith charge occurrences per stable enclosing function/helper, authenticate full operation receipts with each emitted object, and check the total once at canonical EmissionPlan result merge before native object/cache/root/output/link publication. Equal content-owner receipts contribute once; unequal/missing/unverifiable receipts refuse or miss. Preserve16,384 and exact LLVM003 text. Local stopping yields only an incomplete private prefix, never a worker-selected admitted diagnostic or object. The global check moves from the old module-local producer to publication admission; final LLVM/trust review and fresh/cached/mixed, boundary, error-order and cancellation proof remain required. | decided by coordinator under owner delegation, S5-R11 (2026-10-12); implementation/evidence in progress | [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md) |
+
+## 2026-10-13: physical loaded LLVM image admission
+
+| ID | Decision | Status | Owner |
+| --- | --- | --- | --- |
+| NATIVE-LLVM-IMAGE1 | Bind physical native products to actual loaded compiler/LLVMSharp/Interop/native LLVM images and the complete non-system dependency closure through the existing LLVM initialization and ToolchainFileLease owners. Preserve pinned LLVMSharp resolver alternatives and original logical libLLVM runtime fallback. Never guess a sibling/basename image or reidentify old mapped code with replaced path bytes. The compiler scope holds each existing read-share stream through emission, global cleanup admission and cache publication. Scope.LoadedIdentity briefly maps that same stream read-only and accepts only Windows NtAreMappedFilesTheSame STATUS_SUCCESS0 against the actual loaded base borrowed within Backend.withNativeImageFiles; an identical copy or replaced backing refuses. Resolve imported dependency handles from actual IAT addresses, without loading comparison libraries or freeing borrowed handles. Custom/unobserved/previously resolved, missing/unsupported/ambiguous/delay/uncovered mappings refuse physical native cache use/publication while fresh emission continues. Linux requires actual device/inode corroboration or conservative refusal. This private platform observation adds no Buk language primitive/public semantics; undocumented syscall availability is fail closed and requires actual positive/hostile/disposal evidence. | decided by coordinator under owner delegation, S5-R44/R49/R50 (2026-10-13); loader/closure/caller integration and full evidence remain in progress | [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md) |
+
+NATIVE-LLVM-IMAGE1's loader refinement S5-R52 replaces insufficient vendor-event
+observation with one fixed Buk assembly DllImportResolver. Preserve original
+public AppContext data and original-disable behavior; set the pinned exact
+DisableResolveLibraryHook GetData key true, force its LLVM type initializer
+before registering Buk's resolver, then initialize targets. A supported cohort
+returns the same actual OS handle for every LLVM P/Invoke; late public vendor
+event handlers cannot change its selected image. Prior/custom/unobserved or
+already-owned resolver cohorts refuse native physical reuse/publication while
+their original fresh route remains intact and public data is restored as
+appropriate. NR1 grants no event-field reflection exemption. Root/leaf native
+scope integration and complete managed/native/IAT closure proof remain open.
+S5-R62 additionally approves documented Windows ResolveDelayLoadsFromDll for
+the actual selected importing base and validated mapped descriptor name, flags0,
+with success0 and every patched address verified through the same closure/lease.
+Unsupported attributes/unload/notify/rebinding/failure stubs remain refused. This
+eager native dependency completion changes internal toolchain startup only.
+S5-R63 requires one opaque complete Files/Bindings/current witness: source image
+and IAT slot RVA bind actual provider image and target RVA through the existing
+CompilerBuildIdentity owner, with no absolute ASLR pointers in content identity.
+S5-R67 fixes the callback lifetime and distinguishes initial observation refusal
+from an entered action's domain result, exception or cancellation: the action
+executes exactly once inside the observation and held lease through linking and
+root/leaf publication. One immutable observation now carries Files, Bindings and
+sticky current checks through the same iterative initial/current PE/IAT census.
+Current checks never resolve or repair changed imports and a closed witness
+refuses. S5-R71 adds the actual source/delay-module-slot to selected-module
+relation to that same identity and current check; mere file-set membership cannot
+authorize swapped handles. Optional BIAT is accepted only when all readable,
+bounded lookup-length slots and the terminator are zero, with timestamp zero;
+populated, short, malformed, unload and unsupported state refuse.
+
+S5-R69 uses QueryExecutor's existing cacheability closure for late native
+publication refusal, preserving independent semantic retention and exact work,
+terminal capacity, cancellation and action/disposal behavior. The post-predicate
+cancellation and latched-capacity checks run before completion and retention.
+S5-R75 restores unconditional authority refusal in the existing compiler scope
+until the complete hostile-input and all-consumer qualification is executed.
+PARTS-g7's guarded45/45 and private strict Production numeric evidence are
+recorded in the PARTS matrix; the earlier unguarded22/22 has no saved prospective
+Git tree and remains WIP evidence only. No complete R52, native cache or T5.5
+milestone is claimed from this checkpoint.
+
+S5-R80 closes the existing outer physical LibraryCompilation query as well: a
+refused native memo can bypass its native child query, so this envelope checks the
+same nativeCurrent before hits/work replay and before publication. Independent
+semantic LibraryImports/Bind products keep their original gates. PARTS-g8's
+actual refused-cohort fixture exposed one LLVM emission instead of two across
+requests; the repaired envelope recomputes, preserves BKI/ordered object bytes,
+replays exact aggregate MIR work and keeps a semantic Bind hit. Its mapped
+missing-delay-provider probe observed platform status zero with module slot zero;
+the same delay reader now rejects null/invalid/self module handles before Windows
+module-name APIs can treat null as the process executable. This qualifies that
+unresolved-module refusal, not a non-success delay-loader status. Full native
+consumer qualification remains open under R75/R79. R80's approved inert labelled
+before-check observer and complete consumer matrix are still implementation work.
+S5-R81 classifies only the NEW never-qualified delay-status oracle as invalid for
+its actual status-zero/module-zero input. Preserve prospective tree57607f8,
+original assertion and failed TRXs94ca3449/01fcfcfe/9bca1e05. The corrected
+delay-unresolved-module row checks exact refusal, callback0, sticky current after
+restoration and fresh ordered bytes. Original14/all69 assertions stay controlling;
+the genuine non-success delay-loader status branch remains open and unexecuted.
+
 ## 2026-10-09: compiler performance plan (COMPILER-PERF-PLAN-001)
 
 Decided under the owner's delegation on 9 October 2026 for the accepted
@@ -1195,3 +1270,9 @@ table and probes are in
 | MIR-VALUE-TRANSLATION1 | **One iterative typed MIR value identity owner.** MirIdentityRename preserves ordinary depth-first mapping calls without reference-sharing preparation, while functionWithSharing privately preserves aliases within one function/mapping scope and rejects cycles. Distinct equal values remain distinct. MirFacts owns the exact existing complete function/closure sharing digest; flow verification delegates. Cross-function aliases require explicit owning-phase preservation or refusal. Stable reference meaning, complete phase reads, current validity before work replay and existing admission remain mandatory; the value source proof alone admits no retained product. | decided by coordinator under owner delegation, 2026-10-13, PERF-PARALLEL-001 S5-R59 | [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md); [value source/proof and price](../roadmap/assessments/perf-parallel-001/members/mir5-value-proof.md) |
 | MIR-METADATA-TRANSPORT1 | **Identity transport preserves existing admitted authority.** The same HirIdentityRewrite owner maps complete field/case/type/application/array metadata, including callable and finite-scalar type references. BoundRewrite owns the exact moved callable leaf; SemanticIdentity keeps its maps API and delegates through the existing mapping helper. MirIdentityRename exposes its existing runtime-host leaf. CopyBounds.map carries every already-admitted subject exactly once through total validated identity mapping, rejects collapse and propagates missing/refusal/ordinary exceptions. GenericBounds/projection admission and exact constructor guards remain; a separate exact transport call-site guard admits only qualified identity owners. No new Copy proof, dropped unknown subject, key/admission owner or public semantics follows. Actual complete product/read/current/work/admission qualification remains open. | decided by coordinator under owner delegation, 2026-10-13, PERF-PARALLEL-001 S5-R61/R65 | [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md); [metadata source/proof](../roadmap/assessments/perf-parallel-001/members/mir5-metadata-proof.md) |
 | MIR-LOWERED-TRANSPORT1 | **Complete input and declared output govern numeric identity transport.** Bind the complete existing LocalNumbering.Ranks relation, normalized raw HIR and all actual ordered helper/positive/negative/candidate reads with stable reference meaning. Explicit function-owned MIR local/parameter/block declarations govern output numbers after complete current input and numbering match. Every semantic/body/source/cleanup reference recommits before Query work replay; unowned generated cleanup and unsupported sharing refuse through the same fresh/transient lower. Existing catalog, Query, work and admission remain sole owners. S5-R73/R76 completes actual prepared application member ownership and branch-local declaration observations at existing owners. Supported actual lowering passes focus88/Query180/exact owning5755 and current check/private Production5344379; all original assertions and failure provenance remain. Unsupported source/cleanup/sharing origins still refuse; other phase products and primary T5.3 remain open. | decided by coordinator under owner delegation, 2026-10-13, PERF-PARALLEL-001 S5-R68/R73/R76 | [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md); [guarded actual WIP](../roadmap/assessments/perf-parallel-001/members/mir5-lowered-wip.md) |
+
+## Development codegen default (PERF-PARALLEL-001 T5.7)
+
+| ID | Decision | Status | Source |
+| --- | --- | --- | --- |
+| CODEGEN-DEFAULT1 | Recommend considering `development` as the CLI/host default under R73's build-speed priority. Same compiler, five alternating host pricing pairs: bsum LLVM median 126.8587 -> 45.4183 ms; 50k 9,064.6275 -> 2,990.8112 ms. Root object bytes grow 47,986 -> 73,401 and 2,750,223 -> 4,433,850; executables also grow, link medians rise about 16/17 ms, generated-program speed is unpriced. These shared-machine indications price existing profiles, not a same-policy compiler speedup. Keep both profile meanings and the existing baseline default while the owner decides; any adopted default requires its attributed parity transition and qualification. Blocks only a default-profile change, not native partition implementation. | proposed by PARTS, 2026-10-12; explicit owner decision required under T5.7/R73, no automatic adoption; current defaults unchanged | [T5.7 pricing](../roadmap/assessments/perf-parallel-001/members/parts.md#t57-pricing-table); [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md#t57-development-build-codegen-cost-priced-ruling-r73-of-perf-identity-001) |

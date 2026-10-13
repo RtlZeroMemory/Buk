@@ -12,6 +12,60 @@ and the permitted native mechanics boundary.
 LLVMSharp types never leave Buk.Backend.Llvm. Source, syntax, semantics, HIR,
 services, and adapters cannot import LLVMSharp.
 
+Native initialization establishes one fixed assembly resolver before Buk's first
+LLVM call. It preserves the original `LLVMSharp.Interop.DisableResolveLibraryHook`
+AppContext data, forces the pinned vendor initializer with its hook disabled,
+then installs the resolver and initializes targets. An originally disabled hook
+uses the original logical `libLLVM` runtime search; otherwise Windows tries
+`LLVM-C.dll` before that same runtime search. Every LLVM P/Invoke receives the
+same selected handle. Late vendor event handlers cannot change this cohort.
+
+The backend exposes actual loaded paths and temporarily borrowed bases to the
+compiler's file lease. Windows import closure follows resolved IAT addresses,
+with borrowed `GetModuleHandleExW` handles, rather than guessing module names.
+MSVC redistributables remain physical dependencies even in System32. Known
+Windows system modules in the actual system directory bind their own images;
+their internal dependency behavior belongs to the explicit Windows build and
+architecture cohort. Initial observation completes validated delay imports with
+`ResolveDelayLoadsFromDll` on their actual importing image, with flags zero and
+success status zero. Every patched IAT address and delay-module handle must have
+a readable, bounded actual provider mapping. Null, invalid and self module handles
+refuse before module APIs can interpret null as the process executable.
+Prior/custom/unobserved initialization and other platforms keep
+fresh emission but cannot use or publish physical native cache products. Linux
+mapped-backing qualification remains open. This is NATIVE-LLVM-IMAGE1's internal
+toolchain contract; startup, hostile closure and publication evidence are still
+being qualified in PERF-PARALLEL-001.
+
+One opaque `NativeImageObservation` carries immutable files, source/IAT-slot to
+provider/target-RVA bindings, and source/delay-module-slot to module bindings.
+Only the existing observation owner constructs it. The compiler verifies every
+actual backing through its same held file lease and binds the typed rows into its
+native fingerprint; addresses never enter content identity. Current observation
+uses the same iterative PE/IAT census without resolving or repairing imports.
+A changed mapping permanently refuses that live witness, even after restoration;
+the witness also refuses after its callback closes. An empty optional bound table
+is accepted only when every actual lookup-length slot and its terminator are
+readable and zero, with zero timestamp. Populated, short, malformed, unload and
+unsupported binding state refuse.
+
+Shipped `libLLVM.dll` imports `SHGetKnownFolderPath` and `CoTaskMemFree` through
+the Windows shell/COM delay contracts. Their actual export addresses and held
+backings are checked, rather than inferred from names. The compiler action stays
+inside the callback through link and root/leaf publication; a callback result,
+exception or cancellation runs once and retains its original outcome. Only
+initial observation refusal enters ordinary fresh execution.
+
+The R75 checkpoint still grants no native cache authority while the complete
+hostile-input and physical-consumer matrix is open. Its guarded tests prove fresh
+execution and refusal, not native hits. Native query publication uses the existing
+cacheability closure, suppressing dependent physical ancestors while preserving
+independent semantic products and exact work. All native consumers use the same
+sticky current scope. The outer physical `LibraryCompilation` query also checks
+current and publication when a refused memo bypass supplies no native child query;
+its semantic siblings retain independently. Existing fresh calls remain available; defaults and public
+language rules are unchanged.
+
 The backend creates modules/functions/blocks/values/debug locations, translates
 verified primitive MIR, applies explicit plans, emits proof-backed
 attributes/metadata, invokes verification and profile-selected passes, and

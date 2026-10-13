@@ -230,7 +230,7 @@ type ModulePackageTests() =
         let sourceFree =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -260,7 +260,7 @@ type ModulePackageTests() =
         let packagedExecutable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                packaged.Artifact.ObjectBytes
+                packaged.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free-package"))
 
@@ -381,12 +381,15 @@ type ModulePackageTests() =
                 |> Helpers.get
 
             Assert.Equal(42, run artifact.ExecutablePath)
-            File.ReadAllBytes artifact.ObjectPath, File.ReadAllBytes artifact.ExecutablePath, (load root).Identity
+
+            NativeSupport.objectIdentity artifact.ObjectPaths,
+            File.ReadAllBytes artifact.ExecutablePath,
+            (load root).Identity
 
         let forwardObject, forwardExecutable, forwardIdentity = build files
         let backwardObject, backwardExecutable, backwardIdentity = build (List.rev files)
         Assert.Equal(forwardIdentity, backwardIdentity)
-        Assert.Equal<byte>(forwardObject, backwardObject)
+        Assert.Equal(forwardObject, backwardObject)
         Assert.Equal<byte>(forwardExecutable, backwardExecutable)
 
     [<Fact; Trait("Category", "SourceSyntax")>]
@@ -698,7 +701,7 @@ type ModulePackageTests() =
         let sourceFree =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 

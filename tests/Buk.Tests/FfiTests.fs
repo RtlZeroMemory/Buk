@@ -120,7 +120,7 @@ type FfiTests() =
             let cSource = Path.Combine(root, "counter.c")
             let cObject = Path.Combine(root, "counter.obj")
             let executable = Path.Combine(root, "counter.exe")
-            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+            let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
 
             let termination =
                 if OperatingSystem.IsWindows() then
@@ -168,7 +168,7 @@ type FfiTests() =
                 Service.createLinkPlanMany
                     (Target.admittedHost () |> Helpers.get)
                     (Helpers.nativeLinker ())
-                    [ bukObject; cObject ]
+                    (bukObjects @ [ cObject ])
                     executable
                 |> Service.verifyLinkPlan
                 |> Helpers.get
@@ -1570,9 +1570,13 @@ export func Main(): i32 {
         Assert.Equal(CAbiDirect [ "integer" ], foreign.Return.Passing)
 
         Assert.NotEmpty(
-            (Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None codegen
-             |> Helpers.get)
-                .ObjectBytes
+            NativeObjects.entries
+                (Backend.emitInspectedObject
+                    Buk.Base.WorkerBudget.shared
+                    System.Threading.CancellationToken.None
+                    codegen
+                 |> Helpers.get)
+                    .Objects
         )
 
     [<Fact>]
@@ -4165,7 +4169,7 @@ name = "{sdkName}"
         let cObject = Path.Combine(root, "caller.obj")
         let header = Path.Combine(root, "main.h")
         let executable = Path.Combine(root, "roundtrip.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
         File.WriteAllText(header, FfiHeader.generate program.Module |> Helpers.get)
         File.WriteAllText(cSource, "#include \"main.h\"\nint call_identity(void) { return Identity(42); }\n")
 
@@ -4185,7 +4189,7 @@ name = "{sdkName}"
             Buk.Compiler.Service.createLinkPlanMany
                 (Target.admittedHost () |> Helpers.get)
                 (Helpers.nativeLinker ())
-                [ bukObject; cObject ]
+                (bukObjects @ [ cObject ])
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
@@ -4435,7 +4439,7 @@ path = "vendor/{objectName}"
             let cSource = Path.Combine(root, "failure.c")
             let cObject = Path.Combine(root, "failure.obj")
             let executable = Path.Combine(root, "failure.exe")
-            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+            let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
 
             File.WriteAllText(
                 cSource,
@@ -4461,7 +4465,7 @@ path = "vendor/{objectName}"
                 Buk.Compiler.Service.createLinkPlanMany
                     (Target.admittedHost () |> Helpers.get)
                     (Helpers.nativeLinker ())
-                    [ bukObject; cObject ]
+                    (bukObjects @ [ cObject ])
                     executable
                 |> Buk.Compiler.Service.verifyLinkPlan
                 |> Helpers.get
@@ -4512,7 +4516,7 @@ path = "vendor/{objectName}"
             let cSource = Path.Combine(root, "cleanup.c")
             let cObject = Path.Combine(root, "cleanup-c.obj")
             let executable = Path.Combine(root, "cleanup.exe")
-            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+            let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
 
             File.WriteAllText(
                 cSource,
@@ -4534,7 +4538,7 @@ path = "vendor/{objectName}"
             Buk.Compiler.Service.createLinkPlanMany
                 (Target.admittedHost () |> Helpers.get)
                 (Helpers.nativeLinker ())
-                [ bukObject; cObject ]
+                (bukObjects @ [ cObject ])
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
@@ -4607,13 +4611,13 @@ path = "vendor/{objectName}"
             let linkAndRun name artifact =
                 let bukObject = Path.Combine(root, name + ".obj")
                 let executable = Path.Combine(root, name + ".exe")
-                File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+                let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
 
                 let plan =
                     Buk.Compiler.Service.createLinkPlanMany
                         (Target.admittedHost () |> Helpers.get)
                         (Helpers.nativeLinker ())
-                        [ bukObject; cObject ]
+                        (bukObjects @ [ cObject ])
                         executable
                     |> Buk.Compiler.Service.verifyLinkPlan
                     |> Helpers.get
@@ -4705,7 +4709,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "shapes.c")
         let cObject = Path.Combine(root, "shapes.obj")
         let executable = Path.Combine(root, "shapes.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
 
         File.WriteAllText(
             cSource,
@@ -4727,7 +4731,7 @@ path = "vendor/{objectName}"
         Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
@@ -4778,7 +4782,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "integers.c")
         let cObject = Path.Combine(root, "integers.obj")
         let executable = Path.Combine(root, "integers.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
 
         File.WriteAllText(
             cSource,
@@ -4800,7 +4804,7 @@ path = "vendor/{objectName}"
         Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
@@ -4850,7 +4854,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "caller.c")
         let cObject = Path.Combine(root, "caller.obj")
         let executable = Path.Combine(root, "exports.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
         File.WriteAllText(header, FfiHeader.generate program.Module |> Helpers.get)
 
         File.WriteAllText(
@@ -4873,7 +4877,7 @@ path = "vendor/{objectName}"
         Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
@@ -4924,7 +4928,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "callback.c")
         let cObject = Path.Combine(root, "callback.obj")
         let executable = Path.Combine(root, "callback.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
         File.WriteAllText(cSource, "int invoke_callback(int (*callback)(int), int value) { return callback(value); }\n")
 
         let run tool arguments =
@@ -4942,7 +4946,7 @@ path = "vendor/{objectName}"
         Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
@@ -5201,7 +5205,7 @@ path = "vendor/{objectName}"
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 [ cObject ]
                 (Path.Combine(app, "source-free"))
 

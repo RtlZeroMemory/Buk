@@ -1,0 +1,678 @@
+# PERF-PARALLEL-001 member PARTS completion matrix
+
+Single writer: PARTS-g8. Worktree `F:/Buk-worktrees/perf-parallel-001-parts`,
+branch `slice/perf-parallel-001-parts`, base `2d5e2a3b`. Tier C surface: LLVM
+partitions, symbols, ABI and cleanup budget. Scope/order: T5.7, T5.4, T5.5.
+[Phase A design](parts-design.md). Controlling contracts: the
+[slice](../../../slices/PERF-PARALLEL-001.md), compiler performance plan 4/5/10.1/10.6,
+CS-NATIVE1/CS-NATIVE2, DS1, Sprint 4 R73/R100/R121 and Sprint 5 S5-R1/R3/R4/R5.
+
+Phase A is accepted; GO authorizes T5.7 then T5.4. T5.7 is measured below;
+T5.4/T5.5 remain open. Generation3 adds actual image/work/store proof and passing
+whole corpus/numeric/check records below; final native/parity/cleanup and member
+clearance remain open.
+Evidence will name this worktree's assemblies, exact commit, commands, TRX
+executed counts and raw reports. Timings are indicative on a shared machine.
+
+## Obligations
+
+| Row | Contract or required evidence | Disposition | Evidence / acceptance |
+| --- | --- | --- | --- |
+| P7.1 | T5.7 baseline versus development, bsum private edit | done | Five alternating A/B host pairs at f9ebdf97; llvm-emit, object bytes, link below |
+| P7.2 | T5.7 baseline versus development, 50k private edit | done | Same five pairs and exact runtime/input/host-route checks |
+| P7.3 | T5.7 pricing acceptance | done | Priced table below; hashed raw records, CPU/allocation in summary.json |
+| P7.4 | Default profile remains an owner decision | done | CODEGEN-DEFAULT1 proposed with prices; baseline unchanged pending explicit owner |
+| P4.1 | Sealed EmissionPlan from admitted Codegen only | open | New Codegen owner, fsproj dependency order, architecture ledger |
+| P4.2 | Stable symbol names retain NativeSymbols ownership | open | Public/export symbols and .bki unchanged; no dense/order keys |
+| P4.3 | Fixed hash buckets from function count | done | R3 table/digest tests plus actual 65/71-function support+2-bucket emissions; g3 NativePartitions24/24 |
+| P4.4 | Membership independent of jobs/declaration order | open | Jobs 1/2/8; unrelated insertion/reorder; stable keys |
+| P4.5 | Threshold crossing deliberately repartitions | done | NativePartitions count table covers zero/one,64/65, powers of two and overflow-safe256 clamp; g3 NativePartitions24/24 |
+| P4.6 | One support partition owns startup | open | g4 actual Windows COFF support-only executable startup/library absence and cross-bucket native42 pass; jobs/Linux completion remains |
+| P4.7 | Support owns ABI anchors and llvm.used | open | g4 actual provided support-only definition/one deduplicated required external reference pass; broader trust/jobs completion remains |
+| P4.8 | Support owns runtime programs | open | Async, native-thread and callable runtime neighbors |
+| P4.9 | Support owns allocator providers, globals and trap | open | No duplicate definitions; Windows/Linux IR facts |
+| P4.10 | Content-named literals/duplicable helpers use linkonce_odr | open | Same-name same-content, target COMDAT, closure/reclaim neighbors |
+| P4.11 | Original total cleanup work checked once in plan | open | Original 16,384 boundary, shared-helper dedup, cache-hit equivalence |
+| P4.12 | Lowering consumes plan and partition | open | g4 actual71-function COFF every definition belongs only to its sealed bucket, cross-bucket callees external; sliced-read/jobs proof remains |
+| P4.13 | Ordered multi-object LinkPlan | open | Stable support/bucket order across requests/jobs |
+| P4.14 | Library receipts carry an ordered object set | open | Authenticated exact .bki/object membership and work; no path pairing |
+| P4.15 | Same-policy fresh/incremental/serial/parallel byte parity | open | Ordered object hashes and executable bytes |
+| P4.16 | Insertion below a bucket threshold changes <=2 objects | done | Actual71->72 scalar functions: unchanged support,1..2 changed bucket images; body edit changes exactly1; g3 NativePartitions24/24. Sliced cache emission counters remain P5.15 |
+| P4.17 | Public ABI/.bki and runtime/cleanup preserved | open | Native execution, corpus, projection and cleanup assertions |
+| P4.18 | T5.4 acceptance | open | Complete parity matrix green |
+| P4.19 | Cross-partition behavior KILL | open | Report any inlining-dependent behavioral change; policy stays decided |
+| P5.1 | Rebase once onto reviewed BUDGET integration | done | g6: exact9e1dd3f8/tree4b1d7073, ten commits replayed; worker/API/object-set migrations build, uncapped jobs1/2/8 and refusal proof35/35, exact resolver-lock architecture delta1/1, fresh strict numeric5344379. Final owning check recorded below; T5.5 remains open |
+| P5.2 | Partition emissions take process budget slots | open | Peak active count <= budget; jobs=1 same production route |
+| P5.3 | Context/module per partition, target machine per worker pooled | open | Disposal on success, error and cancellation; no global emission lock |
+| P5.4 | Fixed indexed results; first error in plan order | open | Deliberately inverted completion order, earlier failing partitions |
+| P5.5 | Cancel other workers without changing first error | open | Canonical-prefix settlement and caller-cancellation cleanup |
+| P5.6 | Existing authenticated store gains role partition | open | Miss/hit, malformed/forged/wrong-role rejection; private stores only |
+| P5.7 | Complete concrete-function/layout/ABI cache identity | open | One negative invalidation test per consumed identity input |
+| P5.8 | Target/profile/toolchain lease/policy cache identity | open | R49 actual loaded compiler backing/lease component passes g4; R52 fixed LLVM loader/IAT closure and native root/leaf scoped admission remain open |
+| P5.9 | Stable sliced identity avoids unrelated-root invalidation | open | Shifted IDs, imported/generic neighbors; one-body edit emits one bucket |
+| P5.10 | Cache publication only for complete success | open | Failed/cancelled emission, interrupted publication and recovery |
+| P5.11 | Link consumes ordered objects and completed-link receipt | open | Unchanged/missing/modified output; concurrent output-lock neighbors |
+| P5.12 | Work/capacity, authority and backing policy preserved | open | Fresh/reused parity; no QueryExecutor writes from workers |
+| P5.13 | Delete production single-module emission and .bki/object pairing | open | Added/deleted owner record and search proof; migrate all callers |
+| P5.14 | Jobs 1/2/8 object/executable parity | open | Fresh and incremental for each job count, explicit job configuration |
+| P5.15 | One-body edit re-emits one partition | open | partitions-emitted counter and ordered object comparison |
+| P5.16 | T5.5 50k cold LLVM acceptance | open | <=2 s, measured same-policy; shared-machine indication distinguished |
+| P5.17 | T5.5 edit acceptance | open | <=2 re-emitted partitions |
+| P5.18 | Concurrent LLVM corruption KILL | open | Stop and report; two failed invariant approaches also stop |
+
+## Required member evidence
+
+| Row | Selection / acceptance | Disposition | Evidence |
+| --- | --- | --- | --- |
+| E1 | Native suites, runtime and cleanup outcomes | open | TRX executed classes/counts and exact assembly |
+| E2 | Whole corpus | done | g3-corpus-01:4820/4820,0skips (4791corpus+27headers+host+native-library count), TRX4b53cb969a734ad1bc5fb6ff7e48306e, own assembly/heavy wrapper |
+| E3 | Category=PerfParity | open | Goldens change only under attributed partition ruling |
+| E4 | Category=IncrementalParity | open | Fresh oracle, exact outputs/work/capacity |
+| E5 | Slice=architecture and FactProducerGate | open | New owner/sealed boundary assertions |
+| E6 | Strict numeric policy | done | Fresh private grants then g3-numeric.json:strict/compliant true,39sources,0violations, mirWork5344379/distinct1019595 unchanged; SHA256 cb7fb0d76c29adfed057cac2f53b9915aa49a41a816717feb54f738e79500c70 |
+| E7 | Relevant M5 pathology fixtures | open | Native-phase price and no-regression evidence; known failures retained |
+| E8 | Host bsum/50k private-edit before/after | open | scale -ViaHost, A/B N >=5, one heavy run at a time |
+| E9 | check | done | g3-check-01/02.log pass truth, format, build,33 architecture facts, architecture/locks/scalars/diff;02 includes all final fixture deltas |
+| E10 | Final affected evidence | open | test -Affected or coordinator-authorized integration pre-check |
+| E11 | READY identity and pushed branch | open | Every row evidence-backed; tree identity; branch then frozen |
+
+## T5.7 pricing table
+
+| Program / private edit | Profile | N | llvm-emit ms, median [min-max] | Object bytes | link-execute ms | CPU / allocated bytes | Disposition |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| bsum | baseline | 5 | 126.8587 [118.8209-145.8594] | 47,986 | 67.5072 [64.1759-94.0352] | 546.875 ms / 488,990,888 | done |
+| bsum | development | 5 | 45.4183 [44.4674-58.7480] | 73,401 | 83.4776 [64.8016-96.7150] | 562.500 ms / 489,120,200 | done |
+| 50k | baseline | 5 | 9,064.6275 [9,022.9415-9,664.5998] | 2,750,223 | 70.9658 [68.2484-131.6441] | 21,859.375 ms / 12,756,569,496 | done |
+| 50k | development | 5 | 2,990.8112 [2,823.5592-3,377.9534] | 4,433,850 | 88.2368 [77.9582-103.7166] | 16,093.750 ms / 12,765,005,200 | done |
+
+The CPU and managed-allocation columns cover the compiler report's full build
+interval. Object sizes are the root object's bytes, constant in each group;
+each group has one object hash across its five independent runs. All 20 timed
+edit cells are valid, host-served, and perform exactly one llvm-emit. This is
+profile pricing on unchanged compiler code at f9ebdf97, not a compiler speedup
+or a quiet-machine gate. Host wall medians: bsum 618.8399 -> 603.1005 ms; 50k
+19,093.5063 -> 14,047.6430 ms. Root executable sizes: bsum 229,376 -> 527,360;
+50k 2,140,160 -> 3,992,576 bytes. Runtime output/exit checks pass per sample;
+generated-program performance has not been priced.
+
+Recommendation CODEGEN-DEFAULT1: consider development for the CLI/host default
+under R73's build-speed priority, subject to explicit owner decision. LLVM
+medians fall 64.20%/67.01%; objects grow 52.96%/61.22%, executables also grow,
+and link medians rise about 16/17 ms. The baseline/development meanings and
+current defaults are unchanged. Partitioning must still be priced separately.
+
+Raw evidence: this worktree's `.buk/parts/t5-7/summary.json` holds exact rows,
+object hashes/counters and SHA-256 of all ten `host-<profile>-r<1..5>/results.json`
+reports; each report retains invocation, compiler hashes, input/output hashes,
+route/PID and validation results. `resources-before.json`/`resources-after.json`
+record machine noise: free physical memory 15,542,836 -> 14,773,232 KiB, free
+virtual memory 7,442,764 -> 7,949,572 KiB. Shared-machine pricing used
+DOTNET_PROCESSOR_COUNT=2, MSBUILDDISABLENODEREUSE=1, default heavy wrapper slots.
+Release/user-image build passed with zero warnings/errors; grants passed.
+
+Command, from this worktree, alternating baseline then development for five
+pairs through the existing heavy wrapper (each invocation discards round 0):
+
+```powershell
+& ./tools/buk.ps1 scale -Workloads @('bsum','scale') -Sizes 50000 -Repeat 1 -Seed 1 -OrdinaryBuilds -SkipRust -ViaHost -Optimization <profile> -Output <absolute-run-directory>
+```
+
+Historical input only: Sprint 4's packet reports host 50k private edit 18.1 s,
+of which llvm-emit is 9.3 s. This is neither a T5.7 profile comparison nor a
+Sprint 5 result. Sprint 4 symbol work changed objects under CS-NATIVE2's symbol
+half; partition emission needs its own explicitly attributed golden transition.
+
+## Phase A questions and recommendations
+
+1. Fix the WorkerBudget emission API and policy spelling in GO. Keep one budget
+   acquisition per emission worker and merge observations on the caller only.
+2. Resolved by S5-R3: `FunctionKeys.digest`, first eight raw bytes interpreted
+   unsigned big-endian modulo bucket count; policy `buk.native.partition.v1`.
+   Count concrete emitted functions excluding support; support first, numeric
+   buckets next, ordinal `FunctionKeys.text` within each bucket. Record decided
+   CS-NATIVE2-PARTITION1 in the decision log with the owning T5.4 change.
+3. Resolved by S5-R4: one attributed CS-NATIVE2 partition-byte transition;
+   recapture affected goldens once on the settled combined implementation.
+   PARTS supplies reviewed old/new hash proof; INT consolidates. Public ABI,
+   .bki, runtime/cleanup, work/capacity and jobs/fresh/reused parity stay exact.
+4. S5-R5: each explicit jobs probe uses existing heavy.ps1 with `-Slots 1` and
+   uncapped child DOTNET_PROCESSOR_COUNT, preserving MSBUILDDISABLENODEREUSE=1.
+   Ordinary heavy runs retain two slots; do not run two jobs probes concurrently.
+
+S5-R6/R7 settle the shared WorkerBudget/recorder/single-flight API. S5-R11
+replaces the Phase A pre-emission cleanup-trace hypothesis with actual-emission
+operation receipts and one `EmissionPlan.checkCleanupWork` before publication.
+S5-R13 fixes physical object-set/payload ownership; S5-R17 accepts the exact seam
+in [parts-native-schema.md](parts-native-schema.md). Source implementation remains
+open. T5.5 awaits the coordinator's exact BUDGET merge.
+
+No task is killed or deferred; T5.4 implementation is in progress and T5.5
+follows complete native qualification. The one reviewed BUDGET rebase is done.
+
+## Generation 2 implementation checkpoint (WIP)
+
+The new NativeObjects and EmissionPlan owners fix immutable images, structural
+set admission, R3 buckets/symbols and R11 cleanup admission. LlvmLowering takes
+the sealed plan/partition: support defines storage/runtime programs and anchors,
+buckets define only assigned bodies and async companions, cross-partition callees
+are external and duplicable helpers use COMDAT. LlvmCleanup records each original
+charged occurrence by stable native definition/type; global receipt admission
+retains 16,384 and the exact LLVM003 message. Inspection links complete LLVM
+modules in a fresh context and verifies the resulting IR.
+
+BackendArtifact, LibraryProduct and PackageProduct carry NativeObjectSet;
+compiled libraries and BuildArtifact carry ordered ObjectPaths. NativeBuild
+stages/links root support then buckets and copies interfaces from explicit
+library records, removing extension-derived interface/object pairing. Store WIP
+adds the Partition role, full authenticated cleanup receipts and ordered root
+references (entry v4, directory package-v5, one reader). Root receipts have no
+single native payload; the memo resolves every authenticated referenced image
+and checks complete membership/global work before serving it. Work/Shares and
+retention capacities are unchanged; immutable payload interning remains FRONT5.
+
+The current emission identities conservatively cover the whole admitted unit.
+Compiler/toolchain lease binding, stable sliced identities, actual per-partition
+reuse, WorkerBudget scheduling/pooling and the one BUDGET rebase remain T5.5.
+No cache-edit, jobs, runtime, cleanup or performance acceptance is claimed here.
+
+Executed builds (processor cap2, MSBUILDDISABLENODEREUSE1): initial syntax and
+pointer conversion failures were repaired; build03 reached compiler typing
+errors. Build04 compiled all production projects and failed on79 test consumer
+migration errors,0 warnings. Its raw log is `.buk/parts/t5-4-build-04.log`.
+Build05 reduced these errors to4, all repaired; build06 passed all projects with
+0 warnings/errors (109.9s). Format passes. Smoke01 executed19,18pass/1fail/0skip:
+the failing warm-materialization fixture expected the removed `memo-base.obj`.
+Its byte-file list now includes every ordered partition and preserves all work,
+native and byte assertions. Smoke02 passed20/20,0skip; a traced sibling structured
+event-discharge helper now shares the same COMDAT owner. Inspection render
+accounting was corrected to include both linked-module renders; final smoke03
+passed20/20,0skip on an incremental rebuild,0 warnings/errors.
+
+Exact final selection: `Category=NativePartitions|FullyQualifiedName~warm build
+reuses both libraries|FullyQualifiedName~tuple storage fields reclaim on ordinary
+scope exit|FullyQualifiedName~LLVM verifies and emits object from CodegenReady`.
+The17 NativePartitionTests exercise pure bucket/membership/image/work boundaries;
+the other3 facts exercise materialization/warm/unmemoized byte/work/native parity,
+actual tuple cleanup and valid linked LLVM inspection. All use this worktree's
+`tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll`. Raw final log is
+`.buk/parts/t5-4-smoke-03.log`; TRX directory `a8393608cb6e4d45be2e24a92bb6cb48`
+under `.buk/test-results`. Smoke01 failure and all summaries remain preserved.
+
+S5-R26 orders rotation now at this coupled migration/smoke checkpoint. No
+T5.5/cache/parallel milestone, golden refresh or default switch begins in g2.
+Remaining synthetic store fixtures and filename/IR expectations need broader
+contract migration/proof; these have not been hidden by the focused smoke.
+`check`, broad native/corpus/parity/numeric evidence and READY remain open.
+
+## Generation 3 owning proof checkpoint (WIP)
+
+The first broader store/index/Backend selection executed102,75passed/27failed,
+0skipped (TRX11e52b6144f44f07a67409595b5b6649). Failures exposed remaining
+package-v4 fixture paths, embedded root Object payloads, single-entry/render
+counts and private reclaim assertions. Fixtures now use the store directory
+owner, empty root payloads with ordered references, actual partition payloads
+for byte substitution, binary UTF-8 receipt bounds and content-named COMDAT
+reclaim definitions. Index eviction/atomicity assertions remain; cache rotation
+counts and removes every physical role. A surviving root receipt whose leaf was
+evicted is explicitly rejected as native-missing and rebuilt. The new partition
+protocol fact covers authenticated bytes/work, exact16384 receipt encoding,
+over-bound/conflicting-owner refusal, old-schema/role rejection, image mismatch
+and ordered reference round-trip/refusal.
+
+A new controlling declaration-order fact failed on the original migration:
+70 scalar functions plus Main produce support+2buckets, but reversing source
+declarations changed an image from2a8bbfc4.. to09f03295.. (TRX23a62b5e).
+LlvmDeclarations followed the original MIR list even though plan bodies were
+sorted. EmissionPlan now owns one ordinal FunctionKeys.text OrderedFunctions
+list, fills buckets from it, and LlvmLowering uses it for all local declarations
+and async signatures. This removes the per-bucket sort and fixes the actual
+LLVM definition order at its producer. No verifier, public ABI or default is
+changed; final named R4 golden classification/consolidation remains open.
+
+After that owner repair, the expanded store/index/Backend/LinkReceipt/partition/
+architecture selection executed328,327passed/1failed,0skipped (TRX2c54cf95).
+The sole failure was a mistaken test-only symbol prefix. That assertion now
+checks the exact sealed plan symbol. The final NativePartitions selection
+executed24,24passed/0failed/0skipped (TRXf377d507), including declaration-order
+byte/work parity, a one-body edit changing exactly one image, insertion71->72
+changing at most two images with unchanged support, and exact actual cleanup
+definition/type owners. Three real emitted programs spread work across two
+buckets:16383 and16384 actual charges admit;16385 returns the exact original
+LLVM003, followed by successful unrelated emission. Each successful boundary
+has64 distinct charged function owners and no support work. This is serial
+actual-emission admission proof; cached/mixed/jobs/cancellation/error-order
+proof remains open. No runtime claim is inferred from these static probes.
+
+All runs use this worktree's Release/net10.0/win-x64/Buk.Tests.dll, processor
+cap2 and MSBUILDDISABLENODEREUSE1; owning heavy runs use the existing wrapper.
+Raw logs and harness TRX summaries are under `.buk/parts/g3-*`; original failures
+remain. Initial fixture additions also exposed two F# overload annotations,
+repaired before executing their probes; failed build logs are preserved. Every
+successful rebuild reports0warnings/errors. Final native/parity qualification and READY
+remain open. The g3 check checkpoint passes truth/format/build,33
+architecture facts, architecture/locks/scalars/diff; its raw log is preserved.
+T5.5 still awaits the exact reviewed BUDGET
+integration commit; whole-unit codegen identities are conservative, not sliced
+cache completion. FRONT5 retains immutable payload sharing/lifecycle ownership.
+No KILL, deferral, independent cache mechanism, golden refresh or default switch.
+
+The subsequent broad native/LLVM/store/architecture selection at13bdb4ca ran
+1455,1382passed/73failed/0skipped (TRX0dba95aa). Failures comprise69 controlling
+parent-output goldens (NativeOutput23,ImportFacts27,WireClosure17,InterfaceRequest2)
+and4 remaining fixture assumptions. Goldens remain unchanged and require complete
+R4 classification/final combined consolidation; their failure is not clearance.
+The4 fixtures now enumerate/copy complete ordered library partitions, retain exact
+two-object counts for the small model/adapter libraries, recognize external native
+function definitions in the HashState seed oracle, and permit an identified-type
+numeric suffix while preserving exact StringView layout/literal bytes/runtime.
+Captured ignored IR proves `%buk_string_view.0 = type { ptr, i64 }`. The original
+StringView assertion remained controlling during capture;5/6 passed in that run
+(TRX1435a02d). Final focused fixture recheck6/6,0skips (TRX5c845a82) passes the
+seed-policy native oracle, source-free nested Thread handle consumption and UTF-8
+execution. No production change followed13bdb4ca; these are consumer assertions.
+
+Whole corpus plus the strengthened small-library count fact then passed4820/4820,
+0skips (TRX4b53cb96):4791 corpus cases,27 header cases,1 corpus-host fact and1
+native library fact. Inputs stayed frozen throughout every run. Exact failed-test
+names/messages are preserved in `.buk/parts/g3-native-broad-01-failures.json`,
+with harness summaries/raw logs alongside. `.buk/parts/g3-native-key-research.md`
+records actual current identity reads and required compiler/native-toolchain lease
+and MIR5 slice seams without adding a cache or retention mechanism. LiveR30-R32
+are read; no BUDGET integration rebase or naked-root flight API was adopted.
+
+Fresh private grants passed after the compiler rebuild (one grant pass,20 prepared
+lib packages). Strict Production numeric policy then passed39 sources,0 violations,
+mirWork5344379 and distinct1019595 exactly unchanged. `.buk/parts/g3-numeric.json`
+SHA256 is cb7fb0d76c29adfed057cac2f53b9915aa49a41a816717feb54f738e79500c70.
+The raw grants/numeric log is preserved; BUK_VERIFY was absent, and cache/key
+directories are private under this worktree. LiveR33-R34 are also read; retained
+MIR maps/current-validity remain MIR5's owners, with no copied or competing seam.
+
+LiveR35-R42 are read and recorded verbatim in the successor handoff. R42 orders
+rotation after this current proof/check/record boundary: no next sliced-cache/T5.5
+task or rebase starts here. Final check02 passes all cheap gates and33 architecture
+facts; branch is committed/pushed before ROTATED. Current69 native parent golden
+failures remain preserved until final combined INT proof/consolidation. All other
+open rows keep their explicit contract/evidence requirements; this checkpoint is
+not READY, completed T5.4/T5.5, or clearance.
+
+## Generation 4 independent native ownership proof (WIP)
+
+R43-R53 are read; no clean catalog/normalization seam or reviewed BUDGET
+integration merge has been named. Whole-unit codegen identity remains
+conservative. No sliced-cache/parallel claim, rebase, native golden recapture,
+default change or READY is made.
+
+NativePartitions26/26 passed,0skipped on this worktree's
+Release/net10.0/win-x64/Buk.Tests.dll (TRXff2344f67880455e90c5e7d1a6ebd3dd,
+raw `.buk/parts/g4-native-ownership-02.log`). The two added facts read actual
+COFF symbol sections to prove every concrete function is defined only in its
+sealed bucket and called functions in another bucket remain external.
+Executable startup, trap and process globals are defined only in support;
+library support alone defines the supplied ABI anchor, retains one required
+external reference despite duplicate/self requirements, and has no startup.
+The cross-bucket program also builds/links and executes42. These are Windows
+object/runtime facts, not Linux or cache/jobs evidence. All previous24 actual
+image/work/boundary facts remain. The one COFF reader moved from
+NativeSymbolFixture to NativeSupport and now uses an iterative scan; the
+displaced reader is deleted and its two callers migrated.
+
+The first new-fixture build failed on index-call precedence and an assumed
+MirFunction.Name field; both test-only mistakes were repaired, with the raw
+`.buk/parts/g4-native-ownership-01.log` preserved. Final build/test reports
+0warnings/errors. Check and owning reader-neighbor proof remain pending.
+
+R44/R49/R50/R52 authorize actual native image observation through the existing loader and
+ToolchainFileLease. Pinned LLVMSharp's explicit alternative resolver precedes
+the original logical libLLVM runtime fallback; this checkout ships/loads
+libLLVM.dll. Its actual PE imports include MSVCP140/VCRUNTIME140/VCRUNTIME140_1
+plus Windows system/API-set contracts. Matching names/MVID alone cannot bind
+old mapped code to replaced path bytes. R49's existing-scope comparison is now
+implemented: Scope.LoadedIdentity(path,loadedAddress) uses its SAME held
+FileStream, maps a temporary read-only view, accepts only
+NtAreMappedFilesTheSame status0, then uses the existing observe/hash/tuple
+owner. Missing/empty/non-image/different backing, a missing base, unavailable
+primitive or unsupported platform refuses. Windows proof accepts actual mapped
+assemblies and rejects identical copies, including renamed originals whose
+former paths have been replaced. CompilerBuildIdentity.physicalImageFor uses
+that owner instead of separate assembly-image ReadAllBytes hashing. Authority
+identity is unchanged by this representation repair; native root/leaf
+publication scopes remain open.
+
+Initial loaded backing3/3 (TRX4bb277ff), original owning lease18/18
+(TRXd9add72f) and expanded cache/architecture/fact-producer selection290/290
+(TRX99f072bd) all pass,0skips. Actual broad census is51 LibraryArtifactCache,
+21 ToolchainFileLease,28 FactProducerGate,143 NumericPolicy,18 inventory,
+13 ergonomics,12 TestArtifact and4 single neighbors. Raw logs/summaries are
+`.buk/parts/g4-loaded-*`. Positive all-compiler-image backing, concurrent8
+observations, missing/refused/disposed cases, original cancellation/failure
+preservation and scope release pass. The subsequent empty-file guard rejects
+before creating a zero-capacity mapping; final23/23 (TRX0766b393) covers all21
+lease cases and the located/unlocated compiler-image oracles,0skips.
+
+The resolver event is insufficient: earlier conditional custom handlers can
+select later P/Invoke symbols without being observed. Private-event reflection
+was rejected under NR1; no such code was added. R52 settles one fixed assembly
+resolver through the existing initialization. Preserve public GetData, set the
+exact DisableResolveLibraryHook data true, force the pinned LLVM initializer
+BEFORE registering Buk's resolver, then initialize targets. Original-disable
+mode keeps original runtime fallback only; normal mode keeps pinned alternatives
+plus fallback. Return one actual handle for all P/Invokes; ownership/prior/custom
+refusal preserves fresh execution. Actual IAT-selected dependency handles, full
+managed/native backing and publication scope lifetime are successor work.
+The exact approved trace is `.buk/parts/g4-native-loader-research.md`.
+
+Final fresh private grants passed after the final compiler rebuild (one pass,
+20 prepared libraries). Strict Production `.buk/parts/g4-final-numeric.json`
+passes39 sources,0 violations, mirWork5344379 and distinct1019595 unchanged;
+SHA25654886269b7edd8e80a2b6e25759a6aa73d59b6461748bc2f673dfe8ed0302b1c.
+BUK_VERIFY was absent and cache/key directories were private g4-final-numeric
+paths; raw `.buk/parts/g4-grants-numeric-02.log` and prior run are preserved.
+
+R53 orders rotation after the current green backing/COFF owner proof, fresh
+private numeric/check and records. No R52 source, copied catalog, new native
+cache lookup/publication, WorkerBudget scheduling or rebase starts in g4.
+Owning check01 passes truth/format/build,33 architecture facts,
+architecture/locks/scalars/diff; raw `.buk/parts/g4-check-01.log`. Final
+record-only check02 follows this matrix update. No broad/full/S3, publication
+or new performance acceptance is inferred. The branch is committed/pushed,
+all owned processes are stopped, and the <=250-line all-ruling handoff is
+`.buk/rotation/handoff-g5.md` before ROTATED.
+
+## Generation 5 partial native refusal/lifetime checkpoint
+
+R52/R62/R63 are binding; R63 orders rotation before the remaining coupled
+delay-import/binding/current mechanism. The fixed resolver and ordinary actual-IAT
+closure are written. One NativeBuild scope reaches dependency/root emission,
+global admission, linking and complete receipt publication; nested memo/Emit/
+ObjectFile consumers and original linker observations borrow that same scope.
+Unqualified native status keeps semantic preparation/demand/work, emits fresh,
+and serves/publishes no native query, memo, disk or link receipt.
+
+The native image owner deliberately refuses **all** physical native authority
+until R63's total typed binding/current witness is implemented: file hashes
+cannot identify a same-provider export rebind. This is a fail-closed partial
+boundary, not a completed cache or a retention-policy change. No capacities,
+default profile, original native goldens, MIR catalog or WorkerBudget were changed.
+
+Actual default libLLVM.dll has delay directory RVA106388180,size96, attributes1:
+SHELL32.dll/SHGetKnownFolderPath and ole32.dll/CoTaskMemFree. The focused controlling
+default failure is TRXe9adf4a2. R62 authorizes documented actual-parent delay
+completion, then R63 requires actual source-image/IAT-RVA to provider-image/
+target-RVA identity and current checks through every native consumer/publication.
+Neither mechanism was started here. P5.8 and all complete native/cache/job rows
+remain open; no R52 complete, T5.4/T5.5 or READY is claimed.
+
+Final-source NativeImages refusal04 passes4/4,0skips on this worktree's
+Release/net10.0/win-x64/Buk.Tests.dll, TRX82578beba1c3490daa73b551f4e97856.
+The prior/owner/handler/conditional modes each build cold/warm root+library,
+perform2 fresh LLVM emissions per build, preserve equal MIR work, retain
+Products0 and publish .entry0 including root/link receipts, then execute42.
+The held scope blocks writes and releases on typed refusal, identical original
+IOException and OperationCanceledException; state clears and disposed reuse
+refuses. Earlier accepted4/4 TRXs5242e0c0 and54835b5f remain historical.
+
+NativeImages03's0/14 FSI-reference failures and NativeImages04's4/14 with10
+positive qualification failures remain preserved. Native-refusal01's0/4
+TRX0f3ed709 is INVALID: a fixture lacked package.entry and wrote under a managed
+binary directory, so the harness rejected input drift. The fixture now uses
+absolute private artifacts and cloned actual toolchain assemblies. All tracked
+files, including documents, stayed frozen until every harness/wrapper completed.
+
+Fresh private grants pass one grant round/20prepared packages, followed through
+the heavy wrapper by strict Production numeric39sources/0violations and exact
+mirWork5344379. distinctMirWork is5344379 versus g4's1019595: deliberately refused
+physical products recompile, so no unchanged execution-cost/performance claim is
+made. BUK_VERIFY was absent; stores/keys are private g5-final-numeric
+directories. Report .buk/parts/g5-final-numeric.json SHA256
+07345ad3be150eb3e2f719f5035f8174b06f071d5342151fe40f34d7bc933fe2;
+raw .buk/parts/g5-final-grants-numeric.log. All original failures/build logs and
+accepted summaries are under .buk/parts/g5-*. Check01 fully returned pass on all
+cheap gates and33/33 architecture facts,0skips, TRXa5bb186abedb42368a87c3104383f93f;
+raw .buk/parts/g5-check-01.log. Final record-only check02 follows this update.
+
+R63 successor disposition is REPAIR of physical-image/cache admission, with
+the irreducible Windows delay-loader observation approved by R62. No wrong-code
+acceptance is deferred: incomplete binding observations have no physical cache
+authority. Full binding/current hostile proof precedes sliced keys or T5.5;
+rebase still requires the coordinator's named reviewed BUDGET integration.
+
+## Generation 6 reviewed BUDGET rebase checkpoint
+
+The coordinator authorized exactly one clean-start rebase from40f37391/tree78a059a1
+onto reviewed first BUDGET integration9e1dd3f8b76c31df3b7d66932a3a6ec544fee1fb,
+tree4b1d70739db4128e2f8d7721b03cc96a7090d19a, parents9b1bb567/e7e674b1.
+Ten PARTS commits replayed to84891af4. Eight file-conflict occurrences at two
+stops involved seven unique paths; `.buk/parts/g6-rebase-range-diff.txt` preserves
+the replay comparison. No second rebase, peer merge or origin/main rebase ran.
+
+Conflict dispositions retain both owning mechanisms:
+
+- `decision-log.md`: retain BUDGET cycle/JOBS1 and PARTS partition/cleanup decisions.
+- `LlvmModule.fs`: retain PARTS ordered plan, receipts and native image owner;
+  replace the displaced emission lock with the existing WorkerBudget.Run permit
+  through the entire current serial plan and linked inspection. T5.5 Map/pooling
+  and sliced cache work remain open.
+- `CompilerSession.fs` at both stops: retain BUDGET request/jobs constructors and
+  worker arguments, plus PARTS ordered-object identity and native refusal scope.
+- `SemanticOperations.fs`: retain BUDGET's fallible session construction and
+  PARTS full ordered-object comparison through NativeObjects.identity.
+- `CompilationDriver.fs`: retain BUDGET parse/phase scheduling and worker
+  parameters, plus PARTS native status envelope and semantic preparation on refusal.
+- `BackendTests.fs`/`FfiTests.fs`: preserve assertions while combining worker
+  parameters with complete object-set consumers.
+
+The final owning migration also updates new PARTS fixtures and BUDGET's
+WorkerEmissionTests to the same backend API and complete ordered Objects.
+NativeSupport.assertObjects compares every partition key and byte array.
+The architecture assertion exempts only the exact R52 resolver initialization
+`lock gate` site, proves its lexical scope ends before target initialization,
+and scans ALL remaining text in ALL backend files for locks/Monitor/Semaphore.
+The initial broader prelude exemption was replaced after coordinator feedback.
+
+Build01 failed66 parameter-cascade errors; build02 failed9 remaining fixture
+errors; both raw logs are preserved. Build03 passed0warnings/errors. All tracked
+files stayed frozen through each harness/wrapper completion. Focus01 accepted
+35/35,0skip on the own Release/net10.0/win-x64/Buk.Tests.dll, TRX
+b0c24b4ad5a5423ca45afc53e727379c: NativePartitionTests25, NativeImageTests4,
+WorkerEmissionTests4 and LibraryArtifactCacheTests1, WorkerBudgetArchitectureTests1.
+The real jobs1/2/8 run used heavy.ps1 Slots1 with DOTNET_PROCESSOR_COUNT removed;
+it proves concurrent whole-program emission, not per-plan T5.5 parallel partitions.
+The four refusal modes still execute42 with equal cold/warm work, fresh2+2
+emissions, memo0/store0 and exact scope/failure/cancellation release.
+
+After the stronger full-rest architecture assertion, its separate final1/1,
+0skip delta passed, TRX220e45f198684272ac7dccedaa01ea32; only test source/assembly
+changed after the35 proof. Production sources are unchanged across these runs.
+Two initial positional trx-summary invocations were rejected; corrected -Trx
+commands produced the actual summaries and exact class census above.
+
+Fresh private g6-rebase-numeric stores/keys passed one grant round/20prepared
+packages, then strict Production39sources/0violations, compliant=true,
+mirWork5344379 and distinctMirWork5344379. BUK_VERIFY was absent. Report
+`.buk/parts/g6-rebase-numeric.json` SHA256
+1424a5a876cccc43a35da9388e6358d103f20e1b3147aa292e10975893f09385;
+raw `.buk/parts/g6-rebase-grants-numeric.log`, wrapper fully released.
+The increased distinct computation versus g4's1019595 remains the deliberate
+native-refusal cost; no physical-hit/performance-policy clearance is claimed.
+
+S5-R67 approves the concrete opaque NativeImageObservation API and exact
+callback lifetime, with the semantic action executing exactly once. Its full
+R62/R63 delay/binding/current and ALL physical-consumer/publication qualification
+is successor work. The conservative native guard remains intact, original
+14-mode4pass/10fail and focused default failure remain controlling, and original
+native goldens/defaults remain unchanged. This checkpoint is a REPAIR of the
+reviewed budget/API seam, not native identity, cache, T5.5 or whole-member READY.
+The coordinator orders rotation after current owning check/records and clean
+push, before that next complete mechanism. Check01 fully returned all cheap
+gates and33/33 architecture facts,0skip, TRX66c6758c6b0440aa91f376a6653109ae;
+raw `.buk/parts/g6-rebase-check-01.log`. Final record-only check02 follows this
+update; compiler/test source is unchanged from the accepted proofs above.
+
+## Generation 1 rotation
+
+S5-R18 orders rotation at the completed T5.7/schema checkpoint, about 236k of
+354,350 native context tokens. PARTS-g2 receives the same worktree/branch; no
+native schema migration or new run starts in generation 1. The ignored handoff
+is `.buk/rotation/handoff-g2.md`, with exact commit/tree, full rulings, raw N5
+pricing, API/owner boundaries and next steps. The branch is clean and pushed at
+handoff; owned build/pricing processes completed and no owned host remains.
+`truth` passed at the pricing/schema checkpoint; native implementation checks,
+member `check`, native suites and READY remain pending for generation 2.
+
+Generated benchmark outputs are retained. Automatic approval review rejected
+their cleanup with `blocked by policy`, including bounded directory cleanup,
+file-only cleanup and one exact literal file deletion; none ran or deleted a
+file. S5-R18 records this as nonblocking and forbids retry/bypass. All raw reports,
+source fixtures, output copies and the benchmark compiler image remain available.
+
+## Generation 7 guarded native observation checkpoint (WIP)
+
+Source commit `50c422e47f2d68f2c9067b71f2add73bce8bf67d`, tree
+`13d25cf65c2f67880b4d29acd6f40da93f4acf53`, contains the R67/R71 opaque
+callback-scoped observation, one initial/current PE/IAT census, actual delay
+completion and typed import/module-slot identity. The SAME held lease and
+CompilerBuildIdentity fingerprint bind every mapped backing and relative row.
+Current never repairs and refusal is sticky after restore or callback closure.
+The native action stays inside the observation through link/root/leaf publication;
+only initial refusal enters fresh execution, and entered domain Error/throw/cancel
+preserve the original outcome exactly once. R69 late publication uses existing
+Query cacheability, then rechecks cancellation and latched capacity. R75's
+unconditional authority refusal remains; no native physical hit is authorized.
+
+Final build12 selected a full rebuild itself and passed with zero warnings/errors;
+`.buk/parts/g7-build-12.log` preserves the actual command decision. The accepted
+final guarded selection executed45/45,0skips, TRX942e583c under the uncapped
+Slots1 wrapper, fully released at 2026-10-13T05:52:43.211+04:00. Counts:
+NativePartitions25, NativeImages4 refusal modes, WorkerEmission4, architecture2,
+LibraryArtifactCache1, Query9. Evidence includes runtime42, fresh cold/warm2+2,
+equal MIR work, memo/store0, actual jobs1/2/8, callback/lifetime cleanup and exact
+Query7 work/first crossing/cancellation/IO/capacity/retry. Logs and parsed census:
+`.buk/parts/g7-guarded-focus-01.log` and `-summary.json`. This is guarded fresh/
+refusal proof, not the positive native cache or complete T5.5 matrix.
+
+Fresh private grants prepared20 packages in one pass after final rebuild, then
+strict Production numeric passed39 sources/0violations, compliant/strict true,
+mirWork=distinctMirWork=5344379 with BUK_VERIFY absent. Report
+`.buk/parts/g7-guarded-numeric.json` SHA256
+`2f286263ff41c28f0b8d348bb99d62d0b8e1da400d08270f81b20a31f0fa652c`;
+wrapper log `.buk/parts/g7-guarded-grants-numeric-01.log` fully returned exit0 at
+2026-10-13T05:58:14.3660920+04:00. The deliberate refusal cost remains explicit.
+
+Historical unguarded22/22 at source08 (original14 startup rows, Query6,
+architecture2; TRXd03aa686) is WIP ONLY. No prospective Git tree was saved for
+that uncommitted run. `.buk/parts/g7-wip22-provenance.json` preserves frozen test/
+compiler/native images and old R2R input67213104; those do not establish final-tree
+authority. Smoke01's8/1 shipped allocated-empty-BIAT refusal, repaired9/9,
+Query10/10 and failed builds01/02/03/06/07/10/11 remain preserved; original
+positive14 assertions and all69 native goldens are unchanged and controlling.
+
+The app compacted after guarded45 while grants/numeric was active. PARTS-g7
+only drained it and committed/pushed existing13 WIP files, then stopped. Its final
+check and record reconciliation were NOT RUN. PARTS-g8 reconciles this matrix,
+NATIVE-LLVM-IMAGE1, compiler docs and architecture against that actual source.
+Owning `.buk/parts/g8-check-01.log` fully returned exit0; wrapper released at
+2026-10-13T06:11:08.1833537+04:00. Truth, format, reused build, architecture,
+33/33 architecture facts (TRX6da754c0), lock-check, scalar generation and
+diff-check passed. Compiler/test source remains the exact predecessor source.
+The completion text records the returned result; final member affected evidence,
+native qualification and READY remain open.
+
+R52/R62/R63/R67/R71 hostile-input and ALL physical-consumer qualification is OPEN:
+populated/short/malformed BIAT, timestamp/unload/attributes, unavailable API and
+delay failure, mapped replacement/current, unsupported hooks/rebinding, memo/
+disk/after-wait/work replay/link/root/leaf publication, and original positive14
+on final source. Existing same/other-provider/unresolved IAT and same-Files phmod
+mutation code remains unqualified under this final guard. T5.5 sliced-key/object
+cache/parallel-worker/pooling and the complete cleanup/job/cache matrix remain
+OPEN. This is REPAIR of physical admission, with R62's irreducible platform
+observation; no wrong-code acceptance is deferred and no READY is claimed.
+
+## Generation 8 guarded native owner checkpoint (WIP)
+
+R80/R81 close two traced existing-owner boundaries with R75 still installed.
+The SAME delay reader rejects NULL/-1/self module handles before Windows module
+APIs can treat NULL as the process executable. The SAME outer physical
+LibraryCompilation query now checks nativeCurrent before hits/work replay and
+publication, including refused memo bypass with no native child query; independent
+semantic LibraryImports/Bind retain their original gates. No observer API, second
+walker/loader/hasher, dispatch, budget/default change or positive assertion was added.
+
+An actual refused/prior-cohort library fixture with a fresh build-local table
+and SAME outer query key failed before the fix: expected2 LLVM emissions,
+observed1 physical hit (TRX9bca1e05). After repair it emits2, retains no physical
+memo/outer hit, preserves .bki and every ordered object byte, replays exact positive
+aggregate mirWork71/71, keeps an actual semantic Bind hit and closes the scope.
+The initial nonaggregate work-positivity premise and incorrect Bound-prefix probe
+were fixture failures, preserved; the final oracle uses the existing explicit
+aggregate measurement mode and canonical driver phase Bind. Narrow final1/1,
+0skip is TRX482d2ded before final runner logging; final guarded67 requalifies it.
+
+The new mapped-hostile matrix covers populated BIAT first/terminator slots,
+short/out-of-range/unreadable BIAT, attributes/timestamp/unload, invalid module
+slot/self module, invalid lookup bounds/ordinal, IAT/directory termination,
+same-provider export/unresolved/local-stub targets, same-Files phmod swap,
+unavailable required native API, and unresolved delay module. Each isolated
+child restores mapped bytes/protection before fresh emission and compares the
+complete ordered object set; applicable current failures stay sticky after restore.
+Required API unavailability exercises real EntryPointNotFound for
+GetModuleFileNameW, not specifically an unavailable delay-resolution entry point.
+
+First21 froze prospective tree57607f8 and passed20/failed1, TRX94ca3449. Its NEW
+never-qualified delay-status oracle expected non-success status, but actual
+platform behavior was STATUS0 with PHMOD0 and then null-as-dotnet PE refusal.
+Diagnostic failures01fcfcfe/9bca1e05 are preserved. S5-R81 explicitly classifies
+only that oracle invalid. Original source Git blob900cbfca is byte-exact at
+`.buk/parts/g8-status-oracle-original.fs`, rooted by saved prospective tree.
+Corrected delay-unresolved-module asserts exact no-valid-mapped-module-handle
+refusal, callback0, current/sticky/restore and fresh ordered bytes. A genuine
+non-success loader status branch remains OPEN/unexecuted; no status was faked.
+Original14 startup and all69 controlling goldens/assertions remain unchanged.
+
+Final `.buk/parts/g8-guarded-focus-02.log`/`-summary.json` passed67/67,0skip,
+TRXb221a018, own Release/net10.0/win-x64/Buk.Tests.dll. Classes: NativeImages26
+(4 original refusal +21 hostile +1 physical-query), NativePartitions25,
+WorkerEmission4, WorkerBudgetArchitecture2, LibraryArtifactCache1, Query9.
+Real jobs1/2/8 used Slots1 with DOTNET_PROCESSOR_COUNT absent. Wrapper fully
+returned/released2026-10-13T07:08:28.9540381+04:00. Exact tested prospective tree
+cbf5d05b and test/compiler/native source/image hashes are preserved in
+`.buk/parts/g8-final-input-identity.json` and `g8-final-provenance.json`; every
+tracked file stayed frozen until harness AND wrapper returned. Earlier valid66/66
+TRX2ac402ca is the pre-rename source tag, not final67 authority. Failed builds,
+fixture runs, diagnostic logs and the rejected missing-Output trx-summary command
+remain preserved in `.buk/parts/g8-*`.
+
+Fresh private grants after production rebuild prepared20 packages in one pass;
+strict Production numeric39sources/0violations, compliant/strict true,
+mirWork=distinctMirWork=5344379. BUK_VERIFY absent; stores/keys private. Report
+`.buk/parts/g8-guarded-numeric.json` SHA256
+738ac6bcadfce3ed9831e1ef444afb6636c5d5b2adb9689e431cb4ccb86a0d92;
+wrapper `.buk/parts/g8-guarded-grants-numeric-01.log` fully returned exit0/released
+2026-10-13T06:59:03.3204578+04:00. Final test-only rename/logging did not change
+production source/assembly; final owning check runs after these records.
+
+This checkpoint is REPAIR, with native authority unconditionally refused. R79's
+complete original14+hostile+ALL-consumer unguarded qualification, true loader
+status/unavailable-delay-API proof, and R80 observer/full hit/after-wait/work/
+leaf/root/disk/link/error/cancel/lifetime matrix remain OPEN. Root additionally
+identified a shared-scope sticky-latch race in CompilerBuildIdentity.CheckCurrent;
+successor must make SAME check/latch/lifetime linearizable and prove actual
+concurrent failure/restoration/closure before eventual worker calls. No concurrent
+dispatch or partial observer was installed here. Root approved early rotation
+before that WHOLE mechanism/matrix. Exact reported observer storage/lifetime and
+call-point plan are `.buk/parts/g8-consumer-plan.md`. R80 proposal stays unimplemented.
+T5.4 broader cleanup/job/cache and primary T5.5 sliced cache/parallel workers/pooling
+remain OPEN; no READY, complete native identity, cache, golden or performance
+clearance is claimed. Final affected/full pre-check remains coordinator-owned.
+
+Owning final check02 fully returned exit0 and wrapper released at
+2026-10-13T07:11:28.8972412+04:00: truth/format/reused build, architecture,
+33/33 architecture facts, locks/scalars/diff passed. Final record-only check03
+follows this result paragraph; no compiler/test source changes follow guarded67.
+Early rotation preserves guarded WIP, all81 live rulings, exact identities and
+open requirements; it is not READY or publication clearance.
+
+Check03 also fully passed, released2026-10-13T07:15:33.8939397+04:00. A final
+architecture wording correction names the existing package-v5 store directory
+and ordered serial partition plan honestly; per-partition parallelism/pooling
+remain open. Record-only check04 qualifies that inert correction before push.

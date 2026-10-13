@@ -206,8 +206,23 @@ module internal LlvmCleanup =
         =
         cleanupState.EmissionWork <- cleanupState.EmissionWork + 1
 
-        if cleanupState.EmissionWork > 16384 then
-            raise (BackendLimitFailure "LLVM003 value cleanup emission exceeds the admitted backend work")
+        let owner = builder.InsertBlock.Parent.Name
+
+        let operations =
+            match cleanupState.Operations.TryGetValue owner with
+            | true, operations -> operations
+            | false, _ ->
+                let operations = ResizeArray<CleanupWorkOperation>()
+                cleanupState.Owners.Add owner
+                cleanupState.Operations.Add(owner, operations)
+                operations
+
+        operations.Add { TypeKey = Buk.Semantics.StableKey.value (cleanupState.TypeKey typeId) }
+
+        // A private incomplete prefix stops unbounded lowering. Only the canonical plan
+        // merge decides admission, including work from cached partitions and shared helpers.
+        if cleanupState.EmissionWork > EmissionPlan.CleanupWorkLimit then
+            raise (BackendLimitFailure EmissionPlan.CleanupWorkFailure)
 
         let dischargeElement ownerType ownerValue payload elementValue =
             let mustDropPayload = unit.Layout.Cleanup.MustDropTypes.Contains payload
@@ -492,7 +507,7 @@ module internal LlvmCleanup =
                              |> List.sortWith (fun left right -> String.CompareOrdinal(left, right))))
                         routineType
 
-                routine.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                shareHelper naming llvmModule routine
                 routines[component'.Id] <- (routine, routineType)
                 emitRoutine component' routine
                 routine

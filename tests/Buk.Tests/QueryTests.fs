@@ -78,6 +78,186 @@ module internal QueryLowering =
 
 [<Trait("Slice", "query")>]
 type QueryTests() =
+    [<Theory;
+      Trait("Category", "Query");
+      InlineData(false, 6);
+      InlineData(false, 7);
+      InlineData(false, 8);
+      InlineData(true, 6);
+      InlineData(true, 7);
+      InlineData(true, 8)>]
+    member _.``physical publication refusal keeps ordered work and refuses dependent ancestors``
+        (late: bool, maximum: int)
+        =
+        let queries = QueryExecutor(measure = true, retained = true)
+        let mutable current = true
+        let runs = Collections.Generic.Dictionary<string, int>()
+        let hash = string >> ContentHash.ofString
+
+        let charge count =
+            for _ in 1..count do
+                queries.CheckWork(CancellationToken.None, "native-pub-work", maximum)
+
+        let compute name count action () =
+            runs[name] <-
+                (match runs.TryGetValue name with
+                 | true, value -> value
+                 | _ -> 0)
+                + 1
+
+            charge count
+            action ()
+
+        let semantic () =
+            queries.Evaluate<int, string>(
+                QueryKey.create "semantic-sibling",
+                CancellationToken.None,
+                compute "semantic" 2 (fun () -> Ok 1),
+                hash,
+                QueryAccounting.Internal
+            )
+
+        let child () =
+            queries.Evaluate<int, string>(
+                QueryKey.create "physical-child",
+                CancellationToken.None,
+                compute "child" 3 (fun () ->
+                    if late then
+                        current <- false
+
+                    Ok 42),
+                hash,
+                QueryAccounting.Internal,
+                current = (fun _ -> current),
+                publish = (fun () -> late && current)
+            )
+
+        let parent () =
+            queries.Evaluate<int, string>(
+                QueryKey.create "physical-parent",
+                CancellationToken.None,
+                compute "parent" 1 (fun () ->
+                    semantic ()
+                    |> Result.bind (fun _ -> child ())
+                    |> Result.mapError (fun _ -> "child failed")),
+                hash,
+                QueryAccounting.Internal
+            )
+
+        let grandparent () =
+            queries.Evaluate<int, string>(
+                QueryKey.create "physical-grandparent",
+                CancellationToken.None,
+                compute "grandparent" 1 (fun () -> parent () |> Result.mapError (fun _ -> "parent failed")),
+                hash,
+                QueryAccounting.Internal
+            )
+
+        let mutable firstReceipt = None
+
+        for round in 1..3 do
+            queries.BeginRequest()
+            current <- true
+            let result, receipt = queries.CaptureWork grandparent
+            Assert.Equal(7L, receipt |> List.sumBy _.Amount)
+            Assert.Equal(7L, receipt |> List.sumBy _.Calls)
+
+            if maximum = 6 then
+                match result with
+                | Error(Capacity limit) ->
+                    Assert.Equal("native-pub-work", limit.Limit)
+                    Assert.Equal(6, limit.Maximum)
+                    Assert.Equal(7L, limit.Observed)
+                | _ -> failwith "expected the original first work crossing"
+            else
+                Assert.Equal(Ok 42, result)
+                Assert.Equal(7L, queries.RequestWorkTotal "native-pub-work")
+
+                for key in [ "physical-child"; "physical-parent"; "physical-grandparent" ] do
+                    Assert.Equal(Recomputed, (queries.Record(QueryKey.create<int> key)).Value.Disposition)
+
+            match firstReceipt with
+            | None -> firstReceipt <- Some receipt
+            | Some first -> Assert.Equal<WorkCharge list>(first, receipt)
+
+            Assert.Equal(round, runs["child"])
+            Assert.Equal(round, runs["parent"])
+            Assert.Equal(round, runs["grandparent"])
+            Assert.Equal(1, runs["semantic"])
+
+    [<Theory; InlineData("cancel"); InlineData("throw"); InlineData("capacity"); Trait("Category", "Query")>]
+    member _.``physical publication cancellation and failure keep terminal work and release retry``(mode: string) =
+        let queries = QueryExecutor(measure = true, retained = true)
+        use cancellation = new CancellationTokenSource()
+        let mutable computations = 0
+        let mutable disposals = 0
+        let failure = IOException "publication observation failure"
+
+        let run token publish =
+            queries.Evaluate<int, string>(
+                QueryKey.create "publication-terminal",
+                token,
+                (fun () ->
+                    computations <- computations + 1
+
+                    use owned =
+                        { new IDisposable with
+                            member _.Dispose() = disposals <- disposals + 1 }
+
+                    queries.CheckWork(token, "publication-terminal-work", 10)
+                    Ok 42),
+                (string >> ContentHash.ofString),
+                QueryAccounting.Internal,
+                publish = publish
+            )
+
+        let refused () =
+            if mode = "cancel" then
+                cancellation.Cancel()
+                true
+            elif mode = "capacity" then
+                queries.ChargeWork("publication-terminal-work", 1, 1L) |> ignore
+                true
+            else
+                raise failure
+
+        if mode = "cancel" then
+            let result, receipt = queries.CaptureWork(fun () -> run cancellation.Token refused)
+            Assert.Equal(Error Cancelled, result)
+            Assert.Equal(1L, receipt |> List.sumBy _.Amount)
+            Assert.Equal(1L, receipt |> List.sumBy _.Calls)
+        elif mode = "capacity" then
+            let result, receipt =
+                queries.CaptureWork(fun () -> run CancellationToken.None refused)
+
+            match result with
+            | Error(Capacity limit) ->
+                Assert.Equal("publication-terminal-work", limit.Limit)
+                Assert.Equal(1, limit.Maximum)
+                Assert.Equal(2L, limit.Observed)
+            | _ -> failwith "publication cannot hide a swallowed capacity crossing"
+
+            Assert.Equal(2L, receipt |> List.sumBy _.Amount)
+            Assert.Equal(2L, receipt |> List.sumBy _.Calls)
+        else
+            let observed =
+                Record.Exception(fun () -> queries.CaptureWork(fun () -> run cancellation.Token refused) |> ignore)
+
+            Assert.Same(failure, observed)
+
+        Assert.Equal(1, computations)
+        Assert.Equal(1, disposals)
+        Assert.Equal((if mode = "capacity" then 2L else 1L), queries.RequestWorkTotal "publication-terminal-work")
+        queries.BeginRequest()
+        Assert.Equal(Ok 42, run CancellationToken.None (fun () -> true))
+        Assert.Equal(2, computations)
+        Assert.Equal(2, disposals)
+        queries.BeginRequest()
+        Assert.Equal(Ok 42, run CancellationToken.None (fun () -> true))
+        Assert.Equal(2, computations)
+        Assert.Equal(2, disposals)
+        Assert.Equal(1L, queries.RequestWorkTotal "publication-terminal-work")
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Query")>]
     member _.``stage work owners survive family replay and transient folding``(transient: bool) =
         let hash = string >> ContentHash.ofString
@@ -512,12 +692,12 @@ type QueryTests() =
         Assert.Equal(0L, cold.Queries.Statistics().CacheHits)
         Assert.Equal(0L, session.Queries.Statistics().ExecutedQueries)
         session.CodegenUnit() |> Helpers.get |> ignore
-        let originalBytes = session.ObjectFile() |> Helpers.get |> _.ObjectBytes
+        let originalBytes = session.ObjectFile() |> Helpers.get |> _.Objects
         let originalDiagnostics = session.Diagnostics() |> Helpers.get
         let originalWork = session.Queries.Statistics().RequestWork
         let originalCounters = session.Queries.Counters()
         let coldReady = cold.Mir() |> Helpers.get
-        let coldBytes = cold.ObjectFile() |> Helpers.get |> _.ObjectBytes
+        let coldBytes = cold.ObjectFile() |> Helpers.get |> _.Objects
 
         let seededReady, seededBytes, seededWork, seededCounters =
             session.WithCandidate(
@@ -526,7 +706,7 @@ type QueryTests() =
                 true,
                 fun candidate ->
                     let ready = candidate.Mir() |> Helpers.get
-                    let bytes = candidate.ObjectFile() |> Helpers.get |> _.ObjectBytes
+                    let bytes = candidate.ObjectFile() |> Helpers.get |> _.Objects
                     ready, bytes, candidate.Queries.Statistics().RequestWork, candidate.Queries.Counters() |> Map.ofList
             )
 
@@ -540,10 +720,10 @@ type QueryTests() =
         Assert.True(seededCounters["functions-verified"] < coldCounters["functions-verified"])
         Assert.Equal(4, (Pipeline.value seededReady).Functions.Length)
         Pipeline.tryAdmitCodegenReadyUnchecked id seededReady |> Helpers.get
-        Assert.Equal<byte>(coldBytes, seededBytes)
+        NativeSupport.assertObjects coldBytes seededBytes
         Assert.Equal<Map<string, int64>>(originalWork, session.Queries.Statistics().RequestWork)
         Assert.Equal<(string * int64) list>(originalCounters, session.Queries.Counters())
-        Assert.Equal<byte>(originalBytes, session.ObjectFile() |> Helpers.get |> _.ObjectBytes)
+        NativeSupport.assertObjects originalBytes (session.ObjectFile() |> Helpers.get |> _.Objects)
         Assert.Equal<Diagnostic list>(originalDiagnostics, session.Diagnostics() |> Helpers.get)
 
         let mirWork = cold.Queries.Statistics().RequestWork["mir-work"] |> int
@@ -640,7 +820,7 @@ type QueryTests() =
 
         Assert.Equal(Pipeline.verifiedFingerprint seededReady, Pipeline.verifiedFingerprint repeatedReady)
 
-        Assert.Equal<byte>(originalBytes, session.ObjectFile() |> Helpers.get |> _.ObjectBytes)
+        NativeSupport.assertObjects originalBytes (session.ObjectFile() |> Helpers.get |> _.Objects)
         Assert.Equal<Diagnostic list>(originalDiagnostics, session.Diagnostics() |> Helpers.get)
         rejectedFresh.Queries.Release()
         cold.Queries.Release()

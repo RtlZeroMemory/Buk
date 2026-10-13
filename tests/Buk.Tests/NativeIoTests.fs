@@ -258,7 +258,7 @@ export func Main(in storage: Allocator): i32
         let sourceFree =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -410,7 +410,7 @@ export func Main(in storage: Allocator): i32
         run (
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
         )
@@ -684,7 +684,7 @@ path = "vendor/probe.lib"
             run (
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    compiled.Artifact.ObjectBytes
+                    compiled.Artifact.Objects
                     [ nativeObject ]
                     (Path.Combine(root, "source-free"))
             )
@@ -965,7 +965,7 @@ export func Main(in storage: Allocator): i32
         verify (
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
         )

@@ -186,7 +186,7 @@ type ScratchStorageTests() =
                 [ StableKey.create "s07-scratch" |> Helpers.get, Path.Combine(output, "s07-scratch.bki"), true ]
             |> Helpers.get
 
-        Assert.NotEmpty(compiled.Artifact.ObjectBytes)
+        Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("type Work = func take(): i32; func Run(): Work fails AllocError { scratch 4 as temp { let value = try Box[i32].Create(42, in: temp); let work: Work = [take value] || value.Get(); return work; } }",

@@ -216,11 +216,7 @@ export func Main(): i32 {{
                   true ]
             |> Helpers.get
 
-        NativeSupport.linkPublishedConsumer
-            artifact
-            compiled.Artifact.ObjectBytes
-            []
-            (Path.Combine(root, "source-free"))
+        NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(root, "source-free"))
         |> run
 
     [<Theory;
@@ -393,11 +389,7 @@ export func Main(): i32 {
                   StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(root, "out", "Buk.Std.IO.bki"), false ]
             |> Helpers.get
 
-        NativeSupport.linkPublishedConsumer
-            artifact
-            compiled.Artifact.ObjectBytes
-            []
-            (Path.Combine(root, "source-free"))
+        NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(root, "source-free"))
         |> run
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
@@ -521,11 +513,7 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
 
         let compiled = compile positive |> Helpers.get
 
-        NativeSupport.linkPublishedConsumer
-            artifact
-            compiled.Artifact.ObjectBytes
-            []
-            (Path.Combine(root, "source-free"))
+        NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(root, "source-free"))
         |> Helpers.run
         |> fun code -> Assert.Equal(42, code)
 

@@ -26,6 +26,7 @@ open System.Text.Json
 open System.Threading
 open System.Threading.Tasks
 open Buk.Base
+open Buk.Codegen
 open Buk.Compiler
 open Buk.Semantics
 open Xunit
@@ -131,7 +132,7 @@ module private CacheFixture =
             Settings = (name, value) :: (environment.Settings |> List.filter (fst >> (<>) name)) }
 
     let entries (environment: Environment) =
-        let directory = Path.Combine(environment.Cache, "package-v4")
+        let directory = LibraryArtifactStore.entriesDirectory environment.Cache
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, "*.entry")
@@ -146,7 +147,7 @@ module private CacheFixture =
         | _ -> failwith "expected a library receipt"
 
     let temporaries (environment: Environment) =
-        let directory = Path.Combine(environment.Cache, "package-v4")
+        let directory = LibraryArtifactStore.entriesDirectory environment.Cache
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, "*.tmp")
@@ -268,6 +269,20 @@ open CacheFixture
 
 [<Trait("Slice", "native"); Trait("Category", "LibraryCache")>]
 type LibraryArtifactCacheTests() =
+
+    [<Fact>]
+    member _.``loaded compiler physical images have verified backing on Windows``() =
+        if OperatingSystem.IsWindows() then
+            Assert.DoesNotContain("unavailable:", CompilerBuildIdentity.physicalImage.Value)
+
+            let assembly = typeof<CompilerFailure>.Assembly
+
+            let expected =
+                assembly.GetName().Name
+                + "="
+                + (ContentHash.ofBytes (File.ReadAllBytes assembly.Location) |> ContentHash.value)
+
+            Assert.Equal(expected, CompilerBuildIdentity.physicalImageFor [ assembly ])
 
     [<Fact>]
     member _.``unlocated compiler images disable physical equality without changing authority identity``() =
@@ -427,10 +442,11 @@ type LibraryArtifactCacheTests() =
 
         let product raw : LibraryArtifactStore.Entry =
             { Receipt = receipt raw
-              Object = [| 1uy |]
+              Objects = []
+              Object = [||]
               Work = [] }
 
-        let exact = String('x', LibraryArtifactStore.maxExecutableReceiptBytes - 3)
+        let exact = String('x', LibraryArtifactStore.maxExecutableReceiptBytes - 4)
 
         Assert.Equal(
             int64 LibraryArtifactStore.maxExecutableReceiptBytes,
@@ -438,7 +454,9 @@ type LibraryArtifactCacheTests() =
         )
 
         Assert.True((LibraryArtifactStore.encode store hash (product exact)).IsSome)
-        let utf8Exact = String('\u00e9', 510) + "x"
+
+        let utf8Exact =
+            String('\u00e9', (LibraryArtifactStore.maxExecutableReceiptBytes - 4) / 2)
 
         Assert.Equal(
             int64 LibraryArtifactStore.maxExecutableReceiptBytes,
@@ -490,6 +508,105 @@ type LibraryArtifactCacheTests() =
         Assert.Equal<byte>(cold.Executable, warm.Executable)
         Assert.Equal(42, cold.ExitCode)
         Assert.Equal(42, warm.ExitCode)
+
+    [<Fact; Trait("Category", "NativePartitions")>]
+    member _.``partition receipts authenticate image identity work bounds and role separately from roots``() =
+        let root = Helpers.testArtifactRoot "partition-store-protocol"
+
+        let key =
+            LibraryCacheKey.obtainIn (Path.Combine(root, "keys"))
+            |> Result.mapError _.Message
+            |> Helpers.get
+
+        let directory = Path.Combine(root, "store")
+
+        let store =
+            LibraryArtifactStore.open' directory key LibraryArtifactStore.defaultMaxBytes
+
+        let identity = ContentHash.ofString "partition-store"
+        let image = [| 1uy; 2uy; 3uy |]
+
+        let receipt count : LibraryArtifactStore.PartitionReceipt =
+            { PartitionKey = "support"
+              CodegenIdentity = identity
+              ImageIdentity = ContentHash.ofBytes image
+              CleanupWork =
+                [ { Owner = "stable-owner"
+                    Operations = List.replicate count { TypeKey = "stable-type" } } ] }
+
+        let entry count : LibraryArtifactStore.Entry =
+            { Receipt = LibraryArtifactStore.NativePartition(receipt count)
+              Objects = []
+              Object = image
+              Work = [] }
+
+        let exact = entry EmissionPlan.CleanupWorkLimit
+        let encoded = LibraryArtifactStore.encode store identity exact |> Option.get
+
+        match LibraryArtifactStore.decode store identity encoded with
+        | LibraryArtifactStore.Hit decoded -> Assert.Equal(exact, decoded)
+        | other -> failwithf "an exact-bound partition failed round-trip: %A" other
+
+        Assert.True((LibraryArtifactStore.encode store identity (entry (EmissionPlan.CleanupWorkLimit + 1))).IsNone)
+        Assert.True((LibraryArtifactStore.encode store identity { exact with Object = [| 4uy |] }).IsNone)
+
+        let conflicting =
+            { receipt 1 with
+                CleanupWork = [ (receipt 1).CleanupWork.Head; (receipt 2).CleanupWork.Head ] }
+
+        Assert.True(
+            (LibraryArtifactStore.encode
+                store
+                identity
+                { exact with
+                    Receipt = LibraryArtifactStore.NativePartition conflicting })
+                .IsNone
+        )
+
+        let damaged = Array.copy encoded
+        damaged[headerLength] <- damaged[headerLength] ^^^ 1uy
+
+        Assert.Equal(LibraryArtifactStore.Rejected "authentication", LibraryArtifactStore.decode store identity damaged)
+
+        let older = Array.copy encoded
+        older[7] <- byte '3'
+        Assert.Equal(LibraryArtifactStore.Rejected "malformed", LibraryArtifactStore.decode store identity older)
+        LibraryArtifactStore.publish store identity exact |> Helpers.get
+
+        let partitionPath =
+            Path.Combine(directory, "partition-" + ContentHash.value identity + ".entry")
+
+        File.Copy(partitionPath, Path.Combine(directory, ContentHash.value identity + ".entry"))
+
+        Assert.Equal(
+            LibraryArtifactStore.Rejected "role",
+            LibraryArtifactStore.lookup store LibraryArtifactStore.Library identity
+        )
+
+        let objects = NativeSupport.syntheticObjects image |> NativeObjects.references
+
+        let rootEntry: LibraryArtifactStore.Entry =
+            { Receipt = LibraryArtifactStore.LibraryInterface [| 7uy |]
+              Objects = objects
+              Object = [||]
+              Work = [] }
+
+        let rootBytes = LibraryArtifactStore.encode store identity rootEntry |> Option.get
+
+        match LibraryArtifactStore.decode store identity rootBytes with
+        | LibraryArtifactStore.Hit decoded -> Assert.Equal(rootEntry, decoded)
+        | other -> failwithf "an ordered root failed round-trip: %A" other
+
+        Assert.True(
+            (LibraryArtifactStore.encode
+                store
+                identity
+                { rootEntry with
+                    Objects = List.rev objects })
+                .IsNone
+        )
+
+        Assert.True((LibraryArtifactStore.encode store identity { rootEntry with Object = image }).IsNone)
 
     // PERF-PRODUCTS-001 T2.2 (ruling R6): the projection signer is created on the first seal,
     // reseal or admission, once per process. A fresh process that builds a root without
@@ -548,7 +665,7 @@ type LibraryArtifactCacheTests() =
         let cold = measure environment manifest (Path.Combine(root, "cold"))
 
         let entry =
-            Directory.GetFiles(Path.Combine(environment.Cache, "package-v4"), "executable-*.entry")
+            Directory.GetFiles(LibraryArtifactStore.entriesDirectory environment.Cache, "executable-*.entry")
             |> Array.exactlyOne
 
         flip entry headerLength
@@ -609,11 +726,11 @@ type LibraryArtifactCacheTests() =
         // Each damage applies to both entries; the region offsets come from each entry's header.
         let damages: (string * string * (string -> unit)) list =
             [ "bundle byte", "authentication", (fun path -> flip path headerLength)
-              "object byte",
+              "object reference byte",
               "authentication",
               (fun path ->
                   let bundle, _, _ = regions (File.ReadAllBytes path)
-                  flip path (headerLength + bundle))
+                  flip path (headerLength + bundle - 1))
               "trace byte",
               "authentication",
               (fun path ->
@@ -685,15 +802,61 @@ type LibraryArtifactCacheTests() =
         let h1, b1, o1, t1, m1 = parts firstBytes
         let h2, b2, o2, t2, m2 = parts secondBytes
 
-        let substitutions =
-            [ "second's object in first", assemble h1 b1 o2 t1 m1, assemble h2 b2 o1 t2 m2, "authentication"
-              "second's interface in first", assemble h1 b2 o1 t1 m1, assemble h2 b1 o2 t2 m2, "authentication"
-              // Each whole entry is validly signed, but it names the other library key.
-              "swapped entries", secondBytes, firstBytes, "key-mismatch" ]
+        let store =
+            LibraryArtifactStore.open'
+                (LibraryArtifactStore.entriesDirectory environment.Cache)
+                (LibraryCacheKey.obtainIn environment.Keys
+                 |> Result.mapError _.Message
+                 |> Helpers.get)
+                LibraryArtifactStore.defaultMaxBytes
 
-        for name, forFirst, forSecond, reason in substitutions do
-            File.WriteAllBytes(first, forFirst)
-            File.WriteAllBytes(second, forSecond)
+        let partition (rootEntry: string) =
+            let key =
+                Path.GetFileNameWithoutExtension rootEntry |> ContentHash.tryParse |> Option.get
+
+            match LibraryArtifactStore.lookup store LibraryArtifactStore.Library key with
+            | LibraryArtifactStore.Hit entry ->
+                let reference = entry.Objects.Head
+
+                Path.Combine(
+                    LibraryArtifactStore.entriesDirectory environment.Cache,
+                    "partition-" + ContentHash.value reference.CodegenIdentity + ".entry"
+                )
+            | other -> failwithf "expected a complete root receipt: %A" other
+
+        let firstPartition = partition first
+        let secondPartition = partition second
+        let firstPartitionBytes = File.ReadAllBytes firstPartition
+        let secondPartitionBytes = File.ReadAllBytes secondPartition
+        let ph1, pb1, po1, pt1, pm1 = parts firstPartitionBytes
+        let ph2, pb2, po2, pt2, pm2 = parts secondPartitionBytes
+
+        let substitutions =
+            [ "second's object in first",
+              firstPartition,
+              assemble ph1 pb1 po2 pt1 pm1,
+              secondPartition,
+              assemble ph2 pb2 po1 pt2 pm2,
+              "native-authentication"
+              "second's interface in first",
+              first,
+              assemble h1 b2 o1 t1 m1,
+              second,
+              assemble h2 b1 o2 t2 m2,
+              "authentication"
+              // Each whole entry is validly signed, but it names the other library key.
+              "swapped entries", first, secondBytes, second, firstBytes, "key-mismatch" ]
+
+        for name, firstPath, forFirst, secondPath, forSecond, reason in substitutions do
+            for path, bytes in
+                [ first, firstBytes
+                  second, secondBytes
+                  firstPartition, firstPartitionBytes
+                  secondPartition, secondPartitionBytes ] do
+                File.WriteAllBytes(path, bytes)
+
+            File.WriteAllBytes(firstPath, forFirst)
+            File.WriteAllBytes(secondPath, forSecond)
 
             let sample =
                 measure environment manifest (Path.Combine(root, name.Replace(' ', '-').Replace("'", "")))
@@ -727,17 +890,19 @@ type LibraryArtifactCacheTests() =
         let kept =
             entries environment |> Array.map (fun path -> path, File.ReadAllBytes path)
 
+        let stored =
+            Directory.GetFiles(LibraryArtifactStore.entriesDirectory environment.Cache, "*.entry").Length
+
         let exitCode, output, error =
             bukcIn environment [ "cache"; "clean"; "--rotate-key" ]
 
         Assert.True((exitCode = 0), error)
-        // Two libraries, the root receipt and the completed-link receipts of the three
-        // output directories (PERF-PRODUCTS-001 T2.5). Only a closed link plan (Windows) has
-        // completed-link receipts; Linux always relinks (LINK-RECEIPT-LINUX-001).
-        let linkReceipts = if OperatingSystem.IsWindows() then 3 else 0
-        Assert.Contains($"removed {3 + linkReceipts} compilation cache entries", output)
+        // Rotation removes every physical role, including the root's referenced partitions.
+        Assert.True(stored > kept.Length)
+        Assert.Contains($"removed {stored} compilation cache entries", output)
         Assert.Contains("deleted the cache key", output)
         Assert.Empty(entries environment)
+        Assert.Empty(Directory.GetFiles(LibraryArtifactStore.entriesDirectory environment.Cache, "*.entry"))
         Assert.False(File.Exists(Path.Combine(environment.Keys, "library-cache.key")))
 
         for path, bytes in kept do
@@ -1054,7 +1219,7 @@ type LibraryArtifactCacheTests() =
         // one may belong to a live writer. Removing the index forces the rebuild.
         File.SetLastWriteTimeUtc(temporary, DateTime.UtcNow.AddHours -2.0)
         File.Delete entry
-        File.Delete(Path.Combine(environment.Cache, "package-v4", "index"))
+        File.Delete(Path.Combine(LibraryArtifactStore.entriesDirectory environment.Cache, "index"))
         measure environment manifest (Path.Combine(root, "cleanup")) |> ignore
         Assert.False(File.Exists temporary)
         Assert.Equal(2, (entries environment).Length)
@@ -1132,7 +1297,7 @@ type LibraryArtifactCacheTests() =
         measure measureEnvironment manifest (Path.Combine(root, "cold")) |> ignore
 
         let allEntries (environment: CacheFixture.Environment) =
-            Directory.GetFiles(Path.Combine(environment.Cache, "package-v4"), "*.entry")
+            Directory.GetFiles(LibraryArtifactStore.entriesDirectory environment.Cache, "*.entry")
 
         let sizes =
             allEntries measureEnvironment |> Array.map (fun path -> FileInfo(path).Length)
@@ -1151,27 +1316,30 @@ type LibraryArtifactCacheTests() =
         // Windows may defer the deletion of a retired file another process still has open.
         let settled = Stopwatch.StartNew()
 
-        // Only a closed link plan (Windows) publishes a completed-link receipt
-        // (LINK-RECEIPT-LINUX-001); elsewhere the root receipt alone survives.
-        let survivors = if OperatingSystem.IsWindows() then 2 else 1
+        let cap = Array.max sizes + 1L
 
-        while (allEntries capped).Length > survivors
-              && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
+        let storedBytes () =
+            allEntries capped |> Array.sumBy (fun path -> FileInfo(path).Length)
+
+        while storedBytes () > cap && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
             Thread.Sleep 50
 
         let kept = allEntries capped |> Array.sort
-        Assert.Equal(survivors, kept.Length)
-        Assert.StartsWith("executable-", Path.GetFileName kept[0])
+        Assert.Empty(entries capped)
 
-        if OperatingSystem.IsWindows() then
-            Assert.StartsWith("link-", Path.GetFileName kept[1])
+        let roleCount prefix =
+            kept
+            |> Array.filter (fun path -> Path.GetFileName(path).StartsWith(prefix, StringComparison.Ordinal))
+            |> Array.length
 
-        Assert.True(
-            (kept |> Array.sumBy (fun path -> FileInfo(path).Length))
-            <= Array.max sizes + 1L
-        )
+        Assert.Equal(1, roleCount "executable-")
+        // Only a closed link plan (Windows) publishes a completed-link receipt.
+        Assert.Equal((if OperatingSystem.IsWindows() then 1 else 0), roleCount "link-")
+        Assert.Equal(kept.Length, roleCount "executable-" + roleCount "link-" + roleCount "partition-")
+        Assert.True(storedBytes () <= cap)
 
-        // The exact complete root survives; both displaced libraries rebuild.
+        // The root receipt survives, but displaced partitions make it incomplete. Both
+        // libraries rebuild and the root must refuse that incomplete physical product.
         let roomy =
             { capped with
                 Settings = capped.Settings |> List.filter (fst >> (<>) "BUK_CACHE_MAX_BYTES") }
@@ -1179,7 +1347,11 @@ type LibraryArtifactCacheTests() =
         let again = measure roomy manifest (Path.Combine(root, "capped-again"))
         Assert.Equal(0L, span "library-store-hit" again)
         Assert.Equal(2L, span "library-store-miss" again)
-        Assert.Equal(1L, span "executable-store-hit" again)
+        Assert.Equal(0L, span "executable-store-hit" again)
+        Assert.Equal(1L, span "executable-store-rejected" again)
+        Assert.Equal(1L, counter "executable-store-rejected:native-missing" again)
+        Assert.Equal(1L, span "compile-consumer" again)
+        Assert.Equal(42, again.ExitCode)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
     member _.``bsum reuses its Std graph in a fresh process and behaves like a cold build``() =
@@ -1871,7 +2043,7 @@ type LibraryArtifactCacheTests() =
 
         Assert.Equal(1L, calls "executable-store-hit" warmQueries)
         Assert.Equal(0L, calls "compile-consumer" warmQueries)
-        Assert.Equal<byte>(File.ReadAllBytes cold.ObjectPath, File.ReadAllBytes warm.ObjectPath)
+        Assert.Equal(NativeSupport.objectIdentity cold.ObjectPaths, NativeSupport.objectIdentity warm.ObjectPaths)
         Assert.Equal<byte>(File.ReadAllBytes cold.ExecutablePath, File.ReadAllBytes warm.ExecutablePath)
         let expected = coldQueries.Statistics().RequestWork
         Assert.Equal<Map<string, int64>>(expected, warmQueries.Statistics().RequestWork)
@@ -2113,9 +2285,9 @@ name = "{sdkName}"
         let coldMemo, _ = this.MemoWithStore root
         let cold, coldQueries = build coldMemo true (Path.Combine(root, "cold"))
         Assert.True(calls "sf-import-prepare" coldQueries > 0L)
-        // The inspected cold build rendered both texts once, in the root's one emission.
+        // Each partition renders both texts, then both linked inspection modules render once.
         Assert.Equal(
-            2L,
+            int64 (2 * cold.ObjectPaths.Length + 2),
             coldQueries.Counters()
             |> List.sumBy (fun (name, value) -> if name = "llvm-text-renders" then value else 0L)
         )
@@ -2363,7 +2535,7 @@ name = "{sdkName}"
 
         let product: LibraryCompilationMemo.LibraryProduct =
             { Bundle = [| 1uy; 2uy |]
-              Object = [| 3uy |] }
+              Objects = NativeSupport.syntheticObjects [| 3uy |] }
 
         let obtain (work: CompilationHost.CompilationWork) compile =
             work.Queries.Evaluate(
@@ -2421,7 +2593,7 @@ name = "{sdkName}"
 
         Assert.Equal(3, compilations.Value)
         Assert.Equal(1, LibraryCompilationMemo.count memo)
-        Assert.Equal(1, entries ())
+        Assert.Equal(1 + (NativeObjects.entries product.Objects).Length, entries ())
 
     [<Fact; Trait("Category", "Native")>]
     member this.``authority inputs that change during compilation fail closed and nothing is retained or published``() =
@@ -2440,7 +2612,7 @@ name = "{sdkName}"
 
         let product: LibraryCompilationMemo.LibraryProduct =
             { Bundle = [| 1uy; 2uy |]
-              Object = [| 3uy |] }
+              Objects = NativeSupport.syntheticObjects [| 3uy |] }
 
         let obtain (work: CompilationHost.CompilationWork) inputs compile =
             work.Queries.Evaluate(
@@ -2487,7 +2659,11 @@ name = "{sdkName}"
         obtain (request ()) (fun () -> Ok "grant-A") compile |> Helpers.get |> ignore
         Assert.Equal(2, compilations)
         Assert.Equal(1, LibraryCompilationMemo.count memo)
-        Assert.Single(Directory.GetFiles(storeDirectory, "*.entry")) |> ignore
+
+        Assert.Equal(
+            1 + (NativeObjects.entries product.Objects).Length,
+            Directory.GetFiles(storeDirectory, "*.entry").Length
+        )
 
         // A new memo over the same store (a fresh process's view) serves the entry without compiling.
         let fresh, _ = this.MemoWithStore root
@@ -2522,7 +2698,12 @@ name = "{sdkName}"
         // A stored entry that admitStored refuses is a recorded rejection: the library compiles
         // again and its entry is republished.
         let refusing, _ = this.MemoWithStore root
-        let entry = Directory.GetFiles(storeDirectory, "*.entry") |> Array.exactlyOne
+
+        let entry =
+            Directory.GetFiles(storeDirectory, "*.entry")
+            |> Array.filter (fun path -> Path.GetFileNameWithoutExtension(path).Length = 64)
+            |> Array.exactlyOne
+
         File.SetLastWriteTimeUtc(entry, DateTime.UtcNow.AddHours -1.0)
         let written = File.GetLastWriteTimeUtc entry
 
@@ -2686,7 +2867,8 @@ name = "{sdkName}"
 
         let entry (fill: byte) : LibraryArtifactStore.Entry =
             { Receipt = LibraryArtifactStore.LibraryInterface(Array.create 1000 fill)
-              Object = Array.create 100 fill
+              Objects = []
+              Object = [||]
               Work = [] }
 
         let size =
@@ -2748,7 +2930,10 @@ name = "{sdkName}"
         // Each writer publishes its own complete entry, uniformly filled with its index.
         let entry (writer: int) : LibraryArtifactStore.Entry =
             { Receipt = LibraryArtifactStore.LibraryInterface(Array.create (64 * 1024) (byte writer))
-              Object = Array.create (16 * 1024) (byte writer)
+              Objects =
+                NativeSupport.syntheticObjects (Array.create (16 * 1024) (byte writer))
+                |> NativeObjects.references
+              Object = [||]
               Work = [] }
 
         use start = new Barrier(writers * 2)
@@ -2773,9 +2958,9 @@ name = "{sdkName}"
 
                         let uniform =
                             bundle hit |> Array.forall ((=) fill)
-                            && hit.Object |> Array.forall ((=) fill)
+                            && hit.Objects = (entry (int fill)).Objects
                             && (bundle hit).Length = 64 * 1024
-                            && hit.Object.Length = 16 * 1024
+                            && hit.Object.Length = 0
 
                         observations.Add(if uniform then "hit" else "mixed")
                     | LibraryArtifactStore.Miss -> observations.Add "miss"
@@ -2829,7 +3014,8 @@ name = "{sdkName}"
 
         let entry: LibraryArtifactStore.Entry =
             { Receipt = LibraryArtifactStore.LibraryInterface [| 1uy |]
-              Object = [| 2uy |]
+              Objects = []
+              Object = [||]
               Work = [] }
 
         Assert.Equal(Error "publish-failed", LibraryArtifactStore.publish store libraryKey entry)

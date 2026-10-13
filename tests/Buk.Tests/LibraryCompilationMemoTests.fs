@@ -84,7 +84,7 @@ module private LibraryMemoFixture =
 
     let product: LibraryCompilationMemo.LibraryProduct =
         { Bundle = [| 1uy; 2uy |]
-          Object = [| 3uy |] }
+          Objects = NativeSupport.syntheticObjects [| 3uy |] }
 
     // Memo work is charged and replayed inside a query evaluation, as PackageCompilation runs it.
     // Each request uses its own executor, so the evaluation is never a query-cache hit.
@@ -126,8 +126,8 @@ module private LibraryMemoFixture =
 
     let libraryFiles output =
         [ for package in [ "memo-base"; "memo-mid" ] do
-              for extension in [ ".bki"; objectExtension ] do
-                  Path.Combine(output, package + extension) ]
+              yield Path.Combine(output, package + ".bki")
+              yield! NativeSupport.packageObjects output package objectExtension ]
 
     let bytes (paths: string list) = paths |> List.map File.ReadAllBytes
 

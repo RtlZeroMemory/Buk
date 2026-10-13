@@ -27,7 +27,10 @@ type ComparisonTests() =
             |> Helpers.get
 
         let consumerObject = Path.Combine(output, "source-free.obj")
-        File.WriteAllBytes(consumerObject, compiled.Artifact.ObjectBytes)
+
+        let consumerObjects =
+            NativeSupport.writeObjects consumerObject compiled.Artifact.Objects
+
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
 
         let linker =
@@ -44,9 +47,9 @@ type ComparisonTests() =
             Buk.Compiler.Service.createLinkPlanMany
                 host
                 linker
-                [ consumerObject
-                  Path.Combine(output, "Buk.Std.Kernel" + extension)
-                  Path.Combine(output, model + extension) ]
+                (consumerObjects
+                 @ NativeSupport.packageObjects output "Buk.Std.Kernel" extension
+                 @ NativeSupport.packageObjects output model extension)
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
@@ -692,14 +695,17 @@ export func Main(in storage: Allocator): i32
 
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
         let consumerObject = Path.Combine(output, "containers-source-free" + extension)
-        File.WriteAllBytes(consumerObject, compiled.Artifact.ObjectBytes)
+
+        let consumerObjects =
+            NativeSupport.writeObjects consumerObject compiled.Artifact.Objects
+
         let executable = Path.Combine(output, "containers-source-free.exe")
 
         let plan =
             Buk.Compiler.Service.createLinkPlanMany
                 host
                 (Helpers.nativeLinker ())
-                [ consumerObject; Path.Combine(output, "Buk.Std.Kernel" + extension) ]
+                (consumerObjects @ NativeSupport.packageObjects output "Buk.Std.Kernel" extension)
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get

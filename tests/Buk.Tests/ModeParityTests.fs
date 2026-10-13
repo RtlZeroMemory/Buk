@@ -64,7 +64,7 @@ module internal ModeParity =
         match result with
         | Ok artifact ->
             [ "outcome", "accepted"
-              "object", sha256 (File.ReadAllBytes artifact.ObjectPath)
+              "object", ContentHash.value (NativeSupport.objectIdentity artifact.ObjectPaths)
               "executable", sha256 (File.ReadAllBytes artifact.ExecutablePath)
               "codegen", artifact.CodegenIdentity ]
             @ interfaces ()

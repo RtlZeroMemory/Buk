@@ -515,7 +515,7 @@ export func Main(in storage: Allocator): i32
 
         Assert.True(File.Exists(Path.Combine(output, "model.bki")))
         let objectExtension = if OperatingSystem.IsWindows() then ".obj" else ".o"
-        Assert.True(File.Exists(Path.Combine(output, "model" + objectExtension)))
+        Assert.Equal(2, (NativeSupport.packageObjects output "model" objectExtension).Length)
         Assert.True(File.Exists(Path.Combine(output, "adapter.bki")))
-        Assert.True(File.Exists(Path.Combine(output, "adapter" + objectExtension)))
+        Assert.Equal(2, (NativeSupport.packageObjects output "adapter" objectExtension).Length)
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)

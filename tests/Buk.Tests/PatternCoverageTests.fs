@@ -394,7 +394,7 @@ type PatternCoverageNativeTests() =
             |> Helpers.get
 
         let executable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(output, "sf"))
 
         Assert.Equal(42, Helpers.run executable)
 
@@ -449,7 +449,7 @@ type PatternCoverageNativeTests() =
             |> Helpers.get
 
         let executable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(output, "sf"))
 
         Assert.Equal(42, Helpers.run executable)
 
@@ -507,6 +507,6 @@ type PatternCoverageNativeTests() =
             |> Helpers.get
 
         let executable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.Objects [] (Path.Combine(output, "sf"))
 
         Assert.Equal(42, Helpers.run executable)
