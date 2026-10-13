@@ -30,7 +30,7 @@ module internal BorrowBaselineLedger =
         if isNull node then "" else node.GetValue<string>()
 
     let field (name: string) (node: JsonNode) =
-        if isNull node then "" else text node[name]
+        if isNull node then "" else text node.[name]
 
     let hash (path: string) =
         File.ReadAllBytes path |> SHA256.HashData |> Convert.ToHexStringLower
@@ -186,12 +186,12 @@ module internal BorrowBaselineLedger =
             plan.Split("## 6. Disposition matrix (prior borrow work)").[1].Split("## 7.").[0]
 
         [ for m in Regex.Matches(backlog, @"(?m)^\| (?<id>(WC|IE|FR|DQ|DOC|PP|OOS|CS|TG)-[0-9]+[ab]?) \|") do
-              yield "backlog/" + m.Groups["id"].Value
-          for row in items(read "roadmap/assessments/borrow-qualification-001/residual-scope.json")["cases"] do
+              yield "backlog/" + m.Groups.["id"].Value
+          for row in items ((read "roadmap/assessments/borrow-qualification-001/residual-scope.json").["cases"]) do
               yield "qualification-residual/" + field "id" row
           for row in items (read "roadmap/assessments/borrow-qualification-001/historical-reconciliation.json") do
               yield "qualification-historical/" + field "originalId" row
-          for row in items(read "roadmap/assessments/borrow-qualification-001/debt-reconciliation.json")["entries"] do
+          for row in items ((read "roadmap/assessments/borrow-qualification-001/debt-reconciliation.json").["entries"]) do
               yield "qualification-debt/" + field "id" row
           for line in section.Split '\n' do
               if
@@ -213,7 +213,7 @@ module internal BorrowBaselineLedger =
             let output = Path.Combine(directory, "source-projection.json")
             let pathArray = JsonArray()
 
-            for case in items ledger["cases"] do
+            for case in items ledger.["cases"] do
                 if field "kind" case <> "test-method" then
                     pathArray.Add(field "path" case)
 
@@ -231,7 +231,7 @@ module internal BorrowBaselineLedger =
                       "-Output"
                       output ]
 
-            Assert.True(exit = 0, log)
+            Assert.True((exit = 0), log)
             read (Path.GetRelativePath(root, output))
 
     let validate (ledger: JsonNode) (current: JsonNode) =
@@ -262,7 +262,7 @@ module internal BorrowBaselineLedger =
             Regex.IsMatch(value, "\\A[0-9a-f]{" + string length + "}\\z")
 
         let gap name (row: JsonNode) =
-            strings row["openGaps"] |> List.contains name
+            strings row.["openGaps"] |> List.contains name
 
         try
             check (field "schemaVersion" ledger = "buk.borrow-baseline-census.v1") "schema"
@@ -276,40 +276,40 @@ module internal BorrowBaselineLedger =
             check (hex 40 (field "baselineCommit" ledger)) "baseline commit identity"
             check (field "baselineTree" ledger <> field "baselineCommit" ledger) "commit confused with tree"
             check (field "libraryInputSha256" ledger = field "libraryInputSha256" current) "library identity drift"
-            let cases = named "case" (items ledger["cases"])
-            let actualCases = named "projection" (items current["cases"])
-            let rows = named "row" (items ledger["rows"])
-            let accounting = ledger["provisionalAccounting"]
+            let cases = named "case" (items ledger.["cases"])
+            let actualCases = named "projection" (items current.["cases"])
+            let rows = named "row" (items ledger.["rows"])
+            let accounting = ledger.["provisionalAccounting"]
 
             check
-                (accounting["sourceRows"].GetValue<int>() = rows.Count
-                 && accounting["canonicalCases"].GetValue<int>() = cases.Count)
+                (accounting.["sourceRows"].GetValue<int>() = rows.Count
+                 && accounting.["canonicalCases"].GetValue<int>() = cases.Count)
                 "source accounting drift"
 
             let applicableOpen =
                 rows.Values
                 |> Seq.filter (fun row ->
-                    field "state" row["applicability"] <> "non-census"
+                    field "state" row.["applicability"] <> "non-census"
                     && field "status" row = "open")
                 |> Seq.toArray
 
             let openLinks = HashSet<string>(StringComparer.Ordinal)
 
             for row in applicableOpen do
-                for link in strings row["applicability"]["censusRefs"] do
+                for link in strings row.["applicability"].["censusRefs"] do
                     openLinks.Add link |> ignore
 
             check
-                (accounting["applicableOpenSourceRows"].GetValue<int>() = applicableOpen.Length
-                 && accounting["linkedOpenObligationIds"].GetValue<int>() = openLinks.Count)
+                (accounting.["applicableOpenSourceRows"].GetValue<int>() = applicableOpen.Length
+                 && accounting.["linkedOpenObligationIds"].GetValue<int>() = openLinks.Count)
                 "open obligation accounting drift"
 
             let nonCensus =
                 rows.Values
-                |> Seq.filter (fun row -> field "state" row["applicability"] = "non-census")
+                |> Seq.filter (fun row -> field "state" row.["applicability"] = "non-census")
                 |> Seq.length
 
-            check (accounting["nonCensusSourceRows"].GetValue<int>() = nonCensus) "non-census accounting drift"
+            check (accounting.["nonCensusSourceRows"].GetValue<int>() = nonCensus) "non-census accounting drift"
 
             for kind in
                 [ "historical"
@@ -326,7 +326,7 @@ module internal BorrowBaselineLedger =
                     |> Seq.length
 
                 check
-                    ((accounting["candidateSourceRowsByKind"][kind]).GetValue<int>() = count)
+                    ((accounting.["candidateSourceRowsByKind"].[kind]).GetValue<int>() = count)
                     ("candidate source accounting drift " + kind)
 
             let sourceKeys = HashSet<string>(StringComparer.Ordinal)
@@ -334,7 +334,7 @@ module internal BorrowBaselineLedger =
             let retainedKeys =
                 rows.Values
                 |> Seq.filter (fun row ->
-                    field "status" row["sourceRecord"] = "requires-post-performance-reconciliation")
+                    field "status" row.["sourceRecord"] = "requires-post-performance-reconciliation")
                 |> Seq.map (field "sourceKey")
                 |> Seq.sortWith (fun left right -> String.CompareOrdinal(left, right))
                 |> Seq.toArray
@@ -362,11 +362,11 @@ module internal BorrowBaselineLedger =
                     |> Array.length
 
                 check
-                    ((ledger["retainedSourceCounts"][cohort]).GetValue<int>() = count)
+                    ((ledger.["retainedSourceCounts"].[cohort]).GetValue<int>() = count)
                     ("retained source count " + cohort)
 
             let residualRecords =
-                items(read "roadmap/assessments/borrow-qualification-001/residual-scope.json")["cases"]
+                items ((read "roadmap/assessments/borrow-qualification-001/residual-scope.json").["cases"])
                 |> List.map (fun record -> field "id" record, record)
                 |> Map.ofList
 
@@ -376,22 +376,22 @@ module internal BorrowBaselineLedger =
                 |> Map.ofList
 
             let debtRecords =
-                items(read "roadmap/assessments/borrow-qualification-001/debt-reconciliation.json")["entries"]
+                items ((read "roadmap/assessments/borrow-qualification-001/debt-reconciliation.json").["entries"])
                 |> List.map (fun record -> field "id" record, record)
                 |> Map.ofList
 
-            for source in items ledger["sourceFiles"] do
+            for source in items ledger.["sourceFiles"] do
                 let path = field "path" source
                 check (File.Exists(Path.Combine(root, path))) ("missing source " + path)
 
                 if File.Exists(Path.Combine(root, path)) then
                     check (hash (Path.Combine(root, path)) = field "sha256" source) ("source drift " + path)
 
-            let anchors = named "evidence anchor" (items ledger["evidenceAnchors"])
+            let anchors = named "evidence anchor" (items ledger.["evidenceAnchors"])
 
             let marks =
                 [ for case in actualCases.Values do
-                      if not (isNull case["header"]["knownFailure"]) then
+                      if not (isNull case.["header"].["knownFailure"]) then
                           yield "live-matrix-mark/" + field "id" case ]
 
             for key in documentaryKeys () @ baselineKeys @ precisionKeys @ marks do
@@ -401,15 +401,15 @@ module internal BorrowBaselineLedger =
                 let id = field "id" row
                 let key = field "sourceKey" row
                 check (sourceKeys.Add key) ("duplicate source key " + key)
-                check (id = key && field "sourceKey" row["sourceRecord"] = key) ("source identity " + id)
-                let record = row["sourceRecord"]
+                check (id = key && field "sourceKey" row.["sourceRecord"] = key) ("source identity " + id)
+                let record = row.["sourceRecord"]
                 let sourceId = field "id" record
 
                 if key = "member-observation/SOLVER/C20-named-local-callable-MIR051" then
-                    let memberEvidence = record["memberEvidence"]
-                    let memberCase = memberEvidence["case"]
-                    let anchor = memberEvidence["anchor"]
-                    let result = memberEvidence["resultRecord"]
+                    let memberEvidence = record.["memberEvidence"]
+                    let memberCase = memberEvidence.["case"]
+                    let anchor = memberEvidence.["anchor"]
+                    let result = memberEvidence.["resultRecord"]
                     check (field "censusKind" row = "internal-error") ("member internal classification loss " + id)
 
                     check
@@ -426,7 +426,7 @@ module internal BorrowBaselineLedger =
                         ("member input drift " + id)
 
                     check
-                        (field "sourceSha256" memberCase["header"]["fixture"] = "8bda709fd5a1383d5d23aa6c5c7128fa73dd342e62de642fdf1a51531751b41a")
+                        (field "sourceSha256" memberCase.["header"].["fixture"] = "8bda709fd5a1383d5d23aa6c5c7128fa73dd342e62de642fdf1a51531751b41a")
                         ("member fixture drift " + id)
 
                     check
@@ -441,18 +441,18 @@ module internal BorrowBaselineLedger =
                         ("member execution command loss " + id)
 
                     check
-                        (items memberEvidence["observations"]
+                        (items memberEvidence.["observations"]
                          |> List.exists (fun observation ->
                              field "outcome" observation = "internal-error"
                              && field "stage" observation = "CodegenReady"
-                             && strings observation["diagnosticIds"] = [ "MIR051" ]))
+                             && strings observation.["diagnosticIds"] = [ "MIR051" ]))
                         ("member ICE stage loss " + id)
 
                 if
                     key.StartsWith("qualification-residual/")
                     && residualRecords.ContainsKey sourceId
                 then
-                    let original = residualRecords[sourceId]
+                    let original = residualRecords.[sourceId]
 
                     check
                         (field "historicalClass" record = field "class" original
@@ -460,20 +460,20 @@ module internal BorrowBaselineLedger =
                         ("historical residual verdict drift " + id)
 
                     check
-                        (JsonNode.DeepEquals(record["historicalKnownFailure"], original["knownFailure"])
-                         && JsonNode.DeepEquals(record["historicalExpected"], original["expected"]))
+                        (JsonNode.DeepEquals(record.["historicalKnownFailure"], original.["knownFailure"])
+                         && JsonNode.DeepEquals(record.["historicalExpected"], original.["expected"]))
                         ("historical residual oracle drift " + id)
 
                     check
-                        (strings record["historicalDiagnosticIds"] = (items original["diagnostics"]
-                                                                      |> List.map (field "id")))
+                        (strings record.["historicalDiagnosticIds"] = (items original.["diagnostics"]
+                                                                       |> List.map (field "id")))
                         ("historical diagnostics drift " + id)
 
                 if
                     key.StartsWith("qualification-historical/")
                     && historicalRecords.ContainsKey sourceId
                 then
-                    let original = historicalRecords[sourceId]
+                    let original = historicalRecords.[sourceId]
 
                     for retained, canonical in
                         [ "successorId", "reconciledId"
@@ -483,21 +483,21 @@ module internal BorrowBaselineLedger =
                         check (field retained record = field canonical original) ("historical successor drift " + id)
 
                     check
-                        (JsonNode.DeepEquals(record["originalOracle"], original["originalOracle"]))
+                        (JsonNode.DeepEquals(record.["originalOracle"], original.["originalOracle"]))
                         ("historical original oracle drift " + id)
 
                 if key.StartsWith("qualification-debt/") && debtRecords.ContainsKey sourceId then
                     check
-                        (field "historicalRow" record = field "historicalRow" debtRecords[sourceId]
-                         && field "historicalDisposition" record = field "disposition" debtRecords[sourceId])
+                        (field "historicalRow" record = field "historicalRow" debtRecords.[sourceId]
+                         && field "historicalDisposition" record = field "disposition" debtRecords.[sourceId])
                         ("historical debt drift " + id)
 
                 if key.StartsWith("qualification-") || key.StartsWith("backlog/") then
                     check (key.EndsWith("/" + sourceId, StringComparison.Ordinal)) ("source row id drift " + id)
 
-                let sourcePath = field "sourcePath" row["sourceRecord"]
+                let sourcePath = field "sourcePath" row.["sourceRecord"]
                 check (File.Exists(Path.Combine(root, sourcePath))) ("missing provenance " + id)
-                let historicalRow = field "historicalRow" row["sourceRecord"]
+                let historicalRow = field "historicalRow" row.["sourceRecord"]
 
                 if
                     historicalRow <> ""
@@ -526,25 +526,26 @@ module internal BorrowBaselineLedger =
                           "unclassified" ])
                     ("census kind " + id)
 
-                let applicability = row["applicability"]
+                let applicability = row.["applicability"]
                 let applicabilityState = field "state" applicability
                 check (List.contains applicabilityState [ "pending"; "linked"; "non-census" ]) ("applicability " + id)
                 check (field "reason" applicability <> "") ("applicability reason " + id)
 
                 if applicabilityState <> "non-census" then
                     check
-                        (not (List.isEmpty (strings applicability["censusRefs"])))
+                        (not (List.isEmpty (strings applicability.["censusRefs"])))
                         ("missing census applicability link " + id)
 
-                for censusRef in strings applicability["censusRefs"] do
+                for censusRef in strings applicability.["censusRefs"] do
                     check
-                        (rows.ContainsKey censusRef && field "censusKind" rows[censusRef] <> "historical")
+                        (rows.ContainsKey censusRef
+                         && field "censusKind" rows.[censusRef] <> "historical")
                         ("lost census applicability " + id)
 
                 if
                     key.StartsWith("backlog/FR-")
                     || (key.StartsWith("qualification-residual/")
-                        && field "class" row["sourceRecord"]["historicalKnownFailure"] = "false-rejection")
+                        && field "class" row.["sourceRecord"].["historicalKnownFailure"] = "false-rejection")
                 then
                     check
                         (applicabilityState <> "non-census" || partition = "shrinkage")
@@ -557,8 +558,8 @@ module internal BorrowBaselineLedger =
                     ("partition " + id)
 
                 check (field "owner" row <> "") ("owner " + id)
-                check (status <> "open" || not (List.isEmpty (items row["openGaps"]))) ("open gaps " + id)
-                check (status <> "adjudicated" || List.isEmpty (items row["openGaps"])) ("adjudicated with gaps " + id)
+                check (status <> "open" || not (List.isEmpty (items row.["openGaps"]))) ("open gaps " + id)
+                check (status <> "adjudicated" || List.isEmpty (items row.["openGaps"])) ("adjudicated with gaps " + id)
 
                 check
                     (status <> "ejected"
@@ -567,12 +568,12 @@ module internal BorrowBaselineLedger =
 
                 check
                     (partition <> "shrinkage"
-                     || (not (isNull row["shrinkage"])
-                         && field "reason" row["shrinkage"] <> ""
-                         && field "reviewEvidence" row["shrinkage"] <> ""))
+                     || (not (isNull row.["shrinkage"])
+                         && field "reason" row.["shrinkage"] <> ""
+                         && field "reviewEvidence" row.["shrinkage"] <> ""))
                     ("shrinkage review " + id)
 
-                let mechanism = row["mechanism"]
+                let mechanism = row.["mechanism"]
 
                 check
                     (List.contains (field "verdict" mechanism) [ "REPAIR"; "NEW"; "unresolved" ])
@@ -590,93 +591,93 @@ module internal BorrowBaselineLedger =
 
                 if kind = "false-rejection" && status = "adjudicated" && partition <> "shrinkage" then
                     check
-                        (not (isNull row["contractArgument"])
-                         && field "text" row["contractArgument"] <> ""
-                         && field "path" row["contractArgument"] <> "")
+                        (not (isNull row.["contractArgument"])
+                         && field "text" row.["contractArgument"] <> ""
+                         && field "path" row.["contractArgument"] <> "")
                         ("missing safety argument " + id)
 
-                    check (not (List.isEmpty (strings row["caseRefs"]))) ("missing pin " + id)
-                    check (not (List.isEmpty (items row["unsafeTwinRefs"]))) ("missing unsafe twin " + id)
+                    check (not (List.isEmpty (strings row.["caseRefs"]))) ("missing pin " + id)
+                    check (not (List.isEmpty (items row.["unsafeTwinRefs"]))) ("missing unsafe twin " + id)
 
-                if not (isNull row["contractArgument"]) then
+                if not (isNull row.["contractArgument"]) then
                     check
-                        (File.Exists(Path.Combine(root, field "path" row["contractArgument"])))
+                        (File.Exists(Path.Combine(root, field "path" row.["contractArgument"])))
                         ("contract owner " + id)
 
                 if key.StartsWith("internal/") then
-                    check (not (List.isEmpty (items row["requiredVariants"]))) ("lost stub variants " + id)
+                    check (not (List.isEmpty (items row.["requiredVariants"]))) ("lost stub variants " + id)
                     let memberName = key.Substring("internal/".Length)
-                    let variants = named "variant" (items row["requiredVariants"])
+                    let variants = named "variant" (items row.["requiredVariants"])
 
-                    for expected in requiredVariants[memberName] do
+                    for expected in requiredVariants.[memberName] do
                         check (variants.ContainsKey expected) ("lost stub variant " + id + "/" + expected)
 
-                    for variant in items row["requiredVariants"] do
-                        if strings variant["caseRefs"] |> List.isEmpty then
+                    for variant in items row.["requiredVariants"] do
+                        if strings variant.["caseRefs"] |> List.isEmpty then
                             check (gap ("variant:" + field "id" variant) row) ("lost variant gap " + id)
 
                     if
                         field "rowKind" row = "verifier-tripwire"
                         || field "rowKind" row = "template-stage"
                     then
-                        check (field "nullDiagnosticReason" row["sourceRecord"] <> "") ("non-ICE id reason " + id)
+                        check (field "nullDiagnosticReason" row.["sourceRecord"] <> "") ("non-ICE id reason " + id)
                     else
                         check
-                            (not (List.isEmpty (strings row["sourceRecord"]["historicalDiagnosticIds"])))
+                            (not (List.isEmpty (strings row.["sourceRecord"].["historicalDiagnosticIds"])))
                             ("lost historical ICE id " + id)
 
-                for pin in items row["historicalPins"] do
+                for pin in items row.["historicalPins"] do
                     let path = field "path" pin
 
                     let exists =
                         File.Exists(Path.Combine(root, path))
                         || Directory.Exists(Path.Combine(root, path))
 
-                    check (pin["present"].GetValue<bool>() = exists) ("historical pin drift " + path)
+                    check (pin.["present"].GetValue<bool>() = exists) ("historical pin drift " + path)
                     check (exists || gap ("missing-pin:" + path) row) ("absent pin without gap " + id)
 
-                for caseId in strings row["caseRefs"] do
+                for caseId in strings row.["caseRefs"] do
                     check (cases.ContainsKey caseId) ("missing case reference " + caseId)
                 // Documentary originals and successors cannot disappear by deleting caseRefs.
                 for name in [ "id"; "successorId" ] do
-                    let pin = field name row["sourceRecord"]
+                    let pin = field name row.["sourceRecord"]
 
                     if
                         (pin.StartsWith("roadmap/") || pin.StartsWith("tests/"))
                         && (File.Exists(Path.Combine(root, pin))
                             || Directory.Exists(Path.Combine(root, pin)))
                     then
-                        check (strings row["caseRefs"] |> List.contains pin) ("lost source pin " + key)
+                        check (strings row.["caseRefs"] |> List.contains pin) ("lost source pin " + key)
 
-                for twin in items row["unsafeTwinRefs"] do
+                for twin in items row.["unsafeTwinRefs"] do
                     let twinId = field "caseId" twin
                     check (cases.ContainsKey twinId) ("missing twin " + twinId)
-                    check (not (strings row["caseRefs"] |> List.contains twinId)) ("self twin " + id)
+                    check (not (strings row.["caseRefs"] |> List.contains twinId)) ("self twin " + id)
 
                     check
                         (field "mechanism" twin = field "owner" row && field "distinction" twin <> "")
                         ("twin mechanism " + id)
 
-                    check (status <> "adjudicated" || twin["reviewed"].GetValue<bool>()) ("unreviewed twin " + id)
+                    check (status <> "adjudicated" || twin.["reviewed"].GetValue<bool>()) ("unreviewed twin " + id)
 
                 if key.StartsWith("live-matrix-mark/") then
-                    let pin = field "id" row["sourceRecord"]
+                    let pin = field "id" row.["sourceRecord"]
                     check (actualCases.ContainsKey pin) ("missing marked input " + pin)
 
                     if actualCases.ContainsKey pin && cases.ContainsKey pin then
                         check
                             (JsonNode.DeepEquals(
-                                cases[pin]["header"]["knownFailure"],
-                                actualCases[pin]["header"]["knownFailure"]
+                                cases.[pin].["header"].["knownFailure"],
+                                actualCases.[pin].["header"].["knownFailure"]
                             ))
                             ("mark drift " + pin)
 
-                for observation in items row["observations"] do
+                for observation in items row.["observations"] do
                     let anchorId = field "anchorId" observation
                     check (anchors.ContainsKey anchorId) ("missing observation anchor " + id)
 
                     if anchors.ContainsKey anchorId then
-                        let anchor = anchors[anchorId]
+                        let anchor = anchors.[anchorId]
 
                         for identity in
                             [ "sourceCommit"
@@ -697,7 +698,7 @@ module internal BorrowBaselineLedger =
 
                     if cases.ContainsKey caseId then
                         check
-                            (field "inputSha256" observation = field "inputSha256" cases[caseId])
+                            (field "inputSha256" observation = field "inputSha256" cases.[caseId])
                             ("observation input " + id)
 
                     check (hex 40 (field "tree" observation)) ("observation tree " + id)
@@ -733,7 +734,7 @@ module internal BorrowBaselineLedger =
                         ("observation route " + id)
 
                     if outcome = "internal-error" then
-                        check (not (List.isEmpty (strings observation["diagnosticIds"]))) ("ICE diagnostic " + id)
+                        check (not (List.isEmpty (strings observation.["diagnosticIds"]))) ("ICE diagnostic " + id)
 
                     if outcome = "unproducible" then
                         check (field "classificationArgument" observation <> "") ("production reach evidence " + id)
@@ -772,13 +773,13 @@ module internal BorrowBaselineLedger =
                           "verificationPolicy"
                           "route" ] do
                         check
-                            (field identity anchor[boundary] = field identity anchor)
+                            (field identity anchor.[boundary] = field identity anchor)
                             ("anchor " + boundary + " " + identity + " " + anchorId)
 
-                let counts = anchor["resultCounts"]
-                let attempted = counts["attempted"].GetValue<int>()
-                let passed = counts["passed"].GetValue<int>()
-                let failed = counts["failed"].GetValue<int>()
+                let counts = anchor.["resultCounts"]
+                let attempted = counts.["attempted"].GetValue<int>()
+                let passed = counts.["passed"].GetValue<int>()
+                let failed = counts.["failed"].GetValue<int>()
 
                 check
                     (attempted > 0 && passed >= 0 && failed >= 0 && attempted = passed + failed)
@@ -811,13 +812,13 @@ module internal BorrowBaselineLedger =
                     check (actualCases.ContainsKey id) ("missing actual pin " + id)
 
                     if actualCases.ContainsKey id then
-                        check (field "inputSha256" case = field "inputSha256" actualCases[id]) ("input drift " + id)
+                        check (field "inputSha256" case = field "inputSha256" actualCases.[id]) ("input drift " + id)
 
                         check
-                            (field "sourceSha256" case = field "sourceSha256" actualCases[id])
+                            (field "sourceSha256" case = field "sourceSha256" actualCases.[id])
                             ("source input drift " + id)
 
-                        check (JsonNode.DeepEquals(case["header"], actualCases[id]["header"])) ("header drift " + id)
+                        check (JsonNode.DeepEquals(case.["header"], actualCases.[id].["header"])) ("header drift " + id)
 
                     if id.StartsWith("tests/corpus/") then
                         match Corpus.headerFile (Path.Combine(root, id)) |> File.ReadAllText |> Corpus.parse with
@@ -831,15 +832,18 @@ module internal BorrowBaselineLedger =
     // Structural test data only: this never appends a real compiler observation to census.json.
     // A retained public file supplies the hash fixture, so no private member artifact is required.
     let observationFixture (ledger: JsonNode) (row: JsonNode) =
-        let set (node: JsonNode) (name: string) (value: string) = node[name] <- JsonValue.Create value
+        let set (node: JsonNode) (name: string) (value: string) = node.[name] <- JsonValue.Create value
 
         let observation =
             JsonNode.Parse(
                 """{"phase":"provisional","anchorId":"structural-fixture","caseId":"","inputSha256":"","sourceCommit":"","tree":"","compilerSha256":"","assemblySha256":"","driverSha256":"","verificationPolicy":"Production","route":"source","command":"pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineLedger","outcome":"rejected","diagnosticIds":[],"stage":null,"exitCode":null,"evidencePath":"roadmap/assessments/borrow-qualification-001/historical-reconciliation.json","classificationArgument":null}"""
             )
 
-        let caseId = strings row["caseRefs"] |> List.head
-        let case = items ledger["cases"] |> List.find (fun case -> field "id" case = caseId)
+        let caseId = strings row.["caseRefs"] |> List.head
+
+        let case =
+            items ledger.["cases"] |> List.find (fun case -> field "id" case = caseId)
+
         set observation "caseId" caseId
         set observation "inputSha256" (field "inputSha256" case)
         set observation "sourceCommit" (String.replicate 40 "1")
@@ -876,11 +880,11 @@ module internal BorrowBaselineLedger =
               "route" ] do
             set boundary name (field name observation)
 
-        anchor["identityBefore"] <- boundary.DeepClone()
-        anchor["identityAfter"] <- boundary.DeepClone()
-        anchor["resultCounts"] <- JsonNode.Parse("""{"attempted":1,"passed":1,"failed":0}""")
-        ledger["evidenceAnchors"].AsArray().Add anchor
-        row["observations"].AsArray().Add observation
+        anchor.["identityBefore"] <- boundary.DeepClone()
+        anchor.["identityAfter"] <- boundary.DeepClone()
+        anchor.["resultCounts"] <- JsonNode.Parse("""{"attempted":1,"passed":1,"failed":0}""")
+        ledger.["evidenceAnchors"].AsArray().Add anchor
+        row.["observations"].AsArray().Add observation
         observation, anchor
 
 [<Trait("Category", "BorrowBaselineLedger")>]
@@ -929,8 +933,8 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("open-count-drift")>]
     member _.``injected reconciliation faults are refused``(fault: string) =
         let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
-        let rows = ledger["rows"].AsArray()
-        let cases = ledger["cases"].AsArray()
+        let rows = ledger.["rows"].AsArray()
+        let cases = ledger.["cases"].AsArray()
 
         let find prefix =
             rows
@@ -941,30 +945,30 @@ type BorrowBaselineLedgerTests() =
         let row =
             find "precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid"
 
-        let set (node: JsonNode) (name: string) (value: string) = node[name] <- JsonValue.Create value
+        let set (node: JsonNode) (name: string) (value: string) = node.[name] <- JsonValue.Create value
 
         match fault with
         | "row-loss" -> rows.Remove(find "live-matrix-mark/") |> ignore
         | "stub-loss" -> rows.Remove(find "internal/TEMPLATE-") |> ignore
-        | "pin-loss" -> (find "qualification-historical/")["caseRefs"] <- JsonArray()
-        | "duplicate-row" -> rows.Add(rows[0].DeepClone())
-        | "duplicate-source" -> set row "sourceKey" (BorrowBaselineLedger.field "sourceKey" rows[0])
-        | "duplicate-case" -> cases.Add(cases[0].DeepClone())
-        | "input-drift" -> set cases[0] "inputSha256" (String.replicate 64 "0")
-        | "source-input-drift" -> set cases[0] "sourceSha256" (String.replicate 64 "0")
-        | "header-drift" -> set cases[0] [ "header" ] "stage" "consumer"
-        | "source-drift" -> set ledger["sourceFiles"] [ 0 ] "sha256" (String.replicate 64 "0")
+        | "pin-loss" -> (find "qualification-historical/").["caseRefs"] <- JsonArray()
+        | "duplicate-row" -> rows.Add(rows.[0].DeepClone())
+        | "duplicate-source" -> set row "sourceKey" (BorrowBaselineLedger.field "sourceKey" rows.[0])
+        | "duplicate-case" -> cases.Add(cases.[0].DeepClone())
+        | "input-drift" -> set cases.[0] "inputSha256" (String.replicate 64 "0")
+        | "source-input-drift" -> set cases.[0] "sourceSha256" (String.replicate 64 "0")
+        | "header-drift" -> set cases.[0].["header"] "stage" "consumer"
+        | "source-drift" -> set ledger.["sourceFiles"].[0] "sha256" (String.replicate 64 "0")
         | "closed-open-row" -> set row "status" "adjudicated"
         | "self-twin" ->
-            set row["unsafeTwinRefs"] [ 0 ] "caseId" (BorrowBaselineLedger.strings row["caseRefs"] |> List.head)
-        | "missing-twin" -> set row["unsafeTwinRefs"] [ 0 ] "caseId" "absent.buk"
-        | "wrong-mechanism-twin" -> set row["unsafeTwinRefs"] [ 0 ] "mechanism" "unrelated"
+            set row.["unsafeTwinRefs"].[0] "caseId" (BorrowBaselineLedger.strings row.["caseRefs"] |> List.head)
+        | "missing-twin" -> set row.["unsafeTwinRefs"].[0] "caseId" "absent.buk"
+        | "wrong-mechanism-twin" -> set row.["unsafeTwinRefs"].[0] "mechanism" "unrelated"
         | "residual-owner" ->
             set row "partition" "residual"
             set row "owner" ""
         | "residual-trigger" ->
             set row "partition" "residual"
-            set row["mechanism"] "trigger" ""
+            set row.["mechanism"] "trigger" ""
         | "residual-repair" ->
             set ledger "phase" "post-performance"
             set row "partition" "residual"
@@ -972,27 +976,26 @@ type BorrowBaselineLedgerTests() =
             set row "status" "ejected"
             set row "partition" "residual"
         | "unreviewed-shrinkage" -> set row "partition" "shrinkage"
-        | "case-spelling" -> set cases[0] "id" ((BorrowBaselineLedger.field "id" cases[0]).Replace('/', '\\'))
-        | "FR-exclusion" -> set (find "backlog/FR-") [ "applicability" ] "state" "non-census"
+        | "case-spelling" -> set cases.[0] "id" ((BorrowBaselineLedger.field "id" cases.[0]).Replace('/', '\\'))
+        | "FR-exclusion" -> set (find "backlog/FR-").["applicability"] "state" "non-census"
         | "historical-row-drift" ->
-            set (find "backlog/FR-") [ "sourceRecord" ] "historicalRow" "invented historical verdict"
-        | "stub-variant-loss" -> ((find "internal/CLEANUP-")["requiredVariants"]).AsArray().RemoveAt(0)
-        | "historical-source-marker-loss" -> set rows[0] [ "sourceRecord" ] "status" "rewritten-current"
-        | "retained-count-drift" -> ledger["retainedSourceCounts"]["backlog"] <- JsonValue.Create 204
+            set (find "backlog/FR-").["sourceRecord"] "historicalRow" "invented historical verdict"
+        | "stub-variant-loss" -> ((find "internal/CLEANUP-").["requiredVariants"]).AsArray().RemoveAt(0)
+        | "historical-source-marker-loss" -> set rows.[0].["sourceRecord"] "status" "rewritten-current"
+        | "retained-count-drift" -> ledger.["retainedSourceCounts"].["backlog"] <- JsonValue.Create 204
         | "member-source-loss" -> rows.Remove(find "member-observation/") |> ignore
         | "member-stage-drift" ->
             for observation in
-                BorrowBaselineLedger.items(find "member-observation/")["sourceRecord"]["memberEvidence"]["observations"] do
+                BorrowBaselineLedger.items (
+                    (find "member-observation/").["sourceRecord"].["memberEvidence"].["observations"]
+                ) do
                 set observation "stage" "SemanticGeneric"
         | "member-pin-drift" ->
             set
-                (find "member-observation/")
-                [ "sourceRecord" ]
-                [ "memberEvidence" ]
-                [ "case" ]
+                (find "member-observation/").["sourceRecord"].["memberEvidence"].["case"]
                 "inputSha256"
                 (String.replicate 64 "0")
-        | "open-count-drift" -> ledger["provisionalAccounting"]["linkedOpenObligationIds"] <- JsonValue.Create 0
+        | "open-count-drift" -> ledger.["provisionalAccounting"].["linkedOpenObligationIds"] <- JsonValue.Create 0
         | _ ->
             let observation, _ = BorrowBaselineLedger.observationFixture ledger row
             Assert.Empty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
@@ -1036,17 +1039,17 @@ type BorrowBaselineLedgerTests() =
         let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
 
         let row =
-            BorrowBaselineLedger.items ledger["rows"]
+            BorrowBaselineLedger.items ledger.["rows"]
             |> List.find (fun row -> BorrowBaselineLedger.field "id" row = "claim/C33/c1")
 
         let observation, anchor = BorrowBaselineLedger.observationFixture ledger row
         Assert.Empty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
-        let set (node: JsonNode) (name: string) (value: string) = node[name] <- JsonValue.Create value
+        let set (node: JsonNode) (name: string) (value: string) = node.[name] <- JsonValue.Create value
 
         let expected =
             match fault with
             | "identityAfter" ->
-                set anchor["identityAfter"] "compilerSha256" (String.replicate 64 "0")
+                set anchor.["identityAfter"] "compilerSha256" (String.replicate 64 "0")
                 "anchor identityAfter compilerSha256 "
             | "evidenceSha256" ->
                 set anchor "evidenceSha256" (String.replicate 64 "0")
@@ -1055,7 +1058,7 @@ type BorrowBaselineLedgerTests() =
                 set anchor "evidencePath" ".buk/previous-member/missing.json"
                 "nonportable execution evidence "
             | "resultCounts" ->
-                anchor["resultCounts"]["attempted"] <- JsonValue.Create 2
+                anchor.["resultCounts"].["attempted"] <- JsonValue.Create 2
                 "anchor result counts "
             | _ ->
                 set observation fault "stale"
@@ -1071,17 +1074,17 @@ type BorrowBaselineLedgerTests() =
         let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
         let reversed = JsonArray()
 
-        BorrowBaselineLedger.items ledger["rows"]
+        BorrowBaselineLedger.items ledger.["rows"]
         |> List.rev
         |> List.iter (fun row -> reversed.Add(row.DeepClone()))
 
-        ledger["rows"] <- reversed
+        ledger.["rows"] <- reversed
         Assert.Empty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
-        ledger["rows"] <- JsonArray()
+        ledger.["rows"] <- JsonArray()
         Assert.NotEmpty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
         let one = JsonArray()
-        one.Add(reversed[0].DeepClone())
-        ledger["rows"] <- one
+        one.Add(reversed.[0].DeepClone())
+        ledger.["rows"] <- one
         Assert.NotEmpty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
 
     [<Fact>]
@@ -1089,14 +1092,14 @@ type BorrowBaselineLedgerTests() =
         let affinity = BorrowBaselineLedger.read "development/test-affinity.json"
 
         let matching =
-            BorrowBaselineLedger.items affinity["rules"]
+            BorrowBaselineLedger.items affinity.["rules"]
             |> List.filter (fun rule ->
                 Regex.IsMatch(BorrowBaselineLedger.ledgerPath, BorrowBaselineLedger.field "pattern" rule))
 
         Assert.Contains(
             matching,
             fun rule ->
-                BorrowBaselineLedger.strings rule["filters"]
+                BorrowBaselineLedger.strings rule.["filters"]
                 |> List.contains "Category=BorrowBaselineLedger"
         )
 
@@ -1143,9 +1146,9 @@ type BorrowBaselineLedgerTests() =
                   "-Output"
                   output ]
 
-        Assert.True(exit = 0, log)
+        Assert.True((exit = 0), log)
         let projection = JsonNode.Parse(File.ReadAllText output)
-        Assert.Equal(1, BorrowBaselineLedger.items projection["cases"] |> List.length)
+        Assert.Equal(1, BorrowBaselineLedger.items projection.["cases"] |> List.length)
         Assert.Matches("^[0-9a-f]{40}$", BorrowBaselineLedger.field "sourceTree" projection)
 
         Assert.NotEqual(
@@ -1155,10 +1158,10 @@ type BorrowBaselineLedgerTests() =
 
         Assert.Equal(
             BorrowBaselineLedger.hash (typeof<BorrowBaselineLedgerTests>.Assembly.Location),
-            BorrowBaselineLedger.field "sha256" projection["executionIdentity"]["engineBinary"]
+            BorrowBaselineLedger.field "sha256" projection.["executionIdentity"].["engineBinary"]
         )
 
         Assert.Equal(
             BorrowBaselineLedger.hash (BorrowMatrixTools.script "borrow-matrix.ps1"),
-            BorrowBaselineLedger.field "runnerRevision" projection["executionIdentity"]
+            BorrowBaselineLedger.field "runnerRevision" projection.["executionIdentity"]
         )
