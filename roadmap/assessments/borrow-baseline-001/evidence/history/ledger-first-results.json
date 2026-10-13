@@ -1,0 +1,35 @@
+{
+  "phase": "provisional",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=BorrowBaselineLedger\"",
+  "sourceCommit": "6a3b990a15ea2f54a7b0b1330038ee4e7544ea54",
+  "tree": "82adebb4919a700d4fb2547adfe27a522bc78afa",
+  "beforeAfterIdentical": true,
+  "total": 55,
+  "passed": 42,
+  "failed": 13,
+  "skipped": 0,
+  "reason": "Identity-negative exact fixture selector omitted the .buk suffix; positive reconciliation and42 other assertions passed.",
+  "actualProductionClassification": false,
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/ledger-first-after.json",
+      "sha256": "0168b809307c4846fd8f487a2342749ff702260b201cabefd7239e7ea7be5ae2",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/ledger-first-before.json",
+      "sha256": "0168b809307c4846fd8f487a2342749ff702260b201cabefd7239e7ea7be5ae2",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/ledger-first.log",
+      "sha256": "0b3b928acdf8bc57270c49c7b9f3e7d0646c733ca6fc66dcf11187225000f85a",
+      "bytes": 14758
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/ledger-first.trx",
+      "sha256": "b70bc26aa5b7b3d327615380d0f0f99354bfff1d935208ef07dbd7e86af7fe66",
+      "bytes": 111615
+    }
+  ]
+}

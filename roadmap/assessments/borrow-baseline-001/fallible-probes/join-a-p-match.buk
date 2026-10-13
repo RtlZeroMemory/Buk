@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM174
+// Reconstructed from FALLIBLE-TAKE-RECLAIM-001's shape; the absent historical body is distinct.
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func Save(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let held = match v { 0 => Holder { L: take l }, _ => Holder { L: take l }, }; return try FA(v); }
+export func Main(in storage: Allocator): i32 { return Save(1, Make()) catch { _ => 42, }; }

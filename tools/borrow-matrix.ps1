@@ -33,6 +33,8 @@
 #             outcomes (classify -Shard included), the case limit with a fake
 #             compiler that never exits and the judgement of failed builds with
 #             fake compilers, without a real compiler.
+#   census    projects discovered inputs and headers without compiling. The
+#             baseline ledger uses this owner instead of parsing matrix headers.
 # Why and how: tests/borrow-matrix/README.md is the format reference. A case is
 # one .buk file (package `probe`, entry src/main.buk), a directory holding
 # main.buk and lib.buk (lib.buk is module Lib of a separate
@@ -48,7 +50,7 @@
 # Invariant, or a failed build without a diagnostic) is its own class whatever the expectation,
 # and `run` exits 1 when any case has one (oracle 5 of the audit's section 6.3).
 # A compile over the case limit ($CaseSeconds) is one: bukc's process tree is
-# killed by PID. A known-failure mark keeps a case with a known outside failure
+# killed by PID. A known-failure mark keeps a case with a known false rejection or wrong diagnostic
 # from failing a run while it still fails that way, and fails the run once it
 # does not.
 # `run`, `snapshot` and a plan's cases are built by the in-process engine of the
@@ -70,7 +72,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('run', 'snapshot', 'compare', 'plan', 'classify', 'selftest', 'worker')]
+    [ValidateSet('run', 'snapshot', 'compare', 'plan', 'classify', 'selftest', 'worker', 'census')]
     [string] $Action = 'run',
     # plan: the base commit whose seed rotates the sample (default $env:BUK_BORROW_MATRIX_BASE, else the
     # merge base of HEAD and origin/main, else HEAD).
@@ -97,6 +99,10 @@ param(
     [ValidateSet('source-path', 'published-artifact')] [string] $LibraryMode = 'source-path',
     [switch] $Qualification,
     [string] $ScopeManifest,
+    # census: a JSON array of additional repository case paths (beside -Path).
+    [string] $CensusPaths,
+    # census: also capture the selected existing compiler/engine bytes, without starting them.
+    [switch] $CaptureExecutionIdentity,
     [string] $Dispositions,
     [switch] $WriteSnapshot,
     [string] $Bukc,
@@ -145,9 +151,8 @@ if ($null -ne $ShardIndex -and $Action -cne 'classify') { throw "-Shard selects 
 $MatrixKeys = @('expect-stage', 'deps', 'expect-verdict', 'hole', 'known-failure', 'matrix', 'twin')
 $CorpusKeys = @('corpus', 'expect-exit', 'expect-stdout', 'expect-error')
 $ClassNames = @('ok', 'wrong-code', 'false-rejection', 'wrong-diagnostic', 'internal-error', 'twin-mismatch', 'unsupported', 'no-verdict', 'tool-error', 'known-failure', 'stale-known-failure')
-# The classes a known-failure mark may name: each one's outcome carries a diagnostic ID, except
-# wrong-code (an accepted program), whose mark writes the ID field as `<none>`.
-$MarkableClasses = @('internal-error', 'false-rejection', 'wrong-diagnostic', 'wrong-code')
+# A mark may tolerate precision/diagnostic debt, never a soundness or compiler-invariant fault.
+$MarkableClasses = @('false-rejection', 'wrong-diagnostic')
 
 # Parses one expected verdict: `reject ID|ID`, `accept N`, both joined by ` or `
 # (precision cells that are safe either way), or `unsupported <reason>`.
@@ -194,7 +199,7 @@ function Read-CaseHeader([string] $Text) {
             'hole' { $header.holes += @($value -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
             'known-failure' {
                 if ($null -ne $header.knownFailure) { $problems.Add('duplicate known-failure'); continue }
-                if ($value -cnotmatch '\A(?<class>[a-z-]+)\s+(?<id>[A-Z]+[0-9]{3}|<none>)\s+(?<reason>\S.*)\z' -or $MarkableClasses -cnotcontains $Matches.class -or (($Matches.class -ceq 'wrong-code') -ne ($Matches.id -ceq '<none>'))) { $problems.Add("invalid known-failure '$value'; write 'known-failure: <$($MarkableClasses -join '|')> <diagnostic ID, or <none> for wrong-code> <reason>'"); continue }
+                if ($value -cnotmatch '\A(?<class>[a-z-]+)\s+(?<id>[A-Z]+[0-9]{3})\s+(?<reason>\S.*)\z' -or $MarkableClasses -cnotcontains $Matches.class) { $problems.Add("invalid known-failure '$value'; write 'known-failure: <$($MarkableClasses -join '|')> <diagnostic ID> <reason>'"); continue }
                 $header.knownFailure = [pscustomobject]@{ class = $Matches.class; id = $Matches.id; reason = $Matches.reason }
             }
             'matrix' { $header.matrix = $value }
@@ -275,7 +280,35 @@ function New-MatrixCase([string] $Kind, [string] $Full) {
     $files = if ($Kind -ceq 'file') { @(Get-Item -LiteralPath $Full) } else { @(Get-ChildItem -LiteralPath $Full -File -Recurse | Where-Object { [IO.Path]::GetRelativePath($Full, $_.FullName) -notmatch '(^|[\\/])\.buk([\\/]|$)' }) }
     $images = @($files | ForEach-Object { $name = if ($Kind -ceq 'file') { 'source.buk' } else { [IO.Path]::GetRelativePath($Full, $_.FullName).Replace('\', '/') }; "$name $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" } | Sort-Object -CaseSensitive)
     $inputHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($images -join "`n") + "`nlib $(Get-LibraryInputHash)`n"))).ToLowerInvariant()
-    return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header; inputSha256 = $inputHash }
+    return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header; inputSha256 = $inputHash; sourceSha256 = (Get-FileHash -LiteralPath $headerFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+}
+
+# Compiler-free projection for the checked baseline. Discovery, header grammar,
+# package input and library identity stay with the runner's existing owners.
+function Invoke-CensusAction {
+    [string[]] $censusSources = if ($script:Path) { @($script:Path) } else { @('tests/borrow-matrix') }
+    if ($CensusPaths) {
+        $additional = Get-Content -LiteralPath $CensusPaths -Raw | ConvertFrom-Json -NoEnumerate
+        if ($additional -isnot [array] -or @($additional | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw 'census paths must be a JSON array of nonempty strings' }
+        $censusSources += @($additional)
+    }
+    $cases = @(Get-MatrixCases $censusSources | ForEach-Object {
+            [ordered]@{ id = $_.id; kind = $_.kind; inputSha256 = $_.inputSha256; sourceSha256 = $_.sourceSha256; header = $_.header }
+        })
+    $projection = [ordered]@{ schemaVersion = 'buk.borrow-matrix-census.v1'; libraryInputSha256 = Get-LibraryInputHash; cases = $cases }
+    if ($CaptureExecutionIdentity) {
+        $projection.executionIdentity = Get-ExecutionIdentity (Resolve-Engine)
+        $projection.sourceCommit = "$(& git -C $RepositoryRoot rev-parse HEAD)".Trim()
+        $projection.sourceTree = "$(& git -C $RepositoryRoot write-tree)".Trim()
+        $projection.verificationSetting = $env:BUK_VERIFY
+    }
+    $json = $projection | ConvertTo-Json -Depth 12
+    if ($Output) {
+        $full = [IO.Path]::GetFullPath($Output, $RepositoryRoot)
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($full)) | Out-Null
+        [IO.File]::WriteAllText($full, $json + "`n", $utf8)
+    }
+    else { Write-Output $json }
 }
 
 # The story slice of each hole (tests/borrow-matrix/holes.json).
@@ -1401,9 +1434,9 @@ function Test-ClassifySelf([scriptblock] $Check) {
             'malformed' = @('accept 42', 'not json')
             'unknown-kind' = @('accept 42', [ordered]@{ kind = 'built' })
             'timed-out' = @('accept 42', [ordered]@{ kind = 'internal'; failure = "timed out after $CaseSeconds s: bukc build did not finish"; seconds = $CaseSeconds })
-            'known' = @("accept 42`n// known-failure: internal-error LNK006 a duplicate symbol", [ordered]@{ kind = 'internal'; failure = 'bukc exit 2: LNK006 duplicate symbol' })
-            'known-passes' = @("accept 42`n// known-failure: internal-error LNK006 a duplicate symbol", [ordered]@{ kind = 'accepted'; runExit = 42 })
-            'known-other-id' = @("accept 42`n// known-failure: internal-error LNK006 a duplicate symbol", [ordered]@{ kind = 'internal'; failure = 'bukc exit 5: MIR900 LNK0060 broken' })
+            'known' = @("accept 42`n// known-failure: false-rejection SEM202 conservative conflict", [ordered]@{ kind = 'rejected'; diagnostics = @([ordered]@{ id = 'SEM202' }) })
+            'known-passes' = @("accept 42`n// known-failure: false-rejection SEM202 conservative conflict", [ordered]@{ kind = 'accepted'; runExit = 42 })
+            'known-other-id' = @("accept 42`n// known-failure: false-rejection SEM202 conservative conflict", [ordered]@{ kind = 'rejected'; diagnostics = @([ordered]@{ id = 'SEM351' }); failure = 'SEM2020 is not the marked ID' })
             'wrong-diagnostic' = @('reject SEM202', [ordered]@{ kind = 'rejected'; diagnostics = @([ordered]@{ id = 'SEM351' }) })
             'unsupported' = @('unsupported a stated boundary', [ordered]@{ kind = 'rejected'; diagnostics = @([ordered]@{ id = 'SEM410' }) })
             'missing-twin' = @("accept 42`n// twin: absent.buk block", [ordered]@{ kind = 'accepted'; runExit = 42 })
@@ -1741,12 +1774,21 @@ function Invoke-SelfTest {
     & $check 'header: an unknown directive is a problem' ((Read-CaseHeader "// expect-verdit: accept 42`nmodule Main;").problems.Count -eq 1)
     & $check 'header: a duplicate verdict is a problem' ((Read-CaseHeader "// expect-verdict: accept 42`n// expect-verdict: accept 42`nmodule Main;").problems.Count -eq 1)
     & $check 'header: an invalid hole is a problem' ((Read-CaseHeader "// hole: H1`nmodule Main;").problems.Count -eq 1)
-    $marked = Read-CaseHeader "// expect-verdict: accept 42`n// known-failure: internal-error LNK006 two packages number their thunks from 1`nmodule Main;"
-    & $check 'header: a known-failure mark parses' ($marked.problems.Count -eq 0 -and $marked.knownFailure.class -ceq 'internal-error' -and $marked.knownFailure.id -ceq 'LNK006' -and $marked.knownFailure.reason -ceq 'two packages number their thunks from 1')
-    foreach ($bad in @('internal-error LNK006', 'wrong-code SEM202 a reason', 'ok SEM202 a reason', 'internal-error lnk006 a reason', 'internal-error a reason')) {
+    $marked = Read-CaseHeader "// expect-verdict: accept 42`n// known-failure: false-rejection SEM202 conservative conflict`nmodule Main;"
+    & $check 'header: a known-failure mark parses' ($marked.problems.Count -eq 0 -and $marked.knownFailure.class -ceq 'false-rejection' -and $marked.knownFailure.id -ceq 'SEM202' -and $marked.knownFailure.reason -ceq 'conservative conflict')
+    $diagnosticMark = Read-CaseHeader "// expect-verdict: reject SEM202`n// known-failure: wrong-diagnostic SEM351 wrong stage`nmodule Main;"
+    & $check 'header: a wrong-diagnostic mark parses' ($diagnosticMark.problems.Count -eq 0 -and $diagnosticMark.knownFailure.class -ceq 'wrong-diagnostic' -and $diagnosticMark.knownFailure.id -ceq 'SEM351' -and $diagnosticMark.knownFailure.reason -ceq 'wrong stage')
+    foreach ($bad in @('wrong-code <none> a reason', 'internal-error MIR061 a reason', 'internal-error LNK006 a reason', 'wrong-code SEM202 a reason', 'internal-error <none> a reason', 'false-rejection <none> a reason', 'false-rejection SEM202', 'wrong-diagnostic sem351 a reason', 'wrong-diagnostic a reason', 'ok SEM202 a reason')) {
         & $check "header: known-failure '$bad' is a problem" ((Read-CaseHeader "// known-failure: $bad`nmodule Main;").problems.Count -eq 1)
     }
-    & $check 'header: a duplicate known-failure is a problem' ((Read-CaseHeader "// known-failure: internal-error LNK006 a`n// known-failure: internal-error LNK006 b`nmodule Main;").problems.Count -eq 1)
+    & $check 'header: a duplicate known-failure is a problem' ((Read-CaseHeader "// known-failure: false-rejection SEM202 a`n// known-failure: false-rejection SEM202 b`nmodule Main;").problems.Count -eq 1)
+    foreach ($newline in @("`n", "`r`n")) {
+        foreach ($forbidden in @('wrong-code <none> a reason', 'internal-error MIR061 a reason')) {
+            $text = @('// Free prose.', "  // known-failure: $forbidden", 'module Main;') -join $newline
+            & $check 'header: forbidden marks remain rejected after prose and whitespace' ((Read-CaseHeader $text).problems.Count -eq 1)
+            & $check 'header: a directive after code stays outside the header' ((Read-CaseHeader ("module Main;" + $newline + '// known-failure: ' + $forbidden)).problems.Count -eq 0)
+        }
+    }
     & $check 'header: corpus directives are ignored' ((Read-CaseHeader "// corpus: run`n// expect-exit: 3`nmodule Main;").problems.Count -eq 0)
     $problem = $null
     try { $bad = New-MatrixCase 'file' (Join-Path $RepositoryRoot 'tools/borrow-matrix.ps1') } catch { $problem = $_ }
@@ -1802,4 +1844,5 @@ switch ($Action) {
     'classify' { Invoke-ClassifyAction }
     'selftest' { Invoke-SelfTest }
     'worker' { Invoke-Worker }
+    'census' { Invoke-CensusAction }
 }
