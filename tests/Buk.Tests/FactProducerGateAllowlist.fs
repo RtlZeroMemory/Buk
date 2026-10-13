@@ -846,4 +846,5 @@ module internal FactProducerGateAllowlist =
               "materializeFunctionsWithWork/tryMaterialize/value/kind/cleanup"
               "materializeFunctionsWithWork/tryMaterialize/instruction"
               "materializeFunctionsWithWork/tryMaterialize/terminator"
-              "materializeFunctionsWithWork/tryMaterialize/materialized" ]
+              "materializeFunctionsWithWork/tryMaterialize/materialized"
+              "materializeFunctionsWithWork/speculateMaterialize" ]
