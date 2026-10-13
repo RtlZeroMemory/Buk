@@ -198,7 +198,9 @@ type RuntimeOracleTests() =
                    CurrentSha256 = input.CurrentSha256 |})
            NativeOrder =
             observation.NativeOrder
-            |> List.map (fun item -> {| Kind = item.Kind; InputIds = item.InputIds |})
+            |> List.map (fun item ->
+                {| Kind = item.Kind
+                   InputIds = item.InputIds |})
            Arguments = observation.Arguments
            LinkerPath = observation.LinkerPath
            LinkerSha256 = observation.LinkerSha256
@@ -373,7 +375,11 @@ type RuntimeOracleTests() =
 
             for item in root.GetProperty("NativeOrder").EnumerateArray() do
                 Assert.Equal(2, item.EnumerateObject() |> Seq.length)
-                let ids = item.GetProperty("InputIds").EnumerateArray() |> Seq.map _.GetString() |> Seq.toList
+
+                let ids =
+                    item.GetProperty("InputIds").EnumerateArray()
+                    |> Seq.map _.GetString()
+                    |> Seq.toList
 
                 match item.GetProperty("Kind").GetString() with
                 | "input"
@@ -740,22 +746,33 @@ type RuntimeOracleTests() =
 
         // Synthetic DTO roundtrips are not recorded as observed plan inputs.
         let syntheticOrder =
-            [ { Kind = "input"; InputIds = [ "quoted\"id" ] }
-              { Kind = "group"; InputIds = [ "second"; "quoted\"id"; "second" ] }
-              { Kind = "whole-archive"; InputIds = [ "archive/id" ] } ]
+            [ { Kind = "input"
+                InputIds = [ "quoted\"id" ] }
+              { Kind = "group"
+                InputIds = [ "second"; "quoted\"id"; "second" ] }
+              { Kind = "whole-archive"
+                InputIds = [ "archive/id" ] } ]
 
-        let synthetic = { observations.ToArray()[0] with NativeOrder = syntheticOrder }
+        let synthetic =
+            { observations.ToArray()[0] with
+                NativeOrder = syntheticOrder }
 
         use roundtrip = JsonDocument.Parse(JsonSerializer.Serialize(portableLink synthetic))
-        let savedOrder = roundtrip.RootElement.GetProperty("NativeOrder").EnumerateArray() |> Seq.toList
+
+        let savedOrder =
+            roundtrip.RootElement.GetProperty("NativeOrder").EnumerateArray() |> Seq.toList
+
         Assert.Equal(3, savedOrder.Length)
 
         for expected, saved in List.zip syntheticOrder savedOrder do
             Assert.Equal(2, saved.EnumerateObject() |> Seq.length)
             Assert.Equal(expected.Kind, saved.GetProperty("Kind").GetString())
+
             Assert.Equal<string>(
                 expected.InputIds,
-                saved.GetProperty("InputIds").EnumerateArray() |> Seq.map _.GetString() |> Seq.toList
+                saved.GetProperty("InputIds").EnumerateArray()
+                |> Seq.map _.GetString()
+                |> Seq.toList
             )
 
         use portable =
