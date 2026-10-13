@@ -143,7 +143,9 @@ type BorrowBaselineReplayPolicyTests() =
 type BorrowBaselineReplayTests(output: ITestOutputHelper) =
     [<Fact>]
     member _.``all twenty five assessment source outcomes are retained before replay assertions``() =
-        let artifacts = Helpers.testArtifactRoot "borrow-baseline-replay"
+        // Keep the existing helper's root short enough for Windows native launches
+        // of the assessment's long, exact source IDs (first-run paths exceeded260).
+        let artifacts = Helpers.testArtifactRoot "br"
         output.WriteLine("Borrow baseline replay artifacts: " + artifacts)
         let runner = BorrowMatrixTools.script "borrow-matrix.ps1"
         let paths = Path.Combine(artifacts, "additional-scope.json")
