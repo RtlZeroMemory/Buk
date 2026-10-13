@@ -1,8 +1,9 @@
 // What this file is:
-// HirIdentityRewrite, the total typed identity and source-range walk of one raw HIR body.
+// HirIdentityRewrite, the total typed identity walk of raw HIR bodies and type metadata.
 // What it does:
 // Rewrites body headers, parameters, statements, expressions, patterns and cleanup/failure
-// facts through IdentityMapping. Observing mappings enumerate the same identities.
+// facts and type/member/application/array metadata through IdentityMapping. Observing
+// mappings enumerate the same identities; metadata transport constructs no admission.
 // Why and how:
 // Retained HIR/MIR inputs must move into the current snapshot without retaining old dense
 // identities or absolute positions. One explicit work stack completes children before their
@@ -16,6 +17,75 @@ open Buk.Base
 
 [<RequireQualifiedAccess>]
 module HirIdentityRewrite =
+    let fieldDefinition (mapping: IdentityMapping) (value: HirFieldDefinition) =
+        { value with
+            FieldId = mapping.Field value.FieldId
+            Type = mapping.Type value.Type }
+
+    let caseDefinition (mapping: IdentityMapping) (value: HirCaseDefinition) =
+        { value with
+            CaseId = mapping.Case value.CaseId
+            Fields = List.map (fieldDefinition mapping) value.Fields }
+
+    let private typeKind (mapping: IdentityMapping) =
+        function
+        | HirStruct -> HirStruct
+        | HirViewStruct -> HirViewStruct
+        | HirEnum -> HirEnum
+        | HirFlagsEnum -> HirFlagsEnum
+        | HirUnion -> HirUnion
+        | HirFailureSet values -> HirFailureSet(List.map mapping.Type values)
+        | HirTuple values -> HirTuple(List.map mapping.Type values)
+        | HirOpaque value -> HirOpaque(mapping.Type value)
+        | HirErasedInterface value -> HirErasedInterface(mapping.Interface value)
+        | HirBox value -> HirBox(mapping.Type value)
+        | HirView value -> HirView(mapping.Type value)
+        | HirMutView value -> HirMutView(mapping.Type value)
+        | HirSpan value -> HirSpan(mapping.Type value)
+        | HirMutableSpan value -> HirMutableSpan(mapping.Type value)
+        | HirList value -> HirList(mapping.Type value)
+        | HirSmallList(value, policy, length) ->
+            HirSmallList(mapping.Type value, mapping.Type policy, BoundRewrite.extent mapping length)
+        | HirSmallListIterator value -> HirSmallListIterator(mapping.Type value)
+        | HirOwnedArray value -> HirOwnedArray(mapping.Type value)
+        | HirShared value -> HirShared(mapping.Type value)
+        | HirWeak value -> HirWeak(mapping.Type value)
+        | HirAtomic value -> HirAtomic(mapping.Type value)
+        | HirRawPointer(pointer, value) -> HirRawPointer(pointer, mapping.Type value)
+        | HirCFunctionPointer(convention, values, result) ->
+            HirCFunctionPointer(convention, List.map mapping.Type values, mapping.Type result)
+        | HirCallable value -> HirCallable(BoundRewrite.callable mapping value)
+
+    let typeDefinition (mapping: IdentityMapping) (value: HirTypeDefinition) =
+        { value with
+            TypeId = mapping.Type value.TypeId
+            Kind = typeKind mapping value.Kind
+            Fields = List.map (fieldDefinition mapping) value.Fields
+            Cases = List.map (caseDefinition mapping) value.Cases
+            FiniteScalar =
+                value.FiniteScalar
+                |> Option.map (fun facts ->
+                    { facts with
+                        IntegerType = mapping.Type facts.IntegerType }) }
+
+    let typeApplication (mapping: IdentityMapping) (value: HirTypeApplication) =
+        { value with
+            TypeId = mapping.Type value.TypeId
+            TemplateTypeId = mapping.Type value.TemplateTypeId
+            Arguments = List.map mapping.Type value.Arguments
+            FieldIds =
+                value.FieldIds
+                |> List.map (fun (source, target) -> mapping.Field source, mapping.Field target)
+            CaseIds =
+                value.CaseIds
+                |> List.map (fun (source, target) -> mapping.Case source, mapping.Case target) }
+
+    let fixedArray (mapping: IdentityMapping) (value: HirFixedArray) =
+        { value with
+            TypeId = mapping.Type value.TypeId
+            ElementTypeId = mapping.Type value.ElementTypeId
+            Length = BoundRewrite.extent mapping value.Length }
+
     let private unary (mapping: IdentityMapping) =
         function
         | HirViewFromRaw evidence -> HirViewFromRaw(BoundRewrite.evidence mapping evidence)

@@ -60,10 +60,7 @@ module internal SemanticIdentity =
             Local = localId maps }
 
     let callable maps (value: CallableContract) =
-        { value with
-            ParameterTypes = List.map (typeId maps) value.ParameterTypes
-            ResultType = typeId maps value.ResultType
-            FailureType = Option.map (typeId maps) value.FailureType }
+        BoundRewrite.callable (mapping maps) value
 
     let borrowView maps =
         function

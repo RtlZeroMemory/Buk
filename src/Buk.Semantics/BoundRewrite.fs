@@ -225,6 +225,12 @@ module BoundRewrite =
         | KnownExtent value -> KnownExtent value
         | DependentExtent value -> DependentExtent(mapping.Type value)
 
+    let callable (mapping: IdentityMapping) (value: CallableContract) =
+        { value with
+            ParameterTypes = List.map mapping.Type value.ParameterTypes
+            ResultType = mapping.Type value.ResultType
+            FailureType = Option.map mapping.Type value.FailureType }
+
     // Constants embed the same operators, associated selections and type identities as bodies.
     // Semantic completion and MIR translation use this one exhaustive leaf owner.
     let rec scalarTerm mapping (value: ScalarConstantTerm) =
