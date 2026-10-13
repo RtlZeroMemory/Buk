@@ -6,7 +6,8 @@ Current status: IMPLEMENTED. H08 control/ordinary restoration, L8c check and the
 bounded original c1/c3 input/ordered-identity replay/check passed. Independent
 consultation confirmed lexical-exit and nonzero-balance test-adequacy repairs.
 The [six-row boundary attempt](boundary-controls-preparation.md) passed5/6 with
-continue rejected at source SEM329. A scoped-view exact1 replay/check and
+continue rejected at source SEM329. The scoped-view exact1 replay also failed
+SEM329 before native execution; source repair, bounded replay/check and
 independent delta recheck remain mandatory; no READY or
 final clearance is claimed.
 
@@ -431,7 +432,12 @@ nonzero outstanding-count branch; it provides no actual logical-leak precedence
 claim. The coordinated existing-owner repair brief authorizes minimal source/native
 controls. Boundaries-001 passed five rows with nine genuine native observations;
 continue stopped at source SEM329, with no native execution or check clearance.
-The scoped-view exact1 repair awaits a separate host lease/check, then the same
+The scoped-view [second boundary attempt](evidence/boundaries-002/index.json)
+also failed1/0/1/0 at e11353d42f743c624065a8cf403283e7be810aa1 / actual tree
+42cd5ae216d25be7e7e5d1c38547f25c5cf24a1e. SEM329 file1:1088+9 preceded
+native program execution, and check was withheld. Its source/input/driver/TRX,
+32 loaded images and compiled C probe are retained on that genuine tuple.
+The repeat requires a changed source hypothesis and new bounded lease/check, then the same
 independent reviewer's delta recheck. Mandatory region final acceptance and
 INT/measurements/SOLVER/PR78 dependencies remain explicit in the full
 O01–O25/R1–R13 matrix.

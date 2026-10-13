@@ -91,3 +91,19 @@ unchanged five passing rows exclusively to Boundaries-001's genuine old tuple
 and requires a fresh stable1/1 before check; it cannot synthesize6/6 at the revised
 tuple. Source admission, focused proof/check and independent delta review remain
 mandatory before READY.
+
+That scoped-view attempt is now retained as
+[Boundaries-002](evidence/boundaries-002/index.json): format unchanged,
+ordinary build passed, actual exact1/0/1/0 stable at
+e11353d42f743c624065a8cf403283e7be810aa1 / actual tree
+42cd5ae216d25be7e7e5d1c38547f25c5cf24a1e. Continue again failed SEM329,
+file1:1088+9; related inner borrow618+26, payload use808+56, inner524+575 and
+owner546+69. Zero native program observations and no check were recorded.
+The [byte witness](evidence/boundaries-byte-witness-002/index.json) retains32
+actual loaded images and no executable. The
+[rejected-input supplement](evidence/boundaries-rejected-input-002/index.json)
+retains the compiled C probe only. The nested lexical block therefore did not
+resolve the diagnosed loop loan; no native non-detection or acceptance follows.
+The next compiler-free trace must follow actual liveness/relation/carrier owners,
+including the outer before destination and bodyless capture return propagation,
+before proposing a changed fixture source hypothesis and bounded execution.
