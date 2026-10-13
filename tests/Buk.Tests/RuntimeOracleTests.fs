@@ -564,12 +564,27 @@ type RuntimeOracleTests() =
 
         let span = definition spanAddress.Groups["type"].Value @"\{ ptr, i64 \}"
 
-        let call =
-            require (
-                @"call i32 @oracle_observe\(ptr "
-                + Regex.Escape pointer.Groups["value"].Value
-                + @"\)"
+        let argumentPattern =
+            "store ptr "
+            + Regex.Escape pointer.Groups["value"].Value
+            + @", ptr (?<slot>%local_[0-9]+), align 8\r?\n\s*(?<value>%load_[0-9]+) = load ptr, ptr \k<slot>, align 8\r?\n\s*%[A-Za-z0-9_.]+ = call i32 @oracle_observe\(ptr \k<value>\)"
+
+        let argument = require argumentPattern
+
+        let connected text =
+            Regex.IsMatch(text, argumentPattern, RegexOptions.Multiline)
+
+        let replaced =
+            argument.Value.Replace("store ptr " + pointer.Groups["value"].Value + ",", "store ptr null,")
+
+        let disconnected =
+            argument.Value.Replace(
+                "= load ptr, ptr " + argument.Groups["slot"].Value + ",",
+                "= load ptr, ptr %oracle_unrelated_slot,"
             )
+
+        Assert.False(connected replaced, "c1 witness admitted a replaced producer pointer")
+        Assert.False(connected disconnected, "c1 witness admitted a disconnected argument load")
 
         File.WriteAllText(
             Path.Combine(Path.GetDirectoryName artifact.ObjectPath, "c1-layout.json"),
@@ -592,7 +607,9 @@ type RuntimeOracleTests() =
                    spanCount = spanCount.Value
                    liveCount = count.Value
                    spanPointer = pointer.Value
-                   observerCall = call.Value
+                   argumentSnapshot = argument.Value
+                   argumentSlot = argument.Groups["slot"].Value
+                   observerArgument = argument.Groups["value"].Value
                    resourceStateOffset = 0
                    sharedPayloadOffset = 32
                    stateValueOffset = 0
