@@ -562,6 +562,13 @@ module internal BorrowBaselineLedger =
                 check (status <> "adjudicated" || List.isEmpty (items row.["openGaps"])) ("adjudicated with gaps " + id)
 
                 check
+                    (status <> "adjudicated"
+                     || applicabilityState = "non-census"
+                     || partition = "shrinkage"
+                     || not (List.isEmpty (items row.["observations"])))
+                    ("missing executed observation " + id)
+
+                check
                     (status <> "ejected"
                      || (partition = "programme-owned" && field "reentry" row <> ""))
                     ("ejected partition " + id)
@@ -613,6 +620,9 @@ module internal BorrowBaselineLedger =
                         check (variants.ContainsKey expected) ("lost stub variant " + id + "/" + expected)
 
                     for variant in items row.["requiredVariants"] do
+                        for caseId in strings variant.["caseRefs"] do
+                            check (cases.ContainsKey caseId) ("missing variant case reference " + caseId)
+
                         if strings variant.["caseRefs"] |> List.isEmpty then
                             check (gap ("variant:" + field "id" variant) row) ("lost variant gap " + id)
 
@@ -695,6 +705,7 @@ module internal BorrowBaselineLedger =
 
                     let caseId = field "caseId" observation
                     check (cases.ContainsKey caseId) ("observation case " + id)
+                    check (strings row.["caseRefs"] |> List.contains caseId) ("observation unrelated case " + id)
 
                     if cases.ContainsKey caseId then
                         check
@@ -931,6 +942,8 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("member-stage-drift")>]
     [<InlineData("member-pin-drift")>]
     [<InlineData("open-count-drift")>]
+    [<InlineData("stub-pin-drift")>]
+    [<InlineData("closed-without-execution")>]
     member _.``injected reconciliation faults are refused``(fault: string) =
         let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
         let rows = ledger.["rows"].AsArray()
@@ -996,6 +1009,20 @@ type BorrowBaselineLedgerTests() =
                 "inputSha256"
                 (String.replicate 64 "0")
         | "open-count-drift" -> ledger.["provisionalAccounting"].["linkedOpenObligationIds"] <- JsonValue.Create 0
+        | "stub-pin-drift" ->
+            let variant = (find "internal/CLEANUP-").["requiredVariants"].[0]
+            let missing = JsonArray()
+            missing.Add("absent-variant.buk")
+            variant.["caseRefs"] <- missing
+        | "closed-without-execution" ->
+            set row "status" "adjudicated"
+            row.["openGaps"] <- JsonArray()
+
+            for twin in BorrowBaselineLedger.items row.["unsafeTwinRefs"] do
+                twin.["reviewed"] <- JsonValue.Create true
+
+            ledger.["provisionalAccounting"].["applicableOpenSourceRows"] <- JsonValue.Create 348
+            ledger.["provisionalAccounting"].["linkedOpenObligationIds"] <- JsonValue.Create 348
         | _ ->
             let observation, _ = BorrowBaselineLedger.observationFixture ledger row
             Assert.Empty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
@@ -1017,6 +1044,8 @@ type BorrowBaselineLedgerTests() =
             | "missing-ICE-id" -> "ICE diagnostic "
             | "stale-observation" -> "observation input "
             | "unproducible-without-evidence" -> "production reach evidence "
+            | "stub-pin-drift" -> "missing variant case reference "
+            | "closed-without-execution" -> "missing executed observation "
             | _ -> ""
 
         if expected <> "" then
@@ -1035,6 +1064,7 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("evidenceSha256")>]
     [<InlineData("evidencePath")>]
     [<InlineData("resultCounts")>]
+    [<InlineData("unrelated-case")>]
     member _.``portable observation anchors independently reject identity drift``(fault: string) =
         let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
 
@@ -1049,6 +1079,16 @@ type BorrowBaselineLedgerTests() =
 
         let expected =
             match fault with
+            | "unrelated-case" ->
+                let other =
+                    BorrowBaselineLedger.items ledger.["cases"]
+                    |> List.find (fun case ->
+                        BorrowBaselineLedger.field "id" case
+                        <> BorrowBaselineLedger.field "caseId" observation)
+
+                set observation "caseId" (BorrowBaselineLedger.field "id" other)
+                set observation "inputSha256" (BorrowBaselineLedger.field "inputSha256" other)
+                "observation unrelated case "
             | "identityAfter" ->
                 set anchor.["identityAfter"] "compilerSha256" (String.replicate 64 "0")
                 "anchor identityAfter compilerSha256 "
