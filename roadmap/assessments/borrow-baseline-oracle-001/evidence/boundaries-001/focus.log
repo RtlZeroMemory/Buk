@@ -1,0 +1,43 @@
+BUILD reuse
+R2R reuse (zero crossgen)
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:23.37]     Buk.Tests.RuntimeOracleTests.inner scratch lexical retirement precedes the enclosing function exit(boundary: "continue") [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.inner scratch lexical retirement precedes the enclosing function exit(boundary: "continue") [404 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics
+  [{ Id = "SEM329"
+     Category = Semantic
+     Stage = "borrow"
+     FileId = Some SourceFileId 1
+     Range = Some { Start = 1084
+                    Length = 9 }
+     Message =
+      "'inner' goes out of scope here while 'payload', which borrows from it, is still live"
+     Related =
+      [{ Span = { Start = 616
+                  Length = 26 }
+         Label = "'inner' is borrowed here" };
+       { Span = { Start = 806
+                  Length = 56 }
+         Label = "'payload' is used later here" };
+       { Span = { Start = 524
+                  Length = 571 }
+         Label = "'inner' is declared here" };
+       { Span = { Start = 546
+                  Length = 69 }
+         Label = "'owner' holds the storage 'payload' borrows" }]
+     Notes =
+      ["'payload' borrows the storage of 'inner'; end that use of 'payload' before 'inner' goes out of scope"] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 484
+   at Buk.Tests.RuntimeOracleTests.inner scratch lexical retirement precedes the enclosing function exit(String boundary) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 1425
+   at InvokeStub_RuntimeOracleTests.inner scratch lexical retirement precedes the enclosing function exit(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\.buk\test-results\a703ebada03d4bb0bf72d8f0a33f3bcf\k3nig_NULLPTRXDE_2026-10-14_00_24_01_net10.0.trx
+
+Failed!  - Failed:     1, Passed:     5, Skipped:     0, Total:     6, Duration: 23 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 28.2s, exit 1
+buk test failed: dotnet test failed

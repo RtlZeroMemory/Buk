@@ -1,0 +1,20 @@
+{
+  "actualSharedCellLayout": {
+    "arrayFieldOffset": 0,
+    "byteArrayDefinition": "%buk_type_139 = type { [1 x i8] }",
+    "cellDefinition": "%buk_type_137 = type { %buk_type_139 }",
+    "cellFieldOffset": 0,
+    "controlDefinition": "%buk_shared_control_137 = type { i64, i64, i64, i64, %buk_type_137 }",
+    "payloadOffset": 32
+  },
+  "corruptRetired": false,
+  "countRoute": "captured actual System allocate/reclaim -\u003E ordinary Shared.Release -\u003E native read of actual context.outstanding -\u003E startup nonzero trap before sweep",
+  "expectedCountAfterSharedRelease": 1,
+  "instrumentation": "poison-quarantine-v1",
+  "nativeSourceSha256": "e08e5db0943545afd119d86f4b60749325c19b1843e2e714c2b20d7c4e75ca49",
+  "omissionCriterion": "proposed: deleting logical increment or nonzero startup trap fails leak103; moving sweep before the count trap makes the oracle collision125\u002Bmarker instead of103/no-marker",
+  "omissionExecuted": false,
+  "ordinarySiblingNativeSourceSha256": "e08e5db0943545afd119d86f4b60749325c19b1843e2e714c2b20d7c4e75ca49",
+  "ownerLayout": "%buk_system_allocator_context = type { ptr, i64 }; actual captured Shared provider/context, four i64 header words and payload offset32",
+  "staleWriteIncluded": false
+}
