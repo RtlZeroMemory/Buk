@@ -609,7 +609,7 @@ module MirIdentityRename =
     let terminator mapping block terminator' =
         terminatorWith mapping block (value mapping block) terminator'
 
-    let private runtimeHost (mapping: IdentityMapping) (roles: RuntimeHostSemanticRoles) =
+    let runtimeHost (mapping: IdentityMapping) (roles: RuntimeHostSemanticRoles) =
         { ConfigType = mapping.Type roles.ConfigType
           ConfigRepresentationType = mapping.Type roles.ConfigRepresentationType
           ConfigRepresentationField = mapping.Field roles.ConfigRepresentationField

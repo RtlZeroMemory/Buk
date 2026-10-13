@@ -1233,6 +1233,234 @@ type MirFunctionKeyTransportTests() =
             |> List.map (MirIdentityRename.sourcePoint mirMapping id)
         )
 
+// Raw metadata transport carries every embedded identity without granting HIR or Copy admission.
+[<Trait("Slice", "hir"); Trait("Category", "MirIdentity")>]
+type HirIdentityMetadataTests() =
+    static let t = TypeId.create
+    static let f = FieldId.create
+    static let c = CaseId.create
+
+    static let mapping =
+        { BoundRewrite.identity with
+            Type = TypeId.value >> ((+) 100) >> TypeId.create
+            Field = FieldId.value >> ((+) 200) >> FieldId.create
+            Case = CaseId.value >> ((+) 300) >> CaseId.create
+            Interface = InterfaceId.value >> ((+) 400) >> InterfaceId.create }
+
+    static let callable offset : CallableContract =
+        { UnsafeCallerObligation = true
+          Scoped = true
+          Escaping = false
+          MustDrop = true
+          NoAlloc = false
+          NonBlocking = false
+          Effects = Set.empty
+          Blocking = NonBlocking
+          NoPanic = true
+          NoTrap = false
+          Invocation = Take
+          ParameterModes = [ Look; Take ]
+          ParameterTypes = [ t (1 + offset); t (2 + offset) ]
+          ResultType = t (3 + offset)
+          FailureType = Some(t (4 + offset))
+          Execution = Direct
+          EntersRuntimeHost = false
+          Relations = RelationDescriptor.independent
+          AccessSummary = AccessSummary.independent }
+
+    static let field offset : HirFieldDefinition =
+        { FieldId = f (1 + 2 * offset)
+          Name = "Payload"
+          Type = t (2 + offset) }
+
+    static let case offset : HirCaseDefinition =
+        { CaseId = c (3 + 3 * offset)
+          Name = "Ready"
+          Fields = [ field offset ]
+          DiscriminantBits = Some 17UL
+          FlagsRole = FlagsComposite }
+
+    static let definition offset kind : HirTypeDefinition =
+        { TypeId = t (5 + offset)
+          Name = "Metadata"
+          Kind = kind
+          Representation = Some(PackedCRepresentation 2)
+          Sealed = true
+          InlineOpaque = true
+          ModuleOwned = true
+          MoveOnlyRoot = true
+          MustDropRoot = true
+          NoSendRoot = true
+          NoSuspendRoot = true
+          EmptyCaseUpdateEligible = true
+          Fields = [ field offset ]
+          Cases = [ case offset ]
+          FiniteScalar =
+            Some
+                { IntegerType = t (6 + offset)
+                  Signed = false
+                  Width = 16
+                  Kind = FlagsDomain 17UL } }
+
+    [<Fact>]
+    member _.``HIR metadata transports every type kind and preserves nonidentity facts``() =
+        let rows =
+            [ HirStruct, HirStruct
+              HirViewStruct, HirViewStruct
+              HirEnum, HirEnum
+              HirFlagsEnum, HirFlagsEnum
+              HirUnion, HirUnion
+              HirFailureSet [ t 1; t 2 ], HirFailureSet [ t 101; t 102 ]
+              HirTuple [ t 1; t 2 ], HirTuple [ t 101; t 102 ]
+              HirOpaque(t 1), HirOpaque(t 101)
+              HirErasedInterface(InterfaceId.create 1), HirErasedInterface(InterfaceId.create 401)
+              HirBox(t 1), HirBox(t 101)
+              HirView(t 1), HirView(t 101)
+              HirMutView(t 1), HirMutView(t 101)
+              HirSpan(t 1), HirSpan(t 101)
+              HirMutableSpan(t 1), HirMutableSpan(t 101)
+              HirList(t 1), HirList(t 101)
+              HirSmallList(t 1, t 2, KnownExtent 17UL), HirSmallList(t 101, t 102, KnownExtent 17UL)
+              HirSmallList(t 1, t 2, DependentExtent(t 3)), HirSmallList(t 101, t 102, DependentExtent(t 103))
+              HirSmallListIterator(t 1), HirSmallListIterator(t 101)
+              HirOwnedArray(t 1), HirOwnedArray(t 101)
+              HirShared(t 1), HirShared(t 101)
+              HirWeak(t 1), HirWeak(t 101)
+              HirAtomic(t 1), HirAtomic(t 101)
+              HirRawPointer(NullableMutablePointer, t 1), HirRawPointer(NullableMutablePointer, t 101)
+              HirCFunctionPointer(WinApi, [ t 1; t 2 ], t 3), HirCFunctionPointer(WinApi, [ t 101; t 102 ], t 103)
+              HirCallable(callable 0), HirCallable(callable 100) ]
+
+        for original, expected in rows do
+            Assert.Equal(definition 100 expected, HirIdentityRewrite.typeDefinition mapping (definition 0 original))
+
+        Assert.Equal(field 100, HirIdentityRewrite.fieldDefinition mapping (field 0))
+        Assert.Equal(case 100, HirIdentityRewrite.caseDefinition mapping (case 0))
+
+        let noScalar =
+            { definition 0 HirStruct with
+                FiniteScalar = None }
+
+        Assert.True((HirIdentityRewrite.typeDefinition mapping noScalar).FiniteScalar.IsNone)
+
+    [<Fact>]
+    member _.``HIR application transport maps both member domains and exact extents``() =
+        let application: HirTypeApplication =
+            { TypeId = t 1
+              TemplateTypeId = t 2
+              Arguments = [ t 3; t 4 ]
+              FieldIds = [ f 5, f 6; f 7, f 8 ]
+              CaseIds = [ c 9, c 10 ]
+              Concrete = false }
+
+        let expected =
+            { application with
+                TypeId = t 101
+                TemplateTypeId = t 102
+                Arguments = [ t 103; t 104 ]
+                FieldIds = [ f 205, f 206; f 207, f 208 ]
+                CaseIds = [ c 309, c 310 ] }
+
+        Assert.Equal(expected, HirIdentityRewrite.typeApplication mapping application)
+
+        for original, expected in
+            [ KnownExtent 0UL, KnownExtent 0UL
+              KnownExtent 17UL, KnownExtent 17UL
+              DependentExtent(t 3), DependentExtent(t 103) ] do
+            let array: HirFixedArray =
+                { TypeId = t 1
+                  ElementTypeId = t 2
+                  Length = original }
+
+            let expectedArray: HirFixedArray =
+                { TypeId = t 101
+                  ElementTypeId = t 102
+                  Length = expected }
+
+            Assert.Equal(expectedArray, HirIdentityRewrite.fixedArray mapping array)
+
+        let failure = InvalidOperationException "missing extent owner"
+
+        let refusing =
+            { mapping with
+                Type =
+                    fun identity ->
+                        if identity = t 3 then
+                            raise failure
+                        else
+                            mapping.Type identity }
+
+        let array: HirFixedArray =
+            { TypeId = t 1
+              ElementTypeId = t 2
+              Length = DependentExtent(t 3) }
+
+        Assert.Same(
+            failure,
+            Assert.Throws<InvalidOperationException>(fun () -> HirIdentityRewrite.fixedArray refusing array |> ignore)
+        )
+
+    [<Fact>]
+    member _.``callable leaf preserves callback order counts and every other signature field``() =
+        let calls = ResizeArray<TypeId>()
+
+        let observing =
+            { mapping with
+                Type =
+                    fun identity ->
+                        calls.Add identity
+                        mapping.Type identity }
+
+        Assert.Equal(callable 100, BoundRewrite.callable observing (callable 0))
+        Assert.Equal<TypeId>([ t 1; t 2; t 3; t 4 ], calls)
+
+    [<Fact>]
+    member _.``Copy bounds transport is total injective and carries only admitted subjects``() =
+        let constraints =
+            [ for identity in [ 1; 2; 3 ] ->
+                  { Subject = t identity
+                    InterfaceId = BuiltinPredicateIdentity.copyInterfaceId
+                    Arguments = [] } ]
+
+        let bounds = GenericBounds.copyBounds constraints
+        let calls = ResizeArray<TypeId>()
+
+        let transport identity =
+            calls.Add identity
+            mapping.Type identity
+
+        let mapped = CopyBounds.map transport bounds
+        Assert.Equal<TypeId>([ t 1; t 2; t 3 ], calls)
+
+        for identity in [ 101; 102; 103 ] do
+            Assert.True(CopyBounds.proves (t identity) mapped)
+
+        for identity in [ 1; 2; 3; 104 ] do
+            Assert.False(CopyBounds.proves (t identity) mapped)
+
+        calls.Clear()
+        CopyBounds.map transport CopyBounds.concrete |> ignore
+        Assert.Empty calls
+
+        let failure = InvalidOperationException "missing Copy subject"
+
+        let missing identity =
+            if identity = t 2 then
+                raise failure
+            else
+                mapping.Type identity
+
+        Assert.Same(
+            failure,
+            Assert.Throws<InvalidOperationException>(fun () -> CopyBounds.map missing bounds |> ignore)
+        )
+
+        Assert.Throws<InvalidOperationException>(fun () -> CopyBounds.map (fun _ -> t 100) bounds |> ignore)
+        |> ignore
+
+        Assert.True(CopyBounds.proves (t 2) bounds)
+        Assert.True(CopyBounds.proves (t 102) (CopyBounds.map mapping.Type bounds))
+
 // MIR product translation must visit semantic leaves as well as locals. These raw shapes
 // assert exact rewritten operands; a roundtrip alone could hide an identity missed both ways.
 [<Trait("Slice", "mir"); Trait("Category", "MirIdentity")>]
@@ -1746,6 +1974,8 @@ type MirIdentityTranslationTests() =
               CapacityErrorType = TypeId.create (17 + typeOffset)
               FrameSlotsExhaustedCase = CaseId.create (18 + caseOffset)
               FrameTooLargeCase = CaseId.create (19 + caseOffset) }
+
+        Assert.Equal(roles 100 200 300, MirIdentityRename.runtimeHost mapping (roles 0 0 0))
 
         let awaitPoint localOffset cleanupOffset blockOffset : MirAwaitPoint =
             let origins =

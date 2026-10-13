@@ -136,6 +136,99 @@ type HirIdentityCatalogTests() =
         )
 
     [<Fact>]
+    member _.``complete HIR metadata and admitted Copy identities recommit across shifted owners``() =
+        let oldInputs, oldRow = fixture 0
+        let newInputs, newRow = fixture 123
+
+        let metadata (inputs: HirIdentityCatalog.SemanticInputs) (typeId, fieldId, caseId, _, _, _, _, _, _, _) =
+            let definition = inputs.Members.Head
+
+            let field (value: SemanticField) : HirFieldDefinition =
+                { FieldId = value.FieldId
+                  Name = value.Name
+                  Type = value.Type }
+
+            let hir: HirTypeDefinition =
+                { TypeId = typeId
+                  Name = definition.Name
+                  Kind = HirUnion
+                  Representation = definition.Representation
+                  Sealed = definition.Sealed
+                  InlineOpaque = definition.InlineOpaque
+                  ModuleOwned = definition.ModuleOwned
+                  MoveOnlyRoot = definition.MoveOnlyRoot
+                  MustDropRoot = definition.MustDropRoot
+                  NoSendRoot = definition.NoSendRoot
+                  NoSuspendRoot = definition.NoSuspendRoot
+                  EmptyCaseUpdateEligible = false
+                  Fields = List.map field definition.Fields
+                  Cases =
+                    definition.Cases
+                    |> List.map (fun value ->
+                        { CaseId = value.CaseId
+                          Name = value.Name
+                          Fields = List.map field value.Fields
+                          DiscriminantBits = value.DiscriminantBits
+                          FlagsRole = value.FlagsRole })
+                  FiniteScalar = None }
+
+            let application: HirTypeApplication =
+                { TypeId = typeId
+                  TemplateTypeId = typeId
+                  Arguments = [ typeId ]
+                  FieldIds = [ fieldId, definition.Cases.Head.Fields.Head.FieldId ]
+                  CaseIds = [ caseId, caseId ]
+                  Concrete = false }
+
+            let array: HirFixedArray =
+                { TypeId = typeId
+                  ElementTypeId = typeId
+                  Length = DependentExtent typeId }
+
+            let bounds =
+                GenericBounds.copyBounds
+                    [ { Subject = typeId
+                        InterfaceId = BuiltinPredicateIdentity.copyInterfaceId
+                        Arguments = [] } ]
+
+            hir, application, array, bounds
+
+        let walk (mapping: IdentityMapping) (definition, application, array, bounds) =
+            HirIdentityRewrite.typeDefinition mapping definition,
+            HirIdentityRewrite.typeApplication mapping application,
+            HirIdentityRewrite.fixedArray mapping array,
+            CopyBounds.map mapping.Type bounds
+
+        let oldCatalog = HirIdentityCatalog.ofSemantic oldInputs
+        let newCatalog = HirIdentityCatalog.ofSemantic newInputs
+        let oldScope = scope oldCatalog oldRow
+        let newScope = scope newCatalog newRow
+        let oldMetadata = metadata oldInputs oldRow
+        let newMetadata = metadata newInputs newRow
+
+        let normalized, references =
+            HirIdentityCatalog.capture oldScope walk oldMetadata |> Helpers.get
+
+        let fresh, freshReferences =
+            HirIdentityCatalog.capture newScope walk newMetadata |> Helpers.get
+
+        Assert.Equal(fresh, normalized)
+
+        Assert.Equal(
+            HirIdentityCatalog.referenceFingerprint freshReferences,
+            HirIdentityCatalog.referenceFingerprint references
+        )
+
+        Assert.Equal(newMetadata, HirIdentityCatalog.recommit newScope walk normalized references |> Helpers.get)
+
+        let missing = HirIdentityCatalog.ofSemantic { newInputs with Members = [] }
+
+        Assert.Equal(
+            Error HirIdentityCatalog.MissingOwner,
+            HirIdentityCatalog.recommit (scope missing newRow) walk normalized references
+        )
+
+    [<Fact>]
     member _.``all typed domains and range endpoints roundtrip across shifted snapshots``() =
         let oldInputs, oldRow = fixture 0
         let newInputs, newRow = fixture 123
