@@ -230,5 +230,21 @@ Check of the retained evidence is next under the current L6b lease; no release
 or READY disposition is claimed yet. Original observation/source/image tuples
 stay immutable when artifact-only candidate commits are added.
 
+L6b check passed at `1a7d4d0ec1e35efb26b7f32d0f73f88e6ef2b10d`, actual tree
+`5ed05018f2e80ca901167631897e7fe255c4be8b`, with33/33 architecture tests,
+ten locks and all gates. Public check before/after/TRX/counts/logs are in the
+L6b packet. Every heavy process has ended; L6b is RELEASED at this preservation
+boundary, with current CENSUS ownership retained.
+
+BR28's concrete portability debt remains: original `replay-results.json`
+working-byte SHA7308e3f5 has no-filter blob3a3606f0, while committed blob is
+dd0d25eb. Do not rewrite the original file or execution tuples. Retain those
+authentic bytes in a unique assessment evidence file covered by scoped `-text`,
+bind the existing manifest owner to that copy, and verify the committed copy
+blob equals its no-filter hash with text attr unset. Then request separate
+L6c format/commit/ordinarybuild/exact17 consumer tests/check; no native25 or
+harness rerun. Compiler-free source repair proceeds after release while ORACLE
+owns the next host slot. No READY until this portable admission debt is checked.
+
 Post-performance integration still owns authoritative reconciliation, final
 `test -Affected`, Tier C independent reviews, S3 and the final candidate.

@@ -86,6 +86,12 @@ owner, fixture and required member mappings remain intact. One existing
 file-symlink fixture lacked Administrator privilege and was skipped. Check
 over the retained artifacts remains pending; no18/25 repeat was needed.
 
+The L6b check then passed33/33 plus ten locks at `1a7d4d0e`/tree `5ed05018`.
+BR28 requires an authentic `-text` copy of the original run manifest because
+its ordinary-text working bytes differ from the committed blob. The original
+file/identities remain immutable; source repair and separate17-consumer L6c
+validation follow the released L6b boundary. No READY is claimed yet.
+
 The provisional checkpoint requires compiled focused tests and `check` under
 coordinator host leases. Final re-anchoring, merged observations/counts,
 independent reviews, S3 and publication belong to post-performance integration.

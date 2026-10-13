@@ -138,3 +138,13 @@ rejection cases. One existing file-symlink fixture was skipped because
 Administrator privilege was unavailable. The18 tests/native25 were not repeated.
 Check over the retained evidence is the remaining L6b step. These results prove
 collection/consumer integrity; all failed replay and Join(a) owner-fact gaps stay open.
+
+L6b check passed at `1a7d4d0ec1e35efb26b7f32d0f73f88e6ef2b10d`, tree
+`5ed05018f2e80ca901167631897e7fe255c4be8b`:33/33 architecture-gate tests,
+ten locks and all source/diff gates. L6b is released after preservation.
+BR28 identified an actual portability debt: the original ordinary-text run
+manifest's working bytes and committed blob differ through CRLF normalization.
+Its original file/fields stay immutable. An authentic assessment-local `-text`
+copy and live reference binding are required next; no READY is claimed while
+that repair awaits separate17-consumer L6c validation. Original18/25/native
+and harness results remain permanent and will not be repeated.

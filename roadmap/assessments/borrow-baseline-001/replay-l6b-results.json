@@ -5,7 +5,10 @@
   "originalPinnedRunManifest": {
     "path": "roadmap/assessments/borrow-baseline-001/replay-results.json",
     "sha256": "7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d",
-    "immutable": true
+    "immutable": true,
+    "committedBlobSha1": "dd0d25ebaa38f7690946a3fba21f9847253089b9",
+    "workingNoFilterBlobSha1": "3a3606f0a26cf19713ff5b0de95bec40d74bc5fa",
+    "portabilityDebt": "BR28: normal-text original manifest has different working/committed bytes; immutable raw copy and live reference repair pending L6c"
   },
   "sourceInventoryCounts": {
     "rows": 513,
@@ -574,8 +577,47 @@
     }
   },
   "check": {
-    "status": "pending",
+    "status": "passed",
     "command": "pwsh ./tools/buk.ps1 check",
+    "exitCode": 0,
+    "sourceCommit": "1a7d4d0ec1e35efb26b7f32d0f73f88e6ef2b10d",
+    "tree": "5ed05018f2e80ca901167631897e7fe255c4be8b",
+    "before": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/before.json",
+    "after": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/after.json",
+    "resultCounts": {
+      "attempted": 33,
+      "passed": 33,
+      "failed": 0,
+      "skipped": 0
+    },
+    "locks": 10,
+    "artifacts": [
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/after.json",
+        "sha256": "b03a5adc19f372bb862a0099e8a3c58e86d695cd2ff9faadd9291ff9b848b8a4",
+        "bytes": 2874
+      },
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/before.json",
+        "sha256": "b03a5adc19f372bb862a0099e8a3c58e86d695cd2ff9faadd9291ff9b848b8a4",
+        "bytes": 2874
+      },
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/check.log",
+        "sha256": "d40711f6c1adb8a02f1294dd8fffa545b03fb85491bc7aa0956627988496972b",
+        "bytes": 2807
+      },
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/check.trx",
+        "sha256": "76ae6bc2336fc5a538b0726a739006f7f6b5e03ef7a2d601e2ea3f3fd55a7a81",
+        "bytes": 50911
+      },
+      {
+        "path": "roadmap/assessments/borrow-baseline-001/evidence/replay-l6b/check/counts.json",
+        "sha256": "d137d41c8a1334f22a612303418bb3a47a077f7a930fee1e4e66deb748b93dd2",
+        "bytes": 4602
+      }
+    ],
     "noFocusRepeat": true
   },
   "qualification": "collection integrity passes; actual replay remains failed/open; no final baseline, review, S3 or publication clearance"
