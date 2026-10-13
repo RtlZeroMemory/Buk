@@ -375,6 +375,7 @@ type BinderNodeTests() =
     [<InlineData("crossing")>]
     [<InlineData("fanout")>]
     [<InlineData("constpressure")>]
+    [<InlineData("typeadopt")>]
     member _.``private worker bodies merge to the serial bind at every job count``(scenario: string) =
         // T5.2 fork/merge behavioral proof: bodies bind privately on worker forks at
         // width and merge canonically; the result (module fingerprint, diagnostics, and
@@ -445,6 +446,14 @@ type BinderNodeTests() =
                 |> fun functions ->
                     functions
                     + " export func Main(): i32 { let pair = Value7(1); if pair.1 { return 0; } return 42; }"
+            | "typeadopt" ->
+                // Two bodies each adopt the same new type application: the adoption's
+                // attached demand/request writes are consequences of that creation, so
+                // the second body's copies must not replay into the first's entries.
+                "struct Box[T] { Value: T; } "
+                + "func First(): i32 { let b = Box[i32] { Value: 20 }; return b.Value; } "
+                + "func Second(): i32 { let b = Box[i32] { Value: 22 }; return b.Value; } "
+                + "export func Main(): i32 { return First() + Second(); }"
             | "constpressure" ->
                 // Many bodies demand the same constant extents through deep nested
                 // arrays: duplicate private constant computation must not change the

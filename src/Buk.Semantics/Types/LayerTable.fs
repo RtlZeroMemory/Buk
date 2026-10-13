@@ -147,6 +147,7 @@ and [<AllowNullLiteral>] LayerScope() =
     let mutable logWrites = false
     let mutable detached = false
     let mutable attached = 0
+    let mutable freshReplay = false
     let createdHere = HashSet<IdentityClaim>()
     let mutable unreplayable: string option = None
 
@@ -244,6 +245,24 @@ and [<AllowNullLiteral>] LayerScope() =
             action ()
         finally
             detached <- previous
+
+    /// Runs `action` as a same-binding merge replay (T5.2): a replayed `MapAdd` whose key
+    /// this binding already holds is skipped. Such an add is a consequence of creating an
+    /// entry an earlier body of this binding already created (an adoption's attached
+    /// writes, a first-record-wins ledger entry) — a fresh bind at this position would
+    /// have found the key present and not added — while a retained replay from another
+    /// request must always add, so this mode is never set there.
+    member _.FreshReplay(action: unit -> 'T) =
+        let previous = freshReplay
+        freshReplay <- true
+
+        try
+            action ()
+        finally
+            freshReplay <- previous
+
+    /// Whether a same-binding merge replay is applying writes (see `FreshReplay`).
+    member internal _.IsFreshReplay = freshReplay
 
     /// Runs `action` as part of creating the entry whose primary identity is `primary`, when this
     /// body frame created that entry: writes the creation implies later in the body (adopting a
@@ -714,7 +733,11 @@ type LayerMap<'K, 'V when 'K: equality>(scope: LayerScope, table: Dictionary<'K,
 
         member this.Replay(write, translate) =
             match write with
-            | MapAdd(_, key, value) -> this.Add(unbox<'K> (translate key), unbox<'V> (translate value))
+            | MapAdd(_, key, value) ->
+                let key = unbox<'K> (translate key)
+
+                if not (scope.IsFreshReplay && table.ContainsKey key) then
+                    this.Add(key, unbox<'V> (translate value))
             | MapSet(_, key, value) -> this[unbox<'K> (translate key)] <- unbox<'V> (translate value)
             | MapRemove(_, key) -> this.Remove(unbox<'K> (translate key)) |> ignore
             | MapOffer(_, key, value) -> this.Offer(unbox<'K> (translate key), unbox<'V> (translate value))
