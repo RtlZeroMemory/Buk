@@ -19,8 +19,9 @@ opaque `unit -> T` flights, Query never reaches workers, one production owner).
 > every structural fingerprint/parity golden with them) and put exact mirWork at
 > risk, contradicting this proposal's own proof list; the speculative form keeps
 > allocation canonical and job-independent with the same proofs. Conformance
-> interning measured first as sequenced: ≈8% of a synthetic instantiation's work,
-> no separate mechanism. If sorted-key allocation itself is wanted, it is a
+> interning was sequenced after the main materializer as ruled (the ≈8% share g5
+> reported is unverified — no raw measurement was preserved, RM-3 — and was
+> sequencing rationale only), no separate mechanism. If sorted-key allocation itself is wanted, it is a
 > decided canonical-ID change needing golden recapture at integration, separable
 > from this implementation. Full evidence: mir5.md execution log (g5 entry).
 

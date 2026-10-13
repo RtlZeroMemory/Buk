@@ -3753,8 +3753,7 @@ module internal MirMaterialization =
         // IDs and work for every job count. (The T5.3 design's stable-key rounds would
         // reassign dense IDs by sorted key; retaining demand order preserves the exact
         // fingerprints and mirWork the proof matrix pins. Conformance-method interning
-        // measured ~8% of a synthetic instantiation's work and stays in this driver as
-        // an eligible application like any other.)
+        // stays in this driver as an eligible application like any other.)
         let speculateMaterialize
             (worker: MirWork)
             (application: MirFunctionApplication)
