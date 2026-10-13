@@ -710,3 +710,35 @@ fail-closed with identical charged work; cross-request executable serve is
 gated by memo-replay). OPEN honestly: genuine non-success
 `ResolveDelayLoadsFromDll` status and unavailable-delay-API branches remain
 unexecuted (R81); no status was faked. T5.5 follows.
+
+## Muse PARTS-g3 T5.5 (parallel emission + per-partition cache)
+
+Commits `daf237f2` (parallel emission), `121a9ca8` (sliced identity v2),
+`55a89472` (cache seam), `5afc33fe` (format). `LlvmModule.runPlan` emits
+partitions through `WorkerBudget.Map` at request jobs (threaded through
+BackendApi from driver/session/leaf/semantic callers); one LLVM
+context/module per partition, one pooled target machine per worker thread and
+target/policy identity; outcomes merge canonically in plan order (cleanup
+prefix check, first failure wins) and admission runs only after the complete
+16384/LLVM003 check, so cached/fresh/mixed sets are checked before any
+publication. Partition identity is read-complete sliced: seal-time declaration
+digest (MirAdmission, independently lazy) + partition bodies; support also
+binds startup/anchors/system-allocator. `NativePartitionCache` load at
+`partition-load` validates key/identity/image; the memo's `publishObjects`
+under `memo-retain` remains the only store writer, and stored leaf identity
+binds native+sliced only (`buk.native-leaf.v2`), reusable across roots.
+
+Evidence: WorkerEmissionTests jobs1/2/8 ordered-object/text/receipt parity and
+LLVM003/cancel parity; NativePartitionTests sliced-identity stability and
+cache reuse with an actual fresh-emission counter (one-body edit publishes
+≤2, TRX `e9e14f9a` 35/35 with WorkerEmission); consumer modes 24/24
+(`cd4b33da`); caller classes 296/296 passed (`8a0898b6`) before an
+environmental host timeout in ProjectionExecutionTests that reproduces
+identically at parent `b87f2bd2` (pre-existing, not a regression — that class
+remains to be re-run when the machine is uncontended). Strict numeric
+mirWork 5344379 / distinct 1019595, `check` PASS on `5afc33fe`.
+
+Remaining for READY PARTS-T55: complete ProjectionExecutionTests green,
+corpus/native-spine parity run, full-stack jobs1/2/8 × cached/fresh/mixed
+parity at build level (backend-level parity exists), and architecture-ledger
+wording for parallel emission/pooling if the reviewer requires it.
