@@ -69,9 +69,14 @@ type BorrowBaselineContractTests() =
         let output = child.StandardOutput.ReadToEndAsync()
         let error = child.StandardError.ReadToEndAsync()
         child.WaitForExit()
+        let output = output.GetAwaiter().GetResult()
+        let error = error.GetAwaiter().GetResult()
+        File.WriteAllText(Path.Combine(root, format + ".stdout.txt"), output)
+        File.WriteAllText(Path.Combine(root, format + ".stderr.txt"), error)
+        File.WriteAllText(Path.Combine(root, format + ".exit.txt"), string child.ExitCode)
         Assert.Equal(1, child.ExitCode)
-        Assert.Equal("", output.GetAwaiter().GetResult())
-        lf (error.GetAwaiter().GetResult())
+        Assert.Equal("", output)
+        lf error
 
     let portableJson (root: string) (text: string) =
         let value = JsonNode.Parse text
@@ -123,7 +128,9 @@ type BorrowBaselineContractTests() =
         let before = identities ()
         File.WriteAllText(Path.Combine(root, "identity-before.json"), before)
         let human = cli root "human"
+        File.WriteAllText(Path.Combine(root, "human.txt"), human)
         let json = cli root "json" |> portableJson root
+        File.WriteAllText(Path.Combine(root, "cli.json"), json)
         use document = JsonDocument.Parse json
 
         Assert.Contains(
@@ -131,9 +138,21 @@ type BorrowBaselineContractTests() =
             fun diagnostic -> diagnostic.GetProperty("id").GetString() = family
         )
 
-        let report = Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
-        Assert.Contains(report.Diagnostics, fun diagnostic -> diagnostic.Id = family)
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let report =
+            match Service.semanticReport "check" manifest with
+            | Ok report -> report
+            | Error failure ->
+                File.WriteAllText(
+                    Path.Combine(root, "service-failure.json"),
+                    Program.failureDocument (fun () -> Service.rootDiagnosticSource manifest) failure
+                )
+                failwith "the service route failed; its complete failure is retained privately"
+
         let service = Service.renderSemanticReport report |> lf |> fun text -> text + "\n"
+        File.WriteAllText(Path.Combine(root, "service.json"), service)
+        Assert.Contains(report.Diagnostics, fun diagnostic -> diagnostic.Id = family)
         let after = identities ()
         File.WriteAllText(Path.Combine(root, "identity-after.json"), after)
         compare "capture image/source identities" before after
