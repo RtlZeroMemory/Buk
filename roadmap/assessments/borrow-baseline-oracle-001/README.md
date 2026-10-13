@@ -70,9 +70,25 @@ ordinary process exited `-1073741819` (`0xC0000005`), without the oracle marker.
 Its oracle sibling was aborted by that assertion. The exact c3 reconstruction
 retains the canonical g10b loop and the slice's scratch/outer-list escape recipe;
 constant `return 42` does not prevent normal escaped Shared cleanup from reading
-dead backing. The repair completes both observations before asserting the exact
-current ordinary pin and the oracle's marker/exit pair. It does not accept an
-arbitrary exit or repair C33 semantics.
+dead backing. The successor repair completes both observations, preserves their
+exact stdout/stderr/exit, and classifies constant-return/non-detection, observed
+access violation, exact marker plus exit125, or unresolved. The original probes
+have no assumed42 or access-violation golden; T1.4 requires recording whatever
+they show. A marker with a different exit fails marker coherence. The separate
+c1 read-through control still requires its exact ordinary baseline and caught
+oracle outcome. C33 semantics are unchanged.
+
+L5 preparation is compiler-free and unexecuted. Its bounded selection has fourteen
+expected TRX rows: four repaired captured-capability fixtures, the repaired c1
+read-through control, both original c1/c3 observations, three payload/guard writes,
+one stale resize write, two duplicate/unknown retirements, and one region-end
+test. The last seven rows tighten historical exit-only assertions to the exact
+standalone violation marker plus exit125. Source/native fixtures additionally
+record main/dependency/native object bytes; emitted objects must carry the captured
+mode's anchor. Original L2 observations and authentic files remain unchanged.
+Format, build and replay wait for the coordinator's explicit host lease. The
+distinct H08 faulty image and fresh normal-image restoration require a separate
+later lease; no complete-control or READY claim is made here.
 
 Executed successful evidence includes raw free/read 42 versus221, native same-owner
 region/end 42 and ended creator221, region stale-write125 with the exact marker,
