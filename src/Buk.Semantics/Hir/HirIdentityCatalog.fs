@@ -398,7 +398,9 @@ module HirIdentityCatalog =
             (bound.FunctionApplications
              |> Seq.map (fun value -> value.FunctionId, value.BodyId, value.TemplateFunctionId, value.Arguments))
 
-    let prepareHir builtins (hir: HirProgram) =
+    // Higher phases supply their already-prepared definitions; application members keep
+    // those actual declared owner/slot facts without repeating materialization here.
+    let prepareHirWithMembers builtins (hir: HirProgram) (preparedMembers: HirTypeDefinition list) =
         let types = SemanticTypeCatalog.create [] [] hir.TypeConstructors
         registerKeys builtins types hir.StableTypeKeys hir.StableInterfaceKeys
 
@@ -442,7 +444,7 @@ module HirIdentityCatalog =
             (hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body)
              |> List.map (fun value -> value.FunctionId, value.BodyId))
             hir.SourceCoordinates
-            (members
+            (members @ preparedMembers
              |> List.map (fun value ->
                  value.TypeId,
                  value.Fields |> List.map _.FieldId,
@@ -454,6 +456,8 @@ module HirIdentityCatalog =
                 catalog
                 (hir.FunctionApplications
                  |> Seq.map (fun value -> value.FunctionId, value.BodyId, value.TemplateFunctionId, value.Arguments))
+
+    let prepareHir builtins hir = prepareHirWithMembers builtins hir []
 
     /// Declaration order is body-owned. References cannot add a slot, and duplicate claims
     /// refuse even when a first-reference numbering would have hidden the conflict.

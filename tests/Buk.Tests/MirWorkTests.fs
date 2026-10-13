@@ -147,9 +147,31 @@ module internal MirWorkCheck =
     /// lowering under a request capped at `maximum` (a replay keeps the cap it was recorded under,
     /// so a seed and its reuse share the request limits, as one host's requests do, R74).
     let seeded source =
-        let bound = Helpers.bind source |> Helpers.get
+        let binder = QueryExecutor(retained = true)
+        binder.BeginRequest()
+        let context = Helpers.semanticContext ()
+
+        let reuse: BodyReuseInputs =
+            { Queries = binder
+              Cancellation = CancellationToken.None
+              Package = "mir-work-tests"
+              Environment = "fresh-observed-hir" }
+
+        let bound =
+            try
+                Assert.Empty(binder.Records())
+                Assert.Equal(0L, binder.Statistics().CacheHits)
+
+                Helpers.parse source
+                |> Binding.bindPackageModuleObserving (fun _ _ -> ()) (Some reuse) "" None context
+                |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+                |> Helpers.get
+            finally
+                binder.Release()
+
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        Assert.NotEmpty((Hir.value hir).SourceCoordinates)
         let retained = retainedExecutor maximum
 
         lowering maximum 0L (Some retained) builtins hir

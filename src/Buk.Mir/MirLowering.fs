@@ -5741,7 +5741,7 @@ module internal MirLowering =
 
         let catalog =
             if families.Retained then
-                Some(lazy (HirIdentityCatalog.prepareHir builtins hir))
+                Some(lazy (HirIdentityCatalog.prepareHirWithMembers builtins hir allTypes))
             else
                 None
 

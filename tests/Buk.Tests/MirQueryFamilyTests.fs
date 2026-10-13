@@ -195,6 +195,56 @@ module internal MirFamilyRun =
 [<Trait("Slice", "mir")>]
 type MirLoweredIdentityProductTests() =
     [<Fact; Trait("Category", "MirFamily")>]
+    member _.``actual MirLowered prepared application members recommit with current source owners``() =
+        let source =
+            "module Main; struct Envelope[T] { Value: T; } func Earlier(): i32 { return 0; } func Read(box: Envelope[i32]): i32 { return box.Value; } export func Main(): i32 { let box = Envelope[i32] { Value: 42 }; return Read(box); }"
+
+        let edited =
+            source.Replace("return 0;", "let first = 0; let second = 1; _ = first; _ = second; return 0;")
+
+        let retained = QueryExecutor(retained = true)
+        let first = MirFamilyRun.compile retained Production source
+        let reused = MirFamilyRun.compile retained Production edited
+        let freshExecutor = QueryExecutor(retained = true)
+        Assert.Empty(freshExecutor.Records())
+        let fresh = MirFamilyRun.compile freshExecutor Production edited
+        Assert.True(Result.isOk first.Body && Result.isOk reused.Body && Result.isOk fresh.Body)
+        Assert.Equal(1L, reused.Lowered)
+        Assert.Equal(3L, fresh.Lowered)
+        Assert.Equal<Map<string, int64>>(fresh.Work, reused.Work)
+        Assert.Equal(Pipeline.fingerprint (Helpers.get fresh.Body), Pipeline.fingerprint (Helpers.get reused.Body))
+        retained.Release()
+        freshExecutor.Release()
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``actual MirLowered missing source owners refuse without replay or retained products``() =
+        let source =
+            "module Main; func Read(value: i32): i32 { return value; } export func Main(): i32 { return Read(42); }"
+
+        let missing (program: HirProgram) =
+            { program with
+                SourceCoordinates = Map.empty }
+
+        let retained = QueryExecutor(retained = true)
+        let first = MirFamilyRun.compileWithHir missing retained Production source
+        let again = MirFamilyRun.compileWithHir missing retained Production source
+        let freshExecutor = QueryExecutor(retained = true)
+        let fresh = MirFamilyRun.compileWithHir missing freshExecutor Production source
+        Assert.True(Result.isOk first.Body && Result.isOk again.Body && Result.isOk fresh.Body)
+        Assert.Equal(2L, again.Lowered)
+        Assert.Equal(fresh.Lowered, again.Lowered)
+        Assert.Equal<Map<string, int64>>(fresh.Work, again.Work)
+        Assert.Equal(Pipeline.fingerprint (Helpers.get fresh.Body), Pipeline.fingerprint (Helpers.get again.Body))
+
+        Assert.DoesNotContain(
+            retained.Records(),
+            fun row -> row.Key.StartsWith("MirLowered:", StringComparison.Ordinal)
+        )
+
+        retained.Release()
+        freshExecutor.Release()
+
+    [<Fact; Trait("Category", "MirFamily")>]
     member _.``actual MirLowered recommits shifted source and HIR locals against new empty retained MIR``() =
         let original =
             "module Main; func Earlier(): i32 { return 0; } func Stay(): i32 { let kept = 42; return kept; } export func Main(): i32 { return Stay(); }"
@@ -274,6 +324,38 @@ type MirQueryFamilyTests() =
         "module Main; "
         + leaf
         + " func Caller(value: i32): i32 { return Leaf(value); } func Other(value: i32): i32 { return value * 2; } export func Main(): i32 { return Caller(41) + Other(0); }"
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``actual lowered generic and closure graphs match fresh before further transforms``() =
+        let builtins, hir, seed = MirWorkCheck.seeded (useCleanup 13)
+
+        let fresh, freshWork =
+            MirWorkCheck.lowering MirWorkCheck.maximum 0L None builtins hir |> Helpers.get
+
+        let reused, reusedWork =
+            MirWorkCheck.lowering MirWorkCheck.maximum 0L seed builtins hir |> Helpers.get
+
+        let combined body =
+            let mutable functions = []
+
+            let observe (raw: UncheckedMir) =
+                functions <- raw.Functions @ (raw.FunctionTemplates |> List.map _.Function)
+                raw
+
+            Assert.Equal(Ok(), Pipeline.tryAdmitSemanticGenericUnchecked observe body)
+            functions
+
+        Assert.Equal(freshWork, reusedWork)
+        Assert.Equal(Pipeline.workTrace fresh, Pipeline.workTrace reused)
+        Assert.Equal(Pipeline.fingerprint fresh, Pipeline.fingerprint reused)
+        Assert.Equal(MirFacts.sharingDigest (combined fresh), MirFacts.sharingDigest (combined reused))
+
+        Assert.Equal(
+            Pipeline.fingerprint (Pipeline.instantiate fresh |> Helpers.get),
+            Pipeline.fingerprint (Pipeline.instantiate reused |> Helpers.get)
+        )
+
+        seed.Value.Release()
 
     [<Theory; Trait("Category", "MirFamily")>]
     [<InlineData("use-cleanup")>]
