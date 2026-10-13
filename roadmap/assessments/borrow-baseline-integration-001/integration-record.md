@@ -542,3 +542,34 @@ the minimal public ContainsKey dictionary contract, string annotation and MSR4
 whole stage-prefixed genuine product/report histogram equality. No source repair or heavy
 retry occurred during this attempt. Unexecuted58, failed harness, guarded check
 and same-reviewer delta recheck still require an honest new bounded request.
+
+## I4b compiler-free owning repair
+
+Failed retention09e24e87592903891e0614d112128e1cc68416d8 /
+tree599a983ce761d4ced9cba64dc1a8e8af01eeb014 precedes every repair. Root authorized
+Invoke-Scale's generic IDictionary<string,object> sole outer caller contract /
+public ContainsKey, explicit string annotation in the existing MirFamily filter,
+and MSR4 exact whole actual instantiated histogram map equality against prefixed
+genuine generic-product facts. These three changes are compiler-free authored;
+no binder/dispatcher/generator, counter/driver/query/work/verdict or SCC algorithm
+is copied or changed. A failed equality must expose real observation/population
+scopes, never trigger a weaker subset or Node-only claim.
+
+[I4b request](i4b-request.md) retains the initial integrated56 measurement/summary
+rows plus changed MirFamily1/material current-pin ledger1, still-unexecuted58.
+The first actual harness failed, so its five wrapper/28 N5 actual-consumer
+projections and existing safeguards must requalify. Format/ordinary build/
+focus/harness/guarded check all await a separate root GO. Current loaded IL
+Service/CompilerSession and separately observed old CLI routes stay distinct.
+The same independent source reviewer must recheck the changed source/results;
+the original delta's provisional source disposition never supplies MSR1 runtime
+closure. All final post-PERF/numerical/native/C11/review/S3 boundaries remain open.
+
+Root's raw-byte audit also found that the generated top-level first-I4 JSON was
+newline-normalized in its initial committed blob, while all19 copied artifacts
+were exact. The [unique exact generated copy](evidence/i4/i4-first-results-generated-05af9f9a.json)
+under the existing evidence -text scope retains working SHA05af9f9a /
+raw blobd345f30c. [Packet provenance](i4-packet-retention.json) records original
+normalized blobfc280d58 and preserves the original path/history. No old packet,
+source/time/failure identity or scoped attributes changed. This compiler-free
+retention repair is separate from execution and never repins a prior run.

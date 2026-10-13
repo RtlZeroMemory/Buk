@@ -1,0 +1,105 @@
+{
+  "phase": "compiler-free I4b IMPLEMENTED; unexecuted pending root GO",
+  "repairBase": {
+    "commit": "09e24e87592903891e0614d112128e1cc68416d8",
+    "tree": "599a983ce761d4ced9cba64dc1a8e8af01eeb014"
+  },
+  "preservedFirstAttempt": "i4-first-results.json",
+  "sourceOnlyDeltaReport": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-source-eac47946-delta-consultation-original.md",
+    "sha256": "1da66cff561220f04109b473fad07eaf7ccd14152192288b5ac89513e3f53fd8",
+    "meaning": "Original source-only report including reported build failure/MSR4; no MSR1 execution clearance"
+  },
+  "repairs": [
+    {
+      "owner": "tools/buk.ps1 Invoke-Scale",
+      "cause": "Real PSBoundParametersDictionary public membership method",
+      "repair": "Generic IDictionary<string,object> sole outer caller contract and public ContainsKey; no non-generic explicit-interface/reflection shim"
+    },
+    {
+      "owner": "MirQueryFamilyTests histogram Map.filter",
+      "cause": "Actual two FS0072 failures",
+      "repair": "Explicit string key annotation only; predicate/assertion semantics intact"
+    },
+    {
+      "owner": "SummaryProduction real report histogram assertion",
+      "cause": "MSR4 subset check permits extra histogram key",
+      "repair": "Exact actual filtered stage-qualified map equality against stage-prefixed genuine whole product histogram; no new graph algorithm or Node-only scope"
+    }
+  ],
+  "currentSources": [
+    {
+      "path": "tools/buk.ps1",
+      "sha256": "f90c7d49d3d44a9367447e6371e39488d125444cc5c2583b356c63a4cbba2602"
+    },
+    {
+      "path": "tools/compile-scale.ps1",
+      "sha256": "f4e1e5f8555485ec44e65d8f67ea33306a77ccfe5e03b1fbdd147ba93eb81a9d"
+    },
+    {
+      "path": "tests/Buk.Tests/SummaryProductionTests.fs",
+      "sha256": "dd0372f7da61f1ad6effe1ff762f5e000187cddc9731ee3da7fc582189e427bc"
+    },
+    {
+      "path": "tests/Buk.Tests/MirQueryFamilyTests.fs",
+      "sha256": "99f1625bda71ccf87baec1a43585a9ab63469562bfa7043ad706283f1fa69693"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
+      "sha256": "ba5610b88e508091f6d09c280ae6d572b039e70adea088576bc44d1414509dcd"
+    }
+  ],
+  "privateCapture": {
+    "path": ".buk/borrow-baseline-integration/i4b/capture-identity.ps1",
+    "sha256": "d48b064f52930ba0891e47eae6a4d64c198ef3b55a1dacca74ad01c2a707e241",
+    "meaning": "Existing identity capture adapted to I4b namespace; not executed, no runner/count parser/classifier"
+  },
+  "selection": {
+    "filter": "Category=BorrowBaselineMeasurement|FullyQualifiedName~SummaryProductionTests|FullyQualifiedName~an equal-contract body edit infers one component and a contract edit reaches its callers|FullyQualifiedName~BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile",
+    "summaryFacts": 28,
+    "summaryInlineRows": 12,
+    "summaryTotal": 40,
+    "otherMeasurementRows": 16,
+    "initialIntegratedMeasurementUnion": 56,
+    "changedMirFamily": 1,
+    "materialCurrentPinLedger": 1,
+    "expectedUnion": 58,
+    "actualTrxAuthoritative": true
+  },
+  "harness": {
+    "command": "pwsh ./tools/buk.ps1 harness-test",
+    "withoutWithCompiler": true,
+    "wrapperSelections": 5,
+    "actualN5CellProjections": 28,
+    "firstAttemptFailed": true,
+    "rerunRequired": true
+  },
+  "productionOwnersUnchangedFromMerge": [
+    "src/Buk.Mir/MirSummaryScheduler.fs",
+    "src/Buk.Mir/MirAdmission.fs",
+    "src/Buk.Mir/MirWork.fs",
+    "src/Buk.Compiler/CompilationDriver.fs",
+    "src/Buk.Semantics/Query.fs"
+  ],
+  "currentCatalogueChangedByI4b": false,
+  "route": "New current loaded IL in-process Service/CompilerSession; old selected CLI independently observed, no UserCompiler requested",
+  "request": "i4b-request.md",
+  "limitations": [
+    "No format/build/focus/harness/check executed during compiler-free I4b repair.",
+    "Both first I4 failures,19 copied committed raw artifacts,original source-only reports and all original member tuples remain immutable.",
+    "Exact58/new report seams and five wrapper/28 cell qualifications are still unexecuted; no expected count used as result.",
+    "Same MSR reviewer source/result recheck pending; all final post-PERF numeric/native/C11/review/S3/lane/Sprint2 obligations stay open."
+  ],
+  "failedGeneratedPacketRetention": "i4-packet-retention.json",
+  "portableFailedPacket": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/i4-first-results-generated-05af9f9a.json",
+    "sha256": "05af9f9ab57f4ca73329c10e2a8e6d27cc486efcc18e0a7bc29212241eb693a0",
+    "rawBlob": "d345f30c854b24372f963e7499ea9f135929ca76",
+    "oldTopLevelNormalizedBlob": "fc280d581fd9eb8838e529e68ca0a1c2c269801f",
+    "meaning": "Exact original generated packet copy; original top-level/history retained"
+  }
+}

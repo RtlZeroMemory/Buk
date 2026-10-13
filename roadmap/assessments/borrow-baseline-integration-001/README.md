@@ -89,3 +89,11 @@ reviewer's delta recheck, post-PERF qualification and every numeric freeze remai
 pending. The original [MSR report](evidence/i4/measurements-source-741c7733-consultation-original.md)
 and [counter supplement](evidence/i4/measurements-counter-provenance-741c7733-supplement-original.md)
 are retained verbatim as portable source-only evidence, not final review.
+
+[I4b](i4b-request.md) implements the authorized public ContainsKey/generic outer
+dictionary contract, string key annotation and exact report histogram map
+equality. Build, still-unexecuted58, the failed harness's actual5/28 owning
+fixtures and guarded check require new root GO. The [exact original generated
+I4 packet](evidence/i4/i4-first-results-generated-05af9f9a.json) supplies portable
+bytes; [provenance](i4-packet-retention.json) records the original top-level
+normalization without changing that path/history or any19 raw artifact.

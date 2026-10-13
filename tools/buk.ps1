@@ -1449,7 +1449,7 @@ function Invoke-Measure {
 
 # Runs the compile-time scaling measurement (tools/compile-scale.ps1) on the
 # verified build. Results go to -Output (default .buk/scale/<timestamp>).
-function Invoke-Scale([Collections.IDictionary] $CommandParameters) {
+function Invoke-Scale([Collections.Generic.IDictionary[string,object]] $CommandParameters) {
     Ensure-ReleaseBuild
     $identity = Get-CandidateIdentity
     $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
@@ -1458,8 +1458,8 @@ function Invoke-Scale([Collections.IDictionary] $CommandParameters) {
     $parameters = @{ Bukc = (Get-BukClientPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits; OrdinaryBuilds = $OrdinaryBuilds; ViaHost = $ViaHost }
     if ($PathologyStatements) { $parameters.PathologyStatements = $PathologyStatements }
     if ($PathologyGrowth) { $parameters.PathologyGrowth = $true }
-    if ($CommandParameters.Contains('LoanCounts')) { $parameters.LoanCounts = $LoanCounts }
-    if ($CommandParameters.Contains('SummaryMembers')) { $parameters.SummaryMembers = $SummaryMembers }
+    if ($CommandParameters.ContainsKey('LoanCounts')) { $parameters.LoanCounts = $LoanCounts }
+    if ($CommandParameters.ContainsKey('SummaryMembers')) { $parameters.SummaryMembers = $SummaryMembers }
     if ($BaselineCompiler) { $parameters.BaselineCompiler = [IO.Path]::GetFullPath($BaselineCompiler, $script:RepositoryRoot) }
     if ($Optimization) { $parameters.Optimization = $Optimization }
     $parameters.BaselineOptimization = $BaselineOptimization

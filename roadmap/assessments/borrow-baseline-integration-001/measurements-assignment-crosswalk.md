@@ -42,3 +42,13 @@ execution without a new SCC algorithm or weaker subset assertion.
 Its [original formatted-candidate delta](evidence/i4/measurements-source-eac47946-delta-consultation-original.md)
 is retained verbatim (SHA2561da66cff561220f04109b473fad07eaf7ccd14152192288b5ac89513e3f53fd8),
 still source-only with reported failures and pending repaired qualification.
+
+[I4b](i4b-request.md) corrects the actual dictionary membership failure with a
+typed generic outer parameter/public ContainsKey, the FS0072 string key and
+MSR4 exact whole stage-qualified report/product map equality. These are owning
+REPAIR deltas, not new algorithms or qualification. The still-unexecuted58 and
+failed wrapper/cell harness must actually pass under a new lease. Every original
+CM01–CM16 acceptance remains pending to its existing precise extent. The
+[exact generated first packet](evidence/i4/i4-first-results-generated-05af9f9a.json)
+preserves original bytes and tuple despite top-level newline normalization;
+[retention provenance](i4-packet-retention.json) leaves original path/history intact.

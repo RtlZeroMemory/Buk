@@ -375,7 +375,7 @@ entry = \"src/main.buk\"
         Assert.True(bodyCounts["summary-inference-passes"] < cleanCounts["summary-inference-passes"])
 
         let histogram =
-            Map.filter (fun name _ ->
+            Map.filter (fun (name: string) _ ->
                 name.StartsWith("summary-component-size-")
                 || name.StartsWith("summary-recursive-component-size-"))
 

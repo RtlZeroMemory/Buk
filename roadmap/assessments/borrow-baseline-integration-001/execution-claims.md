@@ -200,3 +200,19 @@ are exact portable source-only copies after RELEASE. Original hashes/scope and
 every old member run remain unchanged. Both failures and the same reviewer's
 MSR4 whole-histogram assertion must be repaired and actually qualified before
 closure. No failed attempt supplies current or final clearance.
+
+## I4b authored repairs: no new execution
+
+After failed I4 retention, root-authorized dictionary ContainsKey/type contract,
+F# key annotation and exact full stage-qualified histogram equality are
+implemented compiler-free. [I4b](i4b-request.md) requests the still-unexecuted58,
+the actual failed harness's five wrapper/28 cell cases and guarded check under
+a new root lease. No repair has executed or closed MSR1/MSR4. Original source
+reports, failed tuples and every final post-PERF acceptance remain unchanged.
+
+The generated first packet's original working bytes are retained in an
+[exact scoped copy](evidence/i4/i4-first-results-generated-05af9f9a.json), with
+[original-normalization provenance](i4-packet-retention.json). The original
+top-level path and committed history remain intact, and all19 raw artifacts
+remain exact. This supplies packet portability without inventing a new run,
+source/image proof, receipt or clearance.

@@ -678,11 +678,17 @@ type SummaryProductionTests() =
             |> List.filter (fun (name, _) ->
                 name.StartsWith("summary-component-size-")
                 || name.StartsWith("summary-recursive-component-size-"))
+            |> List.map (fun (name, amount) -> "instantiated-" + name, amount)
+            |> Map.ofList
+
+        let actualHistogram =
+            cold
+            |> Map.filter (fun name _ ->
+                name.StartsWith("instantiated-summary-component-size-")
+                || name.StartsWith("instantiated-summary-recursive-component-size-"))
 
         Assert.NotEmpty histogram
-
-        for name, amount in histogram do
-            Assert.Equal(amount, cold["instantiated-" + name])
+        Assert.Equal<Map<string, int64>>(histogram, actualHistogram)
 
         if shape = "summary-ring" then
             Assert.True(cold["instantiated-summary-recursive-component-size-2"] >= 1L)
