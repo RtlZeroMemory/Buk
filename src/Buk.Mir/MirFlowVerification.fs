@@ -16,7 +16,9 @@
 // its problem, with its witnesses, is the function's rejection whenever it reports one.
 namespace Buk.Mir
 
+open System
 open System.Collections.Generic
+open System.Runtime.ExceptionServices
 open Buk.Base
 open Buk.Semantics
 
@@ -3674,14 +3676,24 @@ module internal MirFlowVerification =
     /// (PERF-PARALLEL-001 T5.3): the R78 receipt must be current for the shared constant
     /// budget, every recorded crossing root replayed against the shared crossing facts
     /// in recorded order must answer as the task observed (that replay spends exactly
-    /// the serial queries; a ceiling it crosses is this function's serial crossing and
-    /// raises as its compute would), and a written catalog fork is never accepted. A
-    /// valid outcome's receipt then spends through the same budget owner, its charges
+    /// the serial queries), and a written catalog fork is never accepted. A valid
+    /// outcome's receipt then spends through the same budget owner, its charges
     /// replay through `work`, its constant failures append at this position and the
     /// shared request counters advance by its deltas. An invalid outcome is discarded:
     /// its charges are never replayed and its receipt never spent, so the caller's
     /// serial verification of the function is exact by construction (its crossing
     /// prefix is already the serial one, answered from the replayed memo).
+    ///
+    /// A crossing ceiling the replay crosses is this function's serial crossing, but
+    /// it must not fire here, before any of the function's charges have replayed, or
+    /// the failed request's terminal work would be smaller than the serial one
+    /// (REVMIR-r1 RM-1). The node and edge ceilings raise before the staged batch
+    /// commits, leaving the shared state untouched, so such a raise is a discard: the
+    /// serial verification re-queries from the replayed memo and raises at its own
+    /// query with its own prefix charges. The fixed-point work ceiling would raise
+    /// after its batch committed, leaving a partial memo the serial verification could
+    /// consume without raising; a probe query tells the two apart (a clean state
+    /// raises again, a committed batch answers) and only the latter re-raises here.
     let applySpeculation
         (work: MirWork)
         (context: MirFunctionVerificationFacts)
@@ -3697,19 +3709,36 @@ module internal MirFlowVerification =
             false
         else
             let mutable answered = true
+            let mutable ceiling: ExceptionDispatchInfo option = None
             let roots = Array.ofList speculation.CrossingRoots
             let mutable index = 0
 
-            while answered && index < roots.Length do
+            while answered && ceiling.IsNone && index < roots.Length do
                 let root, expected = roots[index]
-                answered <- MirFacts.queryCrossingFacts context.Crossing root = expected
+
+                try
+                    answered <- MirFacts.queryCrossingFacts context.Crossing root = expected
+                with :? InvalidOperationException as error when
+                    error.Message.StartsWith("BND001 crossing-fact", StringComparison.Ordinal) ->
+                    // The serial crossing of this function, reached by replay (RM-1 in
+                    // the doc comment above): discard when the shared state is clean,
+                    // re-raise when the raised batch already committed.
+                    try
+                        MirFacts.queryCrossingFacts context.Crossing root |> ignore
+                        ceiling <- Some(ExceptionDispatchInfo.Capture error)
+                    with :? InvalidOperationException as probe when
+                        probe.Message.StartsWith("BND001 crossing-fact", StringComparison.Ordinal) ->
+                        answered <- false
+
                 index <- index + 1
 
-            if not answered then
+            match ceiling with
+            | Some failure ->
+                failure.Throw()
                 false
-            elif not (Meta.tryReplayConstantWork substitution.ConstantBudget speculation.Receipt) then
-                false
-            else
+            | None when not answered -> false
+            | None when not (Meta.tryReplayConstantWork substitution.ConstantBudget speculation.Receipt) -> false
+            | None ->
                 work.Traces.Replay speculation.Charges
 
                 substitution.SubstitutionRequests <-
