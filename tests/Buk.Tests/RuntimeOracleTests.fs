@@ -6,6 +6,8 @@
 // Why and how:
 // Each request and fixture is isolated. Native fixtures consume the real emitted allocator;
 // they do not implement quarantine, and an observed clean run only establishes non-detection.
+// Boundary controls observe lexical retirement before function fallback and real logical
+// allocation counts before teardown; source-derived omission criteria are not mutant runs.
 namespace Buk.Tests
 
 open System
@@ -505,6 +507,143 @@ type RuntimeOracleTests() =
         )
 
         artifact, objects
+
+    // Fixture-only reporting makes the actual live/ended byte and root count observable.
+    // It does not allocate through, modify or replace any Buk storage owner.
+    let nativeByteReporter =
+        "__declspec(dllimport) void* GetStdHandle(unsigned int); __declspec(dllimport) int WriteFile(void*,const void*,unsigned int,unsigned int*,void*); static int report_byte(const char* label,unsigned int value) { if(value>255) return -2; char text[32]; unsigned int size=0; while(label[size]) { text[size]=label[size]; ++size; } const char hex[]=\"0123456789abcdef\"; text[size++]=hex[(value>>4)&15]; text[size++]=hex[value&15]; text[size++]='\\n'; unsigned int written=0; if(!WriteFile(GetStdHandle((unsigned int)-11),text,size,&written,0) || written!=size) return -3; return (int)value; }\n"
+
+    let sourceNativeResult mode case source native (artifact: BuildArtifact) objects =
+        let directory = Path.GetDirectoryName artifact.ObjectPath
+
+        let exit =
+            observe directory case mode "source" (source + native) artifact.CodegenIdentity objects artifact.ExecutablePath
+
+        use record = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
+        exit, record.RootElement.GetProperty("stdout").GetString(), record.RootElement.GetProperty("stderr").GetString()
+
+    let sharedCellLayout (raw: string) =
+        let require pattern =
+            let matched = Regex.Match(raw, pattern, RegexOptions.Multiline)
+            Assert.True(matched.Success, "Shared Cell fixture lacks its actual emitted layout: " + pattern)
+            matched
+
+        let control =
+            require @"^(?<control>%buk_shared_control_(?<id>[0-9]+)) = type \{ i64, i64, i64, i64, (?<cell>%buk_type_[0-9]+) \}$"
+
+        Assert.Equal("%buk_type_" + control.Groups["id"].Value, control.Groups["cell"].Value)
+
+        let cell =
+            require ("^" + Regex.Escape control.Groups["cell"].Value + @" = type \{ (?<array>%buk_type_[0-9]+) \}$")
+
+        let array =
+            require ("^" + Regex.Escape cell.Groups["array"].Value + @" = type \{ \[1 x i8\] \}$")
+
+        {| controlDefinition = control.Value
+           cellDefinition = cell.Value
+           byteArrayDefinition = array.Value
+           payloadOffset = 32
+           cellFieldOffset = 0
+           arrayFieldOffset = 0 |}
+
+    let lexicalBoundaryWitness boundary mode (artifact: BuildArtifact) =
+        let raw = artifact.RawLlvmText.Value |> Helpers.get
+        let layout = sharedCellLayout raw
+        let capture = raw.IndexOf("call i32 @oracle_lexical_capture(", StringComparison.Ordinal)
+        Assert.True(capture >= 0, "lexical fixture lacks its actual live-read call")
+        let beginning = raw.LastIndexOf("\ndefine ", capture, StringComparison.Ordinal) + 1
+        let ending = raw.IndexOf("\n}", capture, StringComparison.Ordinal)
+        Assert.True(beginning > 0 && ending > capture, "lexical calls lack an emitted enclosing activation")
+        let activation = raw.Substring(beginning, ending + 2 - beginning)
+        let live = activation.IndexOf("call i32 @oracle_lexical_live(", StringComparison.Ordinal)
+        let after = activation.IndexOf("call i32 @oracle_lexical_after(", StringComparison.Ordinal)
+        Assert.True(live >= 0 && after >= 0, "live and post-lexical reads must execute in the same enclosing activation")
+
+        let ends =
+            Regex.Matches(activation, @"call void @buk_oracle_region_end_v1\([^\r\n]+")
+            |> Seq.map (fun matched -> {| textOffset = matched.Index; instruction = matched.Value |})
+            |> Seq.toArray
+
+        if mode = "poison-quarantine-v1" then
+            // The runtime phase pair distinguishes lexical retirement from these terminal
+            // fallbacks. Text offsets are retained as text, not claimed as CFG dominance.
+            Assert.True(ends.Length >= 2, "inner and enclosing reservations need actual emitted retirement calls")
+            Assert.True(ends |> Array.exists (fun ended -> ended.textOffset > after), "post-lexical read must precede function-terminal retirement")
+            Assert.Contains("store ptr null, ptr %scratch_end_address", activation)
+        else
+            Assert.Empty ends
+
+        File.WriteAllText(
+            Path.Combine(Path.GetDirectoryName artifact.ObjectPath, "boundary-witness.json"),
+            JsonSerializer.Serialize(
+                {| boundary = boundary
+                   instrumentation = mode
+                   actualSharedCellLayout = layout
+                   emittedActivation = activation
+                   captureTextOffset = activation.IndexOf("call i32 @oracle_lexical_capture(", StringComparison.Ordinal)
+                   liveTextOffset = live
+                   afterTextOffset = after
+                   endInstructions = ends
+                   requiredRuntimeOrder = "live=2a before inner exit, ended=2a ordinary/ended=dd oracle before enclosing return"
+                   omissionCriterion = "proposed: deleting only the MirStorageDead oracle hook leaves the post-inner read live and fails ended=dd; premature retirement fails live=2a"
+                   omissionExecuted = false |},
+                JsonSerializerOptions(WriteIndented = true)
+            )
+        )
+
+    let logicalNative mode corruptRetired retainLeak =
+        sharedNativeHeader
+        + nativeByteReporter
+        + "struct SystemContext { void* heap; U outstanding; }; _Static_assert(offsetof(struct SystemContext,outstanding)==8 && sizeof(struct SystemContext)==16, \"actual emitted System context ABI\"); static struct SystemContext* observed_context; int oracle_logical_prepare(const void* value) { struct Control* captured=control(value); struct Table* table=(struct Table*)captured->provider; observed_context=(struct SystemContext*)captured->context; unsigned char* pending=((void* (*)(U,U,U))table->allocate)(captured->context,8,1); if(!pending) return 2; pending[0]=42;"
+        + (if corruptRetired then
+               " unsigned char* retired=((void* (*)(U,U,U))table->allocate)(captured->context,8,1); if(!retired) return 3; retired[0]=42; if(!((_Bool (*)(U,void*))table->reclaim)(captured->context,retired)) return 4;"
+               + (if mode = "poison-quarantine-v1" then " ((volatile unsigned char*)retired)[0]=7;" else "")
+           else
+               "")
+        + (if retainLeak then
+               ""
+           else
+               " if(!((_Bool (*)(U,void*))table->reclaim)(captured->context,pending)) return 5;")
+        + " return 42; } int oracle_logical_count(void) { if(!observed_context) return -4; U actual=observed_context->outstanding; if(actual>255) return -5; return report_byte(\"count=\",(unsigned int)actual); }\n"
+
+    let logicalSource (expectedCount: int) =
+        "@link(oracle_logical) module Main; export extern unsafe func oracle_logical_prepare(value: Ptr[C.Void]): i32; export extern unsafe func oracle_logical_count(): i32 [noalloc, no_panic, no_trap]; struct Cell { Bytes: [u8; 1]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[Cell].Create(Cell { Bytes: [42] }); let payload = owner.Get(); var status = 0; unsafe \"native fixture calls this real captured System provider, deliberately retains one allocation when requested and only observes its logical count\" { status = oracle_logical_prepare(payload.Bytes.AsSpan().AsPointer().Reinterpret[C.Void]()); } owner.Release(); var actual = 0; unsafe \"observe the genuine root provider count after ordinary Shared cleanup without changing it\" { actual = oracle_logical_count(); } if status != 42 { return 0; } if actual != "
+        + string expectedCount
+        + " { return 0; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+
+    let logicalCountWitness mode corruptRetired retainLeak (native: string) (artifact: BuildArtifact) =
+        let raw = artifact.RawLlvmText.Value |> Helpers.get
+        let layout = sharedCellLayout raw
+        Assert.Contains("%buk_system_allocator_context = type { ptr, i64 }", raw)
+        Assert.Contains("system_allocate_allocator_outstanding", raw)
+        Assert.Contains("system_reclaim_allocator_outstanding", raw)
+        Assert.Matches(@"storage_is_balanced[0-9]* = icmp eq i64 %system_outstanding[0-9]*, 0", raw)
+        Assert.Matches(@"br i1 %storage_is_balanced[0-9]*, label %storage_balanced, label %storage_leaked", raw)
+        Assert.Matches(@"(?m)^storage_leaked:[^\r\n]*\r?\n\s*call void @buk\.trap\(\)\s*unreachable", raw)
+
+        if mode = "poison-quarantine-v1" then
+            Assert.Matches(@"(?m)^storage_balanced:[^\r\n]*\r?\n\s*call void @buk_oracle_sweep_v1\(\)", raw)
+
+        let staleWrite = "((volatile unsigned char*)retired)[0]=7;"
+        Assert.Equal(corruptRetired && mode = "poison-quarantine-v1", native.Contains(staleWrite, StringComparison.Ordinal))
+
+        File.WriteAllText(
+            Path.Combine(Path.GetDirectoryName artifact.ObjectPath, "count-witness.json"),
+            JsonSerializer.Serialize(
+                {| instrumentation = mode
+                   expectedCountAfterSharedRelease = if retainLeak then 1 else 0
+                   corruptRetired = corruptRetired
+                   staleWriteIncluded = corruptRetired && mode = "poison-quarantine-v1"
+                   nativeSourceSha256 = digest (Encoding.UTF8.GetBytes native)
+                   ordinarySiblingNativeSourceSha256 = digest (Encoding.UTF8.GetBytes(logicalNative "none" corruptRetired retainLeak))
+                   actualSharedCellLayout = layout
+                   ownerLayout = "%buk_system_allocator_context = type { ptr, i64 }; actual captured Shared provider/context, four i64 header words and payload offset32"
+                   countRoute = "captured actual System allocate/reclaim -> ordinary Shared.Release -> native read of actual context.outstanding -> startup nonzero trap before sweep"
+                   omissionCriterion = "proposed: deleting logical increment or nonzero startup trap fails leak103; moving sweep before the count trap makes the oracle collision125+marker instead of103/no-marker"
+                   omissionExecuted = false |},
+                JsonSerializerOptions(WriteIndented = true)
+            )
+        )
 
     let observedScratch mode source =
         // LayoutPlan represents Shared as one address; Resource's sole field is at zero.
@@ -1208,6 +1347,42 @@ type RuntimeOracleTests() =
         for result in results do
             Assert.Equal(expected, result)
 
+    [<Theory; InlineData("fallthrough"); InlineData("break"); InlineData("continue")>]
+    member _.``inner scratch lexical retirement precedes the enclosing function exit``(boundary: string) =
+        if OperatingSystem.IsWindows() then
+            let inner exit =
+                "scratch 64 as inner { use owner = try Shared[Cell].Create(Cell { Bytes: [42] }, in: inner); let payload = owner.Get(); unsafe \"native fixture records this live payload; its saved raw address is observed only by the audited volatile boundary probe\" { before = oracle_lexical_capture(payload.Bytes.AsSpan().AsPointer().Reinterpret[C.Void]()); } owner.Release(); if before != 42 { return 0; } unsafe \"volatile live neighbor follows ordinary Shared cleanup and precedes the actual inner lexical exit\" { before = oracle_lexical_live(); } "
+                + exit
+                + " }"
+
+            let body =
+                match boundary with
+                | "fallthrough" -> inner ""
+                | "break" -> "while true { " + inner "break;" + " }"
+                | "continue" -> "var iteration = 0; while iteration < 1 { " + inner "iteration = iteration + 1; continue;" + " }"
+                | _ -> invalidArg (nameof boundary) "unknown lexical boundary fixture"
+
+            let source =
+                "@link(oracle_lexical) module Main; export extern unsafe func oracle_lexical_capture(value: Ptr[C.Void]): i32 [noalloc, no_panic, no_trap]; export extern unsafe func oracle_lexical_live(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func oracle_lexical_after(): i32 [noalloc, no_panic, no_trap]; struct Cell { Bytes: [u8; 1]; } func Run(): i32 fails AllocError { var before = 0; scratch 64 as outer { "
+                + body
+                + " if before != 42 { return 0; } unsafe \"volatile fixture read occurs after the inner lexical exit while this enclosing function and outer reservation remain alive\" { return oracle_lexical_after(); } } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+
+            let native =
+                nativeByteReporter
+                + "static volatile const unsigned char* captured; int oracle_lexical_capture(const void* value) { captured=(volatile const unsigned char*)value; if(!captured) return -4; return *captured; } int oracle_lexical_live(void) { if(!captured) return -5; return report_byte(\"live=\",*captured); } int oracle_lexical_after(void) { if(!captured) return -6; return report_byte(\"ended=\",*captured); }\n"
+
+            let results =
+                [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                      let artifact, objects = sourceWithNative mode "oracle_lexical" source native
+                      assertMode mode artifact
+                      lexicalBoundaryWitness boundary mode artifact
+                      yield mode, sourceNativeResult mode ("O12-lexical-" + boundary) source native artifact objects ]
+
+            for mode, (exit, stdout, stderr) in results do
+                Assert.Equal((if mode = "none" then 42 else 221), exit)
+                Assert.Equal((if mode = "none" then "live=2a\nended=2a\n" else "live=2a\nended=dd\n"), stdout.Replace("\r\n", "\n"))
+                Assert.False(NativeSupport.hasRuntimeOracleViolation stderr)
+
     [<Theory; InlineData(16, 42); InlineData(15, 101)>]
     member _.``oracle scratch preserves alignment padding and capacity admission``(capacity: int, expected: int) =
         let source =
@@ -1340,6 +1515,47 @@ type RuntimeOracleTests() =
 
         for result in results do
             Assert.Equal(42, result)
+
+    [<Fact>]
+    member _.``genuine nonzero System count traps in both runtime modes``() =
+        if OperatingSystem.IsWindows() then
+            let source = logicalSource 1
+
+            let results =
+                [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                      let native = logicalNative mode false true
+                      let artifact, objects = sourceWithNative mode "oracle_logical" source native
+                      assertMode mode artifact
+                      logicalCountWitness mode false true native artifact
+                      yield sourceNativeResult mode "O25-nonzero-count" source native artifact objects ]
+
+            for exit, stdout, stderr in results do
+                Assert.Equal(103, exit)
+                Assert.Equal("count=01\n", stdout.Replace("\r\n", "\n"))
+                Assert.False(NativeSupport.hasRuntimeOracleViolation stderr)
+
+    [<Theory; InlineData(true); InlineData(false)>]
+    member _.``logical leak wins over a real canary collision with a balanced sibling``(retainLeak: bool) =
+        if OperatingSystem.IsWindows() then
+            let source = logicalSource (if retainLeak then 1 else 0)
+            let modes = if retainLeak then [ "none"; "poison-quarantine-v1" ] else [ "poison-quarantine-v1" ]
+
+            let results =
+                [ for mode in modes do
+                      let native = logicalNative mode true retainLeak
+                      let artifact, objects = sourceWithNative mode "oracle_logical" source native
+                      assertMode mode artifact
+                      logicalCountWitness mode true retainLeak native artifact
+                      yield sourceNativeResult mode (if retainLeak then "O25-leak-collision" else "O25-balanced-collision") source native artifact objects ]
+
+            for exit, stdout, stderr in results do
+                Assert.Equal((if retainLeak then "count=01\n" else "count=00\n"), stdout.Replace("\r\n", "\n"))
+
+                if retainLeak then
+                    Assert.Equal(103, exit)
+                    Assert.False(NativeSupport.hasRuntimeOracleViolation stderr)
+                else
+                    assertViolation (exit, stderr)
 
     [<Fact>]
     member _.``Shared Weak and executable closure cleanup retain logical balance``() =
