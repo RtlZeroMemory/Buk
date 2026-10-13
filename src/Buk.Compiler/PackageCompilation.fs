@@ -1248,6 +1248,13 @@ module internal PackageCompilation =
             )
             |> CompilerFailure.ofQueryResult
 
+        // Key derivation, the outer LibraryCompilation predicates and every nested
+        // memo obtain read the held native scope, so one library compile holds it
+        // for its whole demand; callers already holding a scope lend theirs. The
+        // semantic LibraryImports load stays outside it (R80).
+        let compile snapshot =
+            CompilerBuildIdentity.withNativeImages work.NativeImages (fun _ -> compile snapshot)
+
         compiled, load, compile
 
     /// Prepares a package's dependency imports through the build's own route: its dependency

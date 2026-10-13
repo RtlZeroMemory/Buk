@@ -952,7 +952,10 @@ type NativeImageTests() =
             let artifact, work = build memo "store-b"
             printfn "SITES-%s:%s" mode (String.concat "," sites)
             Assert.Equal(expect 1 0, poisoned ())
-            Assert.Equal(expect 0L 2L, NativeImageTests.ConsumerEmissions work)
+            // The latch at the library's publish-served gate poisons the one
+            // held scope for the rest of this build, so the root's reuse is
+            // refused too and it re-emits once; nothing reaches store-b.
+            Assert.Equal(expect 1L 2L, NativeImageTests.ConsumerEmissions work)
             Assert.Equal(oracle.Hash, hashOf artifact)
             Assert.Equal(0, NativeImageTests.ConsumerEntries(root, "store-b"))
             // Unpoisoned, the same memo hit fills a third store completely.
@@ -962,11 +965,17 @@ type NativeImageTests() =
             Assert.Equal(oracle.Entries, NativeImageTests.ConsumerEntries(root, "store-c"))
             NativeImageTests.ConsumerRun42 artifact.ExecutablePath
         | "warm-link-lookup" ->
+            // Force the oracle outside the link count: the counted links are
+            // the cold population link and the poisoned warm relink.
+            let _ = oracle.Value
+
             let links =
                 countLinks (fun () -> warm false ("link-lookup", 1) false 0L oracle.Value.Entries 2 ignore |> ignore)
 
             Assert.Equal(expect 2 0, links)
         | "warm-link-current" ->
+            let _ = oracle.Value
+
             let links =
                 countLinks (fun () -> warm false ("link-current", 1) false 0L oracle.Value.Entries 2 ignore |> ignore)
 
@@ -1084,7 +1093,12 @@ type NativeImageTests() =
                 else
                     runCase "case" None poison
 
-            Assert.Equal(2L, case.Emissions)
+            // A publish-predicate latch lands after the memo already retained
+            // the artifact under its own then-current checks, so the second
+            // demand serves it (one emission total); a current-predicate
+            // latch refuses the serve itself and emits again. Either way the
+            // outer physical query never hits.
+            Assert.Equal(expect (if onFirst then 1L else 2L) 2L, case.Emissions)
             Assert.False case.Hits
             Assert.True case.BindHit
 
@@ -1097,7 +1111,7 @@ type NativeImageTests() =
             Assert.Equal<byte>(case.BundleFirst, case.Bundle)
             Assert.Equal<ContentHash list>(oracle.Images, case.Images)
             Assert.Equal<ContentHash list>(case.ImagesFirst, case.Images)
-            Assert.Equal(expect 0 0, case.MemoCount)
+            Assert.Equal(expect 1 0, case.MemoCount)
         | "driver-publish"
         | "driver-current"
         | "executable-publish"
@@ -1148,7 +1162,13 @@ type NativeImageTests() =
             Assert.Equal(oracleFirst.Work, oracleSecond.Work)
 
             if qualified then
-                Assert.Contains(CacheDisposition.Hit, oracleSecond.Executable)
+                // The ExecutableCompilation query is a per-request Demand
+                // query: its records are swept with the request, so gated
+                // reuse is evidenced by the recorded gate sites and the zero
+                // emission count above, not by a retained query Hit.
+                Assert.Contains("memo-store-serve", oracleSecond.Sites)
+                Assert.Contains("executable-publish", oracleSecond.Sites)
+                Assert.Contains("link-current", oracleSecond.Sites)
 
             let firstPoison, secondPoison =
                 match mode with
@@ -1185,15 +1205,21 @@ type NativeImageTests() =
                 Assert.DoesNotContain(CacheDisposition.Hit, second.Emit)
             | "executable-publish" ->
                 Assert.Equal(expect 1 0, first.Poisoned)
-                Assert.Equal(expect 0L 2L, second.Emissions)
-                Assert.DoesNotContain(CacheDisposition.Hit, second.Executable)
+                // The publish latch precedes the memo-retain check, so the
+                // root was never published: the second build serves the
+                // library and re-emits only the root.
+                Assert.Equal(expect 1L 2L, second.Emissions)
 
                 if qualified then
-                    Assert.Contains(CacheDisposition.Hit, second.Emit)
+                    Assert.Contains("executable-publish", first.Sites)
+
+                Assert.DoesNotContain(CacheDisposition.Hit, second.Emit)
             | _ ->
                 Assert.Equal(expect 1 0, second.Poisoned)
                 Assert.Equal(expect 0L 2L, second.Emissions)
-                Assert.DoesNotContain(CacheDisposition.Hit, second.Executable)
+
+                if qualified then
+                    Assert.Contains("executable-current", second.Sites)
         | _ -> failwith "unknown query mode"
 
         printfn "NATIVE-IMAGE-PROBE:%s" (NativeImageTests.Emit().Objects |> NativeObjects.identity |> ContentHash.value)
