@@ -676,3 +676,37 @@ Check03 also fully passed, released2026-10-13T07:15:33.8939397+04:00. A final
 architecture wording correction names the existing package-v5 store directory
 and ordered serial partition plan honestly; per-partition parallelism/pooling
 remain open. Record-only check04 qualifies that inert correction before push.
+
+## Muse PARTS-g3 native authority qualification (R79 complete)
+
+Worktree `F:/Buk-worktrees/perf-parallel-001-muse-parts`, branch
+`slice/perf-parallel-001-muse-parts`. READY PARTS-AUTH commit
+`cc8d0aab3384b0bfbf9c8bd6feeab11d9711a371`, tree
+`fcb66a91c4b98ca83dcb8958ea981ae803c36cbf`, removes only the R75 refusal in
+`CompilerBuildIdentity.withNativeImages` (authority is now exactly the observed
+identity). Single frozen private-store/key candidate: 272/272 passed, TRX
+`00f1af8973c44c2bb9ba4c6e583d5e2c` (sha256 `96d31780…`): NativeImageTests 73
+(original14 startup, hostile21, consumer24 incl. new `cold-retain`,
+query6, session4, after-wait2, concurrent linearizability1, library-query1),
+LibraryCompilationMemoTests 10, LibraryArtifactCacheTests 57 — REV77-02's exact
+16 retention rows green — NativePartitionTests 25, QueryTests 101,
+WorkerEmissionTests 4, WorkerBudgetArchitectureTests 2. Fresh private grants
+(1 pass, 20 packages) and strict Production numeric on the same frozen tree:
+39 sources, 0 violations, mirWork 5344379, distinctMirWork 1019595
+(`.buk/parts-g3/r79-numeric.json` sha256 `1906b446…`); `check` PASS.
+
+Repair path (all guarded, each failed candidate restored before checkpoint):
+candidates `44d9afb9` 262/272, `3425f018` 268/272, `696b2d28` 271/272,
+`4d723436` 271/272. One production owner bug: `libraryCompiler` now holds the
+native scope for the whole library compile (key derivation and outer
+predicates previously read an unheld scope on the consumerImports route,
+missing the memo and clobbering the single wire receipt). Inherited g2 diff
+audited: session unqualified-native emit converts a requested cancellation to
+CompilationCancelled (Query owner parity). Remaining dispositions are traced
+qualified-mode oracle corrections in the new consumer/query probes (Demand
+query records sweep at completion; publish latches land after memo/Emit
+retention under then-current checks; completion sweep recomputes Bind
+fail-closed with identical charged work; cross-request executable serve is
+gated by memo-replay). OPEN honestly: genuine non-success
+`ResolveDelayLoadsFromDll` status and unavailable-delay-API branches remain
+unexecuted (R81); no status was faked. T5.5 follows.
