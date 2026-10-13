@@ -2579,18 +2579,10 @@ export func Snapshot[T](ignored: T): i32
                     |> ProjectionFixture.get
                     |> LinkPlan.value
 
-                let start =
-                    ProcessStartInfo(
-                        plan.LinkerPath,
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
-                    )
-
+                let start = ProcessStartInfo(plan.LinkerPath)
                 plan.Arguments |> List.iter start.ArgumentList.Add
-                use link = Process.Start start
-                link.WaitForExit()
-                Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+                let link = ChildProcess.run (BuildRequest.ofProcess ()) start
+                Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
 
                 use run = Process.Start(ProcessStartInfo(executablePath, UseShellExecute = false))
                 run.WaitForExit()
@@ -2609,17 +2601,9 @@ export func Snapshot[T](ignored: T): i32
                     |> ProjectionFixture.get
                     |> LinkPlan.value
 
-                let start =
-                    ProcessStartInfo(
-                        plan.LinkerPath,
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
-                    )
-
+                let start = ProcessStartInfo(plan.LinkerPath)
                 plan.Arguments |> List.iter start.ArgumentList.Add
-                use link = Process.Start start
-                link.WaitForExit()
+                let link = ChildProcess.run (BuildRequest.ofProcess ()) start
                 Assert.NotEqual(0, link.ExitCode)
 
             let staleAnchor = "__buk_async_abi_" + String.replicate 64 "f"
@@ -2976,20 +2960,10 @@ export func Snapshot[T](ignored: T): i32
                         |> ProjectionFixture.get
                         |> LinkPlan.value
 
-                    let linkStart =
-                        ProcessStartInfo(
-                            plan.LinkerPath,
-                            UseShellExecute = false,
-                            RedirectStandardOutput = true,
-                            RedirectStandardError = true
-                        )
-
+                    let linkStart = ProcessStartInfo(plan.LinkerPath)
                     plan.Arguments |> List.iter linkStart.ArgumentList.Add
-                    use link = Process.Start linkStart
-                    let output = link.StandardOutput.ReadToEnd()
-                    let error = link.StandardError.ReadToEnd()
-                    link.WaitForExit()
-                    Assert.True(link.ExitCode = 0, output + error)
+                    let link = ChildProcess.run (BuildRequest.ofProcess ()) linkStart
+                    Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
                     executable
 
                 Assert.Equal(42, Helpers.run executable)
