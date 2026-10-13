@@ -92,7 +92,7 @@ root-only observations while their private output contained a dependency object.
 These authentic historical records remain incomplete and unchanged. Their current
 directory contents cannot retroactively establish execution order or stability.
 
-The queued L8 repair uses an internal NativeBuild observation scope at the single
+The L8 repair uses an internal NativeBuild observation scope at the single
 canonical plan/linker-start owner. One request claims the explicit output root and
 captures its observer once. Only immutable snapshots leave the owner; callbacks
 never receive a mutable ProcessStartInfo, plan or objects. The scope restores on
@@ -111,3 +111,20 @@ executable, compiler/test/driver/tool identities before and after each native ru
 Both mode outcomes finish before outcome assertions. The separate H08 lease uses
 the same observation route and retains paired normal rejection diagnostics without
 claiming an executable or native guard reach for rejected source.
+
+The first L8 attempt is retained on its executed source/image tuple. Internal F#
+record serialization produced empty objects, so those portable snapshots are
+incomplete. Its scope fact proved actual linker completion in memory, while no
+native program executed. L8b changes only the test producer to explicitly project
+all fourteen observation fields, four object fields and six native-input fields;
+its portable schema/readback assertions cover the affected sibling paths. Earlier
+empty records are never reconstructed, substituted or retagged.
+
+The c1 observer reads the actual returned List live pointer. The pre-run witness
+binds its emitted Resource, State and Shared control types, List backing/cursor/
+count and span/FFI pointer chain to source/native/LLVM hashes. Native declarations
+must match these materialized owner facts; the original escaped-claim recipe and
+cleanup timing are preserved. O09/O11 bind the existing Shared Cell Get view
+before borrowing its byte-array field through AsSpan. O11 calls the actual
+captured System resize/reclaim without making false restricted-effect claims.
+No HIR admission or storage owner changes.
