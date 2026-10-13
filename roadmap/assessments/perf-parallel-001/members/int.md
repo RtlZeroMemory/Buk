@@ -21,14 +21,14 @@ from pending combined-tree obligations.
 | S3 tail pricing | Authentic original and current TRX composition, complete class/row census and setup costs | original55 tail rows preserved;30 incremental/22 body-reuse rows; current API/native/corpus summaries present |
 | S3 test partitioning | Independent groups in separate default classes, same owning helpers/all old assertions; retain both50k sequences | open under S5-R12/R64 |
 | S3 discovery and concurrency | Disjoint complete discovered row/group coverage; actual TRX interval overlap; same runner/framework/profile | open after partitioning |
-| Console snapshot | S5-R64 BuildRequest process snapshot; actual host parent; no phase reads/key inputs; safe hidden default on unavailable API | open; approved owner and field, no implementation yet |
-| Console execution proof | Capturedtrue/false; actual redirected/associated/detached/host/child behavior; no popup; exact streams/environment/error/cancellation/native neighbors | open with console repair |
+| Console snapshot | S5-R64 BuildRequest process snapshot; actual host parent; no phase reads/key inputs; safe hidden default on unavailable API | done at the three existing owners; CONSOLE-CHILD-PROCESS1; focused (23) and owning/neighbor (646) proof passed |
+| Console execution proof | Captured true/false; actual redirected/associated/detached/host/child behavior; no popup; exact streams/environment/error/cancellation/native neighbors | done: actual Windows observations, host snapshot/guard tests, 646 neighbors, fresh grants and strict numeric exact; checkpoint check (33 gates) passed |
 | Full diagnostics | Final combined tree versus sprint base, exact complete diagnostics and attributed decided deltas only | open |
 | T5.6 owner documents | Incremental compilation, LLVM backend, query engine, architecture and architecture ledger reflect actual supported end state | open after source settlement |
 | Sprint report and decisions | Integration record, README/gate table, every member matrix, coordinator decisions, approved decision-log rows and ledgers | first merge record current; final consolidation open |
 | Priced remainders | Evidence-backed REPAIR/NEW disposition and follow-up slice for each short carry; no wrong-code deferral | dependency on member outcomes and coordinator rulings |
 | Roadmap/current context | Actual delivered scope, landed-through PR78 wording only at final owner-merge candidate | open |
-| Final INT checkpoint | `check`, branch push, current identity and READY on settled complete tree | first-merge check passed; record commit/push follows final frozen-record check; final READY open |
+| Final INT checkpoint | `check`, branch push, current identity and READY on settled complete tree | first BUDGET checkpoint pushed at43a3a867; complete console check passed, clean push/rotation follows final frozen-record recheck; whole INT READY open |
 | One full pre-check | Only PRECHECK GO; exact shadow-assert `test -Affected -AllowFullSuite` through heavy wrapper, uncapped/no extra inner environment | not authorized; not run |
 | Final review support | Fix only assigned findings with owning regression/focused checks; exact frozen identity and records | open; coordinator owns final reviewers |
 | S3 and GT5 | Coordinator grants/validate outside wrapper on idle candidate; authentic receipt and quiet N5 gate | coordinator-owned; not run |

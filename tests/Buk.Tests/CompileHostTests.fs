@@ -757,6 +757,57 @@ type CompileHostTests() =
         | Some(code, _, _) -> Assert.Equal(0, code)
         | None -> failwith "the host kept running above its heap ceiling"
 
+    [<Theory; InlineData(false); InlineData(true)>]
+    member _.``the host preserves its serving parent console snapshot over client inputs``(parentHasConsole: bool) =
+        let pipe = "buk-test-" + Guid.NewGuid().ToString("N")
+        let cwd = Path.GetFullPath(Helpers.testArtifactRoot "host-parent-console")
+        use error = new StringWriter()
+
+        let host =
+            { BuildRequest.ofProcess () with
+                ParentHasConsole = parentHasConsole
+                Error = error }
+
+        let options =
+            { Pipe = pipe
+              IdleTimeout = TimeSpan.FromMinutes 1.0
+              HeapCeilingBytes = 1L }
+
+        let execute (request: BuildRequest) =
+            Assert.Equal(parentHasConsole, request.ParentHasConsole)
+
+            let start =
+                ProcessStartInfo(if OperatingSystem.IsWindows() then "cmd.exe" else "/bin/sh")
+
+            ChildProcess.prepare request start
+            Assert.Equal(not parentHasConsole, start.CreateNoWindow)
+
+            request.Output.Write(
+                if request.ParentHasConsole then
+                    "associated"
+                else
+                    "detached"
+            )
+
+            Ok 0
+
+        let served = Task.Run(fun () -> CompileHost.serve host options execute)
+
+        let client =
+            HostClient.sendFrame
+                pipe
+                (CompileHostProtocol.requestFrame
+                    [ "probe" ]
+                    cwd
+                    [ "ParentHasConsole", (not parentHasConsole).ToString()
+                      "PATH", Environment.GetEnvironmentVariable "PATH" ])
+
+        Assert.Equal(Some 0, client.Exit)
+        Assert.Equal((if parentHasConsole then "associated" else "detached"), client.Stdout)
+        Assert.Equal("", client.Stderr)
+        Assert.True(served.Wait(TimeSpan.FromSeconds 30.0), "the one-request host did not stop")
+        Assert.Equal(0, served.Result)
+
     [<Fact>]
     member _.``an unhandled exception ends its connection without an exit frame and leaves the host``() =
         let pipe = "buk-test-" + Guid.NewGuid().ToString("N")

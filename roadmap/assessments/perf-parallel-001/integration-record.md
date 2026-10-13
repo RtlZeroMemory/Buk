@@ -89,6 +89,72 @@ owning helpers, retaining every assertion and proving discovery and actual TRX
 overlap. No timing gain or S3 wall result is inferred from these historical prices
 or the focused integration selections.
 
-S5-R64 also assigns INT the request-boundary `ParentHasConsole` snapshot and
-ChildProcess launch repair. Both integration-only repairs are pending; no console
-behavior change or test partitioning is claimed by the first merge.
+S5-R64 assigns INT the request-boundary `ParentHasConsole` snapshot and
+ChildProcess launch repair. The first merge itself contains neither integration-only
+repair. S3 partitioning remains pending.
+
+## Console transport checkpoint (13 October 2026)
+
+CONSOLE-CHILD-PROCESS1 is implemented at the existing owners: BuildRequest captures
+Windows console association once (non-Windows and missing DLL/entry point default
+to false), CompileHost carries the serving parent's snapshot, and ChildProcess
+uses its inverse for CreateNoWindow. Streams/environment/error/cancellation remain
+with the same launcher. No client flag, phase process read, product key input,
+new production owner or language primitive is added.
+
+The genuine failing-before regression is TRX `029f595553da46e79728cfa127b9352c`:
+the detached row passed and the captured-associated row failed because the original
+launcher still forced CreateNoWindow=true. The completed current focus is
+**23/23**, zero skips, TRX `7725551f116f41b1beec19b70f636f1f`, with a clean
+test rebuild. It exercises both flags, unchanged redirected streams/working
+directory/environment/closed stdin, unavailable API guards, unrelated exception
+propagation and both host snapshot values against conflicting client input.
+
+Three actual Windows process observations additionally cover an associated hidden
+console parent with redirected output, a detached parent, and detachment after
+capture. The isolated observer invokes the same compiled BuildRequest/ChildProcess
+owners and obtains exact internal result properties without widening production
+visibility. A hidden console shell establishes genuine association; every child
+stays hidden or inherits that hidden console, drains both pipes and sees empty
+stdin. The late-detachment row pins the unchanged request snapshot and launch
+flag, current changed parent association and no popup; it does not assume an
+unpromised child association after external parent detachment. Raw observations
+are retained under `.buk/test-artifacts/console-observation-*/observed.json`.
+
+Failed formatter/parser attempts and invalid fixture runs remain preserved:
+native apphost passed to a managed loader (`16e08a62`), inaccessible internal
+record properties (`bc8bb1bd`), and requested-associated PowerShell that was
+actually detached (`94176165`, 21/23). These are not passing Windows evidence.
+The hidden-shell fixture fixes the precondition without changing the console
+producer/launch policy or weakening their controlling assertions.
+
+Current qualification on this settled console source completed:
+
+- Fresh private grants prepared 20 libraries in one pass. Strict Production numeric
+  policy passed all 40 target qualifications with zero violations and exact
+  mirWork **5,344,379**, distinct **1,019,595**. Report
+  `.buk/int-g1/console-private/production-strict.json`, SHA256
+  `f94ae3fbd3c36c7206ecd195c545e0a77641776ff627a85a5c545c60b6ad7793`.
+- Current owning/neighbor selection passed **646/646**, no skips. It includes
+  `Slice=workers|Slice=query|Slice=architecture|FullyQualifiedName~FactProducerGate|Slice=cli`
+  and NativeExecution, NativeIo and NativeWriteFailure classes. Actual class census
+  includes RequestInput (21), CompileHost (20), CompilerCli (129), NativeExecution
+  (43), NativeIo (10), NativeWriteFailure (23), Query (92), WorkerBudget (37),
+  WorkerFlightResolution (40), configuration (6), emission (4), recorder (2) and
+  FactProducer (28). TRX `b924693f02d44b3e96a430041c7e0f0b`; accepted log and
+  complete class summary are `console-neighbors.log` and
+  `console-neighbors-summary.json` under `.buk/int-g1/`. Explicit jobs used heavy
+  Slots1 with the processor cap removed. All tracked files stayed frozen until
+  harness acceptance and wrapper completion.
+- The completed checkpoint `check` passed truth, format, build reuse, architecture
+  and its **33/33** executed gates, ten tracked locks, scalars and diff-check.
+  TRX `7bcfb326ff4b4a8680cba13f41d1311f`, log `console-check-final.log`.
+  The final frozen-record recheck and source/test/assembly identities are retained
+  separately in the console handoff manifest.
+
+This is console owning/neighbor qualification, including native error, cleanup,
+handle and host cancellation/recovery coverage. The earlier whole native/corpus
+qualification stays explicitly versioned to the first BUDGET merge; it is not
+claimed as a rerun on console source. No full suite, S3, golden recapture, timing
+gain or S3 class split has run. The coordinator directs writer rotation at this
+complete console checkpoint, before the larger S3 mechanism.
