@@ -429,8 +429,10 @@ but have no same-function observation after lexical end and before terminal
 fallback. The balanced startup fact is allocation-free and text-only for the
 nonzero outstanding-count branch; it provides no actual logical-leak precedence
 claim. The coordinated existing-owner repair brief authorizes minimal source/native
-controls; their coherent construction is unexecuted and awaits a separate host
-lease, then the same independent reviewer's delta recheck. Mandatory region final acceptance and
+controls. Boundaries-001 passed five rows with nine genuine native observations;
+continue stopped at source SEM329, with no native execution or check clearance.
+The scoped-view exact1 repair awaits a separate host lease/check, then the same
+independent reviewer's delta recheck. Mandatory region final acceptance and
 INT/measurements/SOLVER/PR78 dependencies remain explicit in the full
 O01–O25/R1–R13 matrix.
 

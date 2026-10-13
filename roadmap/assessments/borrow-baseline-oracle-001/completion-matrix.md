@@ -83,7 +83,7 @@ their named boundaries below.
 | Preparation ID | Disposition | Owning evidence / remaining acceptance |
 | --- | --- | --- |
 | R1 | IMPLEMENTED | LlvmStorage native allocation/retire/moving-resize owner; L2/L5 owner controls passed. L8-002 completed null-resize and native identities; L8c affected metadata replay passed with actual paired outcomes and complete ordered objects. Final qualification remains dependent. |
-| R2 | IMPLEMENTED | LlvmValues/Functions/Terminators actual Scratch entry/end hooks; L2 final-exit/boundary controls and L8-002 complete ordered identity replay passed. Historical incomplete pins remain explicit. OSR1's lexical-hook isolation evidence repair is constructed but unexecuted; focused proof and independent delta review remain. |
+| R2 | IMPLEMENTED | LlvmValues/Functions/Terminators actual Scratch entry/end hooks; earlier final-exit/ordered-pin proof stays historical. OSR1's Boundaries-001 fallthrough/break isolation passed; continue stopped at source SEM329. Ordinary scoped-view exact1 repair/check and independent delta review remain mandatory. |
 | R3 | QUESTION | O18/O19 exact emitted parent/child mechanism; Arena unavailable and final review acceptance pending. |
 | R4 | IMPLEMENTED | BuildRequest/Abi single policy with driver/memo/executable identity and native anchors. |
 | R5 | IMPLEMENTED | Three required positive controls executed on their authentic distinct tuples: raw free/read42/221 with original-owner object supplement, c1 escaped42/125+marker with L8-003/L8c connected LLVM/layout proof, H08-window-002 distinct-image42/221 plus exact normal image/source restoration and two-mode SEM202. Final qualification remains dependent. |
