@@ -46,10 +46,22 @@ false-rejection, 0 wrong-code); DenseParity seeds 17 solver fields empty
 3. **Gate hardening**: `borrow-matrix.ps1` refuses `wrong-code` and
    `internal-error` known-failure marks outright (tooling enforces the
    qualification policy). Owner: `tools/borrow-matrix.ps1` + tool tests.
-4. **DenseParity field coverage**: seeded inputs populate all solver fields
-   (affine, disjoint, same-authority, carriers, crossing, suspension,
-   backing/region/mark), goldens re-captured under a recorded delta.
+4. **DenseParity field coverage**: seeded inputs populate every *live*
+   solver field (affine, disjoint loans, same-authority, carriers,
+   crossing, suspension, all access kinds incl. WriteThrough/Invalidate/
+   Move, SyntheticPoints); the production-dead fields are seeded only if
+   FN4 ratifies Wire (seeding precedes no decision). Goldens re-captured
+   under a recorded delta. A permanent sensitivity test accompanies it:
+   the same input solved with one field emptied must change the golden —
+   a field that cannot change a golden is reported, not demonstrated once.
    Owner: `tests/Buk.Tests/DenseParityTests.fs`.
+4b. **Memory-error execution oracle** (closes C27's invisible-early-free
+   gap before Sprint 2): executed corpus/matrix programs run under the
+   runtime storage-balance trap (`LlvmStartup.fs` `storage_leaked`) plus a
+   poisoning debug allocator or sanitizer lane the Sprint selects and
+   justifies; the H-08 early-free shape is a negative control that the
+   oracle must catch (it passes exit-42 today). Acceptance fails if no
+   oracle catches the control. Owners: corpus harness + `tools/` lane.
 5. **Benchmark families**: sanctioned runs (`scale` pathology +
    chained-generic sizes) recording time, memory and solver work per family
    (loan count, chained generics, large functions, summary SCCs); attribute
@@ -81,11 +93,17 @@ delta); deterministic regeneration; no census row without a pinned case.
 
 - Census ledger test fails on a deliberately stale row (negative test).
 - A `known-failure: wrong-code` mark is refused by tooling (negative test).
-- DenseParity: mutating only a previously-empty field's handling changes a
-  golden (demonstrated during development, recorded).
+- DenseParity sensitivity test (item 4) is green and goes red if a seeded
+  field is unseeded.
+- The H-08 negative control is caught by the item-4b oracle (fails before,
+  by construction, and is recorded).
 - Benchmark report names command, tree, median and spread per family; the
-  92s claim is attributed, refuted, or carried as unresolved with data.
-- C05/C20 experiments end in a classification, not an opinion.
+  92s claim is attributed or refuted — if neither is possible on the new
+  baseline, this Sprint is **incomplete** and Sprint 1's budget item does
+  not start (the rest of Sprint 1 may).
+- C05/C20 experiments end in one of the pre-stated classifications in
+  BORROW-SOLVER-HARDEN-001 item 2 / BORROW-EXITS-CLAIMS-001 item 3; any
+  other outcome is a failed experiment, recorded as such.
 
 ## Tests
 
@@ -111,12 +129,22 @@ benchmark command.
 ## Failure / split criteria
 
 If a census row's safety argument fails review, the row leaves the census
-(it is not a false rejection) — the Sprint continues. If the 92s cannot be
-reproduced or attributed, record that plainly; do not invent a cause.
+(it is not a false rejection) — and the *shrinkage count* is a headline
+number every later census delta is reported beside (see plan gate 2). If
+the 92s cannot be reproduced or attributed, the Sprint is incomplete as
+above; do not invent a cause.
 
-## Std use / Adoption list / Flagship use
+## Std use
 
 None; dogfood (`bsum`, Rift) are benchmark subjects, unchanged.
+
+## Adoption list
+
+None, beyond anything named under Std use above.
+
+## Flagship use
+
+None, beyond anything named under Std use above.
 
 ## Documents and ledgers to update
 

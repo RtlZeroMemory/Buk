@@ -8,7 +8,7 @@
 | Unblocks | writes through `MutView` and `MutableSpan` elements; `Std.IO.Buffered` span compaction; BYTES-001 |
 | Decisions | MS1 (umbrella, drop rule and round cap), MS3, BM1, SX1, W4, OD2, OD2a (B) with OD2b, MS-VW1, SE1, P1, DG1, OG1 |
 | Profile | stdlib-core |
-| Status | implemented candidate on PR65; tier-C reviews and authentic stdlib-core S3 publication pending |
+| Status | landed (code on origin/main via PR66; final authentic S3 receipt for the corrected candidate still pending — truth remainder owned by BORROW-FINAL-QUALIFICATION-001) |
 
 Current reconciliation: [7 October 2026 member manifest](../assessments/memory-safety-003/manifest.md). Historical tables below retain their dated results; the manifest records the executed candidate outcomes and exact scope.
 

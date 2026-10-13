@@ -38,17 +38,24 @@ absent point and O(K·P) diagnostic tails.
    `DuplicateLoan` data. Completion: raw regressions for duplicate+access
    and duplicate-across-loans/reservations beside
    `BorrowRelationTests.fs:4333`.
-2. **Write-through authority liveness** (`Relations.fs:1160-1170`): add the
-   `live[authority].Contains access.Point` conjunct (reservations read from
-   `live`), or prove the producer obligation and pin it — the Sprint lands
-   the solver conjunct unless the Sprint-0 experiment proves it changes a
-   production verdict, in which case it returns to the owner with that
-   program. Completion: raw dead-alias regression rejected; corpus parity.
+2. **Write-through authority liveness** (`Relations.fs:1160-1170`), sequenced
+   by the Sprint-0 experiment's pre-stated outcome: (a) producible in
+   production → this becomes a soundness fix and splits out first;
+   (b) unproducible → land the conjunct reading the **active** set for
+   reservation authorities (`active[authority].Contains access.Point`; a
+   merely-reserved authority never authorizes a write — two-phase Change
+   admits writes only from activation, `borrowing.md:57-64`) and `live` for
+   ordinary loans, *or* pin the producer obligation with a regression — the
+   Sprint-0 record chooses and says why; (c) still unresolved → this item
+   does not land (research only). Completion: raw dead-alias and
+   reserved-but-not-active regressions rejected; corpus parity.
 3. **Coincident-point and reservation-use conventions** stated in
    `compiler/borrow-solver.md` and pinned by raw tests (use-at-kill;
    reservation use-at-kill asymmetry).
 4. **Budgets as located diagnostics on every route** (absorbs
-   RELATION-BUDGET-CAPACITY-001): replace `invalidOp BND001` escapes with a
+   RELATION-BUDGET-CAPACITY-001 **if that stub has not landed first** — it
+   remains the owner until FN1 ratifies; if it lands first, this item
+   shrinks to the route-completeness delta the stub did not cover): replace `invalidOp BND001` escapes with a
    capacity failure carrying the function location, on build, session,
    explain and host routes (owners: `Relations.fs`, `BorrowSolve.fs`,
    `MirAdmission.fs`, query/host error mapping). Charge the uncharged
@@ -127,9 +134,17 @@ soundness reproduction exists — the latter is split out as its own earliest
 slice with owner notification, never absorbed silently. Two rounds /
 twelve hours per W4.
 
-## Std use / Adoption list / Flagship use
+## Std use
 
 None. No source idiom changes.
+
+## Adoption list
+
+None, beyond anything named under Std use above.
+
+## Flagship use
+
+None, beyond anything named under Std use above.
 
 ## Documents and ledgers to update
 

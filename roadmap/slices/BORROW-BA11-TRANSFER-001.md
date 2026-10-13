@@ -37,7 +37,12 @@ agree with each other, both behind the decision).
 
 ## Scope
 
-1. Slot completion admits the transfer reading for Take inputs (owners:
+1. Slot completion admits the transfer reading for Take inputs **under
+   BA11's own three guards, restated as invariants**: the Take input's type
+   can carry borrows (`BorrowClassifier.Carries`); the result type can hold
+   them; and EL1's annotation requirement stays when several
+   exclusive-capable sources exist (no reading is invented there). The
+   `take self` receiver form BA11 names is in scope. (Owners:
    `CallableContract` completion/`admits` in `SemanticModel.fs`,
    `BodylessReading` in `BoundaryRelations.fs`). Completion: the canonical
    `From[Span]` form refines; no new atom (BA1 `BackedBy` is the spelling).
@@ -73,6 +78,10 @@ contracts remain upper bounds; source and source-free readings identical.
 - Unsafe twins still rejected: the two `g10r-` neighbours flip from SEM356
   to **SEM202 at the caller write** (not to run); `From[Wrap]` returning a
   view of the input's own storage stays SEM351 in the body.
+- Negatives for each guard: a slot with a Take input plus a Change
+  exclusive source keeps no reading (SEM355 family); a non-carrying Take
+  type gains no transfer; `take self` receiver form accepted with the same
+  reading.
 - Generic/capsule and `.bki`-only consumers of the same member agree;
   forged descriptor claiming transfer for a Look input is refused.
 - Failure/panic edges of a transferring call keep today's verdicts.
@@ -97,14 +106,24 @@ reviewer traces one flip and one non-flip from decision text to verdict.
 
 ## Failure / split criteria
 
-If admitting transfer requires relaxing `refines` shape rules (C12), stop:
-that belongs to BORROW-BOUNDARY-JOIN-001/FN3, and this Sprint splits.
+If admitting transfer requires relaxing `refines` shape rules (C12), stop
+and split with the counter-program recorded: the relaxation belongs to
+BORROW-BOUNDARY-GATE-001's class list. BORROW-BOUNDARY-JOIN-001 depends on
+this Sprint's *outcome* (landed, or split as here), never on its landing.
 
-## Std use / Adoption list / Flagship use
+## Std use
 
 Std `From` conformances over borrowed payloads are the first consumers;
 any stand-in found in `lib/` is listed here at implementation time.
 Flagship: none required.
+
+## Adoption list
+
+None, beyond anything named under Std use above.
+
+## Flagship use
+
+None, beyond anything named under Std use above.
 
 ## Documents and ledgers to update
 

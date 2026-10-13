@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (relation semantics, borrow solve, public contracts) |
-| Depends on | BORROW-PRECISION-CLOSEOUT-001 (PR69) |
+| Depends on | BORROW-PRECISION-CLOSEOUT-001 (PR69); decision FN2 (proposed) |
 | Unblocks | two exchange rows pinned to SEM202 by PR69 |
 | Decisions | BA1, BA8, OD2/OD2a/OD2b, the PR69 coordinator ruling of 8 October 2026 (precision regression accepted for soundness); needs a new owner decision (below) |
 | Profile | stdlib-core |

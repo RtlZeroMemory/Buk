@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued |
 
+> **Programme (proposed, BORROW-FINAL-PLAN-001):** Design-input note (BORROW-FINAL-PLAN-001): this spec presupposes generation relation atoms; proposed FN4 deletes the production-dead solver encoding of generations, not the `GenerationBound` atom. If FN4 ratifies Delete, this slice reintroduces its generation mechanism by design with its own evidence, it does not inherit one.
+
 ## Goal
 
 The headline storage family of `std/memory-storage.md` exists. Arena is not

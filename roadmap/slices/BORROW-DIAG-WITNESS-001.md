@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (declared; diagnostic IDs/contracts are public surface) |
-| Depends on | BORROW-BOUNDARY-JOIN-001 (stable witnesses); DIAG-003 items 2/3 may land earlier independently |
+| Depends on | BORROW-EXITS-CLAIMS-001; BORROW-BOUNDARY-JOIN-001 landed or formally killed (either outcome unblocks); DIAG-003 items 2/3 may land earlier independently |
 | Unblocks | EXPLAIN-BORROW-QUERY-001, DIAG-INLINE-ORIGIN-001 |
 | Decisions | FN5 (structured-output contract) |
 | Profile | stdlib-core |
@@ -19,9 +19,10 @@ unique safe fix exists.
 
 ## Why now / position in order
 
-Diagnostics are built on witnesses; building them before Sprints 1–8 settle
-the witness producers would rework them twice. Transitively after
-PERF-PARALLEL-001. The single C25 advice fix may be pulled forward by the
+Diagnostics are built on witnesses; Sprints 1–6 settle the producers this
+slice consumes. It does not wait for joined summaries: if Sprint 7 is
+killed at its gate, this slice proceeds on Sprint 6's witnesses.
+Transitively after PERF-PARALLEL-001. The single C25 advice fix may be pulled forward by the
 owner without disturbing this order (see programme risks).
 
 ## Baseline evidence
@@ -71,6 +72,14 @@ needed: SEM354 'payload' borrows from the temporary result of Make(...) here,
 5. **Structured parity**: service DTO carries related-span labels and real
    severity, matching CLI JSON facts (FN5); explain-borrow prerequisites
    (suspensions/rules routes) prepared for EXPLAIN-BORROW-QUERY-001.
+   Scope boundary vs DIAG-003 (one owner each): service-label plumbing is
+   DIAG-003 item 7's, consumed here — this slice owns the borrow *facts*
+   those labels carry; unwitnessed-conflict reporting is this slice's
+   (item 1), and DIAG-003 item 8 is deleted from DIAG-003 by this
+   programme's cross-link (its SEM349/350/351/352 naming and
+   MIR061/MIR062 classification stay DIAG-003's, rendered on these
+   witnesses). Explain witnesses have exactly one producer:
+   EXPLAIN-BORROW-QUERY-001.
 
 ## Out of scope
 
@@ -127,10 +136,18 @@ unseen failure using only the DTO.
 If witness survival changes any verdict, stop — diagnostics never feed
 admission. If a fix family cannot prove uniqueness, it ships advice-only.
 
-## Std use / Adoption list / Flagship use
+## Std use
 
 Dogfood pain points naming borrow diagnostics are the usability corpus;
 no Std source change expected.
+
+## Adoption list
+
+None, beyond anything named under Std use above.
+
+## Flagship use
+
+None, beyond anything named under Std use above.
 
 ## Documents and ledgers to update
 

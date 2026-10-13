@@ -31,7 +31,7 @@ the post-performance baseline.
 1. Programme plan: [borrow-final-plan.md](../borrow-final-plan.md).
 2. Deep audit assessment and Claims Register:
    [assessments/borrow-final-plan-001](../assessments/borrow-final-plan-001/README.md).
-3. Nine new Sprint specs (BORROW-BASELINE-001, BORROW-SOLVER-HARDEN-001,
+3. Ten new Sprint specs (BORROW-BASELINE-001, BORROW-SOLVER-HARDEN-001, BORROW-BOUNDARY-GATE-001,
    BORROW-BA11-TRANSFER-001, BORROW-EXITS-CLAIMS-001,
    BORROW-BOUNDARY-JOIN-001, BORROW-DEAD-FACTS-001, BORROW-DIAG-WITNESS-001,
    BORROW-VERIFY-PARITY-001, BORROW-FINAL-QUALIFICATION-001) plus

@@ -45,14 +45,21 @@ Per FN4's ratified choice, one of two complete shapes — never a mixture:
   Report per greenfield law: added owner (none — the access-based encoding
   is already the owner), deleted owners/tests/docs, zero-reference search.
 - **Wire:** land the minting side (source presentation + inference +
-  export authentication) for a real consumer that exists by then (for
-  example Arena, ARENA-001), with forged-input verification per field.
-  Chosen only if that consumer has landed before this Sprint starts.
+  export authentication) for a real consumer that exists by then, with
+  forged-input verification per field. At proposal time no such consumer
+  can have landed (ARENA-001 itself presupposes generation machinery), so
+  Wire is available only if FN4's ratification names a landed consumer;
+  otherwise Delete is the only shape and this alternative is struck at
+  assignment, not carried as an illusory second acceptance.
 
 Both shapes include: `compiler/borrow-solver.md` and
 `roadmap/borrow-checker-finishing.md` corrected to code truth;
 `OriginId` degeneracy resolved (real origin grouping or the wrapper
-deleted).
+deleted). Explicitly out of the deletion: the live `GenerationBound`
+boundary atom and `GenerationBoundLoan` (`BorrowIssue.fs:2096`,
+`BorrowExports.fs:634`) and the canonical generation *design* in
+`language/borrowing.md` — unimplemented design is marked unimplemented
+there if needed, never deleted to match one dead solver encoding.
 
 ## Out of scope
 
@@ -104,12 +111,20 @@ If FN4 is not ratified, the Sprint does not start (the machinery stays,
 labelled). If parity shows a verdict flip under Delete, a hidden producer
 exists — stop and inventory it; that finding outranks the Sprint.
 
-## Std use / Adoption list / Flagship use
+## Std use
 
 None under Delete. Under Wire, the consuming Std facility named by FN4.
+
+## Adoption list
+
+None, beyond anything named under Std use above.
+
+## Flagship use
+
+None, beyond anything named under Std use above.
 
 ## Documents and ledgers to update
 
 `compiler/borrow-solver.md`, `roadmap/borrow-checker-finishing.md`,
-`language/borrowing.md` (invalidation text), `status/compiler-architecture.json`
+`language/borrowing.md` (status marking only), `status/compiler-architecture.json`
 if modules change, `status/language-capabilities.json` (`lang.borrow-finish`).

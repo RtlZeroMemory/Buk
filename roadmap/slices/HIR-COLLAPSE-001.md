@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued (design gate) |
 
+> **Programme (proposed, BORROW-FINAL-PLAN-001):** Dependency note (BORROW-FINAL-PLAN-001): proposed FN6 retires VERIFY-CONSOLIDATE-001 from the lane order and repoints this slice's dependency to PERF-VERIFY-001 (landed); until FN6 ratifies, the header dependency stands.
+
 ## Goal
 
 Stop maintaining the bound tree and HIR as parallel structures. Today

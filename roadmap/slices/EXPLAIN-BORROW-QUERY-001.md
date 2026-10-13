@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (borrow witnesses, diagnostic identity and query replay) |
-| Depends on | PERF-IDENTITY-001 |
+| Depends on | PERF-IDENTITY-001; proposed programme: BORROW-DIAG-WITNESS-001 |
 | Unblocks | build-then-explain without duplicate compilation; stable explanation labels |
 | Decisions | PERF-IDENTITY-001 R17/R93/R104; second carry from PERF-REDUNDANT-001 T1.14(b) |
 | Profile | stdlib-core |

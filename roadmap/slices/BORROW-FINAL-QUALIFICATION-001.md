@@ -71,7 +71,11 @@ failed or missing run is recorded as failed, never relabelled.
 
 ## Acceptance
 
-All eight programme exit gates evidenced on one commit; S3 authentic for
+All programme exit gates evidenced on one commit, plus the BA15 premise
+check: at this tree, either no genuinely pending Operation facility exists
+(evidenced), or BA15's rejecting counterpart (SEM202 on owner access
+after Abandon) runs — a qualification over an unenforced ratified safety
+law does not issue. S3 authentic for
 this slice's tree; the residual register and live store agree; no
 capability row claims more than its named tests executed.
 
@@ -99,9 +103,17 @@ Any gate shortfall stops the qualification; the assessment is published
 as *not qualified* with the shortfall named, or the Sprint waits for the
 owning fix slice. It never narrows a gate to fit the evidence.
 
-## Std use / Adoption list / Flagship use
+## Std use
 
 Dogfood (`bsum`, Rift, Weave) builds are regression subjects, unchanged.
+
+## Adoption list
+
+None, beyond anything named under Std use above.
+
+## Flagship use
+
+None, beyond anything named under Std use above.
 
 ## Documents and ledgers to update
 

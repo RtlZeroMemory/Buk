@@ -4,9 +4,9 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C |
-| Depends on | BORROW-BA11-TRANSFER-001; decision FN3 ratified |
+| Depends on | BORROW-BOUNDARY-GATE-001; decision FN3 stage-2 ratified; BORROW-BA11-TRANSFER-001 landed or split with its counter-program recorded |
 | Unblocks | BORROW-DIAG-WITNESS-001 |
-| Decisions | FN3 (proposed; irreversible public semantics — explicit owner ratification required, no 48-hour default) |
+| Decisions | FN3 stage 2 (proposed; irreversible public semantics — explicit owner ratification required, no 48-hour default) |
 | Profile | stdlib-core |
 | Status | queued (proposal; research gate first) |
 
@@ -36,11 +36,6 @@ the audit file for this surface was truncated).
 
 ## Scope
 
-0. **Research gate (lands first, separately reviewable):** re-derive from
-   code the full boundary-inference surface S4 could not finish writing;
-   enumerate recovery classes with a worked example each (rejected today,
-   safety argument, unsafe twin, `.bki` form before/after); prove or refute
-   a finite join for each class. Output: the class list FN3 ratifies.
 1. Implement joins only for ratified classes (owners:
    `RelationDescriptor` in `BoundaryRelations.fs`,
    `MirRelationInference`, `CallableContract` in `SemanticModel.fs`):
@@ -99,8 +94,7 @@ Accepted-program regressions = 0. Inference work within Sprint-0 bounds.
 ## Review plan
 
 Tier C, three surfaces: join soundness (lattice argument per class),
-projection/forgery, spec alignment against FN3's ratified text. The
-research gate gets its own preliminary review before implementation.
+projection/forgery, spec alignment against FN3 stage-2's ratified text.
 
 ## Failure / split criteria
 
@@ -109,10 +103,18 @@ and recorded — the Sprint lands the surviving classes or, if none survive,
 does not start and returns to the owner. This kill rule is the Sprint's
 reason to exist; do not soften it into best-effort widening.
 
-## Std use / Adoption list / Flagship use
+## Std use
 
 Opaque Std result types with mixed backing are the consumers; name them at
 the research gate. No flagship requirement.
+
+## Adoption list
+
+None, beyond anything named under Std use above.
+
+## Flagship use
+
+None, beyond anything named under Std use above.
 
 ## Documents and ledgers to update
 

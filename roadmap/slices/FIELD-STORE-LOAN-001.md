@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (borrow solve, memory safety) |
-| Depends on | BORROW-PRECISION-CLOSEOUT-001 (PR69) |
+| Depends on | BORROW-PRECISION-CLOSEOUT-001 (PR69); proposed programme: BORROW-SOLVER-HARDEN-001 |
 | Unblocks | precise local holder stores (groups 4 and 5 of the borrow precision queue) |
 | Decisions | BA1, BA10, the PR69 coordinator ruling of 8 October 2026 (gated deferral) |
 | Profile | stdlib-core |
@@ -71,9 +71,13 @@ Run `6cf9642e` (PR69, the field-store rule dropped) accepted these, unsoundly:
 - fail/borrow-fix-g4b2b4/g4b2b4-field-store-product-holder-live;
 - fail/borrow-fix-g4b2b4/g4b2b4-field-store-token-holder-live.
 
-Each must stay rejected with its current diagnostic, and the holder-escape
-cases (a holder returned, stored in a non-local place or captured past its
-source) must stay SEM351.
+Each must stay rejected. `fail/box-take/assign-field-write` reports SEM202
+at the later conflicting write under this mechanism (its loan then exists;
+corrected by BORROW-FINAL-PLAN-001 — the earlier "current diagnostic"
+wording contradicted the two SEM202 rows above); the two holder-live cases
+keep SEM351/SEM117 as pinned today, and the holder-escape cases (a holder
+returned, stored in a non-local place or captured past its source) must
+stay SEM351.
 
 ## Acceptance
 

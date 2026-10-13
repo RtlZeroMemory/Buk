@@ -4,9 +4,9 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C |
-| Depends on | BORROW-DEAD-FACTS-001 |
+| Depends on | BORROW-DEAD-FACTS-001 landed, or FN4 refused with that outcome recorded |
 | Unblocks | BORROW-FINAL-QUALIFICATION-001 |
-| Decisions | FN5 |
+| Decisions | FN5, FN7 |
 | Profile | stdlib-core |
 | Status | queued (proposal) |
 
@@ -46,10 +46,11 @@ note).
    a registry row naming why the family cannot be forged; `.bki` relation
    mutation cases paired with the genuine-twin native run (refusal *and*
    continued correct rejection).
-3. **Consumer hardening from C22**: instantiated-place overlap is checked
-   before a descriptor `Disjoint` atom mints `DisjointLoans`, or the
-   omission is recorded as accepted under the producer-trust boundary in
-   `language/borrowing.md` (FN5 decides which).
+3. **Consumer hardening from C22 (FN7)**: instantiated-place overlap is
+   checked before a descriptor `Disjoint` atom mints `DisjointLoans`, as
+   FN7's recommended default states; if FN7 is ratified the other way,
+   this item becomes the `borrowing.md` trust-boundary record instead —
+   the decision, not this slice, chooses.
 4. **Trusted-base inventory**: one document listing the TCB (admission
    owners, Production-trusted transforms, authority roots, cache reseal,
    platform), the Production/Paranoid/Shadow contract, and the
@@ -96,9 +97,11 @@ run as qualification evidence).
 
 ## Metrics gates
 
-Parity divergences = 0; families without forgery evidence = 0 (or named
-gaps with owner decisions); oracle runtime within the budget set at
-assignment.
+Parity divergences = 0; families without forgery evidence = 0 — a family
+may instead carry a cannot-forge argument only where a decision-log row
+ratifies it (count published either way); the full-vs-sampled parity form
+is fixed in this spec at assignment and recorded, not chosen at landing;
+oracle runtime within the budget set at assignment.
 
 ## Review plan
 
@@ -111,12 +114,20 @@ forges one input the suite does not already cover.
 A real parity divergence or accepted forgery stops this Sprint and becomes
 the earliest fix slice; it is never marked known-failure.
 
-## Std use / Adoption list / Flagship use
+## Std use
 
 None.
+
+## Adoption list
+
+None, beyond anything named under Std use above.
+
+## Flagship use
+
+None, beyond anything named under Std use above.
 
 ## Documents and ledgers to update
 
 New TCB inventory under `compiler/`; `status/compiler-primitives.json`
 (evidence rows), `status/compiler-architecture.json` if owners change,
-`language/borrowing.md` trust-boundary text if FN5 so decides.
+`language/borrowing.md` trust-boundary text if FN7 so decides.

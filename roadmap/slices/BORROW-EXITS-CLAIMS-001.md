@@ -43,11 +43,19 @@ to summaries, `MirSummaryScheduler.fs:1281-1291`).
    their suspension demands failing closed. Completion: two-allocation
    probe (S5 CE1 shape) classifies per definition; must-live intersection
    unchanged for single-definition locals.
-2. **Resume policy from facts** (owners: `BorrowSolve.fs:415` call site,
-   the runtime-configuration fact producer): the policy is computed from
-   the enforced worker bound, or the compiler refuses a configuration it
-   cannot prove same-thread. Constructing
-   `SameExecutionContextMayChangeNativeThread` becomes possible and tested.
+2. **Resume policy from authenticated facts** (owner named here: the
+   MIR execution-fact producer that already emits suspension demands feeds
+   `BorrowSolve.fs:415`; no Std source is read by the compiler). The worker
+   bound enters as a compiler-known fact of the admitted runtime package,
+   is part of the compilation identity (a changed bound invalidates cached
+   verdicts), and interacts with `.bki` exactly as other execution facts
+   do — a consumer compiling against a different admitted bound
+   re-derives, never inherits, the policy. Failure semantics is uniform:
+   per-demand diagnosis (SEM349 for an unsatisfied context requirement);
+   whole-configuration refusal is rejected. Constructing
+   `SameExecutionContextMayChangeNativeThread` becomes possible and tested;
+   until an admitted runtime can exceed one worker, its only producer is
+   the test/raw route, recorded as such.
 3. **Cancellation planned points** (owner:
    `BorrowAccesses.withPlannedPoints` + `MirReclaimPlan`): cancellation
    snapshot executions are grafted like defer unwinds at suspend/invoke
@@ -117,10 +125,20 @@ If per-definition claims require changing the must-analysis itself, split:
 land items 2–3, return item 1 with the counter-program. Any newly accepted
 program without a canonical-semantics argument stops the Sprint.
 
-## Std use / Adoption list / Flagship use
+## Std use
 
-Std.Runtime is the policy-fact consumer (item 2 may edit the config
-surface; lane M coordination recorded at assignment). No stand-ins known.
+Std.Runtime is the policy-fact consumer. If item 2 must edit the
+Std.Runtime configuration surface, this slice takes lane M's slot for that
+package while it runs (cross-lane table row added by BORROW-FINAL-PLAN-001);
+otherwise no Std edit occurs. No stand-ins known.
+
+## Adoption list
+
+None, beyond anything named under Std use above.
+
+## Flagship use
+
+None, beyond anything named under Std use above.
 
 ## Documents and ledgers to update
 
