@@ -26,7 +26,7 @@ type NativePartitionTests() =
 
     let emitSource source =
         prepareSource source
-        |> Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None false
+        |> Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None false
         |> Helpers.get
 
     let scalarFunctions () =
@@ -159,7 +159,7 @@ type NativePartitionTests() =
         )
 
         let artifact =
-            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None false unit
+            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None false unit
             |> Helpers.get
 
         Assert.Equal<string list>(
@@ -197,7 +197,7 @@ type NativePartitionTests() =
 
             let artifact =
                 Backend.emitVerifiedObject
-                    Buk.Base.WorkerBudget.shared
+                    Buk.Base.WorkerBudget.shared 1
                     System.Threading.CancellationToken.None
                     false
                     unit
@@ -271,7 +271,7 @@ type NativePartitionTests() =
 
             let artifact =
                 Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
-                    Buk.Base.WorkerBudget.shared
+                    Buk.Base.WorkerBudget.shared 1
                     System.Threading.CancellationToken.None
                     false
                     Map.empty
@@ -342,7 +342,7 @@ type NativePartitionTests() =
             EmissionPlan.create (Abi.value unit).CExports true None [] unit |> Helpers.get
 
         let artifact =
-            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None false unit
+            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None false unit
             |> Helpers.get
 
         let drop =
@@ -389,7 +389,7 @@ type NativePartitionTests() =
 
         match
             accepted,
-            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None false unit
+            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None false unit
         with
         | true, Ok artifact ->
             let objects = NativeObjects.entries artifact.Objects

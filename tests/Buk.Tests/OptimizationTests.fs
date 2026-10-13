@@ -219,7 +219,7 @@ type OptimizationTests() =
 
             Assert.Equal(
                 Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'",
-                Backend.emitObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None forged
+                Backend.emitObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged
             )
 
         Assert.False(

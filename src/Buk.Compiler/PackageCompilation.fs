@@ -607,6 +607,7 @@ module internal PackageCompilation =
 
                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
                                             work.Workers
+                                            work.Jobs
                                             work.Cancellation
                                             (VerificationPolicy.verifiesEachLlvmPass work.Verification)
                                             symbols

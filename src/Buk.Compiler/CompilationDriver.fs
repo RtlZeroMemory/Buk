@@ -882,6 +882,7 @@ type internal CompilationDriver
                                                      else
                                                          Backend.emitVerifiedObjectWithAsyncAbiAnchors)
                                                         inputs.Workers
+                                                        inputs.Jobs
                                                         cancellation
                                                         verifyEach
 
@@ -931,6 +932,7 @@ type internal CompilationDriver
                                                          else
                                                              Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors)
                                                             inputs.Workers
+                                                            inputs.Jobs
                                                             cancellation
                                                             verifyEach
 

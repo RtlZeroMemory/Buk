@@ -381,7 +381,7 @@ type internal CompilerSession
                     CompilerBuildIdentity.nativeCurrent "session-backend" inputs.Work.NativeImages
                     |> ignore
 
-                    Backend.emitVerifiedObject request.Workers cancellation each unit
+                    Backend.emitVerifiedObject request.Workers jobs cancellation each unit
                     |> Result.mapError InfrastructureFailure)
 
             match native with

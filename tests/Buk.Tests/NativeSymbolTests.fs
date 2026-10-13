@@ -316,7 +316,7 @@ type NativeSymbolTests() =
             ready
             |> Abi.plan target
             |> Helpers.get
-            |> Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Matches(@"\$__buk_lit_[0-9a-f]{64} = comdat any", render linux)
@@ -326,7 +326,7 @@ type NativeSymbolTests() =
             ready
             |> Abi.plan linux
             |> Helpers.get
-            |> Backend.emitObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.emitObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Result.isOk
         )
 

@@ -67,7 +67,7 @@ type FiniteScalarNativeTests() =
         |> Helpers.get
         |> Abi.plan (Target.admittedHost () |> Helpers.get)
         |> Helpers.get
-        |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+        |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
         |> Helpers.get
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
@@ -836,7 +836,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root = Helpers.testArtifactRoot "finite-scalar-ffi"

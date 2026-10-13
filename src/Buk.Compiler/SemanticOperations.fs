@@ -918,8 +918,11 @@ module internal SemanticOperations =
             |> Result.bind (fun unit ->
                 session.VerifiesEachLlvmPass()
                 |> Result.bind (fun each ->
-                    Backend.renderVerified request.Workers request.Cancellation each unit
-                    |> Result.mapError InfrastructureFailure)))
+                    BuildRequest.jobs request
+                    |> Result.mapError InfrastructureFailure
+                    |> Result.bind (fun jobs ->
+                        Backend.renderVerified request.Workers jobs request.Cancellation each unit
+                        |> Result.mapError InfrastructureFailure))))
 
     let emitLlvmWithOptimization request (profile: string) raw manifestPath =
         let loaderProfile =
@@ -933,8 +936,11 @@ module internal SemanticOperations =
             |> Result.bind (fun unit ->
                 session.VerifiesEachLlvmPass()
                 |> Result.bind (fun each ->
-                    Backend.emitVerifiedInspectedObject request.Workers request.Cancellation each unit
-                    |> Result.mapError InfrastructureFailure))
+                    BuildRequest.jobs request
+                    |> Result.mapError InfrastructureFailure
+                    |> Result.bind (fun jobs ->
+                        Backend.emitVerifiedInspectedObject request.Workers jobs request.Cancellation each unit
+                        |> Result.mapError InfrastructureFailure)))
             |> Result.map (fun artifact ->
                 let texts = artifact.Inspection.Value in if raw then texts.RawLlvmText else texts.LlvmText))
 

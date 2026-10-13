@@ -443,7 +443,7 @@ type SharedWeakTests() =
         )
 
         let llvm =
-            Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None unit
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
             |> Helpers.get
 
         Assert.Contains("atomicrmw", llvm)
@@ -451,7 +451,7 @@ type SharedWeakTests() =
         Assert.Contains(
             "cmpxchg",
             Backend.render
-                Buk.Base.WorkerBudget.shared
+                Buk.Base.WorkerBudget.shared 1
                 System.Threading.CancellationToken.None
                 (Helpers.codegenReadyKernelFixture upgradeSource
                  |> Abi.plan Helpers.target
@@ -468,7 +468,7 @@ type SharedWeakTests() =
                         SharedControlBlocks = [ { control with PayloadIndex = 3u } ] } }
 
         Assert.True(
-            Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None forged
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged
             |> Result.isError
         )
 
@@ -479,7 +479,7 @@ type SharedWeakTests() =
                         SharedControlBlocks = [ control; control ] } }
 
         Assert.True(
-            Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None duplicated
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None duplicated
             |> Result.isError
         )
 
@@ -493,7 +493,7 @@ type SharedWeakTests() =
         let unit = Helpers.codegenReadySource source |> Abi.plan target |> Helpers.get
 
         let llvm =
-            Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None unit
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
             |> Helpers.get
 
         Assert.Equal("malloc", unit.Layout.SystemAllocator.AllocateSymbol)

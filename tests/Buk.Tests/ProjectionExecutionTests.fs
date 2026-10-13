@@ -2509,7 +2509,7 @@ export func Snapshot[T](ignored: T): i32
                 Abi.plan host producerMir
                 |> Result.bind (
                     Backend.renderLibrary
-                        Buk.Base.WorkerBudget.shared
+                        Buk.Base.WorkerBudget.shared 1
                         System.Threading.CancellationToken.None
                         (producerSymbols ProjectionFixture.package)
                 )
@@ -2517,7 +2517,7 @@ export func Snapshot[T](ignored: T): i32
 
             let consumerLlvm =
                 Abi.plan host consumer.Mir
-                |> Result.bind (Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None)
+                |> Result.bind (Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None)
                 |> ProjectionFixture.get
 
             let identitySymbol = identityContract.CodeSymbol |> Option.get
@@ -2530,7 +2530,7 @@ export func Snapshot[T](ignored: T): i32
                 Abi.plan host producerMir
                 |> Result.bind (
                     Backend.renderLibrary
-                        Buk.Base.WorkerBudget.shared
+                        Buk.Base.WorkerBudget.shared 1
                         System.Threading.CancellationToken.None
                         otherSymbols
                 )
@@ -2543,7 +2543,7 @@ export func Snapshot[T](ignored: T): i32
                 Abi.plan host producerMir
                 |> Result.bind (
                     Backend.emitLibraryObjectWithAsyncAbiAnchors
-                        Buk.Base.WorkerBudget.shared
+                        Buk.Base.WorkerBudget.shared 1
                         System.Threading.CancellationToken.None
                         (producerSymbols ProjectionFixture.package)
                         target.AsyncAbiAnchors.Head
@@ -2625,7 +2625,7 @@ export func Snapshot[T](ignored: T): i32
                 Abi.plan host consumer.Mir
                 |> Result.bind (
                     Backend.emitObjectWithAsyncAbiAnchors
-                        Buk.Base.WorkerBudget.shared
+                        Buk.Base.WorkerBudget.shared 1
                         System.Threading.CancellationToken.None
                         [ staleAnchor ]
                 )
@@ -2635,7 +2635,7 @@ export func Snapshot[T](ignored: T): i32
                 Abi.plan host producerMir
                 |> Result.bind (
                     Backend.emitLibraryObjectWithAsyncAbiAnchors
-                        Buk.Base.WorkerBudget.shared
+                        Buk.Base.WorkerBudget.shared 1
                         System.Threading.CancellationToken.None
                         (producerSymbols ProjectionFixture.package)
                         staleAnchor
@@ -2650,7 +2650,7 @@ export func Snapshot[T](ignored: T): i32
                 Abi.plan host consumer.Mir
                 |> Result.bind (
                     Backend.emitObjectWithAsyncAbiAnchors
-                        Buk.Base.WorkerBudget.shared
+                        Buk.Base.WorkerBudget.shared 1
                         System.Threading.CancellationToken.None
                         [ forgedNativeThreadAnchor ]
                 )
@@ -2928,7 +2928,7 @@ export func Snapshot[T](ignored: T): i32
 
                 let anchorArtifact =
                     Backend.emitLibraryObjectWithAsyncAbiAnchors
-                        Buk.Base.WorkerBudget.shared
+                        Buk.Base.WorkerBudget.shared 1
                         System.Threading.CancellationToken.None
                         Map.empty
                         input.Targets.Head.AsyncAbiAnchors.Head
