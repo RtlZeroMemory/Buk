@@ -61,4 +61,18 @@ evidence is recorded below when it executes; no unexecuted check is clearance.
 
 ## Provisional execution evidence
 
-Pending coordinator host lease. No final baseline, review or S3 is claimed.
+The [first focus](evidence/history/index.json) retained 68 attempted tests,
+51 passes and 17 failures, including sixteen passing mark-policy tool tests.
+The [ledger repair attempt](evidence/history/ledger-first-results.json) retained
+55 attempted tests, 42 passes and thirteen exact-selector fixture failures.
+The [final identity selection](evidence/identity-negatives-results.json) passed
+13/13, including its unmutated positive anchor in each row. These results have
+distinct source/image tuples; they are not one passing 71-test run.
+
+The [first check](evidence/history/check-first-results.json) passed its 33
+architecture tests and source gates, then failed diff checking on authentic
+artifact CRLF/padding. The coordinator's BR22 requires assessment-local raw
+byte preservation with explicit CRLF/log-whitespace semantics; source, schema
+and human-authored documentation retain normal checks. The check retry is
+pending. Bounded source/native replay, final baseline, reviews and S3 remain
+unexecuted here.

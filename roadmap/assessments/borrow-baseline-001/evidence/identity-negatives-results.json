@@ -1,0 +1,47 @@
+{
+  "phase": "provisional",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~portable observation anchors independently reject identity drift\"",
+  "sourceCommit": "fee2af2e370672f8140bdad01fdae033bcf19b15",
+  "tree": "1855b2c0d55af784798bafc37a0593d089da708b",
+  "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+  "assemblySha256": "3f8ef58225ec15ad4379efc549da817c594dcb17da1a2f647b8dd0aec7c6e6eb",
+  "driverSha256": "6cf3ecf70dd753f84ee0bc464f204f00b221d2bd70ee8f5f612034f3f81bc7a3",
+  "verificationSetting": null,
+  "verificationPolicyApplicability": "Compiler-free structural/tool-policy selection; no production/native verdict route.",
+  "route": "structural-tool-policy",
+  "resultCounts": {
+    "attempted": 13,
+    "passed": 13,
+    "failed": 0,
+    "skipped": 0
+  },
+  "beforeAfterIdentical": true,
+  "sharedPositiveFixture": "Every theory row validates the unmutated shared observation fixture before its independent mutation.",
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/build-l3-fixture-repair.log",
+      "sha256": "e6feae921f30e1becaff6938a74dee028b5e907214b580fd23130e7d99689304",
+      "bytes": 405
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/identity-negatives-after.json",
+      "sha256": "8609f5e00dbf2cfc912e1a4892561d0094d38276623306e3b622fa69b51fc22d",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/identity-negatives-before.json",
+      "sha256": "8609f5e00dbf2cfc912e1a4892561d0094d38276623306e3b622fa69b51fc22d",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/identity-negatives-l3.log",
+      "sha256": "f71ecb470e260d95ba2d8e49edf79f44f93cc9ec4d4dd384589cc24c58084c85",
+      "bytes": 777
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/identity-negatives.trx",
+      "sha256": "516ce896295cb7aea721081d8b03274aee271e1dde8768566790e640459bb2bd",
+      "bytes": 21694
+    }
+  ]
+}
