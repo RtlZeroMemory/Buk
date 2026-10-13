@@ -11,7 +11,7 @@
 | Status | queued |
 | Deferral verdict | NEW; needs the owner's relation-atom decision; ERA1 final review ruling D6 (9 October 2026) |
 
-> **Programme (proposed, BORROW-FINAL-PLAN-001):** Proposed Final Borrow Checker Sprint 5; its owner relation-atom decision is proposed as FN2 in the [decision log](../../development/decision-log.md) (explicit owner ratification). Audit claim C16: under canonical semantics as written, today's SEM202 is correct until FN2 lands.
+> **Programme (proposed, BORROW-FINAL-PLAN-001):** Proposed Final Borrow Checker Sprint 5; its owner relation-atom decision is proposed as FN2 in the [decision log](../../development/decision-log.md) (explicit owner ratification). Programme order places it after BORROW-PRECISION-SURVIVORS-001 (order, not a code dependency). Audit claim C16: under canonical semantics as written, today's SEM202 is correct until FN2 lands.
 
 ## Problem
 
@@ -42,7 +42,16 @@ second[0] = 1;              // SEM202 today: 'second' changed while 'holders' bo
 return i32.From(old[0]);    // old holds `first`'s view, not `second`'s
 ```
 
-## Needed relation facility (owner decision required)
+## Needed relation facility (proposed as decision FN2)
+
+FN2 proposes the concrete shape to ratify: atom
+`prior_backed_by(result, <Change input>)` — the result carries the
+dependencies the Change input's payload had at entry and borrows nothing
+from the token place; admitted only for the moved-out payload of
+`MirViewReplace`; never EL1-default-read; refines only an identical atom;
+new `.bki` atom kind with cohort advance and forged-input verification;
+`status/compiler-primitives.json` entry. Until FN2 ratifies, options (a)/(b)
+below remain the open alternatives and this slice does not start.
 
 The callee must be able to state, and inference must produce: "the result carries the
 dependencies the Change input's payload had at entry, and borrows nothing". BA1 and
@@ -79,6 +88,12 @@ token place.
 - A body that returns a view of the referent after the exchange (`slot.Replace(x);
   return slot.Get();`) keeps borrowing the token.
 - Source-free: the BorrowRelationNativeTests source-free exchange cells stay SEM202.
+
+## Documents and ledgers to update
+
+`language/borrowing.md` (atom list and Replace rule, per FN2),
+`compiler/borrow-solver.md`, `status/compiler-primitives.json`,
+`status/language-capabilities.json` (`lang.borrow-core`, with evidence).
 
 ## Acceptance
 

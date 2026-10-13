@@ -5,8 +5,10 @@ adversarial verification (six skeptic roles, executed probes). Verdicts:
 `VERIFIED`, `REFUTED`, `PARTLY TRUE` (narrower truth stated),
 `UNRESOLVED` (missing experiment named). No Sprint rests on a REFUTED claim;
 an UNRESOLVED claim drives only a baseline/research task. "Skeptic" cites the
-Phase-2 role that attacked the claim; probe scripts were throwaway
-(`$env:TEMP`, `.buk/k6-probes`) and are not deliverables.
+Phase-2 role that attacked the claim. The decisive probe inputs and
+verbatim outputs are retained in [probes.md](probes.md) (prose shapes for
+the raw solver inputs; Sprint 0 promotes them to runnable in-tree
+regressions); the scratch scripts themselves were throwaway.
 
 | ID | Claim | Primary code evidence | Reproduction/test | Skeptic attack | Verdict | Programme consequence |
 | --- | --- | --- | --- | --- | --- | --- |

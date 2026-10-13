@@ -7,7 +7,7 @@ implemented by the proposal. Audit baseline: `origin/main`
 PERF-IDENTITY-001 landed, PERF-PARALLEL-001 not landed). Evidence:
 [audit assessment](assessments/borrow-final-plan-001/README.md) and
 [Claims Register](assessments/borrow-final-plan-001/claims-register.md)
-(claim IDs `C01`–`C32` below). Decisions proposed: FN1–FN6 in the
+(claim IDs `C01`–`C32` below). Decisions proposed: FN1–FN7 in the
 [decision log](../development/decision-log.md).
 
 ## Executive verdict on today's solver
@@ -89,7 +89,7 @@ other Sprints are sequential in lane C because they share `Borrow*` owners.
 | 4 | [BORROW-BA11-TRANSFER-001](slices/BORROW-BA11-TRANSFER-001.md) (new) | Implement ratified BA11 Take-transfer default reading | Sprint 1 | `from-union-borrowed-case` accepted; `g10r-` neighbours flip to SEM202, not run |
 | 5 | [REPLACE-RESULT-BACKING-001](slices/REPLACE-RESULT-BACKING-001.md) (existing) | Replace results follow the prior payload | FN2 ratified; Sprint 3 | 2 rows re-admitted; 5 unsound twins stay SEM202, source-free included |
 | 6 | [BORROW-EXITS-CLAIMS-001](slices/BORROW-EXITS-CLAIMS-001.md) (new) | Per-reaching-definition shared claims; derived resume policy; cancellation borrow points | Sprint 1 | CE1-class identity cannot recur; policy keyed to enforced runtime facts |
-| 7 | [BORROW-BOUNDARY-GATE-001](slices/BORROW-BOUNDARY-GATE-001.md) (new, research) | Prove/refute finite joins per recovery class | FN3 stage 1; Sprint 4 outcome | Every class PROVEN-FINITE / REFUTED / UNRESOLVED with specimens |
+| 7a | [BORROW-BOUNDARY-GATE-001](slices/BORROW-BOUNDARY-GATE-001.md) (new, research) | Prove/refute finite joins per recovery class | FN3 stage 1; Sprint 4 outcome | Every class PROVEN-FINITE / REFUTED / UNRESOLVED with specimens |
 | 7 | [BORROW-BOUNDARY-JOIN-001](slices/BORROW-BOUNDARY-JOIN-001.md) (new, decision-gated) | Implement the joins FN3 stage 2 ratifies | gate + FN3 stage 2 | Ratified classes accepted with unsafe twins rejected (zero classes = does not start) |
 | 8 | [BORROW-DEAD-FACTS-001](slices/BORROW-DEAD-FACTS-001.md) (new, decision-gated) | Delete or wire the dead backing/region/mark + DisjointPlaces machinery; correct the docs | FN4 ratified; Sprint 6 | Zero production-dead solver fields, or producers + forged tests for each kept field |
 | 9 (sequence, not a wave) | 9a [BORROW-DIAG-WITNESS-001](slices/BORROW-DIAG-WITNESS-001.md) -> 9b [DIAG-003](slices/DIAG-003.md) (trimmed) -> 9c [EXPLAIN-BORROW-QUERY-001](slices/EXPLAIN-BORROW-QUERY-001.md), three sequential landings | Witness-preserving diagnostics, honest structured output, safe canonical fixes, explain on Verified witnesses | Sprint 6 (Sprint 7 landed or killed does not block) | Per-slice gates in each spec; C25/C26 closed by 9a's executed repair tests |
@@ -128,11 +128,12 @@ named Sprint; (4) remains independent; (5) proposed retire (owner decision);
 | Qualification residuals: pending Abandon (BA15) | (6) deferred; trigger = a genuinely pending Operation facility (Era 3); Sprint 0 census keeps the latent pin | K4: no pending Operation constructible today |
 | Qualification residual: stable escaping closures | (6) deferred; trigger: an owner-approved stable-environment facility | Roadmap public-design gates unchanged |
 | Qualification residuals: generic Send (GENERIC-SEND-BOUND-001), opaque associated items, Channel | (4) remain independent with their existing slices/gates | No programme Sprint depends on them |
-| Precision queue: scalar nested-argument over-retention (f09/FR08) | (4) remains independent; owner: BORROW-PRECISION-SURVIVORS-001 neighbour scope if assigned at Sprint 3, else the backlog row stays with FR08 named in Sprint 0 census | Census row in Sprint 0 |
+| Precision queue: scalar nested-argument over-retention (f09/FR08) | (4) remains independent; single owner: BORROW-PRECISION-SURVIVORS-001 neighbour scope (named in Sprint 0 census either way) | Census row in Sprint 0 |
 | Precision queue: indexed element/token alias (i13/FR25), VIEW-TOKEN-EDGE overlap | (4) remains independent; VIEW-TOKEN-EDGE-001 landed with MEMORY-SAFETY-003, FR25 remainder named in Sprint 0 census | Census row in Sprint 0 |
 | Precision queue: overwritten-carrier/reassignment survivors beyond RELATION-INFER-REASSIGN-001 (rr23/PP-04) | (4) remains independent (descriptor precision, other worker per MS003 manifest) | Manifest :34 |
 | Precision queue: surviving complete-product loop restrictions | (1) landed with PR69 per its completion matrix; any survivor enters the Sprint 0 census by re-derivation | Completion matrix |
-| Precision queue: view/field/container/callback propagation beyond MS003 members | (3) the RELATION-ANY-SOURCE-002/BA11 part is Sprint 4; the rest (4) stays with RELATION-ANY-SOURCE-002 | C17 |
+| Precision queue: BA11/SEM356 part of view/field propagation | (3) Sprint 4 | C17 |
+| Precision queue: remaining view/field/container/callback propagation | (4) stays with RELATION-ANY-SOURCE-002 | S11 §5 |
 | Borrow backlog (`borrow-backlog-2026-09.md`) | (1) historical input; surviving IDs are owned by the specs/rows in this matrix, and Sprint 0 re-derives any ID with no named owner into its census as unowned (a failed census row until assigned) | S11 §2 |
 | BORROW-STRUCTURE-DEBT / BORROW-TEST-DEBT labels (68 CS/DOC/TG rows) | (3) test-debt rows absorbed by Sprint 0/10 scope where borrow-specific; structure rows without a slice owner get no new owner here and stay labelled debt | Debt reconciliation; only CS-12 had a slice owner |
 | MEMORY-SAFETY-003 members (VIEW-WRITE-001, VIEW-TOKEN-EDGE-001, RELATION-INFER-REASSIGN-001) | (1) members' code landed on main (PR66) | C29 (ancestry verified) |
@@ -156,9 +157,11 @@ named Sprint; (4) remains independent; (5) proposed retire (owner decision);
 | BORROW-FINISH-001 design freeze (`borrow-checker-finishing.md`) | (4) remains the Phase-8 design owner; this programme implements only the parts with baseline evidence and corrects its overclaims at Sprint 12 | C28; no second finishing story |
 | Arena/Pool/Handle, ExclusivePartition publication, generators | (6) deferred beyond this programme. Owners/triggers: ARENA-001 exists (its generation-atom design input is noted as FN4-dependent in that spec); Pool/Handle has **no slice** (design text only, `std/collections.md`) — trigger is an owner-approved Pool slice; Sprint 8 must not pretend the solver already serves them | C03 |
 
-Counts (rows above): landed/no-remainder 4; prerequisite 1
-(PERF-PARALLEL-001, plan-level); absorbed 8; independent 10;
-proposed-retire 1; deferred 4. Sprint 0 recounts mechanically.
+Counts (rows above, mechanically recounted): landed/no-remainder (1) 7;
+prerequisite (2) 0 rows here — PERF-PARALLEL-001 is the plan-level
+prerequisite, stated under Sequencing; absorbed (3) 10; independent (4)
+12; proposed-retire (5) 1; deferred (6) 3. Sprint 0 recounts mechanically
+at its baseline.
 
 ## Interaction with the later Std rewrite
 

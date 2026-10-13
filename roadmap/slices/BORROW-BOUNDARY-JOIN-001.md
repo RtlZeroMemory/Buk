@@ -5,7 +5,7 @@
 | Lane | C |
 | Minimum review tier | C |
 | Depends on | BORROW-BOUNDARY-GATE-001; decision FN3 stage-2 ratified; BORROW-BA11-TRANSFER-001 landed or split with its counter-program recorded |
-| Unblocks | BORROW-DIAG-WITNESS-001 |
+| Unblocks | joined-summary consumers (BORROW-DIAG-WITNESS-001 proceeds whether this slice lands or is killed) |
 | Decisions | FN3 stage 2 (proposed; irreversible public semantics — explicit owner ratification required, no 48-hour default) |
 | Profile | stdlib-core |
 | Status | queued (proposal; research gate first) |
@@ -54,7 +54,7 @@ inventory treatment if it is one).
 
 ## Design notes and known code sites
 
-Worked example (the FN3 default class): the opaque `P` collapsing
+Worked example (a candidate class for the gate, ratified only at FN3 stage 2): the opaque `P` collapsing
 `Pair { A: Span from Look a; B: MutableSpan from Change s }` rejects SEM410
 today while the field-visible spelling runs (`visible-pair.buk`, 43). The
 sound public summary must loan `a` shared and `s` exclusive *per result

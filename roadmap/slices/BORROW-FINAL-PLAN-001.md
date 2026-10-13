@@ -6,7 +6,7 @@
 | Minimum review tier | C (declared; language-semantics programme design) |
 | Depends on | none to draft; the programme it proposes depends on PERF-PARALLEL-001 landing |
 | Unblocks | BORROW-BASELINE-001 and the Final Borrow Checker programme, after owner approval |
-| Decisions | FN1–FN6 (proposed in this slice) |
+| Decisions | FN1–FN7 (proposed in this slice) |
 | Profile | docs |
 | Status | active (proposal; draft PR for owner review — landing is not authorised by this slice's brief) |
 
@@ -39,7 +39,7 @@ the post-performance baseline.
    BORROW-PRECISION-SURVIVORS-001, REPLACE-RESULT-BACKING-001, DIAG-003,
    EXPLAIN-BORROW-QUERY-001, FUZZ-001).
 4. Roadmap delivery order, lane and cross-lane updates; proposed decisions
-   FN1–FN6.
+   FN1–FN7.
 
 ## Out of scope
 
@@ -64,8 +64,10 @@ code by skeptics (K3/K4), and the gap is recorded as unresolved.
 - Every prior borrow item has exactly one disposition with evidence.
 - Every Sprint spec is independently landable and carries owners, acceptance,
   tests, metrics gates, review plan and split criteria.
-- `pwsh ./tools/buk.ps1 check` passes in this worktree; the draft PR is
-  opened with `slice-pr` and explicitly not landed.
+- `pwsh ./tools/buk.ps1 check` passes in this worktree (executed; the
+  final run, its tree identity and the PR number are recorded in the draft
+  PR body, since they cannot be recorded in the tree they describe); the
+  draft PR is opened with `slice-pr` and explicitly not landed.
 
 ## Tests
 

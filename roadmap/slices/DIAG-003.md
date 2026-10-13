@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (binder recovery, projection attribution) |
-| Depends on | DIAG-002 (MIR rejection classification, labelled related spans, no internal identities) |
+| Depends on | DIAG-002 (MIR rejection classification, labelled related spans, no internal identities) ; proposed programme: BORROW-DIAG-WITNESS-001 |
 | Unblocks | LSP, faster agent iteration |
 | Decisions | P2, D11, DG1, DG2; RE1 and EL1 (item 26) |
 | Profile | stdlib-core |
@@ -54,7 +54,7 @@ residuals deferred by the 2026-09-24 reviews are closed at their owners.
    unlocated note. Emit PRJ032 only when the replaced set is non-empty, and keep
    located binder diagnostics beside PRJ032 for canonical-ownership-only requests.
    Regressions: both shapes.
-7. **Service related-span labels.** DIAG-002 added a label to every related span
+7. **Service related-span labels** (plumbing owned here; the borrow facts those labels carry are produced by BORROW-DIAG-WITNESS-001 under the proposed programme). DIAG-002 added a label to every related span
    (`RelatedSpan`) and to the CLI JSON; the semantic service DTO
    (`SemanticDiagnosticV1.Related`) still carries bare ranges. Carry the label
    through the service schema.
@@ -64,7 +64,7 @@ anchor (decision DG1). Each producer supplies the specific spans (the borrow, th
 conflicting operation, the escape or the failing call), and the pinned tests flip
 from the coarse anchor to those spans.
 
-8. **Unwitnessed borrow conflicts (`SEM202`).** The relation solver reports
+8. **Unwitnessed borrow conflicts (`SEM202`) — MOVED to BORROW-DIAG-WITNESS-001 item 1 by the proposed Final Borrow Checker programme; not DIAG-003 scope if FN1 ratifies.** The relation solver reports
    `ConflictingLoans`/`ConflictingAccess`/`InvalidatedLiveBacking` without a
    witness pair for Thread Scope captures, so the diagnostic names only the
    function and the conflict's statement. Pair the witness at the solver.
