@@ -17,3 +17,8 @@ capability promotion, lane advance or ready PR is claimed here.
 Authentic member artifacts stay at their original assessment paths and keep
 their original execution tuples. Combined-source observations get new tuples;
 they do not replace or retroactively repin historical execution.
+
+The first exact frozen [SOLVER member](../borrow-baseline-solver-evidence-001/README.md)
+is integrated through a separate no-ff commit. Its original 146/146 focus,
+8/8 complete-fact replay and member check stay provisional inputs. The current
+integration build and interaction selection await the root's host lease.
