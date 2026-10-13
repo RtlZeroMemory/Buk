@@ -188,6 +188,50 @@ type NativePartitionTests() =
             Assert.Equal<CleanupWorkReceipt>(first.CleanupWork, second.CleanupWork)
 
     [<Fact; Trait("Category", "Native")>]
+    member _.``one body edit changes at most two sliced partition identities and images``() =
+        let functions editedIndex =
+            [ for index in 0..99 ->
+                  $"func F{index:D3}(): i32 {{ return {if index = editedIndex then 7 else 0}; }}" ]
+
+        let calls = [ for index in 0..99 -> $"F{index:D3}()" ] |> String.concat " + "
+
+        let identities source =
+            let unit = prepareSource source
+            let facts = Abi.value unit
+            let plan = EmissionPlan.create facts.CExports true None [] unit |> Helpers.get
+
+            EmissionPlan.partitions plan
+            |> List.map (fun partition ->
+                EmissionPlan.partitionKey partition, EmissionPlan.codegenIdentity partition)
+            |> Map.ofList
+
+        let baseline = identities (scalarProgram (functions -1) calls)
+        let edited = identities (scalarProgram (functions 42) calls)
+        Assert.Equal(3, baseline.Count)
+
+        let changed =
+            baseline |> Map.filter (fun key identity -> edited[key] <> identity) |> Map.toList
+
+        Assert.InRange(changed.Length, 1, 2)
+
+        let images source =
+            (emitSource source).Objects
+            |> NativeObjects.entries
+            |> List.map (fun object -> object.PartitionKey, object.ImageIdentity)
+            |> Map.ofList
+
+        let baselineImages = images (scalarProgram (functions -1) calls)
+        let editedImages = images (scalarProgram (functions 42) calls)
+
+        let changedImages =
+            baselineImages
+            |> Map.filter (fun key identity -> editedImages[key] <> identity)
+            |> Map.toList
+
+        Assert.InRange(changedImages.Length, 1, 2)
+        Assert.Equal<string list>(changed |> List.map fst, changedImages |> List.map fst)
+
+    [<Fact; Trait("Category", "Native")>]
     member _.``native definitions belong to exactly their sealed bucket and support owns startup``() =
         if OperatingSystem.IsWindows() then
             let source = scalarProgram (scalarFunctions ()) (scalarCalls ())

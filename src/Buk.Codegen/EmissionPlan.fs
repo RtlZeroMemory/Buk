@@ -36,7 +36,7 @@ type EmissionPlan =
 [<RequireQualifiedAccess>]
 module EmissionPlan =
     [<Literal>]
-    let PolicyVersion = "buk.native.partition.v1"
+    let PolicyVersion = "buk.native.partition.v2"
 
     [<Literal>]
     let CleanupWorkLimit = 16384
@@ -85,27 +85,93 @@ module EmissionPlan =
             for function' in orderedFunctions do
                 buckets[bucketOf count function'.StableKey].Add function'
 
-            // This complete Codegen input binds every physical read. The cache's sliced
-            // input owner may later narrow it only with exact read/translation evidence.
-            let input =
-                StructuralFingerprint.ofValue (
-                    Pipeline.verifiedFingerprint facts.Mir,
-                    facts.Layout,
-                    facts.Abi,
-                    facts.Runtime,
-                    CodegenPolicy.identity facts.Policy,
-                    symbols,
-                    emitStartup,
-                    provided,
-                    required,
-                    PolicyVersion,
-                    count
-                )
+            // Read-complete sliced identity (T5.5): the backend reads the
+            // type/interface catalog, fixed arrays, imported functions and
+            // declarations of every ordered function from MIR, plus the
+            // bodies of the partition's own functions; it never reads the
+            // binder context, source coordinates/maps, origins or unsafe
+            // evidence, and emits no debug info. The shared slice therefore
+            // binds the catalog with body-stripped declarations, and each
+            // partition adds its own full bodies, so a one-body edit changes
+            // only its owning bucket (and support when the edit flips the
+            // system-allocator fact only support emission reads).
+            let declarations =
+                orderedFunctions
+                |> List.map (fun function' ->
+                    { function' with
+                        Blocks = []
+                        AwaitPlan = [] })
+
+            let usesSystemAllocator =
+                mir.Functions
+                |> List.exists (fun function' ->
+                    (function'.Parameters
+                     |> List.exists (fun parameter -> parameter.Type = facts.Builtins.Allocator))
+                    || (function'.Blocks
+                        |> List.exists (fun block ->
+                            match block.Terminator with
+                            | Some(MirSystemBoxAllocate _)
+                            | Some(MirSystemListReserve _) -> true
+                            | _ -> false)))
+
+            let shared =
+                StructuralFingerprint.ofValue
+                    {| Layout = facts.Layout
+                       Abi = facts.Abi
+                       Runtime = facts.Runtime
+                       Builtins = facts.Builtins
+                       PolicyIdentity = CodegenPolicy.identity facts.Policy
+                       ModuleName = mir.ModuleName
+                       IdentityPackage = mir.IdentityPackage
+                       AuthenticatedTypes = mir.AuthenticatedTypes
+                       AuthenticatedProtocols = mir.AuthenticatedProtocols
+                       OptionRoles = mir.OptionRoles
+                       MainFunctionId = mir.MainFunctionId
+                       EntryFailureReports = mir.EntryFailureReports
+                       CExports = mir.CExports
+                       RequireExecutableEntry = mir.RequireExecutableEntry
+                       Types = mir.Types
+                       StableTypeKeys = mir.StableTypeKeys
+                       StableInterfaceKeys = mir.StableInterfaceKeys
+                       StableFunctionKeys = mir.StableFunctionKeys
+                       TypeTemplates = mir.TypeTemplates
+                       TypeApplications = mir.TypeApplications
+                       TypeConstructors = mir.TypeConstructors
+                       ConstantArguments = mir.ConstantArguments
+                       FixedArrays = mir.FixedArrays
+                       FunctionTemplates = mir.FunctionTemplates
+                       FunctionApplications = mir.FunctionApplications
+                       ApplicationLocals = mir.ApplicationLocals
+                       ImportedFunctionTemplateIds = mir.ImportedFunctionTemplateIds
+                       OpaqueAccessRows = mir.OpaqueAccessRows
+                       ImportedFunctions = mir.ImportedFunctions
+                       Interfaces = mir.Interfaces
+                       Conformances = mir.Conformances
+                       SpecializationSelections = mir.SpecializationSelections
+                       OpaqueInterfaces = mir.OpaqueInterfaces
+                       ErasedInterfaces = mir.ErasedInterfaces
+                       CanonicalDisjointFunctionId = mir.CanonicalDisjointFunctionId
+                       CanonicalDisjointFunctionIds = mir.CanonicalDisjointFunctionIds
+                       Declarations = declarations
+                       Symbols = symbols
+                       PolicyVersion = PolicyVersion
+                       Count = count |}
 
             let partition key functions =
                 { Key = key
                   Functions = functions
-                  Identity = StructuralFingerprint.ofValue (input, key) }
+                  Identity =
+                    if key = "support" then
+                        StructuralFingerprint.ofValue (
+                            shared,
+                            key,
+                            emitStartup,
+                            provided,
+                            required,
+                            usesSystemAllocator
+                        )
+                    else
+                        StructuralFingerprint.ofValue (shared, key, functions) }
 
             { Unit = unit
               Symbols = symbols
