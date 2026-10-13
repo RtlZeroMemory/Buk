@@ -1282,6 +1282,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
             ?accounting: QueryAccounting,
             ?transience: QueryTransience,
             ?current: 'T -> bool,
+            ?publish: unit -> bool,
             ?ownsWork: bool
         ) =
         let key = { Name = name; ResultType = typeof<'T> }
@@ -1429,8 +1430,19 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                                         elif lastCapacity.IsSome then
                                             Error(Capacity lastCapacity.Value)
                                         else
-                                            completedFingerprint <- Some resultFingerprint
-                                            Ok(value, resultFingerprint)
+                                            // Physical authority can fail while computing. Use
+                                            // the existing uncached-child closure before work
+                                            // finalization so no parent retains an absent demand.
+                                            if publish |> Option.exists (fun check -> not (check ())) then
+                                                capture.Cacheable <- false
+
+                                            if cancellation.IsCancellationRequested then
+                                                Error Cancelled
+                                            elif lastCapacity.IsSome then
+                                                Error(Capacity lastCapacity.Value)
+                                            else
+                                                completedFingerprint <- Some resultFingerprint
+                                                Ok(value, resultFingerprint)
                             with
                             | :? OperationCanceledException when cancellation.IsCancellationRequested -> Error Cancelled
                             | QueryWorkCapacityExceeded capacity ->

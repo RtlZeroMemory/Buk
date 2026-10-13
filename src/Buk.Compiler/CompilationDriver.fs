@@ -161,7 +161,7 @@ type internal DriverRoute =
 type internal DriverWork =
     { Inference: unit -> unit
       Mir: MirWork
-      NativeImages: (ToolchainFileLease.Scope * Result<ContentHash, string>) option ref }
+      NativeImages: NativeImageScope option ref }
 
 /// Everything a driver reads besides its executor and the request's cancellation.
 type internal DriverInputs =
@@ -438,7 +438,7 @@ type internal CompilationDriver
     // One envelope for every phase: a source rejection is an inner, fingerprinted product;
     // cancellation, capacity and compiler failures are outer and never cached. `transience` is
     // `Scope` only for the phase that owns the shared verification catalogs (ruling R95).
-    let evaluateWith transience name compute =
+    let evaluateWith transience (physicalCurrent: (unit -> bool) option) name compute =
         queries.Evaluate(
             QueryKey.create name,
             cancellation,
@@ -457,13 +457,15 @@ type internal CompilationDriver
                 |> fun text -> ContentHash.ofString ("error|" + text)),
             QueryAccounting.Internal,
             transience,
+            ?current = (physicalCurrent |> Option.map (fun check -> fun _ -> check ())),
+            ?publish = physicalCurrent,
             ownsWork = true
         )
         |> CompilerFailure.ofQueryResult
         |> Result.bind (Result.mapError UserDiagnostics)
 
     let evaluate name compute =
-        evaluateWith QueryTransience.Refuse name compute
+        evaluateWith QueryTransience.Refuse None name compute
 
     // Every phase demands the parse so that its query records the dependency; the route's parse
     // span times only this driver's first demand (later demands are retained hits), one span per
@@ -514,21 +516,22 @@ type internal CompilationDriver
 
     // A phase after Imports: its key binds the imports' identity. Import resolution problems
     // (SEM211, SEM212, ...) are this package's source diagnostics: no binding ran.
-    let phaseWithReuse transience reuse phase (detail: string list) compute =
+    let phaseWithReuse transience (physicalCurrent: (unit -> bool) option) phase (detail: string list) compute =
         imports ()
         |> Result.bind (function
             | Error diagnostics -> Error(UserDiagnostics diagnostics)
             | Ok product ->
-                if reuse then
+                if physicalCurrent |> Option.forall (fun check -> check ()) then
                     evaluateWith
                         transience
+                        physicalCurrent
                         (DriverKey.name phase inputs.Package (identityOf product phase detail))
                         (fun () -> compute product)
                 else
                     compute product)
 
     let phaseWith transience phase detail compute =
-        phaseWithReuse transience true phase detail compute
+        phaseWithReuse transience None phase detail compute
 
     let phase phase detail compute =
         phaseWith QueryTransience.Refuse phase detail compute
@@ -793,7 +796,10 @@ type internal CompilationDriver
                   |> Result.map ContentHash.value
                   |> Result.defaultValue "unqualified-native" ]
 
-            phaseWithReuse QueryTransience.Refuse (Result.isOk native) "Emit" detail (fun product ->
+            let current () =
+                CompilerBuildIdentity.nativeCurrent inputs.Work.NativeImages |> Result.isOk
+
+            phaseWithReuse QueryTransience.Refuse (Some current) "Emit" detail (fun product ->
                 match product.Imports with
                 | LeafImports -> Error(CompilerInvariantFailure "a leaf library has no consumer emission")
                 | ConsumerImports consumer ->
@@ -862,7 +868,12 @@ type internal CompilationDriver
 
                                                 queries.Measure(
                                                     "llvm-emit",
-                                                    fun () -> emit targetOverlay.AsyncAbiAnchors verified
+                                                    fun () ->
+                                                        CompilerBuildIdentity.nativeCurrent
+                                                            inputs.Work.NativeImages
+                                                        |> ignore
+
+                                                        emit targetOverlay.AsyncAbiAnchors verified
                                                 )
                                                 |> Result.mapError InfrastructureFailure
                                                 |> Result.map (fun artifact -> artifact, Map.empty, None)
@@ -906,6 +917,10 @@ type internal CompilationDriver
                                                     queries.Measure(
                                                         "llvm-emit",
                                                         fun () ->
+                                                            CompilerBuildIdentity.nativeCurrent
+                                                                inputs.Work.NativeImages
+                                                            |> ignore
+
                                                             emit
                                                                 symbols
                                                                 provided

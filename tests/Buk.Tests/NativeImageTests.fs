@@ -24,8 +24,31 @@ open Buk.Semantics
 open LLVMSharp.Interop
 open Xunit
 
+// The isolated fixture temporarily writes one actual mapped slot and restores
+// its original bytes/protection before another LLVM call can consume it.
+module private NativeImageMutation =
+    [<DllImport("kernel32.dll", SetLastError = true)>]
+    extern bool VirtualProtect(nativeint address, unativeint size, uint32 protection, uint32& previous)
+
 [<Trait("Slice", "backend"); Trait("Category", "NativeImages")>]
 type NativeImageTests() =
+    static member private ChangeSlot
+        (observation: NativeImageObservation, sourcePath: string, rva: uint32, address: nativeint, action: unit -> 'T)
+        =
+        let source = observation.Files |> List.find (fun file -> file.Path = sourcePath)
+        let slot = source.Address + nativeint rva
+        let old = Marshal.ReadIntPtr slot
+        let mutable protection = 0u
+        Assert.True(NativeImageMutation.VirtualProtect(slot, unativeint IntPtr.Size, 0x4u, &protection))
+
+        try
+            Marshal.WriteIntPtr(slot, address)
+            action ()
+        finally
+            Marshal.WriteIntPtr(slot, old)
+            let mutable discarded = 0u
+            Assert.True(NativeImageMutation.VirtualProtect(slot, unativeint IntPtr.Size, protection, &discarded))
+
     static member private Emit() =
         let bound =
             Helpers.bind "module Main; func Answer(): i32 { return 42; } export func Main(): i32 { return Answer(); }"
@@ -50,6 +73,10 @@ type NativeImageTests() =
     // This public method is called only by the isolated FSI child below. It is
     // deliberately not another discovered test or production initialization API.
     member _.Probe(mode: string, directory: string) =
+        let observedIdentity scope =
+            Backend.withNativeImageObservation (CompilerBuildIdentity.nativeImageFor scope)
+            |> Result.bind id
+
         let key = "LLVMSharp.Interop.DisableResolveLibraryHook"
 
         let original: obj =
@@ -127,9 +154,175 @@ type NativeImageTests() =
             )
 
             use scope = ToolchainFileLease.hold ()
-            let identity = CompilerBuildIdentity.nativeImageFor scope |> Helpers.get
-            let again = CompilerBuildIdentity.nativeImageFor scope |> Helpers.get
+            let identity = observedIdentity scope |> Helpers.get
+            let again = observedIdentity scope |> Helpers.get
             Assert.Equal(identity, again)
+
+            let captured = ref None
+            let mutable calls = 0
+
+            let domain =
+                Backend.withNativeImageObservation (fun observation ->
+                    calls <- calls + 1
+                    captured.Value <- Some observation
+                    Assert.Equal(Ok(), observation.IsCurrent())
+
+                    let delayed =
+                        observation.Bindings
+                        |> List.filter (fun binding -> binding.Kind = NativeImportKind.Delay)
+
+                    Assert.Equal(2, delayed.Length)
+
+                    for binding in delayed do
+                        let provider =
+                            observation.Files |> List.find (fun file -> file.Path = binding.ProviderPath)
+
+                        Assert.Equal(NativeImageCohort.WindowsSystem, provider.Cohort)
+
+                        let name =
+                            if
+                                Path
+                                    .GetFileName(provider.Path)
+                                    .Equals("shell32.dll", StringComparison.OrdinalIgnoreCase)
+                            then
+                                "SHGetKnownFolderPath"
+                            else
+                                "CoTaskMemFree"
+
+                        Assert.Equal(
+                            provider.Address + nativeint binding.TargetRva,
+                            NativeLibrary.GetExport(provider.Address, name)
+                        )
+
+                        Assert.True((scope.LoadedIdentity(provider.Path, provider.Address)).IsOk)
+
+                    Error "callback domain outcome")
+
+            Assert.Equal<Result<Result<unit, string>, string>>(Ok(Error "callback domain outcome"), domain)
+            Assert.Equal(1, calls)
+            Assert.True(captured.Value.Value.IsCurrent().IsError)
+
+            for error in
+                [ IOException("observation action") :> exn
+                  OperationCanceledException("observation action") :> exn ] do
+                let mutable entered = 0
+
+                let thrown =
+                    Record.Exception(fun () ->
+                        Backend.withNativeImageObservation (fun observation ->
+                            entered <- entered + 1
+                            captured.Value <- Some observation
+                            raise error)
+                        |> ignore)
+
+                Assert.Same(error, thrown)
+                Assert.Equal(1, entered)
+                Assert.True(captured.Value.Value.IsCurrent().IsError)
+
+            // Real IAT mutations use an unused delay slot and restore it before any
+            // fresh LLVM call. The live witness must observe the change without repair.
+            for attack in [ "same-provider"; "other-provider"; "unresolved" ] do
+                Backend.withNativeImageObservation (fun observation ->
+                    let binding =
+                        observation.Bindings |> List.find (fun row -> row.Kind = NativeImportKind.Delay)
+
+                    let provider =
+                        observation.Files |> List.find (fun file -> file.Path = binding.ProviderPath)
+
+                    let replacement =
+                        match attack with
+                        | "same-provider" -> NativeLibrary.GetExport(provider.Address, "SHGetFolderPathW")
+                        | "other-provider" ->
+                            observation.Files
+                            |> List.pick (fun file ->
+                                let mutable address = 0n
+
+                                if
+                                    file.Cohort = NativeImageCohort.WindowsSystem
+                                    && NativeLibrary.TryGetExport(file.Address, "GetTickCount", &address)
+                                then
+                                    Some address
+                                else
+                                    None)
+                        | _ -> 1n
+
+                    Assert.NotEqual(provider.Address + nativeint binding.TargetRva, replacement)
+
+                    if attack = "same-provider" then
+                        use currentProcess = Process.GetCurrentProcess()
+
+                        let image =
+                            currentProcess.Modules
+                            |> Seq.cast<ProcessModule>
+                            |> Seq.find (fun image -> image.BaseAddress = provider.Address)
+
+                        Assert.InRange(
+                            int64 replacement - int64 provider.Address,
+                            0L,
+                            int64 image.ModuleMemorySize - 1L
+                        )
+
+                    NativeImageTests.ChangeSlot(
+                        observation,
+                        binding.SourcePath,
+                        binding.IatRva,
+                        replacement,
+                        fun () ->
+                            Assert.True(observation.IsCurrent().IsError)
+
+                            let source =
+                                observation.Files |> List.find (fun file -> file.Path = binding.SourcePath)
+
+                            Assert.Equal(replacement, Marshal.ReadIntPtr(source.Address + nativeint binding.IatRva))
+                    )
+
+                    Assert.True(observation.IsCurrent().IsError))
+                |> Helpers.get
+
+            let current = ref None
+
+            CompilerBuildIdentity.withNativeImages current (fun status ->
+                Assert.True(status.IsOk)
+
+                Backend.withNativeImageObservation (fun observation ->
+                    let binding =
+                        observation.Bindings |> List.find (fun row -> row.Kind = NativeImportKind.Delay)
+
+                    let provider =
+                        observation.Files |> List.find (fun file -> file.Path = binding.ProviderPath)
+
+                    let replacement = NativeLibrary.GetExport(provider.Address, "SHGetFolderPathW")
+
+                    NativeImageTests.ChangeSlot(
+                        observation,
+                        binding.SourcePath,
+                        binding.IatRva,
+                        replacement,
+                        fun () -> Assert.True((CompilerBuildIdentity.nativeCurrent current).IsError)
+                    )
+
+                    Assert.True((CompilerBuildIdentity.nativeCurrent current).IsError))
+                |> Helpers.get)
+
+            Backend.withNativeImageObservation (fun observation ->
+                Assert.Equal(2, observation.ModuleBindings.Length)
+                let first = observation.ModuleBindings[0]
+                let second = observation.ModuleBindings[1]
+                Assert.NotEqual<string>(first.ModulePath, second.ModulePath)
+
+                let other =
+                    observation.Files |> List.find (fun file -> file.Path = second.ModulePath)
+
+                NativeImageTests.ChangeSlot(
+                    observation,
+                    first.SourcePath,
+                    first.SlotRva,
+                    other.Address,
+                    fun () -> Assert.True(observation.IsCurrent().IsError)
+                )
+
+                Assert.True(observation.IsCurrent().IsError))
+            |> Helpers.get
 
         if mode = "late" then
             LLVM.add_ResolveLibrary handler
@@ -157,7 +350,7 @@ type NativeImageTests() =
 
             try
                 use scope = ToolchainFileLease.hold ()
-                Assert.True((CompilerBuildIdentity.nativeImageFor scope).IsError)
+                Assert.True((observedIdentity scope).IsError)
 
                 Assert.Equal(
                     NativeObjects.identity first.Objects,
@@ -168,7 +361,7 @@ type NativeImageTests() =
                 File.Move(moved, native)
 
             use scope = ToolchainFileLease.hold ()
-            Assert.True((CompilerBuildIdentity.nativeImageFor scope).IsOk)
+            Assert.True((observedIdentity scope).IsOk)
 
         let root = Path.Combine(directory, "program")
 
@@ -259,7 +452,8 @@ type NativeImageTests() =
 
         let underScope action =
             CompilerBuildIdentity.withNativeImages current (fun status ->
-                let scope, observed = current.Value.Value
+                let observed = CompilerBuildIdentity.nativeCurrent current
+                let scope = current.Value.Value.Lease
                 captured.Value <- Some scope
                 Assert.Equal(status, observed)
                 scope.Identity held |> ignore

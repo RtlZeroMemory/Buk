@@ -378,15 +378,25 @@ type internal CompilerSession
             let emit unit =
                 this.VerifiesEachLlvmPass()
                 |> Result.bind (fun each ->
+                    CompilerBuildIdentity.nativeCurrent inputs.Work.NativeImages |> ignore
+
                     Backend.emitVerifiedObject request.Workers cancellation each unit
                     |> Result.mapError InfrastructureFailure)
 
             match native with
             | Ok _ ->
-                query
-                    ("ObjectFile:Main@" + identity)
-                    (fun () -> this.VerifiedCodegenUnit() |> Result.bind emit)
-                    (fun artifact -> NativeObjects.identity artifact.Objects)
+                let current () =
+                    CompilerBuildIdentity.nativeCurrent inputs.Work.NativeImages |> Result.isOk
+
+                queries.Evaluate(
+                    QueryKey.create ("ObjectFile:Main@" + identity + snapshotKey.Value),
+                    cancellation,
+                    (fun () -> this.VerifiedCodegenUnit() |> Result.bind emit),
+                    (fun artifact -> NativeObjects.identity artifact.Objects),
+                    current = (fun _ -> current ()),
+                    publish = current
+                )
+                |> CompilerFailure.ofQueryResult
             | Error _ ->
                 // Keep the original demand/accounting envelope over semantic preparation,
                 // but neither retain nor replay a native artifact without image authority.

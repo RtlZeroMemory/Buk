@@ -11,6 +11,11 @@ open Buk.Codegen
 
 [<RequireQualifiedAccess>]
 module Backend =
+    /// Borrows actual mapped files and IAT bindings for the entire callback.
+    /// Only preparation refusal is outer Error; callback outcomes execute once.
+    let withNativeImageObservation bind =
+        LlvmModule.withNativeImageObservation bind
+
     /// Actual loaded toolchain images, available only for Buk's fixed resolver cohort.
     let nativeImageFiles () = LlvmModule.nativeImageFiles ()
 

@@ -5,8 +5,8 @@
 // before admitting their object set. Inspection links complete modules into verified LLVM IR.
 // Why and how:
 // The same lazy initialization fixes one Interop resolver and selected native handle.
-// Borrowed image observations follow actual ordinary IAT addresses; delay inputs
-// still refuse pending the complete R62/R63 binding/current witness.
+// Callback-scoped image observations follow actual ordinary/delay IAT targets.
+// Initial delay completion uses the importing image; current checks never repair slots.
 // Nested cleanup scopes keep handles alive through their consumers and preserve an
 // existing failure during disposal. Native failures stay distinct from admission.
 // The whole module is verified before any pipeline and again after an optimization pipeline
@@ -33,6 +33,69 @@ open Buk.Mir
 open System.Collections.Generic
 open LlvmLowering
 
+[<RequireQualifiedAccess>]
+type NativeImageCohort =
+    | Managed
+    | NativeDependency
+    | WindowsSystem
+
+[<RequireQualifiedAccess>]
+type NativeImportKind =
+    | Ordinary
+    | Delay
+
+type NativeImageFile =
+    { Path: string
+      Address: nativeint
+      Cohort: NativeImageCohort }
+
+type NativeImportBinding =
+    { SourcePath: string
+      IatRva: uint32
+      ProviderPath: string
+      TargetRva: uint32
+      Kind: NativeImportKind }
+
+type NativeDelayModuleBinding =
+    { SourcePath: string
+      SlotRva: uint32
+      ModulePath: string }
+
+/// Actual mapped imports borrowed for one callback. A refusal is permanent for
+/// that observation, including after its callback ends; it grants no file identity.
+[<Sealed>]
+type NativeImageObservation
+    internal
+    (
+        files: NativeImageFile list,
+        bindings: NativeImportBinding list,
+        moduleBindings: NativeDelayModuleBinding list,
+        check: unit -> Result<unit, string>
+    ) =
+    let mutable live = 1
+    let mutable refusal: string = null
+
+    member _.Files = files
+    member _.Bindings = bindings
+    member _.ModuleBindings = moduleBindings
+
+    member _.IsCurrent() =
+        if System.Threading.Volatile.Read(&live) = 0 then
+            Error "native image observation is closed"
+        elif not (isNull (System.Threading.Volatile.Read(&refusal))) then
+            Error refusal
+        else
+            match check () with
+            | Error reason ->
+                System.Threading.Interlocked.CompareExchange(&refusal, reason, null) |> ignore
+                Error refusal
+            | Ok() when System.Threading.Volatile.Read(&live) = 0 -> Error "native image observation is closed"
+            | Ok() when not (isNull (System.Threading.Volatile.Read(&refusal))) -> Error refusal
+            | Ok() -> Ok()
+
+    member internal _.Close() =
+        System.Threading.Interlocked.Exchange(&live, 0) |> ignore
+
 module internal LlvmModule =
     [<Struct; StructLayout(LayoutKind.Sequential)>]
     type private ModuleInformation =
@@ -56,6 +119,22 @@ module internal LlvmModule =
 
     [<DllImport("kernel32.dll", CharSet = CharSet.Unicode)>]
     extern uint32 private GetSystemDirectoryW(StringBuilder path, uint32 capacity)
+
+    [<DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)>]
+    extern int private ResolveDelayLoadsFromDll(nativeint parent, string name, uint32 flags)
+
+    [<Struct; StructLayout(LayoutKind.Sequential)>]
+    type private MemoryInformation =
+        { Base: nativeint
+          AllocationBase: nativeint
+          AllocationProtect: uint32
+          RegionSize: unativeint
+          State: uint32
+          Protect: uint32
+          Kind: uint32 }
+
+    [<DllImport("kernel32.dll")>]
+    extern unativeint private VirtualQuery(nativeint address, MemoryInformation& information, unativeint length)
 
     let private loadedPath image =
         let path = StringBuilder(32768)
@@ -83,13 +162,18 @@ module internal LlvmModule =
             | "advapi32.dll"
             | "sechost.dll"
             | "rpcrt4.dll"
-            | "ucrtbase.dll" -> true
+            | "ucrtbase.dll"
+            // The shipped LLVM delay imports use the Windows shell/COM contracts.
+            // CoTaskMemFree may forward from ole32 to combase on the current OS.
+            | "shell32.dll"
+            | "ole32.dll"
+            | "combase.dll" -> true
             | _ -> false)
 
     // Read the actual mapped PE import table and resolved IAT, never an on-disk
     // replacement or a basename-selected module. The OS-loaded image supplies the
     // bound, and every offset/table termination is checked before dereferencing it.
-    let private importedImages image =
+    let private imageExtent image =
         use currentProcess = Process.GetCurrentProcess()
         let mutable information = Unchecked.defaultof<ModuleInformation>
 
@@ -104,7 +188,17 @@ module internal LlvmModule =
             )
         then
             Error "loaded image extent is unavailable"
+        elif information.Base <> image || information.Size = 0u then
+            Error "loaded image extent does not match its base"
         else
+            Ok information
+
+    // One PE/IAT reader supplies both initial completion and read-only current
+    // observations. Every read also checks committed readable mapped pages: an
+    // in-range RVA can still name an inaccessible gap in a malformed image.
+    let private importedImages completeDelay path image =
+        imageExtent image
+        |> Result.bind (fun information ->
             let size = int64 information.Size
             let mutable refusal = None
 
@@ -118,7 +212,25 @@ module internal LlvmModule =
                     refusal <- Some "loaded image import table is out of bounds"
                     false
                 else
-                    true
+                    let mutable cursor = int64 image + offset
+                    let finish = cursor + count
+
+                    while cursor < finish && refusal.IsNone do
+                        let mutable page = Unchecked.defaultof<MemoryInformation>
+
+                        if
+                            VirtualQuery(nativeint cursor, &page, unativeint (Marshal.SizeOf<MemoryInformation>())) = 0un
+                            || page.State <> 0x1000u
+                            || page.Protect &&& 0x101u <> 0u
+                            || not (List.contains (page.Protect &&& 0xffu) [ 0x2u; 0x4u; 0x8u; 0x20u; 0x40u; 0x80u ])
+                            || page.AllocationBase <> image
+                            || int64 page.Base + int64 page.RegionSize <= cursor
+                        then
+                            refusal <- Some "loaded image import table is not readable mapped memory"
+                        else
+                            cursor <- min finish (int64 page.Base + int64 page.RegionSize)
+
+                    refusal.IsNone
 
             let word offset =
                 if require offset 4L then
@@ -132,15 +244,119 @@ module internal LlvmModule =
                 else
                     0us
 
+            let ascii offset =
+                let text = StringBuilder()
+                let mutable cursor = offset
+                let mutable ended = false
+
+                while not ended && refusal.IsNone && text.Length < 32768 do
+                    if require cursor 1L then
+                        let value = Marshal.ReadByte(image, int cursor)
+
+                        if value = 0uy then
+                            ended <- true
+                        elif value < 32uy || value > 126uy then
+                            refusal <- Some "loaded image import name is not ASCII"
+                        else
+                            text.Append(char value) |> ignore
+
+                        cursor <- cursor + 1L
+
+                if not ended || text.Length = 0 then
+                    refusal <- Some "loaded image import name is empty or unterminated"
+
+                text.ToString()
+
             let pe = int64 (word 60L)
             let optional = pe + 24L
             let magic = half optional
             let directories = optional + (if magic = 0x20bus then 112L else 96L)
             let width = if magic = 0x20bus then 8L else 4L
-            let imports = int64 (word (directories + 8L))
-            let importBytes = int64 (word (directories + 12L))
-            let delayed = word (directories + 104L)
-            let results = ResizeArray<nativeint>()
+            let optionalBytes = int64 (half (pe + 20L))
+            let directoryCount = word (directories - 4L)
+            let results = ResizeArray<NativeImportBinding * nativeint>()
+            let delayedModules = ResizeArray<NativeDelayModuleBinding * nativeint>()
+
+            let directory index =
+                if uint32 index >= directoryCount then
+                    0L, 0L
+                elif directories + int64 (index + 1) * 8L > optional + optionalBytes then
+                    refusal <- Some "loaded image directory exceeds its optional header"
+                    0L, 0L
+                else
+                    int64 (word (directories + int64 index * 8L)), int64 (word (directories + int64 index * 8L + 4L))
+
+            let targets kind lookup firstThunk =
+                let mutable slot = int64 firstThunk
+                let mutable source = int64 lookup
+                let mutable ended = false
+
+                while not ended && refusal.IsNone do
+                    if require slot width && (source = 0L || require source width) then
+                        let address = Marshal.ReadIntPtr(image, int slot)
+
+                        let symbol =
+                            if source = 0L then
+                                address
+                            else
+                                Marshal.ReadIntPtr(image, int source)
+
+                        if address = 0n then
+                            if symbol <> 0n then
+                                refusal <- Some "loaded image import tables terminate at different slots"
+
+                            ended <- true
+                        elif symbol = 0n then
+                            refusal <- Some "loaded image import lookup ended before its IAT"
+                        else
+                            if source <> 0L then
+                                let bits = uint64 symbol
+                                let ordinal = if width = 8L then 0x8000000000000000UL else 0x80000000UL
+
+                                if bits &&& ordinal = 0UL then
+                                    if bits > uint64 UInt32.MaxValue then
+                                        refusal <- Some "loaded image import name RVA is invalid"
+                                    elif require (int64 bits) 2L then
+                                        ascii (int64 bits + 2L) |> ignore
+                                elif bits &&& ~~~(ordinal ||| 0xffffUL) <> 0UL then
+                                    refusal <- Some "loaded image import ordinal is invalid"
+
+                            if refusal.IsNone then
+                                let mutable provider = 0n
+                                // FROM_ADDRESS | UNCHANGED_REFCOUNT: this is borrowed
+                                // import lifetime, never a comparison load or FreeLibrary.
+                                if
+                                    not (moduleAtAddress (6u, address, &provider))
+                                    || provider = 0n
+                                    || provider = image
+                                then
+                                    refusal <- Some "loaded native import is unresolved or has no actual provider"
+                                else
+                                    match loadedPath provider, imageExtent provider with
+                                    | Ok providerPath, Ok extent ->
+                                        let target = int64 address - int64 provider
+
+                                        if target < 0L || target >= int64 extent.Size then
+                                            refusal <- Some "loaded native import target is outside its provider"
+                                        else
+                                            results.Add(
+                                                { SourcePath = path
+                                                  IatRva = uint32 slot
+                                                  ProviderPath = providerPath
+                                                  TargetRva = uint32 target
+                                                  Kind = kind },
+                                                provider
+                                            )
+                                    | Error reason, _
+                                    | _, Error reason -> refusal <- Some reason
+
+                        slot <- slot + width
+
+                        if source <> 0L then
+                            source <- source + width
+
+            let imports, importBytes = directory 1
+            let delayed, delayBytes = directory 13
 
             if
                 half 0L <> 0x5a4dus
@@ -150,8 +366,8 @@ module internal LlvmModule =
                 refusal <- Some "loaded native image has an unsupported PE header"
             elif width <> int64 IntPtr.Size then
                 refusal <- Some "loaded native image has a different pointer width"
-            elif delayed <> 0u then
-                refusal <- Some "loaded non-system image has delay imports"
+            elif optionalBytes < directories - optional || directoryCount > 16u then
+                refusal <- Some "loaded native image has an invalid optional header"
             elif imports = 0L && importBytes <> 0L then
                 refusal <- Some "loaded native image has an invalid import directory"
             elif imports <> 0L && require imports importBytes then
@@ -166,41 +382,113 @@ module internal LlvmModule =
                         let name = word (descriptor + 12L)
                         let firstThunk = word (descriptor + 16L)
 
-                        if lookup = 0u && name = 0u && firstThunk = 0u then
+                        if
+                            [ 0L; 4L; 8L; 12L; 16L ]
+                            |> List.forall (fun offset -> word (descriptor + offset) = 0u)
+                        then
                             finished <- true
                         elif name = 0u || firstThunk = 0u then
                             refusal <- Some "loaded native image has an incomplete import descriptor"
                         else
-                            let mutable thunk = int64 firstThunk
-                            let mutable ended = false
-
-                            while not ended && refusal.IsNone do
-                                if require thunk width then
-                                    let address = Marshal.ReadIntPtr(image, int thunk)
-
-                                    if address = 0n then
-                                        ended <- true
-                                    else
-                                        let mutable provider = 0n
-                                        // FROM_ADDRESS | UNCHANGED_REFCOUNT: borrowed handles
-                                        // belong to the selected LLVM image's import lifetime.
-                                        if moduleAtAddress (6u, address, &provider) && provider <> 0n then
-                                            results.Add provider
-                                        else
-                                            refusal <- Some "loaded native import has no address-selected image"
-
-                                    thunk <- thunk + width
+                            ascii (int64 name) |> ignore
+                            targets NativeImportKind.Ordinary lookup firstThunk
 
                         descriptor <- descriptor + 20L
 
+            if (delayed = 0L) <> (delayBytes = 0L) then
+                refusal <- Some "loaded native image has an invalid delay directory"
+            elif delayed <> 0L && require delayed delayBytes then
+                let mutable descriptor = delayed
+                let mutable finished = false
+
+                while not finished && refusal.IsNone do
+                    if descriptor > delayed + delayBytes - 32L then
+                        refusal <- Some "loaded native image has an unterminated delay directory"
+                    else
+                        let fields = Array.init 8 (fun index -> word (descriptor + int64 index * 4L))
+
+                        if fields |> Array.forall ((=) 0u) then
+                            finished <- true
+                        elif fields[0] <> 1u || fields[6] <> 0u || fields[7] <> 0u then
+                            refusal <-
+                                Some "loaded native image has unsupported delay attributes, binding or unload state"
+                        elif fields[1] = 0u || fields[2] = 0u || fields[3] = 0u || fields[4] = 0u then
+                            refusal <- Some "loaded native image has an incomplete delay descriptor"
+                        else
+                            let name = ascii (int64 fields[1])
+                            // Validate BOTH complete mapped tables before the platform loader
+                            // can follow them. Initial slots may still point to local stubs.
+                            let mutable index = 0L
+                            let mutable ended = false
+
+                            while not ended && refusal.IsNone do
+                                let iat = int64 fields[3] + index * width
+                                let lookup = int64 fields[4] + index * width
+
+                                if require iat width && require lookup width then
+                                    let target = Marshal.ReadIntPtr(image, int iat)
+                                    let symbol = Marshal.ReadIntPtr(image, int lookup)
+                                    ended <- symbol = 0n
+
+                                    // LLVM ships an optional, entirely empty BIAT with
+                                    // timestamp zero. It supplies no bound target; any
+                                    // populated/short/out-of-bounds table remains refused.
+                                    if fields[5] <> 0u then
+                                        let bound = int64 fields[5] + index * width
+
+                                        if require bound width && Marshal.ReadIntPtr(image, int bound) <> 0n then
+                                            refusal <- Some "loaded image has a populated bound delay import table"
+
+                                    if (target = 0n) <> ended then
+                                        refusal <- Some "loaded image delay tables terminate at different slots"
+                                    elif not ended then
+                                        let bits = uint64 symbol
+                                        let ordinal = if width = 8L then 0x8000000000000000UL else 0x80000000UL
+
+                                        if bits &&& ordinal = 0UL then
+                                            if bits > uint64 UInt32.MaxValue then
+                                                refusal <- Some "loaded image delay name RVA is invalid"
+                                            elif require (int64 bits) 2L then
+                                                ascii (int64 bits + 2L) |> ignore
+                                        elif bits &&& ~~~(ordinal ||| 0xffffUL) <> 0UL then
+                                            refusal <- Some "loaded image delay ordinal is invalid"
+
+                                    index <- index + 1L
+
+                            if refusal.IsNone && require (int64 fields[2]) width then
+                                if completeDelay then
+                                    let status = ResolveDelayLoadsFromDll(image, name, 0u)
+
+                                    if status <> 0 then
+                                        refusal <- Some $"loaded image delay completion failed with status {status}"
+
+                                if refusal.IsNone then
+                                    let dependency = Marshal.ReadIntPtr(image, int fields[2])
+
+                                    match imageExtent dependency, loadedPath dependency with
+                                    | Ok _, Ok modulePath when dependency <> image ->
+                                        delayedModules.Add(
+                                            { SourcePath = path
+                                              SlotRva = fields[2]
+                                              ModulePath = modulePath },
+                                            dependency
+                                        )
+                                    | _ -> refusal <- Some "loaded delay import has no valid mapped module handle"
+
+                                    targets NativeImportKind.Delay fields[4] fields[3]
+
+                        descriptor <- descriptor + 32L
+
             match refusal with
             | Some reason -> Error reason
-            | None -> Ok(List.ofSeq results)
+            | None -> Ok(List.ofSeq results, List.ofSeq delayedModules))
 
-    let private nativeClosure image =
+    let private nativeClosure completeDelay image =
         let pending = Queue<nativeint>()
         let observed = HashSet<nativeint>()
-        let files = ResizeArray<string * nativeint>()
+        let files = ResizeArray<NativeImageFile>()
+        let bindings = ResizeArray<NativeImportBinding>()
+        let moduleBindings = ResizeArray<NativeDelayModuleBinding>()
         let mutable refusal = None
         pending.Enqueue image
 
@@ -211,16 +499,41 @@ module internal LlvmModule =
                 match loadedPath current with
                 | Error reason -> refusal <- Some reason
                 | Ok path ->
-                    files.Add(path, current)
+                    let cohort =
+                        if systemImage path then
+                            NativeImageCohort.WindowsSystem
+                        else
+                            NativeImageCohort.NativeDependency
+
+                    files.Add
+                        { Path = path
+                          Address = current
+                          Cohort = cohort }
 
                     if not (systemImage path) then
-                        match importedImages current with
+                        match importedImages completeDelay path current with
                         | Error reason -> refusal <- Some(path + ": " + reason)
-                        | Ok imports -> imports |> List.iter pending.Enqueue
+                        | Ok(imports, delayedModules) ->
+                            for binding, provider in imports do
+                                bindings.Add binding
+                                pending.Enqueue provider
+
+                            for binding, provider in delayedModules do
+                                moduleBindings.Add binding
+                                pending.Enqueue provider
 
         match refusal with
         | Some reason -> Error reason
-        | None -> Ok(List.ofSeq files)
+        | None ->
+            Ok(
+                files
+                |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left.Path, right.Path))
+                |> List.ofSeq,
+                bindings |> Seq.sortBy (fun row -> row.SourcePath, row.IatRva) |> List.ofSeq,
+                moduleBindings
+                |> Seq.sortBy (fun row -> row.SourcePath, row.SlotRva)
+                |> List.ofSeq
+            )
 
     let private llvmAlreadyLoaded () =
         use currentProcess = Process.GetCurrentProcess()
@@ -300,25 +613,64 @@ module internal LlvmModule =
             LLVM.InitializeX86AsmPrinter()
             ownership |> Result.map (fun () -> image)
 
-    let withNativeImageFiles bind =
-        initialization.Value
-        |> Result.bind (fun image ->
-            nativeClosure image
-            |> Result.bind (fun files ->
-                // LLVMSharp is the pinned managed facade even when its current native
-                // calls use Interop directly; let the CLR resolve that actual assembly.
-                let managed =
-                    [ typeof<LLVM>.Assembly; Reflection.Assembly.Load "LLVMSharp" ]
-                    |> List.map (fun assembly -> assembly.Location, Marshal.GetHINSTANCE assembly.ManifestModule)
+    let withNativeImageObservation bind =
+        // Classify preparation only. The callback's domain Error, exception or
+        // cancellation is its original outcome and never permission to rerun it.
+        let prepared =
+            try
+                initialization.Value
+                |> Result.bind (fun image ->
+                    nativeClosure true image
+                    |> Result.bind (fun (files, bindings, moduleBindings) ->
+                        // LLVMSharp is the pinned managed facade even when its current native
+                        // calls use Interop directly; let the CLR resolve that actual assembly.
+                        let managed =
+                            [ typeof<LLVM>.Assembly; Reflection.Assembly.Load "LLVMSharp" ]
+                            |> List.map (fun assembly ->
+                                { Path = assembly.Location
+                                  Address = Marshal.GetHINSTANCE assembly.ManifestModule
+                                  Cohort = NativeImageCohort.Managed })
 
-                if
-                    managed
-                    |> List.exists (fun (path, address) ->
-                        String.IsNullOrWhiteSpace path || address = 0n || address = -1n)
-                then
-                    Error "LLVM managed image backing is unavailable"
-                else
-                    bind (managed @ files)))
+                        if
+                            managed
+                            |> List.exists (fun file ->
+                                String.IsNullOrWhiteSpace file.Path || file.Address = 0n || file.Address = -1n)
+                        then
+                            Error "LLVM managed image backing is unavailable"
+                        else
+                            let check () =
+                                nativeClosure false image
+                                |> Result.bind (fun (currentFiles, currentBindings, currentModules) ->
+                                    if
+                                        currentFiles <> files
+                                        || currentBindings <> bindings
+                                        || currentModules <> moduleBindings
+                                    then
+                                        Error "native image files or import bindings changed"
+                                    elif managed |> List.exists (fun file -> not (File.Exists file.Path)) then
+                                        Error "LLVM managed image backing is unavailable"
+                                    else
+                                        Ok())
+
+                            Ok(NativeImageObservation(managed @ files, bindings, moduleBindings, check))))
+            with
+            | :? DllNotFoundException as problem -> Error problem.Message
+            | :? EntryPointNotFoundException as problem -> Error problem.Message
+            | :? IOException as problem -> Error problem.Message
+            | :? UnauthorizedAccessException as problem -> Error problem.Message
+
+        match prepared with
+        | Error reason -> Error reason
+        | Ok observation ->
+            try
+                Ok(bind observation)
+            finally
+                observation.Close()
+
+    let withNativeImageFiles bind =
+        withNativeImageObservation (fun observation ->
+            observation.Files |> List.map (fun file -> file.Path, file.Address) |> bind)
+        |> Result.bind id
 
     let nativeImageFiles () =
         withNativeImageFiles (List.map fst >> Ok)

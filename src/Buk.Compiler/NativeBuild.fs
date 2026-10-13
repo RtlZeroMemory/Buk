@@ -263,26 +263,30 @@ module internal NativeBuild =
             work.Queries.Measure(
                 "link-store-lookup",
                 fun () ->
-                    match LibraryArtifactStore.lookup store LibraryArtifactStore.Link key with
-                    | LibraryArtifactStore.Miss -> Error "miss"
-                    | LibraryArtifactStore.Rejected reason -> Error("rejected:" + reason)
-                    | LibraryArtifactStore.Hit entry ->
-                        match entry.Receipt with
-                        | LibraryArtifactStore.LinkCompletion receipt ->
-                            let destinations = payloadDestinations outputRoot plan
+                    if CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.isError then
+                        Error "unqualified-native"
+                    else
+                        match LibraryArtifactStore.lookup store LibraryArtifactStore.Link key with
+                        | LibraryArtifactStore.Miss -> Error "miss"
+                        | LibraryArtifactStore.Rejected reason -> Error("rejected:" + reason)
+                        | LibraryArtifactStore.Hit entry ->
+                            match entry.Receipt with
+                            | LibraryArtifactStore.LinkCompletion receipt ->
+                                let destinations = payloadDestinations outputRoot plan
 
-                            if
-                                receipt.Payloads |> List.map fst = (destinations |> List.map fst)
-                                && fileHolds plan.OutputPath receipt.Executable
-                                && List.forall2
-                                    (fun (_, path) (_, expected) -> fileHolds path expected)
-                                    destinations
-                                    receipt.Payloads
-                            then
-                                Ok()
-                            else
-                                Error "outputs-changed"
-                        | _ -> Error "rejected:role"
+                                if
+                                    receipt.Payloads |> List.map fst = (destinations |> List.map fst)
+                                    && fileHolds plan.OutputPath receipt.Executable
+                                    && List.forall2
+                                        (fun (_, path) (_, expected) -> fileHolds path expected)
+                                        destinations
+                                        receipt.Payloads
+                                    && (CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.isOk)
+                                then
+                                    Ok()
+                                else
+                                    Error "outputs-changed"
+                            | _ -> Error "rejected:role"
             )
 
         match outcome with
@@ -305,18 +309,20 @@ module internal NativeBuild =
         work.Queries.Measure(
             "link-store-publish",
             fun () ->
-                LibraryArtifactStore.publish
-                    store
-                    key
-                    { Receipt =
-                        LibraryArtifactStore.LinkCompletion
-                            { Executable = executable
-                              Payloads =
-                                plan.Runtime.Payloads
-                                |> List.map (fun payload -> payload.Destination, payload.Identity) }
-                      Objects = []
-                      Object = [||]
-                      Work = [] }
+                CompilerBuildIdentity.nativeCurrent work.NativeImages
+                |> Result.bind (fun _ ->
+                    LibraryArtifactStore.publish
+                        store
+                        key
+                        { Receipt =
+                            LibraryArtifactStore.LinkCompletion
+                                { Executable = executable
+                                  Payloads =
+                                    plan.Runtime.Payloads
+                                    |> List.map (fun payload -> payload.Destination, payload.Identity) }
+                          Objects = []
+                          Object = [||]
+                          Work = [] })
         )
         |> function
             | Ok() -> ()
@@ -733,7 +739,7 @@ module internal NativeBuild =
                             // borrow that same scope instead of releasing it before linking.
                             let linkScope =
                                 match work.NativeImages.Value with
-                                | Some(scope, _) -> scope
+                                | Some scope -> scope.Lease
                                 | None -> invalidOp "native build has no held file scope"
 
                             // The linker runs with the request's environment less LINK and _LINK_ (LK1b).
@@ -846,7 +852,11 @@ module internal NativeBuild =
                                     // copies; anything else links and then publishes its receipt.
                                     let receipt =
                                         match receiptStore with
-                                        | Some(store, executableKey, _) when LinkPlan.closed plan ->
+                                        | Some(store, executableKey, _) when
+                                            LinkPlan.closed plan
+                                            && (CompilerBuildIdentity.nativeCurrent work.NativeImages
+                                                |> Result.isOk)
+                                            ->
                                             let objects =
                                                 linkedObjects |> List.map (fun (path, hash) -> path, hash.Value)
 

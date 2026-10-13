@@ -602,6 +602,8 @@ module internal PackageCompilation =
                                 work.Queries.Measure(
                                     "llvm-emit",
                                     fun () ->
+                                        CompilerBuildIdentity.nativeCurrent work.NativeImages |> ignore
+
                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
                                             work.Workers
                                             work.Cancellation

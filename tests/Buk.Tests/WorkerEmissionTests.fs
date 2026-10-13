@@ -91,6 +91,25 @@ type WorkerEmissionTests() =
 [<Trait("Slice", "workers"); Trait("Slice", "architecture"); Trait("Category", "Architecture")>]
 type WorkerBudgetArchitectureTests() =
     [<Fact>]
+    member _.``only the LLVM observation owner constructs native image witnesses``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let mintSites =
+            Directory.EnumerateFiles(Path.Combine(repository, "src"), "*.fs", SearchOption.AllDirectories)
+            |> Seq.collect (fun path ->
+                Regex.Matches(File.ReadAllText path, @"\bNativeImageObservation\s*\(")
+                |> Seq.cast<Match>
+                |> Seq.map (fun occurrence -> path, occurrence.Index))
+            |> Seq.toList
+
+        let path, _ = Assert.Single mintSites
+        Assert.Equal(Path.Combine(repository, "src", "Buk.Backend.Llvm", "LlvmModule.fs"), path)
+        let source = File.ReadAllText path
+        Assert.Contains("[<Sealed>]", source)
+        Assert.Matches(@"type NativeImageObservation\s+internal\s*\(", source)
+        Assert.DoesNotContain("NativeImageObservation\n    public", source)
+
+    [<Fact>]
     member _.``LLVM uses the shared worker owner and contains no process-wide backend emission lock``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
         let directory = Path.Combine(repository, "src", "Buk.Backend.Llvm")

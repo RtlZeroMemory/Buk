@@ -199,7 +199,7 @@ module internal CompilationHost =
             /// Per-(package, target) attribution of aggregate mir-work (aggregate sessions only).
             Attribution: WorkAttribution
             /// Borrowed native image authority only during the owning held file scope.
-            NativeImages: (ToolchainFileLease.Scope * Result<ContentHash, string>) option ref
+            NativeImages: NativeImageScope option ref
         }
 
         /// The request's cancellation token.
