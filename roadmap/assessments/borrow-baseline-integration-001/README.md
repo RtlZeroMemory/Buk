@@ -25,3 +25,9 @@ lease I1, the integration build and actual 146/146 focus (including all eight
 production probes) passed with stable source/images/inputs. The
 [portable results](i1-results.json) and [bounded execution claims](execution-claims.md)
 retain the whole authentic evidence and qualification limits.
+
+The exact frozen [CONTRACT member](../borrow-baseline-contracts-001/README.md)
+has also merged separately. Its original before-images, route-specific image
+pins, raw failures, truth inputs and historical receipt archives remain intact.
+The recorded I2 interaction selection awaits a root host lease; no combined
+diagnostic/truth qualification or proposed-decision ratification is inferred.
