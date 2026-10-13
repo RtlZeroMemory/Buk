@@ -134,8 +134,35 @@ L6 check passed all gates on execution commit
 `0334f80163c8bef9a9deeefbd648a1e18c5ed3a0`, tree
 `bc872584908474086338302ac4c8dd17b893dea9`, with33/33 architecture tests and
 ten locks. Check/source/image identities agree before/after. L6 is RELEASED.
-This is IMPLEMENTED, not READY: real replay failures remain failed/open, and
-the coordinator's independent contract consultation has no ruling yet.
+This is IMPLEMENTED, not READY: real replay failures remain failed/open.
+BR25 accepts the independent consultation's collection/qualification mismatch
+and supersedes the unconditional all-ok collection assertion. The new owning
+repair is uncompiled/unexecuted: one shared collection validator reuses the
+canonical matrix judge; collection integrity is independent of `replayResult`.
+The actual retained25-row packet feeds the existing ledger validator, keeping
+7WC/7ICE and all16 failed oracle rows open. Six negative injections cover
+drop/duplication, altered class, input/identity drift and forbidden marks, plus
+the positive consumer's independent failed-row-closure refusal. Original
+execution identities/counts/bytes are permanent; no passing consumer test
+repins the older failed harness invocation.
+
+The required schema is unchanged. Optional observation collection fields
+`oracleClass`/`replayResult` retain failed/open state; no competing runner,
+schema, verifier or known-failure exception is introduced. Join(a)'s SEM174
+oracle is a candidate semantic oracle. The p-let body emitted SEM149+SEM174,
+while its historical candidate header says SEM174 only; diagnostic-oracle debt
+remains unadjudicated. Old sources, headers and canonical classes are unchanged.
+
+Request L6b format, commit formatted source, ordinary build, then
+the following exact affected selection, expected8 actual tests (seven consumer
+rows and one bounded25 collection; actual counts must come from TRX):
+
+```powershell
+pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~BorrowBaselineReplayConsumerTests|FullyQualifiedName~all twenty five assessment source outcomes are retained before replay assertions'
+```
+
+Then check. No unchanged55/16 or four-policy selection rerun.
+L7 belongs to CONTRACT; no L6b heavy GO exists yet. Current ownership remains.
 No more heavy command is authorized without a new GO. No Sprint2 repairs,
 full suite, `build -Full`, S3, landing or publication are authorized here.
 

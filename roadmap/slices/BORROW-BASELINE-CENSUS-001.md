@@ -6,7 +6,7 @@
 | Base | `f542889c50698bcf42873b74bb2dd5ba39918eeb` |
 | Tier | C |
 | Status | provisional implementation; final baseline depends on PERF-PARALLEL-001 |
-| Authority | Coordinator BR8–BR23; sole census/policy writer in this worktree |
+| Authority | Coordinator BR8–BR25; sole census/policy writer in this worktree |
 
 The member supplies one checked [census](../assessments/borrow-baseline-001/census.json),
 its [consumer contract](../assessments/borrow-baseline-001/census-contract.md),
@@ -49,8 +49,9 @@ verdict change. C33 remains contract-unsound after oracle non-detection.
 `BorrowBaselineReplayTests` is a separate `BorrowBaselineReplay` selection.
 It invokes the existing snapshot owner on exactly the sixteen fallible and nine
 internal assessment inputs, retaining all outcomes and before/after identities
-before asserting the source/native verdicts. Wrong-code, internal errors and
-other failed oracles fail the outer test; snapshot capture alone cannot pass it.
+before asserting collection integrity. Wrong-code, internal errors and other
+failed oracles remain explicit failed replay results; passing collection proves
+retention, exact inputs/classes and stable identities, without closing defects.
 Pre-stated unsupported inputs retain that boundary, without tolerating ICE.
 The snapshot's `package` stage names its build route; actual compiler phases and
 Join(a) owning-summary/failure-path adjudication remain unresolved without facts.
@@ -58,8 +59,10 @@ The wrapper is implemented, registered, compiled and executed under L6. It
 retains both failed replay runs and their exact identities. A prefix-only
 Windows artifact-root repair removed two launch errors; the final25-row capture
 is9ok/16failed. Check passes; failed source/native verdicts remain open and this
-member is IMPLEMENTED without READY. The coordinator's contract consultation
-has no ruling yet; no expectation or semantic change was made.
+member is IMPLEMENTED without READY. BR25 accepts the contract consultation:
+the unexecuted repair separates exact collection admission from failed replay
+results, with authentic collection-to-ledger regression and loss/class/identity/
+mark negatives. No expectation, raw class, receipt or semantic change was made.
 
 The provisional checkpoint requires compiled focused tests and `check` under
 coordinator host leases. Final re-anchoring, merged observations/counts,

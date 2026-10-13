@@ -92,6 +92,15 @@ Before/after records must agree. Consumers may project these fields from
 retained authentic metadata; original evidence bytes and identities remain
 unchanged. Initially no local execution anchor exists. Missing anchors cannot
 certify an observation.
+`oracleClass` and `replayResult` are optional collection-consumer fields on
+observations. They preserve the canonical matrix class and its independent
+source/native result. A failed replay observation requires an open source row;
+passing collection, consumer validation or outer TRX cannot close it. BR25
+separates collection integrity from qualification without changing required
+schema fields, raw historical receipts or the canonical judge. The collection
+packet reports `collectionResult` separately from `replayResult` and actual
+case-class counts; original harness counts in anchors stay unchanged.
+
 Qualifying anchors reference retained authentic evidence under
 `roadmap/assessments/`, so a fresh harness/S3 checkout can validate them.
 Private `.buk` logs/TRX paths may be supplemental references, never required

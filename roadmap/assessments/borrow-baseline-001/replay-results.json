@@ -1265,8 +1265,23 @@
       "owning every-failure-path disposition facts",
       "exported/source-free publication evidence",
       "actual compiler phase for emitted internal error IDs"
-    ]
+    ],
+    "candidateSemanticOracle": "SEM174 rejection candidate for the existing every-failure-edge law; not an adjudicated exact diagnostic oracle or published-summary proof",
+    "pLetOracleDebt": {
+      "caseId": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk",
+      "retainedHeaderRejectIds": [
+        "SEM174"
+      ],
+      "actualEmittedIds": [
+        "SEM149",
+        "SEM174"
+      ],
+      "rawOracleClass": "wrong-diagnostic",
+      "owner": "roadmap/slices/FALLIBLE-TAKE-RECLAIM-001.md:plain-local case and join-completeness",
+      "disposition": "unadjudicated candidate/historical SEM174-only oracle debt; no body/header/class/receipt change"
+    }
   },
   "changedAfterFirstRun": "Only short artifact-root fixture prefix; source input/body/header hashes and all expectations unchanged",
-  "requiredQualificationStillOpen": true
+  "requiredQualificationStillOpen": true,
+  "collectionContractRuling": "BR25: validated collection integrity and independent source/native replay result; prior two failed harness invocations remain immutable evidence, not repinned or reclassified"
 }

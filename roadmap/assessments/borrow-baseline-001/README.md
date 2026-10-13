@@ -95,6 +95,11 @@ remain missing. The result packet names the canonical owning mechanisms.
 Snapshot `package` stage is a route fact, not an inferred compiler phase.
 L6 check passed all gates, including33/33 architecture tests and ten locks.
 L6 is released; this is an IMPLEMENTED checkpoint, with no READY or acceptance.
-The coordinator's replay-contract consultation has no ruling yet; expectations
-and compiler verdicts remain unchanged. Final baseline, reviews and S3 remain
-unexecuted here.
+BR25 accepts the consultation's collection/qualification distinction. The
+unexecuted repair now makes collection assert exact retention, inputs, classes
+and identities, while emitting an independent failed replay result/counts.
+Consumer regressions admit authentic WC/ICE captures into the existing ledger
+with failed rows open, and reject loss, duplication, class/input/identity drift
+and forbidden marks. Expectations, raw classes, receipts and compiler verdicts
+remain unchanged. Compilation and delta checks await L6b GO; final baseline,
+reviews and S3 remain unexecuted here.

@@ -747,6 +747,11 @@ module internal BorrowBaselineLedger =
                     if outcome = "internal-error" then
                         check (not (List.isEmpty (strings observation.["diagnosticIds"]))) ("ICE diagnostic " + id)
 
+                    // Optional collection evidence reports its failed replay separately;
+                    // admitting exact observations cannot close a failed source row.
+                    if field "replayResult" observation = "failed" then
+                        check (status = "open" || status = "ejected") ("failed replay closure " + id)
+
                     if outcome = "unproducible" then
                         check (field "classificationArgument" observation <> "") ("production reach evidence " + id)
 
