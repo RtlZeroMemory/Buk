@@ -18,6 +18,36 @@ open Xunit
 
 [<Trait("Slice", "borrow")>]
 type BorrowBaselineProductionTests() =
+    let overlapAdmissionMatches =
+        function
+        | Error "MIR061 conflicting imported boundary relation" -> true
+        | _ -> false
+
+    let overlapSessionMatches =
+        function
+        | Error(UserDiagnostics diagnostics) ->
+            diagnostics.Length = 8
+            && (diagnostics |> List.forall (fun diagnostic -> diagnostic.Id = "SEM202" && diagnostic.Category = Semantic && diagnostic.Stage = "borrow"))
+        | _ -> false
+
+    let overlapRawMatches (input: RelationInput) (solution: RelationSolution) =
+        solution.Errors
+        |> List.exists (function
+            | ConflictingAccess(point, target, WriteThroughAccess carrier) as conflict ->
+                (input.Accesses |> List.exists (fun access -> access.Point = point && access.Kind = WriteThroughAccess carrier))
+                && List.contains (target, point) solution.LoanStates.Value.LiveLoans
+                && (input.Loans |> List.exists (fun held ->
+                    held.Loan = target && held.Kind = ExclusiveLoan
+                    && (input.Loans |> List.exists (fun issued ->
+                        issued.Loan <> target && issued.Kind = ExclusiveLoan && issued.Point = point
+                        && issued.Place = held.Place && List.contains (issued.Loan, carrier) input.LoanCarriers
+                        && (List.contains (ConflictingLoans(point, target, issued.Loan)) solution.Errors
+                            || List.contains (ConflictingLoans(point, issued.Loan, target)) solution.Errors)))))
+                && (solution.ConflictWitnesses |> List.exists (fun (error, loan, usePoint) ->
+                    error = conflict && loan = target
+                    && (usePoint |> Option.exists (fun actual -> actual <> point && List.contains (target, actual) input.LoanUses))))
+            | _ -> false)
+
     // Read the existing stages and the sole input owner. No raw mutation is admitted
     // as production evidence; phase admission below remains an independent prerequisite.
     let productionRelationInputs builtins states (body: UncheckedMir) =
@@ -345,7 +375,21 @@ type BorrowBaselineProductionTests() =
                 )
 
             if name = "c05-overlap-control" then
-                Assert.True(Result.isError ready, "the direct overlapping-token control was accepted")
+                let run = (session.Hir() |> Helpers.get |> Hir.value).Bodies |> List.find (fun row -> row.Name = "Run") |> _.FunctionId
+                let _, problem, solved = facts |> List.find (fun (functionId, _, _) -> functionId = run)
+                Assert.True(problem.IsNone, "Run input collection failed before the overlap")
+                let input, scheduled, solution = solved |> Option.get
+                Assert.True(scheduled, "Run's conflict was not a production-scheduled solve")
+                Assert.True(overlapRawMatches input solution, "Run lacks the live exclusive overlap, issuing carrier and later-use witness")
+                Assert.False(overlapRawMatches input { solution with Errors = [] })
+                Assert.True(overlapAdmissionMatches admission, "independent Paranoid admission must reject MIR061 at its own boundary")
+                Assert.True(overlapSessionMatches ready, "actual session must reject eight Semantic/borrow SEM202 diagnostics")
+
+                match ready with
+                | Error(UserDiagnostics diagnostics) ->
+                    Assert.All(diagnostics, fun diagnostic -> Assert.True(diagnostic.FileId.IsSome && diagnostic.Range.IsSome))
+                    Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Related |> List.exists (fun note -> source.Substring(note.Span.Start, note.Span.Length).Contains("current", StringComparison.Ordinal)))
+                | _ -> failwith "overlap session diagnostic owner changed"
 
             if name = "c20-static-field" then
                 let readyBody = ready |> Helpers.get |> Pipeline.value
@@ -361,6 +405,28 @@ type BorrowBaselineProductionTests() =
                                     place = actual && not place.FieldPath.IsEmpty
                                 | _ -> false))
                 ))
+
+    [<Theory; InlineData("wrong-id"); InlineData("wrong-stage"); InlineData("wrong-category"); InlineData("compiler-invariant"); InlineData("wrong-count"); InlineData("accepted"); InlineData("wrong-admission"); InlineData("accepted-admission"); Trait("Category", "BorrowBaselineExperiment")>]
+    member _.``overlap control refuses unrelated phase and diagnostic neighbors``(neighbor: string) =
+        let diagnostic = { Id = "SEM202"; Category = Semantic; Stage = "borrow"; FileId = None; Range = None; Message = "bounded result neighbor"; Related = []; Notes = [] }
+        let diagnostics = List.replicate 8 diagnostic
+        let admission = Error "MIR061 conflicting imported boundary relation"
+        let ready = Error(UserDiagnostics diagnostics)
+        Assert.True(overlapAdmissionMatches admission && overlapSessionMatches ready)
+
+        let changedAdmission, changedReady =
+            match neighbor with
+            | "wrong-id" -> admission, Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Id = "MIR051" })))
+            | "wrong-stage" -> admission, Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Stage = "lowering" })))
+            | "wrong-category" -> admission, Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Category = Invariant })))
+            | "compiler-invariant" -> admission, Error(CompilerInvariantFailure "MIR051 unrelated invariant")
+            | "wrong-count" -> admission, Error(UserDiagnostics(List.tail diagnostics))
+            | "accepted" -> admission, Ok ()
+            | "wrong-admission" -> Error "MIR051 unrelated invariant", ready
+            | "accepted-admission" -> Ok (), ready
+            | _ -> failwith "unowned overlap neighbor"
+
+        Assert.False(overlapAdmissionMatches changedAdmission && overlapSessionMatches changedReady)
 
     [<Theory;
       InlineData("loans-live", 0);

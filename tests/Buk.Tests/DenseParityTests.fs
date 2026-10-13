@@ -174,7 +174,7 @@ module internal DenseParity =
 
     /// A seeded input's whole solution (loan states, witnesses, errors, work telemetry) or
     /// its budget refusal, hashed.
-    let private inputHash input =
+    let private historicalInputHash input =
         let text =
             try
                 let solution = Relations.solve input
@@ -189,6 +189,48 @@ module internal DenseParity =
                 error.Message
 
         hash text
+
+    // Only the new baseline uses counted atomic rows. Historical fixtures retain
+    // their exact structured-format preimage above, including its old limits.
+    let baselineSolutionText (solution: RelationSolution) =
+        let printed name value =
+            let text = sprintf "%A" value
+
+            if text.Contains("...", StringComparison.Ordinal) then
+                invalidOp $"truncated new-baseline solution field: {name}"
+
+            text
+
+        let rows name values =
+            [ yield $"{name} count={List.length values}"
+              for value in values do
+                  yield printed name value ]
+            |> String.concat "\n"
+
+        let states = solution.LoanStates.Value
+
+        [ rows "LiveLoans" states.LiveLoans
+          rows "ReservedChanges" states.ReservedChanges
+          rows "ActiveChanges" states.ActiveChanges
+          rows "ConflictWitnesses" solution.ConflictWitnesses
+          rows "Errors" solution.Errors
+          "Telemetry\n" + printed "Telemetry" solution.Telemetry ]
+        |> String.concat "\n\n"
+
+    let baselineSolutionHash solution = hash (baselineSolutionText solution)
+
+    let private inputHash input =
+        // Catch the solve's budget refusal only. Encoding refusal must propagate,
+        // never turn a truncated required field into an apparently valid hash.
+        let solved =
+            try
+                Ok(Relations.solve input)
+            with :? InvalidOperationException as error ->
+                Error error.Message
+
+        match solved with
+        | Ok solution -> baselineSolutionHash solution
+        | Error refusal -> hash ("BudgetRefusal\n" + refusal)
 
     // The historical fixtures own their original random algorithm. The baseline fixture
     // owns these bounded, independent witnesses; every seed exercises all live fields.
@@ -327,7 +369,7 @@ module internal DenseParity =
             SyntheticPoints = Set.singleton (point 2) }
 
     let historicalRelationHash seed =
-        inputHash (historicalRelationInput seed)
+        historicalInputHash (historicalRelationInput seed)
 
     let relationHash seed = inputHash (relationInput seed)
 
@@ -446,6 +488,70 @@ type DenseParityTests() =
                       $"{key}: {hash} differs from the parent's {expected}" ]
 
         Assert.True(differing.IsEmpty, String.concat "\n" differing)
+
+    [<Theory; InlineData(99); InlineData(100); InlineData(101); InlineData(118)>]
+    member _.``baseline encoding retains collection tails beyond structured format limits``(count: int) =
+        let original = Relations.solve (DenseParity.relationInput 1)
+        let states = original.LoanStates.Value
+        Assert.Equal(118, states.LiveLoans.Length)
+        let pairs = states.LiveLoans |> List.take count
+        let point = PointId.create 1000000
+        let changedPairs = pairs |> List.mapi (fun index (loan, actual) -> loan, if index = count - 1 then point else actual)
+        let errors = [ for index in 1..count -> InvalidPoint(PointId.create index) ]
+        let changedErrors = errors |> List.mapi (fun index error -> if index = count - 1 then InvalidPoint point else error)
+        let witnesses = [ for index in 1..count -> InvalidPoint(PointId.create index), LoanId.create 1, Some(PointId.create index) ]
+        let changedWitnesses = witnesses |> List.mapi (fun index (error, loan, actual) -> error, loan, if index = count - 1 then Some point else actual)
+
+        if count > 100 then
+            Assert.Equal<(LoanId * PointId) list>(List.take 100 pairs, List.take 100 changedPairs)
+            Assert.Equal<RelationError list>(List.take 100 errors, List.take 100 changedErrors)
+            Assert.Equal<(RelationError * LoanId * PointId option) list>(List.take 100 witnesses, List.take 100 changedWitnesses)
+
+        let examples =
+            [ "LiveLoans", { original with LoanStates = lazy { states with LiveLoans = pairs } }, { original with LoanStates = lazy { states with LiveLoans = changedPairs } }
+              "ReservedChanges", { original with LoanStates = lazy { states with ReservedChanges = pairs } }, { original with LoanStates = lazy { states with ReservedChanges = changedPairs } }
+              "ActiveChanges", { original with LoanStates = lazy { states with ActiveChanges = pairs } }, { original with LoanStates = lazy { states with ActiveChanges = changedPairs } }
+              "ConflictWitnesses", { original with ConflictWitnesses = witnesses }, { original with ConflictWitnesses = changedWitnesses }
+              "Errors", { original with Errors = errors }, { original with Errors = changedErrors } ]
+
+        for name, before, after in examples do
+            let text = DenseParity.baselineSolutionText before
+            Assert.Contains($"{name} count={count}\n", text)
+            Assert.DoesNotContain("...", text)
+            Assert.Equal(before.Telemetry, after.Telemetry)
+            Assert.NotEqual(DenseParity.baselineSolutionText before, DenseParity.baselineSolutionText after)
+            Assert.NotEqual(DenseParity.baselineSolutionHash before, DenseParity.baselineSolutionHash after)
+
+    [<Fact>]
+    member _.``baseline encoding covers every solution field and telemetry scalar``() =
+        let names type' =
+            Microsoft.FSharp.Reflection.FSharpType.GetRecordFields type' |> Array.map _.Name |> Array.toList
+
+        Assert.Equal<string list>([ "LoanStates"; "ConflictWitnesses"; "Errors"; "Telemetry" ], names typeof<RelationSolution>)
+        Assert.Equal<string list>([ "LiveLoans"; "ReservedChanges"; "ActiveChanges" ], names typeof<RelationLoanStates>)
+        Assert.Equal<string list>([ "RelationCount"; "EdgeSensitiveFallbackCount"; "DisjointnessQueries"; "AffineProofQueries"; "ProofDepth"; "WorklistOperations"; "CutoffCount" ], names typeof<RelationTelemetry>)
+        let original = Relations.solve (DenseParity.relationInput 1)
+        let actual = original.Telemetry
+        let changes =
+            [ { actual with RelationCount = actual.RelationCount + 1 }
+              { actual with EdgeSensitiveFallbackCount = actual.EdgeSensitiveFallbackCount + 1 }
+              { actual with DisjointnessQueries = actual.DisjointnessQueries + 1 }
+              { actual with AffineProofQueries = actual.AffineProofQueries + 1 }
+              { actual with ProofDepth = actual.ProofDepth + 1 }
+              { actual with WorklistOperations = actual.WorklistOperations + 1 }
+              { actual with CutoffCount = actual.CutoffCount + 1 } ]
+
+        for telemetry in changes do
+            Assert.NotEqual(DenseParity.baselineSolutionHash original, DenseParity.baselineSolutionHash { original with Telemetry = telemetry })
+
+    [<Fact>]
+    member _.``baseline encoding refuses truncated nested error values``() =
+        let original = Relations.solve (DenseParity.relationInput 1)
+        let deep = { Root = LocalId.create 1; Projections = [ for index in 1..101 -> IndexProjection index ] }
+        let other = { Root = LocalId.create 2; Projections = [] }
+        let value = { original with Errors = [ ContradictoryDisjoint(deep, other) ] }
+        let refused = Assert.Throws<InvalidOperationException>(fun () -> DenseParity.baselineSolutionHash value |> ignore)
+        Assert.Equal("truncated new-baseline solution field: Errors", refused.Message)
 
     [<Fact>]
     member _.``baseline seeded inputs cover every live field with semantic sensitivity``() =

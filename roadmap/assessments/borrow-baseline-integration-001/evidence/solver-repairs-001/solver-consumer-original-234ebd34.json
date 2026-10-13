@@ -1,0 +1,1118 @@
+{
+  "schema": "buk.borrow-baseline-census.v1",
+  "phase": "provisional",
+  "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+  "evidenceAnchors": [
+    {
+      "id": "solver-focus-l1",
+      "phase": "provisional",
+      "commit": "c019911a14750484416b92df562d95cf7e0e9693",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "evidenceSha256": "0dd7d0ebd70e164f352b68884523c209d20dee507cdec3c3a4524b2da8a14b4c"
+    },
+    {
+      "id": "solver-experiments-l1",
+      "phase": "provisional",
+      "commit": "4432c81ef5384dcbf377bd33061b83c3a4ee4aff",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "evidenceSha256": "0c7a8aa28d46c34141b16bcfe054e93d6149abe55a6d9b5297b672e942f1b1b3"
+    }
+  ],
+  "cases": [
+    {
+      "id": "solver-evidence/raw/C04-T1a",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
+      "variant": "reservation=False/access=Read",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "header": {
+        "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
+        "variant": "reservation=False/access=Read",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/raw/C04-T1b",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
+      "variant": "reservation=True/access=Read",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "header": {
+        "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
+        "variant": "reservation=True/access=Read",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/raw/C04-T1c",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
+      "variant": "reservation=False/access=empty",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "header": {
+        "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
+        "variant": "reservation=False/access=empty",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/raw/C05-T2",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
+      "variant": "killAtWrite=False",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "header": {
+        "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
+        "variant": "killAtWrite=False",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/raw/C05-T2b",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
+      "variant": "killAtWrite=True",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "header": {
+        "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
+        "variant": "killAtWrite=True",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/raw/C05-T2c",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
+      "variant": "killAtWrite=False/control=liveSelf",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "header": {
+        "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
+        "variant": "killAtWrite=False/control=liveSelf",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/raw/C06-coincident",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
+      "variant": "use=kill=write=p1",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "header": {
+        "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
+        "variant": "use=kill=write=p1",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/raw/C06-after",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
+      "variant": "kill=p1/use=p2",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "header": {
+        "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
+        "variant": "kill=p1/use=p2",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/raw/C07-reserved",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
+      "variant": "reserved/use=p0/activate=p1",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "header": {
+        "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
+        "variant": "reserved/use=p0/activate=p1",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/raw/C07-killed",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
+      "variant": "activate=kill=use=p1",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "header": {
+        "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
+        "variant": "activate=kill=use=p1",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/raw/C09-product",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
+      "variant": "P=32768/L=64",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "header": {
+        "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
+        "variant": "P=32768/L=64",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/raw/C09-ceiling",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
+      "variant": "P=32768/L=65",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "header": {
+        "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
+        "variant": "P=32768/L=65",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/raw/dense-every-live-field",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/DenseParityTests.fs",
+      "method": "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
+      "variant": "seeds=1..100/mutations=19",
+      "inputSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "sourceSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "header": {
+        "method": "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
+        "variant": "seeds=1..100/mutations=19",
+        "oracle": "assertions in exact owning method"
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\""
+    },
+    {
+      "id": "solver-evidence/production/c05-live-self",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "variant": "name=c05-live-self",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "header": {
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "arguments": {
+          "name": "c05-live-self"
+        },
+        "fixture": {
+          "path": "tests/fixtures/borrow-baseline/c05-live-self.buk",
+          "sourceSha256": "87661c83f50a7ded4d6b41864508084f22faef9c7d3a0e9a50572d3d6a47f47a",
+          "deps": [
+            "Std.Kernel"
+          ],
+          "loaderHeader": "corpus: check",
+          "oracle": "custom method phase and control assertions; not a discovered corpus verdict"
+        },
+        "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
+      },
+      "reproductionCommand": null
+    },
+    {
+      "id": "solver-evidence/production/c05-kill-at-write",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "variant": "name=c05-kill-at-write",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "header": {
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "arguments": {
+          "name": "c05-kill-at-write"
+        },
+        "fixture": {
+          "path": "tests/fixtures/borrow-baseline/c05-kill-at-write.buk",
+          "sourceSha256": "e8745a724b0b4466746c782321c4448ea32fe44695fcb6d72151a5107d792625",
+          "deps": [
+            "Std.Kernel"
+          ],
+          "loaderHeader": "corpus: check",
+          "oracle": "custom method phase and control assertions; not a discovered corpus verdict"
+        },
+        "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
+      },
+      "reproductionCommand": null
+    },
+    {
+      "id": "solver-evidence/production/c05-divergent-kill",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "variant": "name=c05-divergent-kill",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "header": {
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "arguments": {
+          "name": "c05-divergent-kill"
+        },
+        "fixture": {
+          "path": "tests/fixtures/borrow-baseline/c05-divergent-kill.buk",
+          "sourceSha256": "92f8459df953d7005256480d32830ec7ce3a90f2746b57045887422715184786",
+          "deps": [
+            "Std.Kernel"
+          ],
+          "loaderHeader": "corpus: check",
+          "oracle": "custom method phase and control assertions; not a discovered corpus verdict"
+        },
+        "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
+      },
+      "reproductionCommand": null
+    },
+    {
+      "id": "solver-evidence/production/c05-overlap-control",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "variant": "name=c05-overlap-control",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "header": {
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "arguments": {
+          "name": "c05-overlap-control"
+        },
+        "fixture": {
+          "path": "tests/fixtures/borrow-baseline/c05-overlap-control.buk",
+          "sourceSha256": "a3260d551fd9c42f5852960d9e837d1a9bd02f822c8733dfc93c808b7abda53e",
+          "deps": [
+            "Std.Kernel"
+          ],
+          "loaderHeader": "corpus: check",
+          "oracle": "custom method phase and control assertions; not a discovered corpus verdict"
+        },
+        "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
+      },
+      "reproductionCommand": null
+    },
+    {
+      "id": "solver-evidence/production/c20-static-field",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "variant": "name=c20-static-field",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "header": {
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "arguments": {
+          "name": "c20-static-field"
+        },
+        "fixture": {
+          "path": "tests/fixtures/borrow-baseline/c20-static-field.buk",
+          "sourceSha256": "1a59105405a61c13f7c00ea8c77cb832a0b4981f4127488483672b98c9f224e7",
+          "deps": [
+            "Std.Kernel"
+          ],
+          "loaderHeader": "corpus: check",
+          "oracle": "custom method phase and control assertions; not a discovered corpus verdict"
+        },
+        "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
+      },
+      "reproductionCommand": null
+    },
+    {
+      "id": "solver-evidence/production/c20-whole-local",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "variant": "name=c20-whole-local",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "header": {
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "arguments": {
+          "name": "c20-whole-local"
+        },
+        "fixture": {
+          "path": "tests/fixtures/borrow-baseline/c20-whole-local.buk",
+          "sourceSha256": "88020ecc5b786f3f1790e2f5fe165ef06ab0417656f491902be77f9586b734cb",
+          "deps": [
+            "Std.Kernel"
+          ],
+          "loaderHeader": "corpus: check",
+          "oracle": "custom method phase and control assertions; not a discovered corpus verdict"
+        },
+        "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
+      },
+      "reproductionCommand": null
+    },
+    {
+      "id": "solver-evidence/production/c20-deferred-thunk",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "variant": "name=c20-deferred-thunk",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "header": {
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "arguments": {
+          "name": "c20-deferred-thunk"
+        },
+        "fixture": {
+          "path": "tests/fixtures/borrow-baseline/c20-deferred-thunk.buk",
+          "sourceSha256": "762b869fbb446901a93388bbb5b905483b347bffdc0dc4e9eb1c036fe12f4c53",
+          "deps": [
+            "Std.Kernel"
+          ],
+          "loaderHeader": "corpus: check",
+          "oracle": "custom method phase and control assertions; not a discovered corpus verdict"
+        },
+        "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
+      },
+      "reproductionCommand": null
+    },
+    {
+      "id": "solver-evidence/production/c20-take-callable-field",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "variant": "name=c20-take-callable-field",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "header": {
+        "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+        "arguments": {
+          "name": "c20-take-callable-field"
+        },
+        "fixture": {
+          "path": "tests/fixtures/borrow-baseline/c20-take-callable-field.buk",
+          "sourceSha256": "8bda709fd5a1383d5d23aa6c5c7128fa73dd342e62de642fdf1a51531751b41a",
+          "deps": [
+            "Std.Kernel"
+          ],
+          "loaderHeader": "corpus: check",
+          "oracle": "custom method phase and control assertions; not a discovered corpus verdict"
+        },
+        "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
+      },
+      "reproductionCommand": null
+    }
+  ],
+  "observations": [
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/C04-T1a",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "throw",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "KeyNotFoundException: The given key 'LoanId 1' was not present in the dictionary.; distinct-ID sibling does not throw."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/C04-T1b",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "throw",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "Same exact KeyNotFoundException for Loans/ChangeReservations duplicate; distinct-ID sibling does not throw."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/C04-T1c",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "rejected",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "Raw solution exactly DuplicateLoan(LoanId1); no source rejection is claimed."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/C05-T2",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "accepted",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "Errors empty; target loan1 live at p1, same-authority carrier loan2 dead at p1. Removing authority pair adds ConflictingLoans and ConflictingAccess. Known raw contract defect, not source reachability clearance."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/C05-T2b",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "accepted",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "Authority used+killed at write p1; target live, carrier authority dead, errors empty. Removing pair gives exactly ConflictingAccess (no co-live pair at kill)."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/C05-T2c",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "accepted",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "Single matching carrier loan1 used and live at p1, no kill, errors empty; intended control."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/C06-coincident",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "accepted",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "Errors empty and loan7 not live at p1; current same-point convention."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/C06-after",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "rejected",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "Exactly DeadLoanUse(loan7,p2)."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/C07-reserved",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "accepted",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "Reservation own-point use accepted with empty errors."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/C07-killed",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "rejected",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "Exactly ActivationWithoutReservation(loan5), DeadLoanUse(loan5,p1)."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/C09-product",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "accepted",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "64 singleton live states, 4293728 work operations, below 8388608 work ceiling; no wall-time gate."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/C09-ceiling",
+      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "throw",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "InvalidOperationException exact BND001 relation solving exceeds the admitted input/fact budget."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-focus-l1",
+      "caseId": "solver-evidence/raw/dense-every-live-field",
+      "inputSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "raw-contract",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+      "outcome": "accepted",
+      "diagnosticIds": [],
+      "stage": "raw-contract",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "classificationArgument": "1900 named semantic and complete-hash deltas, nine access kinds, twelve loan kinds, eight FN4-dead fields empty; SyntheticPoints changes witness with errors/states identical."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c05-live-self",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "accepted",
+      "diagnosticIds": [
+        null
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Intended control produced: Run278 scheduled, p7 WriteThrough Local5, matching exclusive loan2 live at p7; no global C05 unreachability proof."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c05-live-self",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "unresolved",
+      "diagnosticIds": [
+        null
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Intended control produced: Run278 scheduled, p7 WriteThrough Local5, matching exclusive loan2 live at p7; no global C05 unreachability proof."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c05-kill-at-write",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "accepted",
+      "diagnosticIds": [
+        null
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Write p33 through Local5 has live carrier loan2; replacement kill p44. Valid source shape does not establish dead-at-write predicate or all-emitter unreachability."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c05-kill-at-write",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "unresolved",
+      "diagnosticIds": [
+        null
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Write p33 through Local5 has live carrier loan2; replacement kill p44. Valid source shape does not establish dead-at-write predicate or all-emitter unreachability."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c05-divergent-kill",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "accepted",
+      "diagnosticIds": [
+        null
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Joined write p38 through Local6 has matching live carrier loans2/10; replacement kill p43. No all-emitter/forwarding/loop unreachability proof."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c05-divergent-kill",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "unresolved",
+      "diagnosticIds": [
+        null
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Joined write p38 through Local6 has matching live carrier loans2/10; replacement kill p43. No all-emitter/forwarding/loop unreachability proof."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c05-overlap-control",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "rejected",
+      "diagnosticIds": [
+        "MIR061"
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Actual overlapping-source control rejected MIR061; raw Run278 input has 16 conflicts including live-target WriteThrough p36. Rejection does not prove C05 globally unproducible."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c05-overlap-control",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "unresolved",
+      "diagnosticIds": [
+        "MIR061"
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Actual overlapping-source control rejected MIR061; raw Run278 input has 16 conflicts including live-target WriteThrough p36. Rejection does not prove C05 globally unproducible."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c20-static-field",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "accepted",
+      "diagnosticIds": [
+        null
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Actual nonempty-field MirCanonicalPlaceCleanup/MirStaticPlaceCleanup in Run278 cancellation; Close280 changes receiver.Target. Main returns42, with no reachable cancellation/live structured child/overlap evidence."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c20-static-field",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "unresolved",
+      "diagnosticIds": [
+        null
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Actual nonempty-field MirCanonicalPlaceCleanup/MirStaticPlaceCleanup in Run278 cancellation; Close280 changes receiver.Target. Main returns42, with no reachable cancellation/live structured child/overlap evidence."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c20-whole-local",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "accepted",
+      "diagnosticIds": [
+        null
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Whole-local MirStaticCleanup/Close280 cancellation produced, distinct from field-place predicate. No live-child runtime overlap evidence."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c20-whole-local",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "unresolved",
+      "diagnosticIds": [
+        null
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Whole-local MirStaticCleanup/Close280 cancellation produced, distinct from field-place predicate. No live-child runtime overlap evidence."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c20-deferred-thunk",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "accepted",
+      "diagnosticIds": [
+        null
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "MirDeferredThunk281 with Change capture appears in cancellation and invoke-cancellation; summary changes parameter0.Value. No live-child runtime overlap evidence."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c20-deferred-thunk",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "unresolved",
+      "diagnosticIds": [
+        null
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "MirDeferredThunk281 with Change capture appears in cancellation and invoke-cancellation; summary changes parameter0.Value. No live-child runtime overlap evidence."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c20-take-callable-field",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "internal-error",
+      "diagnosticIds": [
+        "MIR051"
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Named-local sibling moves field into Local2; SemanticGeneric admission Ok, production borrow scheduled=false; actual CodegenReady invariant MIR051 unresolved Selectable execution callables=[136]. Unsupported direct-field call remains separate."
+    },
+    {
+      "phase": "provisional",
+      "anchorId": "solver-experiments-l1",
+      "caseId": "solver-evidence/production/c20-take-callable-field",
+      "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+      "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+      "verificationPolicy": "Production",
+      "route": "source",
+      "command": null,
+      "outcome": "unresolved",
+      "diagnosticIds": [
+        "MIR051"
+      ],
+      "stage": "CodegenReady",
+      "exitCode": null,
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "classificationArgument": "Named-local sibling moves field into Local2; SemanticGeneric admission Ok, production borrow scheduled=false; actual CodegenReady invariant MIR051 unresolved Selectable execution callables=[136]. Unsupported direct-field call remains separate."
+    }
+  ],
+  "rowLinks": [
+    {
+      "rowId": "claim/C04/T1a",
+      "caseId": "solver-evidence/raw/C04-T1a",
+      "reason": "Promoted current raw-method assertion, not the unavailable historical script identity."
+    },
+    {
+      "rowId": "claim/C04/T1b",
+      "caseId": "solver-evidence/raw/C04-T1b",
+      "reason": "Promoted current raw-method assertion, not the unavailable historical script identity."
+    },
+    {
+      "rowId": "claim/C04/T1c",
+      "caseId": "solver-evidence/raw/C04-T1c",
+      "reason": "Promoted current raw-method assertion, not the unavailable historical script identity."
+    },
+    {
+      "rowId": "claim/C05/T2",
+      "caseId": "solver-evidence/raw/C05-T2",
+      "reason": "Promoted current raw-method assertion, not the unavailable historical script identity."
+    },
+    {
+      "rowId": "claim/C05/T2b",
+      "caseId": "solver-evidence/raw/C05-T2b",
+      "reason": "Promoted current raw-method assertion, not the unavailable historical script identity."
+    },
+    {
+      "rowId": "claim/C05/T2c",
+      "caseId": "solver-evidence/raw/C05-T2c",
+      "reason": "Promoted current raw-method assertion, not the unavailable historical script identity."
+    },
+    {
+      "rowId": "claim/C05/pipeline-kill-at-write",
+      "caseId": "solver-evidence/production/c05-kill-at-write",
+      "reason": "Actual new source/method experiment with incomplete unsafe predicate; original private-probe pin not reconstructed."
+    },
+    {
+      "rowId": "claim/C05/pipeline-divergent-kill",
+      "caseId": "solver-evidence/production/c05-divergent-kill",
+      "reason": "Actual new source/method experiment with incomplete unsafe predicate; original private-probe pin not reconstructed."
+    },
+    {
+      "rowId": "claim/C20/place-cleanup-summary",
+      "caseId": "solver-evidence/production/c20-static-field",
+      "reason": "Actual new source/method experiment with incomplete unsafe predicate; original private-probe pin not reconstructed."
+    }
+  ],
+  "productionCases": "Eight exact current test-method/source/variant pins use the existing CENSUS method input identity. Fixture raw hashes, dependency route and complete actual phase facts are additionally bound. Standalone canonical file projection, if desired, stays with CENSUS/INT owner; no file-discovery hash is fabricated.",
+  "goldens": [
+    {
+      "path": "tests/fixtures/perf-parity/t3-7.json",
+      "sha256": "d3dcb707e0c8de56d1e42a55a24238d0b5377fe46e0962bd4419dadd67386c51",
+      "bytes": 23246
+    },
+    {
+      "path": "tests/fixtures/perf-parity/t4-4.json",
+      "sha256": "841b5586f1ad8dcfda2ec2be9f3e06710722c1ec93394fc3b04ece1d88bff831",
+      "bytes": 8949
+    },
+    {
+      "path": "tests/fixtures/perf-parity/borrow-baseline-live.json",
+      "sha256": "2cc6aa1e5e29e526e4e59c16cbca9591de6604c916410bc1acb9c2da661f5fd3",
+      "bytes": 8714
+    }
+  ],
+  "historicalEvidence": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/history/index.json",
+  "memberCheck": {
+    "command": "pwsh ./tools/buk.ps1 check",
+    "commit": "b87ce39d0561070b41511adab4d882d34142ec3c",
+    "tree": "36c240212de78e60d8673e0a393d6bd8236147e1",
+    "passed": true,
+    "architectureGateTests": 33,
+    "failed": 0,
+    "skipped": 0,
+    "trackedLocks": 10,
+    "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+    "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+    "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+    "log": {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/check-l1.log",
+      "sha256": "e67cc8e1e20e4fe9aa758bb17a33272d1a6522b14fee363a211d7bcac70b0023"
+    },
+    "trx": {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/check.trx",
+      "sha256": "10a18cf6480c3fdb177899fde0da0be7d3a6cc9bfc962e670560321738ea4705"
+    }
+  },
+  "newCensusCandidate": {
+    "caseId": "solver-evidence/production/c20-take-callable-field",
+    "outcome": "internal-error",
+    "diagnosticId": "MIR051",
+    "stage": "CodegenReady",
+    "reason": "Actual package session reports unresolved Selectable execution after admitted named-local callable invocation. This is a sibling route, not direct-field C20 rollback proof.",
+    "owner": "INT/CENSUS adjudication; no member verdict fix"
+  }
+}
