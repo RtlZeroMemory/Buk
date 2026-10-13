@@ -304,7 +304,8 @@ type BorrowBaselineContractTests() =
         let trxHash = ContentHash.ofBytes decoded["trx"] |> ContentHash.value
         Assert.Equal(record.GetProperty("boundTrxSha256").GetString(), trxHash)
         Assert.Equal(test.GetProperty("reports")[0].GetProperty("sha256").GetString(), trxHash)
-        let trx = XDocument.Parse(Encoding.UTF8.GetString decoded["trx"])
+        use trxBytes = new MemoryStream(decoded["trx"])
+        let trx = XDocument.Load trxBytes
         let ns = trx.Root.Name.Namespace
         let counters = trx.Descendants(ns + "Counters") |> Seq.exactlyOne
         let counts = record.GetProperty("resultCounts")
