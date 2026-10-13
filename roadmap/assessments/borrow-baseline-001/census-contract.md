@@ -105,6 +105,33 @@ those counts to the anchor and retained identity packet. This permits an
 authentic historical failed member selection to remain failed evidence. It
 never enters the all-pass publication adapter. Before/after source/tree,
 assembly/driver and exact command also agree with the retained packet.
+The retained packet must include authentic `resultCounts.skipped`, equal to
+the sole harness reader's actual skipped count. The projected anchor may omit
+`skipped`; if present, it must match. Both count objects have only `attempted`,
+`passed`, `failed` and optional/projected or mandatory/retained `skipped`.
+Unsupported `notExecuted`/`total` aliases are refused. The existing reader
+already establishes actual total/executed/not-executed/result agreement;
+this consumer adds no arithmetic reinterpretation or second TRX parser.
+
+Every generic TRX anchor has explicit `routeProvenance`. A `captured-source`
+entry selects the closed `physicalRoute` `cli-source` or `service-source` and
+the retained packet's existing `identitySource`: `captures`, `comparisons`
+or `request`. All those actual request identities must match source/tree,
+assembly/driver, qualifying source pins and actual verification policy. CLI
+source binds `cliCompilerSha256`; service source binds `compilerSha256`.
+The loaded IL and selected ReadyToRun image stay distinct. Neither anchor ID
+nor the original free-form `routeDetail` chooses or bypasses this check.
+The mixed global wrapper never supplies per-request policy or route proof.
+
+The five original native/source-free/raw-contract TRX anchors lack a matching
+per-route request capture. Their `routeProvenance.state` is `historical-gap`,
+with a reason and `qualification: historical-only`; original image/policy
+claims, routes, native results and source interpretations remain historical.
+Those anchors retain authentic counters and global source/assembly/driver
+provenance, but cannot qualify any current `observations[]` entry. Diagnostic
+source captures are not projected onto another route. A future genuinely
+captured native or other request needs its owning evidence before qualification.
+
 Original assembly paths are historical metadata, without loading any image;
 path-only logs do not prove unavailable old physical image bytes. Missing
 physical provenance remains an explicit gap. Repeated route anchors share a

@@ -37,6 +37,23 @@ Generic TRX uses the existing sole `Read-TestRunEvidence`, original assembly
 path metadata and already hash-pinned original identity packet. It checks
 complete counts/definitions/provenance and keeps source/tree/image/driver /
 before-after identities, command and counts bound to the retained packet.
+The retained packet's mandatory skipped count and any projected skipped claim
+match the actual owner count. Unknown count aliases, including notExecuted /
+total, are refused; the existing owner still validates actual not-executed
+outcomes/counter consistency.
+
+Six source-route anchors bind actual retained request identities: L4
+captures[].identity, L7 comparisons[].identityBefore/After and L7-delta
+requestIdentityBefore/After. Explicit closed physicalRoute selects
+cliCompilerSha256 for CLI source or compilerSha256 for service, matching
+actual captured policy, qualifying source pin, source/tree/assembly/driver.
+Both original IL/ReadyToRun hashes and original routeDetail strings stay
+unchanged; no prefix or mixed global-wrapper route/policy inference is used.
+The other five native/source-free/raw-contract anchors retain explicit
+historical-only gaps for absent matching per-route captures. They retain
+their genuine original claims/tuples/results but cannot qualify current
+observations. No diagnostic capture is substituted for their missing proof.
+
 No old image is loaded; path-only logs do not create a physical image proof.
 Unknown historical physical availability remains a gap. No original member
 packet is rewritten. Generic JSON retains its original checks.
@@ -73,9 +90,9 @@ pwsh ./tools/buk.ps1 test -Filter "Category=BorrowBaselineLedger|FullyQualifiedN
 
 | Source-derived selection | Expected registrations | Scope |
 | --- | --- | --- |
-| BorrowBaselineLedger | 61 = original55 + three kind mutations + three generic TRX mutations | Full shared schema/join baseline, identity/input/provenance boundaries and count/foreign-assembly/identity-evidence refusal |
+| BorrowBaselineLedger | 71 = original55 + three kind + nine generic TRX + three retained-count mutations + one historical-gap guard | Full shared schema/join baseline; skipped/unsupported-count, foreign-assembly/identity-evidence, route image/policy/route/provenance refusal and historical-gap qualification denial |
 | BorrowBaselineReplayConsumerTests | 20 = original17 + three kind/binding deletion mutations | Full raw replay consumer with absent/swapped kind and all bindings/tags deletion still refusing failed closure |
-| Union | **81 expected** | Actual TRX is authoritative; no old count substitution |
+| Union | **91 expected** | Actual TRX is authoritative; no old count substitution |
 
 No `harness-test` repeat is requested: its owning PowerShell count reader and
 strict adapter did not change, and the first same-candidate compiler-free

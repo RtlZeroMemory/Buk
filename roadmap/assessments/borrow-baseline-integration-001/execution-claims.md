@@ -114,7 +114,7 @@ failed native25 raw records remain unchanged.
 [I3b request](i3b-request.md) and [repair provenance](i3b-repair-provenance.json)
 record the shared mandatory evidence-kind contract, original generic TRX
 assembly-path/count/identity binding and eight current-method reproduction
-commands. Source-derived expected81=61ledger+20consumers remains unexecuted.
+commands. Source-derived expected91=71ledger+20consumers remains unexecuted.
 No PowerShell count owner/strict publication adapter, compiler/Std/verdict,
 source row/status/gap, original consumer/TRX or historical tuple changed.
 The [fresh nine C28 compound-input facts](i3-c28-current-input-facts.json)
@@ -123,3 +123,11 @@ executions or overall clearance. Physical old-image availability remains a
 historical gap; path metadata does not create a binary proof. Final dedicated
 independent TierC strict-adapter scrutiny remains mandatory. Root GO is
 required for the next bounded build/test, and no member merge is authorized.
+
+The revised generic TRX check binds mandatory authentic skipped and optional
+projected skipped to the sole reader and refuses unsupported count aliases.
+Six source anchors bind actual captured CLI/IL image and policy fields; five
+old native/source-free/raw-route anchors explicitly retain missing matching
+per-route provenance and cannot qualify current observations. Original image
+hashes, routeDetail strings and execution claims remain historical. This is
+a compiler-free implemented gate, with no new actual test result or clearance.

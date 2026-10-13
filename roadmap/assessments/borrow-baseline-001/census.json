@@ -42566,7 +42566,13 @@
       "identityEvidenceSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
       "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source.",
       "evidenceKind": "member-evidence",
-      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "routeProvenance": {
+        "state": "captured-source",
+        "physicalRoute": "cli-source",
+        "identitySource": "captures",
+        "qualification": "bounded original source request identities; no current repair or post-PERF image claim"
+      }
     },
     {
       "id": "contracts-l4-service-source",
@@ -42608,7 +42614,13 @@
       "identityEvidenceSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
       "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source.",
       "evidenceKind": "member-evidence",
-      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "routeProvenance": {
+        "state": "captured-source",
+        "physicalRoute": "service-source",
+        "identitySource": "captures",
+        "qualification": "bounded original source request identities; no current repair or post-PERF image claim"
+      }
     },
     {
       "id": "contracts-l4-native",
@@ -42650,7 +42662,12 @@
       "identityEvidenceSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
       "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source.",
       "evidenceKind": "member-evidence",
-      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "routeProvenance": {
+        "state": "historical-gap",
+        "qualification": "historical-only",
+        "reason": "The original mixed TRX/global tuple retains native claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture."
+      }
     },
     {
       "id": "contracts-l4-source-free",
@@ -42692,7 +42709,12 @@
       "identityEvidenceSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
       "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source.",
       "evidenceKind": "member-evidence",
-      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "routeProvenance": {
+        "state": "historical-gap",
+        "qualification": "historical-only",
+        "reason": "The original mixed TRX/global tuple retains source-free claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture."
+      }
     },
     {
       "id": "contracts-l4-raw-contract",
@@ -42734,7 +42756,12 @@
       "identityEvidenceSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
       "limitation": "Original mixed selection failed nine invalid-source fixtures. Projection is bounded passed-row evidence, not clearance. Actual policies/images remain at the original execution source.",
       "evidenceKind": "member-evidence",
-      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "routeProvenance": {
+        "state": "historical-gap",
+        "qualification": "historical-only",
+        "reason": "The original mixed TRX/global tuple retains raw-contract claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture."
+      }
     },
     {
       "id": "contracts-l7-cli-source",
@@ -42777,7 +42804,13 @@
       "identityEvidenceSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
       "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required.",
       "evidenceKind": "member-evidence",
-      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "routeProvenance": {
+        "state": "captured-source",
+        "physicalRoute": "cli-source",
+        "identitySource": "comparisons",
+        "qualification": "bounded original source request identities; no current repair or post-PERF image claim"
+      }
     },
     {
       "id": "contracts-l7-service-source",
@@ -42820,7 +42853,13 @@
       "identityEvidenceSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
       "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required.",
       "evidenceKind": "member-evidence",
-      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "routeProvenance": {
+        "state": "captured-source",
+        "physicalRoute": "service-source",
+        "identitySource": "comparisons",
+        "qualification": "bounded original source request identities; no current repair or post-PERF image claim"
+      }
     },
     {
       "id": "contracts-l7-native",
@@ -42863,7 +42902,12 @@
       "identityEvidenceSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
       "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required.",
       "evidenceKind": "member-evidence",
-      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "routeProvenance": {
+        "state": "historical-gap",
+        "qualification": "historical-only",
+        "reason": "The original mixed TRX/global tuple retains native claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture."
+      }
     },
     {
       "id": "contracts-l7-raw-contract",
@@ -42906,7 +42950,12 @@
       "identityEvidenceSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
       "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required.",
       "evidenceKind": "member-evidence",
-      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "routeProvenance": {
+        "state": "historical-gap",
+        "qualification": "historical-only",
+        "reason": "The original mixed TRX/global tuple retains raw-contract claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture."
+      }
     },
     {
       "id": "contracts-l7-delta-cli-source",
@@ -42949,7 +42998,13 @@
       "identityEvidenceSha256": "f72bc8f4f23245bc15ce883f80964de14735400e92e07d3da7c412f71265bbea",
       "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required.",
       "evidenceKind": "member-evidence",
-      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "routeProvenance": {
+        "state": "captured-source",
+        "physicalRoute": "cli-source",
+        "identitySource": "request",
+        "qualification": "bounded original source request identities; no current repair or post-PERF image claim"
+      }
     },
     {
       "id": "contracts-l7-delta-service-source",
@@ -42992,7 +43047,13 @@
       "identityEvidenceSha256": "f72bc8f4f23245bc15ce883f80964de14735400e92e07d3da7c412f71265bbea",
       "limitation": "Provisional exact passed-row observations only; original aggregate selection counts retained. Post-performance refresh/final affected evidence required.",
       "evidenceKind": "member-evidence",
-      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll"
+      "assemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "routeProvenance": {
+        "state": "captured-source",
+        "physicalRoute": "service-source",
+        "identitySource": "request",
+        "qualification": "bounded original source request identities; no current repair or post-PERF image claim"
+      }
     }
   ],
   "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",

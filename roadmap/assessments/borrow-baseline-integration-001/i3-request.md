@@ -3,7 +3,7 @@
 This original request subsequently executed under I3. Its
 [first result](i3-first-results.json) is FAILED97/69/28/0; authorized
 compiler-free harness selftests passed and I3 was explicitly released.
-The current bounded repair request is [I3b](i3b-request.md), expected81
+The current bounded repair request is [I3b](i3b-request.md), expected91
 ledger/raw-consumer registrations, awaiting a new root GO. The preparation
 and original expected selection below remain historical.
 

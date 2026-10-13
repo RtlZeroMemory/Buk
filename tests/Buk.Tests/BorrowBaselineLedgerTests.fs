@@ -147,6 +147,50 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
         else
             Error log
 
+    // Compare one owner's canonical count shape. The retained packet must bind
+    // skipped; a projection may omit that claim, but cannot contradict it or add
+    // an unowned notExecuted/total alias around the harness's outcome checks.
+    let memberCountProblems (anchorCounts: JsonNode) (identityCounts: JsonNode) (actual: JsonNode) =
+        let problems = ResizeArray<string>()
+
+        for label, counts in [ "anchor", anchorCounts; "identity", identityCounts ] do
+            for property in counts.AsObject() do
+                if not (List.contains property.Key [ "attempted"; "passed"; "failed"; "skipped" ]) then
+                    problems.Add("member count schema " + label + " " + property.Key)
+
+        for projected, measured in
+            [ "attempted", "executed"
+              "passed", "passed"
+              "failed", "failed" ] do
+            if
+                not (JsonNode.DeepEquals(anchorCounts.[projected], actual.[measured])
+                     && JsonNode.DeepEquals(identityCounts.[projected], actual.[measured]))
+            then
+                problems.Add("member harness counts " + projected)
+
+        if not (JsonNode.DeepEquals(identityCounts.["skipped"], actual.["skipped"])) then
+            problems.Add "member harness counts identity skipped"
+
+        if
+            anchorCounts.AsObject().ContainsKey "skipped"
+            && not (JsonNode.DeepEquals(anchorCounts.["skipped"], actual.["skipped"]))
+        then
+            problems.Add "member harness counts anchor skipped"
+
+        List.ofSeq problems
+
+    // These are the retained CONTRACT packet's existing request-identity owners,
+    // not the mixed global wrapper. Route selection never depends on anchor IDs
+    // or free-form routeDetail strings. Missing request families are not inferred.
+    let memberRequestIdentities (source: string) (identity: JsonNode) =
+        match source with
+        | "captures" -> items identity.["captures"] |> List.map (fun capture -> capture.["identity"])
+        | "comparisons" ->
+            items identity.["comparisons"]
+            |> List.collect (fun comparison -> [ comparison.["identityBefore"]; comparison.["identityAfter"] ])
+        | "request" -> [ identity.["requestIdentityBefore"]; identity.["requestIdentityAfter"] ]
+        | _ -> []
+
     // The mandatory kind agrees with the retained container/schema. Member TRX
     // uses the harness count owner and its original assembly-path metadata;
     // replay JSON binds wrapper -> original manifest -> snapshot/TRX. Raw cases
@@ -203,22 +247,70 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
                     check (field "command" identity = field "command" anchor) ("member command " + anchorId)
 
+                    let provenance = anchor.["routeProvenance"]
+
+                    match field "state" provenance with
+                    | "captured-source" ->
+                        let compilerField =
+                            match field "physicalRoute" provenance with
+                            | "cli-source" -> "cliCompilerSha256"
+                            | "service-source" -> "compilerSha256"
+                            | _ -> ""
+
+                        check
+                            (field "route" anchor = "source" && compilerField <> "")
+                            ("member route provenance " + anchorId)
+
+                        let requests = memberRequestIdentities (field "identitySource" provenance) identity
+                        check (not (List.isEmpty requests)) ("member request provenance " + anchorId)
+
+                        for request in requests do
+                            check (not (isNull request)) ("member request provenance " + anchorId)
+
+                            if not (isNull request) then
+                                check
+                                    (not (isNull request.["qualifyingSourcePin"])
+                                     && request.["qualifyingSourcePin"].GetValue<bool>())
+                                    ("member request source pin " + anchorId)
+
+                                for name in [ "sourceCommit"; "tree"; "assemblySha256"; "driverSha256" ] do
+                                    check
+                                        (field name request = field name anchor)
+                                        ("member request " + name + " " + anchorId)
+
+                                check
+                                    (compilerField <> ""
+                                     && field compilerField request = field "compilerSha256" anchor)
+                                    ("member request compiler " + anchorId)
+
+                                check
+                                    (field "verificationPolicy" request = field "verificationPolicy" anchor)
+                                    ("member request policy " + anchorId)
+
+                    | "historical-gap" ->
+                        check
+                            (List.contains (field "route" anchor) [ "native"; "source-free"; "raw-contract" ]
+                             && field "reason" provenance <> ""
+                             && field "qualification" provenance = "historical-only")
+                            ("member historical provenance gap " + anchorId)
+                    | _ -> check false ("member route provenance " + anchorId)
+
                     let counts =
                         match readRun payloadPath (field "assemblyPath" anchor) false with
                         | Ok counts -> counts
                         | Error error -> invalidOp ("member harness evidence " + error)
 
-                    for projected, actual in [ "attempted", "executed"; "passed", "passed"; "failed", "failed" ] do
-                        check
-                            (JsonNode.DeepEquals(anchor.["resultCounts"].[projected], counts.[actual])
-                             && JsonNode.DeepEquals(identity.["resultCounts"].[projected], counts.[actual]))
-                            ("member harness counts " + projected + " " + anchorId)
+                    for problem in memberCountProblems anchor.["resultCounts"] identity.["resultCounts"] counts do
+                        problems.Add(problem + " " + anchorId)
 
                     null
                 else
                     JsonNode.Parse(File.ReadAllText payloadPath)
 
-            let rawReplay = field "schemaVersion" payload = "buk.borrow-baseline-replay-evidence.v1"
+            let rawReplay =
+                match payload with
+                | :? JsonObject -> field "schemaVersion" payload = "buk.borrow-baseline-replay-evidence.v1"
+                | _ -> false
 
             check
                 (rawReplay = (evidenceKind = "replay-collection"))
@@ -1013,6 +1105,10 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                     if anchors.ContainsKey anchorId then
                         let anchor = anchors.[anchorId]
 
+                        check
+                            (field "state" anchor.["routeProvenance"] <> "historical-gap")
+                            ("observation historical provenance gap " + id)
+
                         for identity in
                             [ "sourceCommit"
                               "tree"
@@ -1485,7 +1581,16 @@ type BorrowBaselineLedgerTests() =
 
         Assert.Contains(failures, fun failure -> failure.StartsWith(expected, StringComparison.Ordinal))
 
-    [<Theory; InlineData("counts"); InlineData("assemblyPath"); InlineData("identityEvidence")>]
+    [<Theory;
+      InlineData("counts");
+      InlineData("assemblyPath");
+      InlineData("identityEvidence");
+      InlineData("skipped");
+      InlineData("notExecuted");
+      InlineData("compiler-image");
+      InlineData("policy");
+      InlineData("route");
+      InlineData("route-provenance-deleted")>]
     member _.``historical member TRX retains independent counts assembly provenance and identity evidence``
         (fault: string)
         =
@@ -1496,7 +1601,14 @@ type BorrowBaselineLedgerTests() =
             BorrowBaselineLedger.items ledger.["evidenceAnchors"]
             |> List.find (fun anchor ->
                 BorrowBaselineLedger.field "evidenceKind" anchor = "member-evidence"
-                && Path.GetExtension(BorrowBaselineLedger.field "evidencePath" anchor) = ".trx")
+                && Path.GetExtension(BorrowBaselineLedger.field "evidencePath" anchor) = ".trx"
+                && BorrowBaselineLedger.field "physicalRoute" anchor.["routeProvenance"] = "cli-source")
+
+        let setIdentity (name: string) (value: string) =
+            anchor.[name] <- JsonValue.Create value
+
+            for boundary in [ "identityBefore"; "identityAfter" ] do
+                anchor.[boundary].[name] <- JsonValue.Create value
 
         let expected =
             match fault with
@@ -1510,11 +1622,105 @@ type BorrowBaselineLedgerTests() =
             | "identityEvidence" ->
                 anchor.["identityEvidenceSha256"] <- JsonValue.Create(String.replicate 64 "0")
                 "collection anchored evidence "
+            | "skipped" ->
+                anchor.["resultCounts"].["skipped"] <- JsonValue.Create 1
+                "member harness counts anchor skipped "
+            | "notExecuted" ->
+                anchor.["resultCounts"].["notExecuted"] <- JsonValue.Create 1
+                "member count schema anchor notExecuted "
+            | "compiler-image" ->
+                let packet = BorrowBaselineLedger.read (BorrowBaselineLedger.field "identityEvidencePath" anchor)
+                setIdentity "compilerSha256" (BorrowBaselineLedger.field "compilerSha256" packet.["identityBefore"])
+                "member request compiler "
+            | "policy" ->
+                setIdentity "verificationPolicy" "Paranoid"
+                "member request policy "
+            | "route" ->
+                setIdentity "route" "native"
+                "member route provenance "
+            | "route-provenance-deleted" ->
+                anchor.AsObject().Remove "routeProvenance" |> ignore
+                "member route provenance "
             | _ -> invalidOp "unlisted member evidence fault"
 
         Assert.Contains(
             BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value,
             fun problem -> problem.StartsWith(expected, StringComparison.Ordinal)
+        )
+
+    [<Theory; InlineData("skipped"); InlineData("skipped-deleted"); InlineData("notExecuted")>]
+    member _.``retained member identity skipped counts agree with the sole harness owner``(fault: string) =
+        let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
+
+        let anchor =
+            BorrowBaselineLedger.items ledger.["evidenceAnchors"]
+            |> List.find (fun anchor ->
+                Path.GetExtension(BorrowBaselineLedger.field "evidencePath" anchor) = ".trx")
+
+        let identity = BorrowBaselineLedger.read (BorrowBaselineLedger.field "identityEvidencePath" anchor)
+        let trx = Path.Combine(BorrowBaselineLedger.root, BorrowBaselineLedger.field "evidencePath" anchor)
+
+        let actual =
+            match BorrowBaselineLedger.readHarnessRun trx (BorrowBaselineLedger.field "assemblyPath" anchor) false with
+            | Ok counts -> counts
+            | Error error -> failwith error
+
+        // Only isolated JsonNode projections change; authentic packet/TRX bytes stay untouched.
+        anchor.["resultCounts"].["skipped"] <- actual.["skipped"].DeepClone()
+
+        Assert.Empty(BorrowBaselineLedger.memberCountProblems anchor.["resultCounts"] identity.["resultCounts"] actual)
+
+        let expected =
+            match fault with
+            | "skipped" ->
+                identity.["resultCounts"].["skipped"] <- JsonValue.Create 1
+                "member harness counts identity skipped"
+            | "skipped-deleted" ->
+                identity.["resultCounts"].AsObject().Remove "skipped" |> ignore
+                "member harness counts identity skipped"
+            | "notExecuted" ->
+                identity.["resultCounts"].["notExecuted"] <- JsonValue.Create 1
+                "member count schema identity notExecuted"
+            | _ -> invalidOp "unlisted count projection fault"
+
+        Assert.Contains(
+            BorrowBaselineLedger.memberCountProblems anchor.["resultCounts"] identity.["resultCounts"] actual,
+            fun problem -> problem.StartsWith(expected, StringComparison.Ordinal)
+        )
+
+    [<Fact>]
+    member _.``historical route provenance gaps cannot qualify current observations``() =
+        let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
+
+        let row =
+            BorrowBaselineLedger.items ledger.["rows"]
+            |> List.find (fun row ->
+                BorrowBaselineLedger.field "id" row = "precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid.buk")
+
+        let observation, _ = BorrowBaselineLedger.observationFixture ledger row
+
+        let anchor =
+            BorrowBaselineLedger.items ledger.["evidenceAnchors"]
+            |> List.find (fun anchor ->
+                BorrowBaselineLedger.field "state" anchor.["routeProvenance"] = "historical-gap")
+
+        observation.["anchorId"] <- anchor.["id"].DeepClone()
+
+        for name in
+            [ "sourceCommit"
+              "tree"
+              "compilerSha256"
+              "assemblySha256"
+              "driverSha256"
+              "verificationPolicy"
+              "route"
+              "command"
+              "evidencePath" ] do
+            observation.[name] <- anchor.[name].DeepClone()
+
+        Assert.Contains(
+            BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value,
+            fun problem -> problem.StartsWith("observation historical provenance gap ", StringComparison.Ordinal)
         )
 
     [<Fact>]

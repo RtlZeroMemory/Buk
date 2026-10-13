@@ -51,7 +51,14 @@ non-census, distinct from frozen513/229/349/164 and actual replay counts.
 The compiler-free harness selftests passed with their reported Administrator
 symlink fixture skip. I3 is released. The shared evidence-kind consumer and
 eight missing joined reproduction commands are repaired compiler-free; the
-[I3b request](i3b-request.md) needs a new root GO for expected81 full
+[I3b request](i3b-request.md) needs a new root GO for expected91 full
 ledger/consumer registrations. [Fresh C28 compound-input facts](i3-c28-current-input-facts.json)
 retain six native42 and three full negative routes on the original first I3
 tuple. No overall qualification or subsequent merge is authorized.
+
+The revised generic TRX boundary binds authentic skipped counts and actual
+request image/policy facts for six source-route anchors. Five old native,
+source-free and raw-contract anchors explicitly lack matching per-route
+captures and remain historical-only; they cannot qualify current observations.
+Both original IL/ReadyToRun hashes and routeDetail strings remain unchanged.
+I3b now expects71 ledger plus20 consumer registrations; no execution is claimed.

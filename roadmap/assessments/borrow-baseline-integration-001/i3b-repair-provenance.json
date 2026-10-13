@@ -288,10 +288,10 @@
   "selectionRegistrationProof": {
     "ledger": {
       "path": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
-      "sha256": "55a7f4ea1ecf112590acab0ebb0637a80f16c1960896b139216d7d9093a3303f",
-      "facts": 4,
-      "inlineData": 57,
-      "expected": 61
+      "sha256": "f292194f52f1d750caab622c2dc1c84f87a1bd4ed2fa0f839a6b201b675322c2",
+      "facts": 5,
+      "inlineData": 66,
+      "expected": 71
     },
     "consumer": {
       "path": "tests/Buk.Tests/BorrowBaselineReplayTests.fs",
@@ -300,8 +300,191 @@
       "inlineData": 17,
       "expected": 20
     },
-    "expectedUnion": 81,
+    "expectedUnion": 91,
     "countsAre": "Source-derived expected registrations, unexecuted; actual later TRX authoritative."
   },
-  "firstCurrentC28Facts": "roadmap/assessments/borrow-baseline-integration-001/i3-c28-current-input-facts.json"
+  "firstCurrentC28Facts": "roadmap/assessments/borrow-baseline-integration-001/i3-c28-current-input-facts.json",
+  "genericTrxRouteProvenance": [
+    {
+      "id": "contracts-l4-cli-source",
+      "state": "captured-source",
+      "originalRoute": "source",
+      "originalRouteDetail": "cli-source",
+      "physicalRoute": "cli-source",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
+      "packetSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
+      "identitySource": "captures",
+      "requestIdentityRecords": 9,
+      "compilerField": "cliCompilerSha256",
+      "routeCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "loadedIlSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "selectedCliSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "verificationPolicy": "Production",
+      "authenticSkipped": 0
+    },
+    {
+      "id": "contracts-l4-service-source",
+      "state": "captured-source",
+      "originalRoute": "source",
+      "originalRouteDetail": "service-source",
+      "physicalRoute": "service-source",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
+      "packetSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
+      "identitySource": "captures",
+      "requestIdentityRecords": 9,
+      "compilerField": "compilerSha256",
+      "routeCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "loadedIlSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "selectedCliSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "verificationPolicy": "Production",
+      "authenticSkipped": 0
+    },
+    {
+      "id": "contracts-l4-native",
+      "state": "historical-gap",
+      "originalRoute": "native",
+      "originalRouteDetail": "native",
+      "originalCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "originalVerificationPolicy": "Production",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
+      "packetSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
+      "authenticSkipped": 0,
+      "gap": "The original mixed TRX/global tuple retains native claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture.",
+      "qualification": "Cannot qualify current observations; old claims/tuples stay historical."
+    },
+    {
+      "id": "contracts-l4-source-free",
+      "state": "historical-gap",
+      "originalRoute": "source-free",
+      "originalRouteDetail": "source-free",
+      "originalCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "originalVerificationPolicy": "Production",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
+      "packetSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
+      "authenticSkipped": 0,
+      "gap": "The original mixed TRX/global tuple retains source-free claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture.",
+      "qualification": "Cannot qualify current observations; old claims/tuples stay historical."
+    },
+    {
+      "id": "contracts-l4-raw-contract",
+      "state": "historical-gap",
+      "originalRoute": "raw-contract",
+      "originalRouteDetail": "raw-contract",
+      "originalCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "originalVerificationPolicy": "Production",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
+      "packetSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
+      "authenticSkipped": 0,
+      "gap": "The original mixed TRX/global tuple retains raw-contract claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture.",
+      "qualification": "Cannot qualify current observations; old claims/tuples stay historical."
+    },
+    {
+      "id": "contracts-l7-cli-source",
+      "state": "captured-source",
+      "originalRoute": "source",
+      "originalRouteDetail": "CLI selected bukc-host.exe / ReadyToRun compiler",
+      "physicalRoute": "cli-source",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
+      "packetSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
+      "identitySource": "comparisons",
+      "requestIdentityRecords": 18,
+      "compilerField": "cliCompilerSha256",
+      "routeCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "loadedIlSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "selectedCliSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "verificationPolicy": "Production",
+      "authenticSkipped": 0
+    },
+    {
+      "id": "contracts-l7-service-source",
+      "state": "captured-source",
+      "originalRoute": "source",
+      "originalRouteDetail": "in-process loaded compiler",
+      "physicalRoute": "service-source",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
+      "packetSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
+      "identitySource": "comparisons",
+      "requestIdentityRecords": 18,
+      "compilerField": "compilerSha256",
+      "routeCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "loadedIlSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "selectedCliSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "verificationPolicy": "Production",
+      "authenticSkipped": 0
+    },
+    {
+      "id": "contracts-l7-native",
+      "state": "historical-gap",
+      "originalRoute": "native",
+      "originalRouteDetail": "in-process loaded compiler",
+      "originalCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "originalVerificationPolicy": "Production",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
+      "packetSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
+      "authenticSkipped": 0,
+      "gap": "The original mixed TRX/global tuple retains native claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture.",
+      "qualification": "Cannot qualify current observations; old claims/tuples stay historical."
+    },
+    {
+      "id": "contracts-l7-raw-contract",
+      "state": "historical-gap",
+      "originalRoute": "raw-contract",
+      "originalRouteDetail": "in-process loaded compiler",
+      "originalCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "originalVerificationPolicy": "Production",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
+      "packetSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
+      "authenticSkipped": 0,
+      "gap": "The original mixed TRX/global tuple retains raw-contract claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture.",
+      "qualification": "Cannot qualify current observations; old claims/tuples stay historical."
+    },
+    {
+      "id": "contracts-l7-delta-cli-source",
+      "state": "captured-source",
+      "originalRoute": "source",
+      "originalRouteDetail": "CLI selected bukc-host.exe / ReadyToRun compiler",
+      "physicalRoute": "cli-source",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/result.json",
+      "packetSha256": "f72bc8f4f23245bc15ce883f80964de14735400e92e07d3da7c412f71265bbea",
+      "identitySource": "request",
+      "requestIdentityRecords": 2,
+      "compilerField": "cliCompilerSha256",
+      "routeCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "loadedIlSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "selectedCliSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "verificationPolicy": "Production",
+      "authenticSkipped": 0
+    },
+    {
+      "id": "contracts-l7-delta-service-source",
+      "state": "captured-source",
+      "originalRoute": "source",
+      "originalRouteDetail": "in-process loaded compiler",
+      "physicalRoute": "service-source",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/result.json",
+      "packetSha256": "f72bc8f4f23245bc15ce883f80964de14735400e92e07d3da7c412f71265bbea",
+      "identitySource": "request",
+      "requestIdentityRecords": 2,
+      "compilerField": "compilerSha256",
+      "routeCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "loadedIlSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "selectedCliSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "verificationPolicy": "Production",
+      "authenticSkipped": 0
+    }
+  ],
+  "genericTrxCountContract": {
+    "owner": "Read-TestRunEvidence",
+    "requiredPacketCounts": [
+      "attempted",
+      "passed",
+      "failed",
+      "skipped"
+    ],
+    "projectedOptionalCounts": [
+      "skipped"
+    ],
+    "unsupportedAliases": "Any member resultCounts field outside attempted/passed/failed/skipped is refused, including notExecuted/total. The sole owner validates complete actual TRX outcome/counter agreement.",
+    "allElevenOriginalPacketSkipped": 0
+  }
 }
