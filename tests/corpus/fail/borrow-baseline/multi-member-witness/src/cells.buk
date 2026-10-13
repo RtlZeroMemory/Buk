@@ -1,11 +1,7 @@
 module Cells;
-export view struct TestView { Value: i32; }
-export struct Cell { Value: i32; }
-export func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))]
+export struct Config { Value: i32; }
+export struct State { Config: Config; Counter: i32; }
+export interface StateOps
 {
-    return TestView { Value: source.Value };
-}
-export func Reset(change source: Cell) [invalidated_by(source, reset(source))]
-{
-    source.Value = 42;
+    func Bump(change state: State) [access change state.Counter];
 }

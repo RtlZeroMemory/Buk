@@ -1,12 +1,10 @@
 // corpus: fail
-// expect-error: SEM202
-// Cross-member facts and root-local live-borrow witnesses keep their locations.
+// expect-error: SEM356
+// The rejected member and its stated interface ceiling live in different source files.
 module Main;
-import Cells.{Cell, Borrow, Reset};
-export func Main(): i32
+import Cells.{State, StateOps};
+conform State to StateOps
 {
-    var cell = Cell { Value: 0 };
-    let borrowed = Borrow(cell);
-    Reset(change cell);
-    return borrowed.Value;
+    func Bump(change state: State) { state.Config.Value = 42; }
 }
+export func Main(): i32 { return 42; }

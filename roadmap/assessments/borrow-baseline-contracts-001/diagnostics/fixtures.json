@@ -93,10 +93,10 @@
       }
     },
     {
-      "id": "sem202-multi-member",
-      "family": "SEM202",
+      "id": "sem356-multi-member",
+      "family": "SEM356",
       "path": "tests/corpus/fail/borrow-baseline/multi-member-witness",
-      "sourceSha256": "11fa79215d0702cb64d30dcc1ae653c155865253dcf79ee7825274d6d4e5a01d",
+      "sourceSha256": "59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1da20956b2fa3b8",
       "inputs": [
         {
           "path": "tests/corpus/fail/borrow-baseline/multi-member-witness/buk.toml",
@@ -104,11 +104,11 @@
         },
         {
           "path": "tests/corpus/fail/borrow-baseline/multi-member-witness/src/cells.buk",
-          "sha256": "6d3b97f40d84b7d00550fd1ac8c78a9282db6743c303526833027e31e06dbcd8"
+          "sha256": "948d04a8fc23a3a545ba685de6f893a8e49f8efc5cb8a931f836b0414bde6e0c"
         },
         {
           "path": "tests/corpus/fail/borrow-baseline/multi-member-witness/src/main.buk",
-          "sha256": "11fa79215d0702cb64d30dcc1ae653c155865253dcf79ee7825274d6d4e5a01d"
+          "sha256": "59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1da20956b2fa3b8"
         }
       ]
     }
