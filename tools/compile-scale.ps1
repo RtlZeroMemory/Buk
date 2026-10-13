@@ -1551,33 +1551,35 @@ function Invoke-SelfTest {
     $null = New-Item -ItemType Directory -Path $scratch
     $samples = [Collections.Generic.List[object]]::new(); $setups = [Collections.Generic.List[object]]::new(); $sessionSamples = [Collections.Generic.List[object]]::new(); $pathologySamples = [Collections.Generic.List[object]]::new()
     $round = 1; $completedRounds = 0; $toolchain = @{}; $compilerLabel = 'candidate'; $compilerProfile = 'baseline'; $compilerRoute = 'client'
-    try {
-        function Get-ProgramInputHashes($Program) { throw 'self-test source admission failure' }
-        $refused = $false
-        try { $null = Measure-Buk ([pscustomobject]@{ name = 'fixture' }) 'cold' $scratch 1 } catch { $refused = $_.Exception.Message -like '*source admission failure*' }
-        if (-not $refused -or $samples.Count -ne 1 -or $samples[0].validity -cne 'invalid' -or $samples[0].invocation -or -not (Test-Path -LiteralPath (Join-Path $runDirectory 'measurements/fixture-candidate-cold-r1.invocation.json'))) { throw 'source admission failure lost its envelope' }
-        $refused = $false
-        try { Measure-SessionEdit ([pscustomobject]@{ name = 'fixture' }) 1 } catch { $refused = $_.Exception.Message -like '*source admission failure*' }
-        if (-not $refused -or $sessionSamples.Count -ne 1 -or $sessionSamples[0].validity -cne 'invalid' -or $sessionSamples[0].invocation -or -not (Test-Path -LiteralPath (Join-Path $runDirectory 'measurements/fixture-candidate-session-edit-r1.invocation.json'))) { throw 'session source admission failure lost its envelope' }
-        $store = Join-Path $scratch 'cache/package-v2'
-        $null = New-Item -ItemType Directory -Force -Path $store
-        [IO.File]::WriteAllText((Join-Path $store 'executable-test.entry'), 'root')
-        [IO.File]::WriteAllText((Join-Path $store 'library-test.entry'), 'dependency')
-        Remove-ExecutableEntries (Split-Path -Parent $store)
-        if ((Test-Path -LiteralPath (Join-Path $store 'executable-test.entry')) -or -not (Test-Path -LiteralPath (Join-Path $store 'library-test.entry'))) { throw 'root-only cache removal failed' }
-        if ($IsWindows) {
-            $outside = Join-Path $runDirectory 'outside'; $null = New-Item -ItemType Directory -Path $outside
-            [IO.File]::WriteAllText((Join-Path $outside 'executable-test.entry'), 'keep')
-            $linkedCache = Join-Path $scratch 'linked'; $null = New-Item -ItemType Directory -Path $linkedCache
-            $null = New-Item -ItemType Junction -Path (Join-Path $linkedCache 'package-v2') -Target $outside
+    & {
+        try {
+            function Get-ProgramInputHashes($Program) { throw 'self-test source admission failure' }
             $refused = $false
-            try { Remove-ExecutableEntries $linkedCache } catch { $refused = $_.Exception.Message -like '*parent is a link*' }
-            if (-not $refused -or -not (Test-Path -LiteralPath (Join-Path $outside 'executable-test.entry'))) { throw 'linked store removal escaped scratch' }
+            try { $null = Measure-Buk ([pscustomobject]@{ name = 'fixture' }) 'cold' $scratch 1 } catch { $refused = $_.Exception.Message -like '*source admission failure*' }
+            if (-not $refused -or $samples.Count -ne 1 -or $samples[0].validity -cne 'invalid' -or $samples[0].invocation -or -not (Test-Path -LiteralPath (Join-Path $runDirectory 'measurements/fixture-candidate-cold-r1.invocation.json'))) { throw 'source admission failure lost its envelope' }
+            $refused = $false
+            try { Measure-SessionEdit ([pscustomobject]@{ name = 'fixture' }) 1 } catch { $refused = $_.Exception.Message -like '*source admission failure*' }
+            if (-not $refused -or $sessionSamples.Count -ne 1 -or $sessionSamples[0].validity -cne 'invalid' -or $sessionSamples[0].invocation -or -not (Test-Path -LiteralPath (Join-Path $runDirectory 'measurements/fixture-candidate-session-edit-r1.invocation.json'))) { throw 'session source admission failure lost its envelope' }
+            $store = Join-Path $scratch 'cache/package-v2'
+            $null = New-Item -ItemType Directory -Force -Path $store
+            [IO.File]::WriteAllText((Join-Path $store 'executable-test.entry'), 'root')
+            [IO.File]::WriteAllText((Join-Path $store 'library-test.entry'), 'dependency')
+            Remove-ExecutableEntries (Split-Path -Parent $store)
+            if ((Test-Path -LiteralPath (Join-Path $store 'executable-test.entry')) -or -not (Test-Path -LiteralPath (Join-Path $store 'library-test.entry'))) { throw 'root-only cache removal failed' }
+            if ($IsWindows) {
+                $outside = Join-Path $runDirectory 'outside'; $null = New-Item -ItemType Directory -Path $outside
+                [IO.File]::WriteAllText((Join-Path $outside 'executable-test.entry'), 'keep')
+                $linkedCache = Join-Path $scratch 'linked'; $null = New-Item -ItemType Directory -Path $linkedCache
+                $null = New-Item -ItemType Junction -Path (Join-Path $linkedCache 'package-v2') -Target $outside
+                $refused = $false
+                try { Remove-ExecutableEntries $linkedCache } catch { $refused = $_.Exception.Message -like '*parent is a link*' }
+                if (-not $refused -or -not (Test-Path -LiteralPath (Join-Path $outside 'executable-test.entry'))) { throw 'linked store removal escaped scratch' }
+            }
+            Remove-ScaleScratch $scratch
+            if (Test-Path -LiteralPath $scratch) { throw 'private scratch cleanup failed' }
         }
-        Remove-ScaleScratch $scratch
-        if (Test-Path -LiteralPath $scratch) { throw 'private scratch cleanup failed' }
+        finally { Remove-TreeWithoutFollowing (Get-Item -LiteralPath $runDirectory) }
     }
-    finally { Remove-TreeWithoutFollowing (Get-Item -LiteralPath $runDirectory) }
     $left = @{ profile = 'baseline'; outputHashes = [ordered]@{ 'a.obj' = 'a'; 'b.exe' = 'b' }; bkiContents = @{} }
     $right = @{ profile = 'baseline'; outputHashes = [ordered]@{ 'b.exe' = 'b'; 'a.obj' = 'a' }; bkiContents = @{} }
     Assert-ArtifactParity $left $right 'self-test'

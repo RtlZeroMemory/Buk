@@ -1,0 +1,1 @@
+{"accesses":44,"carriers":8,"conflicts":0,"disjointLoans":0,"edges":70,"loanKills":16,"loanUses":8,"loans":8,"maximumLiveLoans":1,"name":"loans-sequential-8","phase":"SemanticGeneric","points":92,"requestedViews":8,"sameAuthority":0,"scheduled":true,"sourceRoots":1,"sourceSha256":"1b2d9b244611e811a2d441fd58f4c2fdf9698fbcb3eba9e2626ef8aa46e17b07","worklistOperations":1560}
