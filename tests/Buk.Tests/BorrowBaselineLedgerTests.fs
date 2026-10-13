@@ -67,9 +67,11 @@ module internal BorrowBaselineLedger =
         |> Map.ofList
 
     let baselineKeys =
-        [ for name in stubNames -> "internal/" + name
+        [ for name in stubNames do
+              yield "internal/" + name
           for group, names in joinNames do
-              for name in names -> "fallible-join/" + group + "/" + name
+              for name in names do
+                  yield "fallible-join/" + group + "/" + name
           for name in
               [ "C04/T1a"
                 "C04/T1b"
@@ -82,8 +84,8 @@ module internal BorrowBaselineLedger =
                 "C20/place-cleanup-summary"
                 "C33/c1"
                 "C33/c3"
-                "C33/read-through-control" ] ->
-              "claim/" + name ]
+                "C33/read-through-control" ] do
+              yield "claim/" + name ]
         @ [ "member-observation/SOLVER/C20-named-local-callable-MIR051" ]
 
     let precisionKeys =
@@ -95,19 +97,19 @@ module internal BorrowBaselineLedger =
                 "field-carrier-source-still-live"
                 "carrier-change-rearranges-field-live"
                 "call-result-span-of-indexed-element-field"
-                "exchange-old-payload-backing" ] ->
-              "precision/tests/corpus/fail/borrow-precision/" + name + ".buk"
-          for name in [ "rr19a-view-field-store-local-var"; "rr19b-view-field-store-fresh"; "rr21-token-reach-flow-insensitive" ] ->
-              "precision/roadmap/assessments/borrow-re-review-2026-09-probes/" + name + ".buk"
-          for name in [ "parametric-tuple-swap-part-coarse"; "parametric-tuple-swap-fresh-part-coarse"; "parametric-method-part-coarse" ] ->
-              "precision/tests/corpus/fail/relation-completion/" + name + ".buk"
+                "exchange-old-payload-backing" ] do
+              yield "precision/tests/corpus/fail/borrow-precision/" + name + ".buk"
+          for name in [ "rr19a-view-field-store-local-var"; "rr19b-view-field-store-fresh"; "rr21-token-reach-flow-insensitive" ] do
+              yield "precision/roadmap/assessments/borrow-re-review-2026-09-probes/" + name + ".buk"
+          for name in [ "parametric-tuple-swap-part-coarse"; "parametric-tuple-swap-fresh-part-coarse"; "parametric-method-part-coarse" ] do
+              yield "precision/tests/corpus/fail/relation-completion/" + name + ".buk"
           yield "precision/tests/corpus/fail/from-union-borrowed-case.buk"
-          for name in [ "ra01-opaque-slot-result"; "ra03-union-payload-callable" ] ->
-              "precision/roadmap/assessments/borrow-backlog-2026-09-probes/" + name + ".buk"
-          for suffix in [ "match-guard"; "intervening-loop"; "intervening-block"; "complement" ] ->
-              "precision/tests/corpus/fail/memory-safety/c10-evidence-limit-" + suffix + ".buk"
-          for name in [ "g10r-from-take-ownedarray-of-span"; "g10r-generic-from-take-t-span-write"; "g10r-default-impl-take-span-write" ] ->
-              "precision/BA11-unnamed-neighbor/" + name
+          for name in [ "ra01-opaque-slot-result"; "ra03-union-payload-callable" ] do
+              yield "precision/roadmap/assessments/borrow-backlog-2026-09-probes/" + name + ".buk"
+          for suffix in [ "match-guard"; "intervening-loop"; "intervening-block"; "complement" ] do
+              yield "precision/tests/corpus/fail/memory-safety/c10-evidence-limit-" + suffix + ".buk"
+          for name in [ "g10r-from-take-ownedarray-of-span"; "g10r-generic-from-take-t-span-write"; "g10r-default-impl-take-span-write" ] do
+              yield "precision/BA11-unnamed-neighbor/" + name
           yield "precision/REPLACE-native-mutateOld-false" ]
 
     let documentaryKeys () =
@@ -115,14 +117,14 @@ module internal BorrowBaselineLedger =
         let plan = File.ReadAllText(Path.Combine(root, "roadmap/borrow-final-plan.md"))
         let section = plan.Split("## 6. Disposition matrix (prior borrow work)")[1].Split("## 7.")[0]
 
-        [ for m in Regex.Matches(backlog, @"(?m)^\| (?<id>(WC|IE|FR|DQ|DOC|PP|OOS|CS|TG)-[0-9]+[ab]?) \|") ->
-              "backlog/" + m.Groups["id"].Value
-          for row in items (read "roadmap/assessments/borrow-qualification-001/residual-scope.json")["cases"] ->
-              "qualification-residual/" + field "id" row
-          for row in items (read "roadmap/assessments/borrow-qualification-001/historical-reconciliation.json") ->
-              "qualification-historical/" + field "originalId" row
-          for row in items (read "roadmap/assessments/borrow-qualification-001/debt-reconciliation.json")["entries"] ->
-              "qualification-debt/" + field "id" row
+        [ for m in Regex.Matches(backlog, @"(?m)^\| (?<id>(WC|IE|FR|DQ|DOC|PP|OOS|CS|TG)-[0-9]+[ab]?) \|") do
+              yield "backlog/" + m.Groups["id"].Value
+          for row in items (read "roadmap/assessments/borrow-qualification-001/residual-scope.json")["cases"] do
+              yield "qualification-residual/" + field "id" row
+          for row in items (read "roadmap/assessments/borrow-qualification-001/historical-reconciliation.json") do
+              yield "qualification-historical/" + field "originalId" row
+          for row in items (read "roadmap/assessments/borrow-qualification-001/debt-reconciliation.json")["entries"] do
+              yield "qualification-debt/" + field "id" row
           for line in section.Split '\n' do
               if line.StartsWith("| ", StringComparison.Ordinal) && not (line.StartsWith("| ---") || line.StartsWith("| Source")) then
                   let title = line.Split('|')[1].Trim()
