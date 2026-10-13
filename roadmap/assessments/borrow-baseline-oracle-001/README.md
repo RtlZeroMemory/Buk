@@ -184,7 +184,7 @@ or authentication-guard reach. L8 was released without running check on this
 unfinished window. Compiler-free repairs and a renewed exact27 L8b lease remain
 required. H08 remains a distinct future control/restore window.
 
-The L8b repair remains compiler-free and unexecuted. The evidence producer projects
+At `65deb7c7`, the L8b repair was compiler-free and unexecuted. The evidence producer projects
 all immutable NativeBuild observation fields into public anonymous records,
 including every object mapping and native-input field. The affected scope fact
 reads its own portable records and checks them against the typed snapshots and
@@ -237,6 +237,32 @@ launched. The fixture-specific witness must follow that connected existing
 argument-snapshot path. The authorized successor is only the one affected c1 fact;
 the26 passes stay on the L8-002 tuple, with no invented27/27 at a single source.
 Check remains pending until that coherent delta succeeds; H08 is still separate.
+
+The separately retained [L8-003 c1 delta](evidence/L8-003/index.json) counted one
+attempted/passed row with no failures or skips on source
+`8d86bb366c14c15a4d0fe3c941009993d3db6827`, actual tree
+`df31f8a207dcc2a055dd0e02d335acc6d092771a`. Its connected producer/store/load/call
+witness and inline replaced-pointer/disconnected-load rejection passed. Both
+native modes completed before assertions. Ordinary mode exited42 with stdout
+`00000028\n` (SHA256 `e5e2c5136400f51833c85bf4bb78cc827c80295100c50b30a3a84d4edaa8204a`)
+and empty stderr. Oracle mode exited125 with stdout `dddddddd\n`
+(SHA256 `941bb7eb7852da3aed3bbd3848395e042e3f6afc80d475012a61acbba095d4a2`)
+and the exact standalone violation marker
+(stderr SHA256 `bfe44230aa396a6d5d30df1a324fa67fbb9bc95b9ba6dd49192ad2027c9740ce`).
+Before/after source/image/tool/native identities matched. Both mode-specific LLVM
+layout/path witnesses and all six ordered main/dependency/FFI object artifacts are
+retained with matching recorded hashes and no missing bytes.
+
+The delta's first [build attempt](evidence/L8-build-002/index.json) failed FS0041
+at RuntimeOracleTests.fs:575 before tests/native execution; the string annotation
+then built with zero warnings/errors through automatic required initialization.
+The invocation remained ordinary build without `-Full`. The guarded check retained
+the unchanged26 passing L8-002 tuple separately, then stopped at NR1: NativeBuild's
+observer used reflective `%A` for NativeOrder. Truth and format gates passed;
+architecture and subsequent gates were not reached. Check exit1 is no clearance.
+L8b released with the exact one-row native control accepted; the observational
+metadata formatting repair and a renewed check remain required. H08 is still an
+unexecuted, separate control/normal-image restoration obligation.
 
 Executed successful evidence includes raw free/read 42 versus221, native same-owner
 region/end 42 and ended creator221, region stale-write125 with the exact marker,

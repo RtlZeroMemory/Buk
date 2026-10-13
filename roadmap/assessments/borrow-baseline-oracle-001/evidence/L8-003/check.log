@@ -1,0 +1,9 @@
+PASS truth: status ledgers, profiles, agent guides and Markdown links (structure only; review and executed evidence establish sufficiency)
+Tool 'fantomas' (version '7.0.6') was restored. Available commands: fantomas
+
+Restore was successful.
+TIMING dotnet tool (tool restore): 0.6s, exit 0
+TIMING dotnet tool (fantomas src): 3.3s, exit 0
+TIMING dotnet tool (fantomas tests/Buk.Tests): 2.3s, exit 0
+BUILD reuse
+buk check failed: reflective format %A in compiler code (NR1) in 'src/Buk.Compiler/NativeBuild.fs' (1, allowed 0)

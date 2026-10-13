@@ -1,0 +1,39 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="00a68acc-98b9-4b4c-ad29-9c5610aec007" name="k3nig@NULLPTRXDE 2026-10-13 21:32:00" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-13T21:32:00.8822823+04:00" queuing="2026-10-13T21:32:00.8822824+04:00" start="2026-10-13T21:31:41.6106411+04:00" finish="2026-10-13T21:32:00.8848594+04:00" />
+  <TestSettings name="default" id="3c2eba77-b9b5-4ce0-aab1-3d3ba1fde1cc">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-13_21_32_00" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="8a0f4a5b-6a90-49c2-9a24-4aa67550ec22" testId="c7528aac-f843-740f-a5ab-6534c182a902" testName="Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control" computerName="NULLPTRXDE" duration="00:00:15.5868853" startTime="2026-10-13T21:31:45.1808396+04:00" endTime="2026-10-13T21:32:00.7257028+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8a0f4a5b-6a90-49c2-9a24-4aa67550ec22" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="c7528aac-f843-740f-a5ab-6534c182a902">
+      <Execution id="8a0f4a5b-6a90-49c2-9a24-4aa67550ec22" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="C33 read through escaped scratch claim authentic paired control" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="c7528aac-f843-740f-a5ab-6534c182a902" executionId="8a0f4a5b-6a90-49c2-9a24-4aa67550ec22" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="1" executed="1" passed="1" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
+[xUnit.net 00:00:00.16]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:02.97]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:03.01]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:18.64]   Finished:    Buk.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-13T21:32:00.8499741+04:00">
+        <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>
