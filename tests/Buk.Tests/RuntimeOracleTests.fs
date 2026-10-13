@@ -577,13 +577,18 @@ type RuntimeOracleTests() =
             raw.Substring(beginning, ending + 2 - beginning)
 
         let captureActivation = activationAt capture
-        let captureHeader = Regex.Match(captureActivation, @"^define private i32 @(?<symbol>[A-Za-z0-9_]+)\(")
+
+        let captureHeader =
+            Regex.Match(captureActivation, @"^define private i32 @(?<symbol>[A-Za-z0-9_]+)\(")
+
         Assert.True(captureHeader.Success, "capture helper lacks its actual emitted scalar signature")
         Assert.DoesNotContain("@buk_oracle_region_end_v1(", captureActivation)
         Assert.DoesNotContain("%scratch_", captureActivation)
         Assert.DoesNotContain("atomicrmw sub", captureActivation)
 
-        let liveCall = raw.IndexOf("call i32 @oracle_lexical_live(", StringComparison.Ordinal)
+        let liveCall =
+            raw.IndexOf("call i32 @oracle_lexical_live(", StringComparison.Ordinal)
+
         Assert.True(liveCall >= 0, "lexical fixture lacks its actual live-read call")
         let activation = activationAt liveCall
         Assert.NotEqual(captureActivation, activation)
@@ -631,7 +636,8 @@ type RuntimeOracleTests() =
                    emittedActivation = activation
                    emittedCaptureActivation = captureActivation
                    actualCaptureSymbol = captureHeader.Groups["symbol"].Value
-                   captureTextOffset = captureActivation.IndexOf("call i32 @oracle_lexical_capture(", StringComparison.Ordinal)
+                   captureTextOffset =
+                    captureActivation.IndexOf("call i32 @oracle_lexical_capture(", StringComparison.Ordinal)
                    helperCallTextOffset = activation.IndexOf(helperCall, StringComparison.Ordinal)
                    liveTextOffset = live
                    afterTextOffset = after
