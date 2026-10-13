@@ -34,6 +34,9 @@ It discovered 3,202 inputs and ten allowed marks. Library input SHA256 is
 `5187444e92a22e70413249413b12aea926e0b05a5afef123329b2ffc5b96af3a`.
 Projection SHA256 is
 `737a7aa7c4090773d045ec01ed302ac978c4735c447319ea939a696a7a351ddd`.
+[Exact source-inspection metadata](source-inspection.json) records the clean
+commit/tree used by the repeated compiler-free projection. Its identity stays
+permanent when later documentation, compilation or execution produces a new tree.
 It launched no compiler/build/test/grant process and changed no source or lock
 outside the intended census output. The output is supplemental local analysis;
 the compiled reconciliation tests regenerate it in a fresh checkout.

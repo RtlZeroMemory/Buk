@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "buk.borrow-baseline-source-inspection.v1",
+  "phase": "source-inspection",
+  "sourceCommit": "54cfc359dcceeb25a01781e7c87eff036fa32135",
+  "sourceTree": "035c6a60f41771ecbb90fb34433a4715ed20a2fa",
+  "sourceChanges": false,
+  "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+  "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f",
+  "command": "pwsh -NoProfile -File ./tools/borrow-matrix.ps1 census -Path tests/borrow-matrix -CensusPaths .buk/census-pin-paths.json -Output .buk/borrow-baseline-census-001/source-projection.json",
+  "supplementalOutput": ".buk/borrow-baseline-census-001/source-projection.json",
+  "projectionSha256": "737a7aa7c4090773d045ec01ed302ac978c4735c447319ea939a696a7a351ddd",
+  "runnerSha256": "b4784a0d01e5a1ead63609d172b9228bf1d7ab424acb470263a0034bb73abe3a",
+  "libraryInputSha256": "5187444e92a22e70413249413b12aea926e0b05a5afef123329b2ffc5b96af3a",
+  "discoveredInputs": 3202,
+  "allowedLiveMarks": 10,
+  "compilerStarted": false,
+  "buildStarted": false,
+  "testsStarted": false,
+  "grantsStarted": false,
+  "outsideCensusOutputsWritten": false,
+  "note": "Compiler-free analysis only; source metadata was projected from this exact clean commit/tree. The compiled ledger test regenerates paths/output; the private supplemental output is not an admission dependency, execution observation or publication receipt."
+}
