@@ -54,6 +54,15 @@ worker snapshots, original binder constant/completion effects and canonical
 capture/merge remain T5.2 work. D3 stays REPAIR and open. S5-R73-S5-R77 authorize
 other owners' work; no further source is copied here.
 
+Generation 9 qualifies S5-R78's [original constant-work owner](front5-constant-work.md)
+as an active T5.2 prerequisite facet: sealed original budget, all sibling charge
+sites, ordered retained Body receipts and preflight refusal before mutation.
+Final owning proof is 667/667 plus private Production numeric policy and check
+34/34. Both introduced allocation failures are preserved and repaired at that
+same owner. The coordinator orders rotation before the remaining complete
+declaration snapshot/effects/initializer/flight/merge/dispatcher mechanism;
+primary T5.2 and the unchanged full HIR verifier remain the successor's task.
+
 Dispositions after GO: `implemented-unverified`, `done`, `measured-short`,
 `killed`, `skipped-ruling`, `dependency`, `integration-only`, `out-of-scope`.
 Every final disposition must cite executed evidence or its controlling ruling;
@@ -92,6 +101,7 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | P0 | One coordinator-ordered rebase onto the BUDGET integration commit | dependency | done | Exact reviewed target `9e1dd3f8`, no conflicts; `0d94274c` becomes `56b55b09`. [Post-rebase evidence](front5-hir-lowering.md): 267/267, fresh private grants/strict Production numeric unchanged, check 33/33. One session factory fixture migrated with every assertion preserved. No second rebase or T5.2 proof |
 | P1 | Every ordinary Body uses the one budgeted scheduler, worker-local overlay state and provisional IDs | REPAIR | open | `ordinaryBodies` replaces serial-only scheduling; one body binder/commit route at every jobs value |
 | P2 | Work captured outside QueryExecutor; only canonical merge mutates the request executor | REPAIR | open | Settle exact shared capture/merge API with coordinator and MIR5 |
+| P2a | S5-R78 original constant-budget capture/current/replay owner and absent optional one-shot recording | REPAIR | done (active prerequisite facet) | [Exact proof](front5-constant-work.md): final 667/667, including all 20 focused receipt/real-body cases and both unchanged allocation assertions; private Production 5,344,379 and check 34/34. All 16 visit/spend sites use one sealed original owner. No private worker snapshot, dispatcher or complete module/query-effect merge yet |
 | P3 | Canonical body/touch commit, stable keys and DS1 diagnostic order | REPAIR | open | Reuse `replayCommit`; preserve dense allocation, local/cleanup cursor interleaving and request order |
 | P4 | First work-capacity crossing and diagnostic prefix equal serial | test | open | Limit crossed inside a middle body; exact key/limit/maximum/observed/partial work; post-crossing diagnostics dropped |
 | P5 | Re-entrant single-flight demand runs on waiting worker without fixed-pool deadlock | test | open | Nested success, cycle, cancellation and failure; demand-depth/work accounting unchanged |
@@ -133,6 +143,9 @@ Generation 7 rotates after S5-R66's raw-lowering proof and the coordinator's
 exact reviewed BUDGET rebase; that checkpoint does not complete H1-H4.
 Generation 8 rotates under S5-R72 at the unqualified R70 checkpoint. Both
 broader aborts remain controlling, with no infrastructure or clearance label.
+Generation 9 rotates after S5-R78's qualified original constant-work facet,
+preserving the remaining actual snapshot/cumulative-effect/initializer ownership
+trace. No second BUDGET rebase, wait adapter or peer WIP source copy was performed.
 T5.2 is the successor's next whole task; its outputs still pass the unchanged
 full HIR verifier. This reorder neither defers nor reclassifies D3, fine reads
 or the required R125 repair. Historical N=5 prices below remain pre-product

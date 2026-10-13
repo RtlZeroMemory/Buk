@@ -505,6 +505,88 @@ type BodyReplayTests() =
         Assert.True(compared > 400, $"only {compared} corpus programs compared")
         Assert.True(reused * 10 > compared * 9, $"only {reused} of {compared} programs replayed a body; ")
 
+    [<Theory; InlineData(-1); InlineData(0); InlineData(1)>]
+    [<Trait("Category", "ConstantWorkCapture")>]
+    member _.``retained body constant work rejects before replay and matches a fresh middle crossing``(delta: int) =
+        let text =
+            "module Main; func Prefix(): i32 { return 1; } func Middle(): i32 { let values: [u8; 2] = [1, 2]; return 42; } func Suffix(): i32 { return 3; } export func Main(): i32 { return Middle(); }"
+
+        let request (queries: QueryExecutor) available =
+            queries.BeginRequest()
+            let mutable middleWork = None
+            let mutable balance = None
+            let mutable beforeMiddle = None
+
+            let observe (state: DeclarationCompletion.State) (product: BinderNodes.BodyProduct) =
+                let budget = ConstantBinding.budget state.ConstantState
+
+                if product.Header.Name = "Prefix" then
+                    Assert.True(Meta.trySpendConstantWork budget (budget.Remaining - available))
+                    beforeMiddle <- Some budget.Remaining
+                elif product.Header.Name = "Middle" then
+                    middleWork <- Some(beforeMiddle.Value - budget.Remaining)
+
+                balance <- Some budget.Remaining
+
+            let reuse =
+                { Queries = queries
+                  Cancellation = CancellationToken.None
+                  Package = "Buk.Std.Kernel"
+                  Environment = "constant-work-middle-crossing" }
+
+            let result =
+                Binding.bindPackageModuleObserving
+                    observe
+                    (Some reuse)
+                    "Buk.Std.Kernel"
+                    (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                    (Helpers.semanticContext ())
+                    (Helpers.parse (kernel text))
+
+            queries.RetainCurrent()
+            result, middleWork, balance
+
+        let retained = QueryExecutor(measure = true, retained = true)
+        let warm, work, _ = request retained 65536
+        warm |> Helpers.get |> ignore
+        let work = work.Value
+        Assert.True(work > 1)
+        let available = work + delta
+        let reused, _, reusedBalance = request retained available
+
+        let replayed =
+            retained.Counters() |> List.find (fst >> (=) "bodies-replayed") |> snd
+
+        Assert.True(replayed >= 1L)
+
+        let fresh = QueryExecutor(measure = true, retained = true)
+        Assert.Equal(0, fresh.Statistics().CacheEntries)
+        let expected, _, freshBalance = request fresh available
+        Assert.Equal(0L, fresh.Statistics().CacheHits)
+        Assert.True((reusedBalance = freshBalance))
+
+        match expected, reused with
+        | Ok expected, Ok reused ->
+            Assert.True(delta >= 0)
+            Assert.Equal(StructuralFingerprint.ofValue expected, StructuralFingerprint.ofValue reused)
+        | Error expected, Error reused ->
+            Assert.Equal(-1, delta)
+            Assert.True((expected = reused))
+            Assert.Contains(expected, fun problem -> problem.Id = "SEM324")
+            let bound = retained.Counters() |> List.find (fst >> (=) "bodies-bound") |> snd
+            Assert.True(bound >= 1L)
+        | _ -> failwith "retained constant current check differs from independent fresh binding"
+
+        let recovered, _, _ = request retained 65536
+
+        Assert.Equal(
+            StructuralFingerprint.ofValue (Helpers.get warm),
+            StructuralFingerprint.ofValue (Helpers.get recovered)
+        )
+
+        fresh.Release()
+        retained.Release()
+
     [<Fact>]
     member _.``a comment in the first body moves every later body and replay stays exact``() =
         let edit (text: string) =

@@ -351,7 +351,7 @@ module internal ProjectionIndexVerify =
         if graphWork > budget.Remaining then
             Error(VerificationFailed "BKI159 scalar graph adaptation exceeds its work budget")
         else
-            budget.Remaining <- budget.Remaining - graphWork
+            Meta.trySpendConstantWork budget graphWork |> ignore
             let mutable context = SemanticContext.create ()
             let builtins = SemanticContext.builtins context
             let ids = Dictionary<StableKey, TypeId>()
@@ -891,7 +891,7 @@ module internal ProjectionIndexVerify =
                         terms.Push term
 
                         while (terms.Count > 0 || types.Count > 0) && budget.Remaining > 0 do
-                            budget.Remaining <- budget.Remaining - 1
+                            Meta.visitConstantWork budget
 
                             if terms.Count > 0 then
                                 match terms.Pop().Kind with
@@ -1062,7 +1062,7 @@ module internal ProjectionIndexVerify =
                 if budget.Remaining <= 0 then
                     valid <- false
                 else
-                    budget.Remaining <- budget.Remaining - 1
+                    Meta.visitConstantWork budget
                     let key, inRecipe = pending.Pop()
 
                     if visited.Add(key, inRecipe) then

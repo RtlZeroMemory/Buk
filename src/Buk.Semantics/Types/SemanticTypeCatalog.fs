@@ -845,7 +845,7 @@ module SemanticTypeCatalog =
         let mutable limitExceeded = false
 
         let rec parameters depth (current: ScalarConstantTerm) =
-            budget.Remaining <- budget.Remaining - 1
+            Meta.visitConstantWork budget
 
             if budget.Remaining < 0 || depth > 128 then
                 limitExceeded <- true

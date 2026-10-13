@@ -116,7 +116,7 @@ module internal HirTypes =
             | _ -> None
 
         let rec convert depth (value: HirExpression) =
-            budget.Remaining <- budget.Remaining - 1
+            Meta.visitConstantWork budget
 
             if budget.Remaining < 0 || depth > 128 then
                 None
@@ -382,7 +382,7 @@ module internal HirTypes =
             SemanticTypeCatalog.validAssociatedConstantSelection state.Catalog selection valueType
 
         while valid && pending.Count > 0 do
-            state.Budget.Remaining <- state.Budget.Remaining - 1
+            Meta.visitConstantWork state.Budget
 
             if state.Budget.Remaining < 0 then
                 valid <- false
@@ -407,7 +407,7 @@ module internal HirTypes =
                                     terms.Push argument.Term
 
                                     while valid && terms.Count > 0 do
-                                        state.Budget.Remaining <- state.Budget.Remaining - 1
+                                        Meta.visitConstantWork state.Budget
 
                                         if state.Budget.Remaining < 0 then
                                             valid <- false

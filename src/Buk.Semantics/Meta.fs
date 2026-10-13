@@ -5,28 +5,137 @@
 // Why and how:
 // A caller-owned work budget is shared across evaluations; BigInteger intermediates
 // prevent host overflow from deciding source arithmetic before declared-width checks.
+// Every constant walker charges through that same budget owner. Retained body captures
+// keep immutable ordered receipts; ordinary visits create no capture or replay records.
 
 namespace Buk.Semantics
 
 open System.Numerics
+open System.Collections.Generic
 open Buk.Base
 
-type ConstantEvaluationBudget = internal { mutable Remaining: int }
+/// The exact ordered visits/spends made by one capture on the original constant budget.
+/// Only the budget owner constructs receipts; no successful check or remaining balance is copied.
+[<Sealed>]
+type ConstantWorkReceipt internal (charges: (int option * bool) list) =
+    member internal _.Charges = charges
+
+/// One semantic invocation owns this budget. All visits and explicit spends go through it,
+/// including catalog, normalization, HIR and projection walks. Captures observe actual work;
+/// they neither reset the budget nor accept work on a worker's behalf.
+[<Sealed>]
+type ConstantEvaluationBudget internal (initial: int) =
+    let mutable remaining = initial
+    let mutable captures: Stack<ResizeArray<int option * bool>> option = None
+
+    // Visits always decrement, including after exhaustion. Explicit spends retain the
+    // original negative/insufficient-amount refusal, which sets the terminal balance to -1.
+    let apply balance explicitSpend amount =
+        if not explicitSpend then
+            let next = balance - 1
+            struct (next, next >= 0)
+        elif amount < 0 || balance < amount then
+            struct (-1, false)
+        else
+            struct (balance - amount, true)
+
+    let charge explicitSpend amount =
+        let struct (next, accepted) = apply remaining explicitSpend amount
+        remaining <- next
+
+        match captures with
+        | Some scopes ->
+            let recorded = if explicitSpend then Some amount else None
+
+            for scope in scopes do
+                scope.Add(recorded, accepted)
+        | None -> ()
+
+        accepted
+
+    member _.Remaining = remaining
+
+    member internal _.Visit() = charge false 0 |> ignore
+    member internal _.TrySpend(amount) = charge true amount
+
+    member internal _.Capture(action: unit -> 'T) =
+        let scope = ResizeArray<int option * bool>()
+
+        let scopes =
+            match captures with
+            | Some scopes -> scopes
+            | None ->
+                let scopes = Stack()
+                captures <- Some scopes
+                scopes
+
+        scopes.Push scope
+
+        try
+            let value = action ()
+            value, ConstantWorkReceipt(List.ofSeq scope)
+        finally
+            scopes.Pop() |> ignore
+
+            if scopes.Count = 0 then
+                captures <- None
+
+    member internal _.Current(receipt: ConstantWorkReceipt) =
+        let mutable balance = remaining
+        let mutable valid = balance >= 0
+
+        for amount, originallyAccepted in receipt.Charges do
+            if valid then
+                let struct (next, accepted) =
+                    match amount with
+                    | None -> apply balance false 0
+                    | Some amount -> apply balance true amount
+
+                balance <- next
+                valid <- originallyAccepted && accepted
+
+        valid
+
+    member internal this.Replay(receipt: ConstantWorkReceipt) =
+        // A refused trace cannot consume a prefix and then rerun fresh on a changed budget.
+        // Current is observational and validates the complete immutable receipt first.
+        if not (this.Current receipt) then
+            false
+        else
+            let mutable accepted = true
+
+            for amount, _ in receipt.Charges do
+                if accepted then
+                    accepted <-
+                        match amount with
+                        | None -> charge false 0
+                        | Some amount -> charge true amount
+
+            accepted
 
 [<RequireQualifiedAccess>]
 module Meta =
     // The returned mutable budget begins at 65,536 visits and can span many initializers.
     // evaluateConstant also rejects depth > 128, with root depth zero.
-    let constantBudget () = { Remaining = 65536 }
+    let constantBudget () = ConstantEvaluationBudget 65536
 
     // Cross-assembly walkers spend the same bounded budget without exposing its state.
-    let trySpendConstantWork budget amount =
-        if amount < 0 || budget.Remaining < amount then
-            budget.Remaining <- -1
-            false
-        else
-            budget.Remaining <- budget.Remaining - amount
-            true
+    let trySpendConstantWork (budget: ConstantEvaluationBudget) amount = budget.TrySpend amount
+
+    /// The same single-node decrement used by every constant graph walker; its caller keeps
+    /// its original depth/shape/error check and source diagnostic position.
+    let visitConstantWork (budget: ConstantEvaluationBudget) = budget.Visit()
+
+    /// Captures on the original owner. Throwing/canceled attempts close their private recorder
+    /// while preserving all actual spent work; only a completed action returns a receipt.
+    let captureConstantWork (budget: ConstantEvaluationBudget) action = budget.Capture action
+
+    /// Observational current check; failed or now-too-large traces refuse retained replay.
+    let constantWorkCurrent (budget: ConstantEvaluationBudget) receipt = budget.Current receipt
+
+    /// Refuses before mutation unless the complete originally accepted trace is current,
+    /// then replays through the same charge owner without a reset or copied spend balance.
+    let tryReplayConstantWork (budget: ConstantEvaluationBudget) receipt = budget.Replay receipt
 
     let isScalarConstantType (builtins: BuiltinTypes) typeId =
         IntegerConversion.isPrimitiveScalar builtins typeId
@@ -124,7 +233,7 @@ module Meta =
                 unsupported source.Origin
 
         let rec evaluate depth (source: BoundExpression) =
-            budget.Remaining <- budget.Remaining - 1
+            visitConstantWork budget
 
             if budget.Remaining < 0 || depth > 128 then
                 problem "SEM324" source.Origin "constant evaluation exceeds its finite work limit"
@@ -466,7 +575,7 @@ module Meta =
                   Notes = [] }
 
         let charge depth =
-            budget.Remaining <- budget.Remaining - 1
+            visitConstantWork budget
 
             if budget.Remaining < 0 || depth > 128 then
                 problem "SEM324" "constant evaluation exceeds its finite work limit"
@@ -721,7 +830,7 @@ module Meta =
                   Notes = [] }
 
         let rec convert depth executes (value: BoundExpression) =
-            budget.Remaining <- budget.Remaining - 1
+            visitConstantWork budget
 
             if budget.Remaining < 0 || depth > 128 then
                 problem "SEM324" value.Origin "constant evaluation exceeds its finite work limit"
@@ -771,7 +880,7 @@ module Meta =
     // replacement remains the existing evaluator's separate typed operation.
     let rebaseConstantSelections (budget: ConstantEvaluationBudget) substitution term =
         let rec rebase depth (current: ScalarConstantTerm) =
-            budget.Remaining <- budget.Remaining - 1
+            visitConstantWork budget
 
             if budget.Remaining < 0 || depth > 128 then
                 Error
@@ -840,7 +949,7 @@ module Meta =
               Notes = [] }
 
         let rec replacement active valueType parameter =
-            budget.Remaining <- budget.Remaining - 1
+            visitConstantWork budget
 
             if budget.Remaining < 0 || Set.count active >= 128 then
                 Error(problem "SEM324" "constant substitution exceeds its finite work limit")
@@ -861,7 +970,7 @@ module Meta =
         pending.Push term
 
         while pending.Count > 0 && failure.IsNone do
-            budget.Remaining <- budget.Remaining - 1
+            visitConstantWork budget
 
             if budget.Remaining < 0 then
                 failure <- Some(problem "SEM324" "constant substitution exceeds its finite work limit")
@@ -933,7 +1042,7 @@ module Meta =
                     pending.Push argument.Term
 
                     while pending.Count > 0 && failure.IsNone do
-                        budget.Remaining <- budget.Remaining - 1
+                        visitConstantWork budget
 
                         if budget.Remaining < 0 then
                             failure <- Some(problem "constant inventory exceeds its finite work limit")

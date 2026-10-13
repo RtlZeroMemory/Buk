@@ -504,9 +504,9 @@ module internal BinderNodes =
             Created: HashSet<OverlayEntry>
             /// The declaration-layer objects the product holds by reference, by function identity.
             Declared: Dictionary<obj, FunctionId>
-            /// The package constant-evaluation budget the bind spent: a replay needs that much left
-            /// (a fresh bind with less would fail) and spends it.
-            ConstantSpend: int
+            /// Actual ordered constant visits/spends on the original module budget. Current
+            /// refuses an exhausted trace; replay charges through that same budget owner.
+            ConstantWork: ConstantWorkReceipt
             Refused: string option
         }
 
@@ -650,6 +650,7 @@ module internal BinderNodes =
         (spans: BodyReuse.Spans)
         (own: (int * int) option)
         (product: BodyProduct)
+        (constantWork: ConstantWorkReceipt)
         =
         let frontier = state.Layers.Frontier.Value
         let mutable refused = state.Layers.Unreplayable
@@ -719,7 +720,7 @@ module internal BinderNodes =
               Spelled = spelled
               Created = HashSet(copies.Values, HashIdentity.Reference)
               Declared = declared
-              ConstantSpend = 0
+              ConstantWork = constantWork
               Refused = refused })
 
     /// Registers the shared entries a freshly bound product created in the commit target, so a
@@ -943,7 +944,9 @@ module internal BinderNodes =
                         Some "after-failure"
                     elif kept.Refused.IsSome then
                         kept.Refused
-                    elif (ConstantBinding.budget state.ConstantState).Remaining < kept.ConstantSpend then
+                    elif
+                        not (Meta.constantWorkCurrent (ConstantBinding.budget state.ConstantState) kept.ConstantWork)
+                    then
                         Some "constant budget"
                     elif not (sharingHolds frame.Target kept) then
                         Some "sharing"
@@ -961,13 +964,13 @@ module internal BinderNodes =
             frame.Target.Cursor <- state.Context
 
             let budget = ConstantBinding.budget state.ConstantState
-            let remaining = budget.Remaining
 
-            match body true moduleState bindInitializer header with
+            let result, constantWork =
+                Meta.captureConstantWork budget (fun () -> body true moduleState bindInitializer header)
+
+            match result with
             | Ok product ->
-                let kept =
-                    { keep state frame.Declared frame.Spans own product with
-                        ConstantSpend = remaining - budget.Remaining }
+                let kept = keep state frame.Declared frame.Spans own product constantWork
 
                 registerCreated frame.Target kept
                 frame.Target.Cursor <- state.Context
@@ -994,7 +997,7 @@ module internal BinderNodes =
         | Ok(KeptBody kept) when not bound ->
             frame.Inputs.Queries.Count "bodies-replayed"
 
-            if not (Meta.trySpendConstantWork (ConstantBinding.budget state.ConstantState) kept.ConstantSpend) then
+            if not (Meta.tryReplayConstantWork (ConstantBinding.budget state.ConstantState) kept.ConstantWork) then
                 invalidOp "BND007 a replayed body's constant budget was checked current"
 
             Ok(replay state frame.Declared frame.Target frame.Spans own header kept)
