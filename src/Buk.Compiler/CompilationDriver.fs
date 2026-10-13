@@ -194,6 +194,7 @@ type internal DriverInputs =
         Work: DriverWork
         Workers: WorkerBudget
         Jobs: int
+        Partitions: NativePartitionCache option
         LoaderProfile: string
         Target: TargetIdentity
         ToolchainIdentity: string
@@ -297,6 +298,7 @@ module internal DriverInputs =
            Work = DriverWork.ofCompilation work snapshot.Target.Triple
            Workers = work.Workers
            Jobs = work.Jobs
+           Partitions = work.Partitions.Value
            LoaderProfile = loaderProfile
            Target = snapshot.Target
            ToolchainIdentity = toolchainIdentity }
@@ -883,6 +885,7 @@ type internal CompilationDriver
                                                          Backend.emitVerifiedObjectWithAsyncAbiAnchors)
                                                         inputs.Workers
                                                         inputs.Jobs
+                                                        inputs.Partitions
                                                         cancellation
                                                         verifyEach
 
@@ -933,6 +936,7 @@ type internal CompilationDriver
                                                              Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors)
                                                             inputs.Workers
                                                             inputs.Jobs
+                                                            inputs.Partitions
                                                             cancellation
                                                             verifyEach
 

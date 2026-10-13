@@ -939,7 +939,7 @@ module internal SemanticOperations =
                     BuildRequest.jobs request
                     |> Result.mapError InfrastructureFailure
                     |> Result.bind (fun jobs ->
-                        Backend.emitVerifiedInspectedObject request.Workers jobs request.Cancellation each unit
+                        Backend.emitVerifiedInspectedObject request.Workers jobs None request.Cancellation each unit
                         |> Result.mapError InfrastructureFailure)))
             |> Result.map (fun artifact ->
                 let texts = artifact.Inspection.Value in if raw then texts.RawLlvmText else texts.LlvmText))

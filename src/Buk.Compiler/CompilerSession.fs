@@ -199,6 +199,7 @@ type internal CompilerSession
               Mir = mirWork }
           Workers = request.Workers
           Jobs = jobs
+          Partitions = None
           LoaderProfile = snapshot.Profile
           Target = snapshot.Target
           ToolchainIdentity = snapshot.ToolchainIdentity }
@@ -381,7 +382,7 @@ type internal CompilerSession
                     CompilerBuildIdentity.nativeCurrent "session-backend" inputs.Work.NativeImages
                     |> ignore
 
-                    Backend.emitVerifiedObject request.Workers jobs cancellation each unit
+                    Backend.emitVerifiedObject request.Workers jobs None cancellation each unit
                     |> Result.mapError InfrastructureFailure)
 
             match native with

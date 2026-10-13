@@ -593,6 +593,7 @@ module internal SourceFreeCompilationHost =
                Work = DriverWork.ofCompilation work (target: TargetIdentity).Triple
                Workers = work.Workers
                Jobs = work.Jobs
+               Partitions = work.Partitions.Value
                LoaderProfile = loaderProfile
                Target = target
                ToolchainIdentity = toolchain }

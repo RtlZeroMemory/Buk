@@ -326,7 +326,7 @@ type NativeSymbolTests() =
             ready
             |> Abi.plan linux
             |> Helpers.get
-            |> Backend.emitObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
+            |> Backend.emitObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Result.isOk
         )
 

@@ -26,7 +26,7 @@ type NativePartitionTests() =
 
     let emitSource source =
         prepareSource source
-        |> Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None false
+        |> Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None false
         |> Helpers.get
 
     let scalarFunctions () =
@@ -159,7 +159,7 @@ type NativePartitionTests() =
         )
 
         let artifact =
-            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None false unit
+            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None false unit
             |> Helpers.get
 
         Assert.Equal<string list>(
@@ -232,6 +232,113 @@ type NativePartitionTests() =
         Assert.Equal<string list>(changed |> List.map fst, changedImages |> List.map fst)
 
     [<Fact; Trait("Category", "Native")>]
+    member _.``partition cache reuses unchanged partitions and re-emits at most two after one body edit``() =
+        let stored = System.Collections.Generic.Dictionary<string, NativePartitionObject>()
+        let mutable loads = 0
+        let mutable hits = 0
+        let mutable publishes = 0
+
+        let gate = obj ()
+
+        let cache: NativePartitionCache =
+            { Load =
+                fun identity ->
+                    lock gate (fun () ->
+                        loads <- loads + 1
+
+                        match stored.TryGetValue(ContentHash.value identity) with
+                        | true, object ->
+                            hits <- hits + 1
+                            Some object
+                        | false, _ -> None)
+              Publish =
+                fun object ->
+                    lock gate (fun () ->
+                        publishes <- publishes + 1
+                        stored[ContentHash.value object.CodegenIdentity] <- object) }
+
+        let emitWithCache source =
+            Backend.emitVerifiedObject
+                Buk.Base.WorkerBudget.shared
+                2
+                (Some cache)
+                System.Threading.CancellationToken.None
+                false
+                (prepareSource source)
+            |> Helpers.get
+
+        let functions editedIndex =
+            [ for index in 0..99 ->
+                  $"func F{index:D3}(): i32 {{ return {if index = editedIndex then 7 else 0}; }}" ]
+
+        let calls = [ for index in 0..99 -> $"F{index:D3}()" ] |> String.concat " + "
+        let baseline = scalarProgram (functions -1) calls
+
+        let cold = emitWithCache baseline
+        let partitions = NativeObjects.entries cold.Objects |> List.length
+        Assert.Equal(3, partitions)
+        Assert.Equal(partitions, publishes)
+        Assert.Equal(0, hits)
+
+        publishes <- 0
+        hits <- 0
+        let warm = emitWithCache baseline
+        Assert.Equal(0, publishes)
+        Assert.Equal(partitions, hits)
+        NativeSupport.assertObjects cold.Objects warm.Objects
+
+        publishes <- 0
+        hits <- 0
+        let edited = emitWithCache (scalarProgram (functions 42) calls)
+        Assert.InRange(publishes, 1, 2)
+        Assert.Equal(partitions - publishes, hits)
+
+        let freshEdited =
+            Backend.emitVerifiedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                (prepareSource (scalarProgram (functions 42) calls))
+            |> Helpers.get
+
+        NativeSupport.assertObjects freshEdited.Objects edited.Objects
+        Assert.True(loads >= partitions * 3)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``partition cache entries with a foreign key are ignored and emitted fresh``() =
+        let mutable publishes = 0
+
+        let foreign: NativePartitionCache =
+            { Load =
+                fun identity ->
+                    let image = ImmutableBytes.ofArray [| 9uy |]
+
+                    Some
+                        { PartitionKey = "bucket-999"
+                          CodegenIdentity = identity
+                          ImageIdentity = NativeObjects.imageIdentity image
+                          Image = image
+                          CleanupWork = [] }
+              Publish = fun _ -> publishes <- publishes + 1 }
+
+        let artifact =
+            Backend.emitVerifiedObject
+                Buk.Base.WorkerBudget.shared
+                2
+                (Some foreign)
+                System.Threading.CancellationToken.None
+                false
+                (prepareSource "module Main; export func Main(): i32 { return 42; }")
+            |> Helpers.get
+
+        Assert.Equal(NativeObjects.entries artifact.Objects |> List.length, publishes)
+
+        for object in NativeObjects.entries artifact.Objects do
+            Assert.NotEqual<byte>([| 9uy |], object.Image.ToArray())
+
+    [<Fact; Trait("Category", "Native")>]
     member _.``native definitions belong to exactly their sealed bucket and support owns startup``() =
         if OperatingSystem.IsWindows() then
             let source = scalarProgram (scalarFunctions ()) (scalarCalls ())
@@ -241,7 +348,7 @@ type NativePartitionTests() =
 
             let artifact =
                 Backend.emitVerifiedObject
-                    Buk.Base.WorkerBudget.shared 1
+                    Buk.Base.WorkerBudget.shared 1 None
                     System.Threading.CancellationToken.None
                     false
                     unit
@@ -315,7 +422,7 @@ type NativePartitionTests() =
 
             let artifact =
                 Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
-                    Buk.Base.WorkerBudget.shared 1
+                    Buk.Base.WorkerBudget.shared 1 None
                     System.Threading.CancellationToken.None
                     false
                     Map.empty
@@ -386,7 +493,7 @@ type NativePartitionTests() =
             EmissionPlan.create (Abi.value unit).CExports true None [] unit |> Helpers.get
 
         let artifact =
-            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None false unit
+            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None false unit
             |> Helpers.get
 
         let drop =
@@ -433,7 +540,7 @@ type NativePartitionTests() =
 
         match
             accepted,
-            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None false unit
+            Backend.emitVerifiedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None false unit
         with
         | true, Ok artifact ->
             let objects = NativeObjects.entries artifact.Objects

@@ -608,6 +608,7 @@ module internal PackageCompilation =
                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
                                             work.Workers
                                             work.Jobs
+                                            work.Partitions.Value
                                             work.Cancellation
                                             (VerificationPolicy.verifiesEachLlvmPass work.Verification)
                                             symbols
@@ -1015,6 +1016,7 @@ module internal PackageCompilation =
     // files and fill this call's `compiled` table.
     let libraryCompiler memo work (root: WorkspaceSnapshot) staging authorities =
         LibraryCompilationMemo.attachAdmissions memo work
+        work.Partitions.Value <- LibraryCompilationMemo.partitionCache memo work
         let scope = ContentHash.value (ContentHash.ofString staging)
 
         let cohort = projectionCohort

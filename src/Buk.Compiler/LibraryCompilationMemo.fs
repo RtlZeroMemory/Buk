@@ -356,6 +356,56 @@ module internal LibraryCompilationMemo =
     let private nativeCheck (site: string) (work: CompilationWork) =
         CompilerBuildIdentity.nativeCurrent site work.NativeImages |> Result.map ignore
 
+    /// The stored leaf identity: the sliced partition identity bound to the
+    /// native image identity (never to an owning root).
+    let leafStoreIdentity nativeIdentity slicedIdentity =
+        ContentHash.ofString (
+            "buk.native-leaf.v2\n"
+            + ContentHash.value nativeIdentity
+            + "\n"
+            + ContentHash.value slicedIdentity
+        )
+
+    /// The per-partition emission cache over this memo's store (T5.5). Every
+    /// load and publish rechecks the held native scope at its own site; a
+    /// refused or unheld scope is simply a miss / a skipped publish, and the
+    /// backend re-emits. The store resolves lazily per use.
+    let partitionCache memo (work: CompilationWork) : NativePartitionCache option =
+        Some
+            { Load =
+                fun slicedIdentity ->
+                    match CompilerBuildIdentity.nativeCurrent "partition-load" work.NativeImages with
+                    | Error _ -> None
+                    | Ok nativeIdentity ->
+                        match storeFor memo work with
+                        | None
+                        | Some(LibraryArtifactStore.Disabled _) -> None
+                        | Some(LibraryArtifactStore.Enabled store) ->
+                            let stored = leafStoreIdentity nativeIdentity slicedIdentity
+
+                            match LibraryArtifactStore.lookup store LibraryArtifactStore.Partition stored with
+                            | LibraryArtifactStore.Hit entry ->
+                                match entry.Receipt with
+                                | LibraryArtifactStore.NativePartition receipt when receipt.CodegenIdentity = stored ->
+                                    let image = ImmutableBytes.ofArray entry.Object
+
+                                    if receipt.ImageIdentity = NativeObjects.imageIdentity image then
+                                        Some
+                                            { PartitionKey = receipt.PartitionKey
+                                              CodegenIdentity = slicedIdentity
+                                              ImageIdentity = receipt.ImageIdentity
+                                              Image = image
+                                              CleanupWork = receipt.CleanupWork }
+                                    else
+                                        None
+                                | _ -> None
+                            | _ -> None
+              // The memo's publishObjects, under the memo-retain gate, is the
+              // only store writer for leaves; an emission-time write would
+              // bypass retainability. Fresh leaves reach the store through
+              // that owner with the same root-independent identity.
+              Publish = fun _ -> () }
+
     let private loadObjects work store (references: NativeObjectReference list) =
         let count = references.Length - 1
 
@@ -651,18 +701,14 @@ module internal LibraryCompilationMemo =
                 let physicalCompile prepared =
                     compile prepared
                     |> Result.bind (fun product ->
-                        // Until the total sliced catalog seam is proved, independent
-                        // leaves conservatively bind the complete physical root too.
+                        // The sliced partition identity binds every emission
+                        // read; the stored leaf identity additionally binds
+                        // the native image identity, never the owning root,
+                        // so leaves are reusable across roots (T5.5).
                         NativeObjects.entries product.Objects
                         |> List.map (fun object ->
                             { object with
-                                CodegenIdentity =
-                                    ContentHash.ofString (
-                                        "buk.native-leaf.v1\n"
-                                        + ContentHash.value key
-                                        + "\n"
-                                        + ContentHash.value object.CodegenIdentity
-                                    ) })
+                                CodegenIdentity = leafStoreIdentity nativeIdentity object.CodegenIdentity })
                         |> NativeObjects.createSet
                         |> Result.mapError InfrastructureFailure
                         |> Result.map (fun objects -> { product with Objects = objects }))

@@ -35,6 +35,15 @@ type NativeObjectReference =
       CodegenIdentity: ContentHash
       ImageIdentity: ContentHash }
 
+/// The per-partition object cache seam (T5.5): the compiler's store owner
+/// loads one authenticated partition object by its sliced codegen identity
+/// and publishes freshly emitted ones. The backend validates the returned
+/// object's key, identity and image hash, and publishes only after the
+/// complete set passes canonical cleanup admission.
+type NativePartitionCache =
+    { Load: ContentHash -> NativePartitionObject option
+      Publish: NativePartitionObject -> unit }
+
 [<RequireQualifiedAccess>]
 module NativeObjects =
     let partitionIndex (key: string) =

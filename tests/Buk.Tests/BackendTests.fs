@@ -72,7 +72,7 @@ type BackendTests() =
 
         let expected =
             Backend.emitVerifiedInspectedObject
-                Buk.Base.WorkerBudget.shared 1
+                Buk.Base.WorkerBudget.shared 1 None
                 System.Threading.CancellationToken.None
                 false
                 planned
@@ -98,7 +98,7 @@ type BackendTests() =
 
         let actual =
             Backend.emitVerifiedInspectedObject
-                Buk.Base.WorkerBudget.shared 1
+                Buk.Base.WorkerBudget.shared 1 None
                 System.Threading.CancellationToken.None
                 false
                 planned
@@ -114,7 +114,7 @@ type BackendTests() =
             |> Abi.planVerified Helpers.target
             |> Helpers.get
             |> Backend.emitVerifiedInspectedObject
-                Buk.Base.WorkerBudget.shared 1
+                Buk.Base.WorkerBudget.shared 1 None
                 System.Threading.CancellationToken.None
                 false
             |> Helpers.get
@@ -241,12 +241,12 @@ type BackendTests() =
         )
 
         let expected =
-            Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None raw
+            Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None raw
             |> Helpers.get
 
         let actual =
             Backend.emitVerifiedInspectedObject
-                Buk.Base.WorkerBudget.shared 1
+                Buk.Base.WorkerBudget.shared 1 None
                 System.Threading.CancellationToken.None
                 false
                 verified
@@ -277,7 +277,7 @@ type BackendTests() =
 
         let expected =
             Backend.emitInspectedObjectWithAsyncAbiAnchors
-                Buk.Base.WorkerBudget.shared 1
+                Buk.Base.WorkerBudget.shared 1 None
                 System.Threading.CancellationToken.None
                 required
                 raw
@@ -285,7 +285,7 @@ type BackendTests() =
 
         let actual =
             Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
-                Buk.Base.WorkerBudget.shared 1
+                Buk.Base.WorkerBudget.shared 1 None
                 System.Threading.CancellationToken.None
                 false
                 required
@@ -298,7 +298,7 @@ type BackendTests() =
 
         let expectedLibrary =
             Backend.emitInspectedLibraryObjectWithAsyncAbiAnchors
-                Buk.Base.WorkerBudget.shared 1
+                Buk.Base.WorkerBudget.shared 1 None
                 System.Threading.CancellationToken.None
                 Map.empty
                 provided
@@ -308,7 +308,7 @@ type BackendTests() =
 
         let actualLibrary =
             Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
-                Buk.Base.WorkerBudget.shared 1
+                Buk.Base.WorkerBudget.shared 1 None
                 System.Threading.CancellationToken.None
                 false
                 Map.empty
@@ -323,14 +323,14 @@ type BackendTests() =
 
         let expectedMismatch =
             Backend.emitInspectedObjectWithAsyncAbiAnchors
-                Buk.Base.WorkerBudget.shared 1
+                Buk.Base.WorkerBudget.shared 1 None
                 System.Threading.CancellationToken.None
                 mismatch
                 raw
 
         let actualMismatch =
             Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
-                Buk.Base.WorkerBudget.shared 1
+                Buk.Base.WorkerBudget.shared 1 None
                 System.Threading.CancellationToken.None
                 false
                 mismatch
@@ -437,7 +437,7 @@ type BackendTests() =
         let unit = Abi.plan Helpers.target (Helpers.codegenReady 42) |> Helpers.get
 
         let artifact =
-            Backend.emitObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+            Backend.emitObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None unit
             |> Helpers.get
 
         Assert.NotEmpty(NativeObjects.entries artifact.Objects)
@@ -445,7 +445,7 @@ type BackendTests() =
         Assert.Equal(0, artifact.LlvmTextRenderCount)
 
         let inspected =
-            Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+            Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None unit
             |> Helpers.get
 
         Assert.Equal(2 * (NativeObjects.entries inspected.Objects).Length + 2, inspected.LlvmTextRenderCount)

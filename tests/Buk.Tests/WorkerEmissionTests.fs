@@ -31,7 +31,7 @@ type WorkerEmissionTests() =
                    |> Helpers.get |]
 
         let emit unit =
-            Backend.emitVerifiedObject budget jobs CancellationToken.None false unit
+            Backend.emitVerifiedObject budget jobs None CancellationToken.None false unit
             |> Helpers.get
             |> _.Objects
 
@@ -80,12 +80,12 @@ type WorkerEmissionTests() =
         let budget = WorkerBudget.create WorkerBudget.shared.Capacity 8
 
         let serial =
-            Backend.emitVerifiedObject budget 1 CancellationToken.None false unit |> Helpers.get
+            Backend.emitVerifiedObject budget 1 None CancellationToken.None false unit |> Helpers.get
 
         Assert.True(NativeObjects.entries serial.Objects |> List.length >= 3)
 
         let widened =
-            Backend.emitVerifiedObject budget jobs CancellationToken.None false unit |> Helpers.get
+            Backend.emitVerifiedObject budget jobs None CancellationToken.None false unit |> Helpers.get
 
         NativeSupport.assertObjects serial.Objects widened.Objects
         Assert.Equal(serial.CodegenIdentity, widened.CodegenIdentity)
@@ -136,7 +136,7 @@ type WorkerEmissionTests() =
         cancellation.Cancel()
 
         Assert.ThrowsAny<OperationCanceledException>(fun () ->
-            Backend.emitVerifiedObject budget 8 cancellation.Token false small |> ignore)
+            Backend.emitVerifiedObject budget 8 None cancellation.Token false small |> ignore)
         |> ignore
 
         Assert.Equal(0, budget.Active)
@@ -154,14 +154,14 @@ type WorkerEmissionTests() =
         cancellation.Cancel()
 
         Assert.ThrowsAny<OperationCanceledException>(fun () ->
-            Backend.emitVerifiedObject budget 1 cancellation.Token false unit |> ignore)
+            Backend.emitVerifiedObject budget 1 None cancellation.Token false unit |> ignore)
         |> ignore
 
         Assert.Equal(0, budget.Active)
         Assert.Equal(0, budget.Peak)
 
         let artifact =
-            Backend.emitVerifiedObject budget 1 CancellationToken.None false unit
+            Backend.emitVerifiedObject budget 1 None CancellationToken.None false unit
             |> Helpers.get
 
         Assert.NotEmpty(NativeObjects.entries artifact.Objects)

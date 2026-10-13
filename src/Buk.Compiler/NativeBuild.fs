@@ -374,6 +374,7 @@ module internal NativeBuild =
                         BoundAggregateWork = (measure = WorkMeasure.Aggregate) }
 
                 started.Value <- Some work.Queries
+                work.Partitions.Value <- LibraryCompilationMemo.partitionCache libraries work
                 session, linker, work))
         |> Result.bind (fun (session, linker, work) ->
             CompilerBuildIdentity.withNativeImages work.NativeImages (fun _ ->
