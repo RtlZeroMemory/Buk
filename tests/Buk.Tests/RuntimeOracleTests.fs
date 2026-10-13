@@ -1461,19 +1461,7 @@ type RuntimeOracleTests() =
                   let artifact = build mode source
                   assertMode mode artifact
                   let directory = Path.GetDirectoryName artifact.ObjectPath
-                  let objects = sourceObjects artifact
-                  NativeSupport.recordRuntimeInstrumentation mode objects artifact.ExecutablePath directory
-
-                  let result =
-                      observe
-                          directory
-                          ("O20-O21-" + case)
-                          mode
-                          "source"
-                          source
-                          artifact.CodegenIdentity
-                          objects
-                          artifact.ExecutablePath
+                  let result = observeSource mode ("O20-O21-" + case) source artifact
 
                   use record =
                       JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))

@@ -2,8 +2,8 @@
 
 Member [BORROW-BASELINE-ORACLE-001](../../slices/BORROW-BASELINE-ORACLE-001.md)
 of BORROW-BASELINE-001. Base: `f542889c50698bcf42873b74bb2dd5ba39918eeb`.
-Current status: IMPLEMENTED, bounded local acceptance repairs and L8c check passed;
-waiting for the separate H08 control/ordinary restoration lease. No READY or final clearance.
+Current status: IMPLEMENTED, H08 control/ordinary restoration and L8c check passed;
+waiting for the bounded original c1/c3 input/ordered-identity replay. No READY or final clearance.
 
 The production owner remains `src/Buk.Backend.Llvm/LlvmStorage.fs`. Oracle mode
 allocates a retained physical block with metadata outside usable bytes, two front
@@ -337,12 +337,57 @@ private guards must retain separate Git streams and validate both generated
 inputs against the exact original fixture/driver/helper recipe linkage. H08
 control acceptance remains required under a fresh, separately authorized window.
 
+The [fresh H08 window](evidence/H08-window-002/index.json) completed both stages.
+Control commit `32f9f51e090aec560c1cbb24996497803f90f80b`, actual tree
+`6a8073c005ba31357008d3dc82c36ceebb5af3ad`, loaded distinct compiler composite
+`2cf479b0e46368e30bc1b2d83e7306bf22e11049a5f2954432d7292a54d9575e`
+and Mir DLL `e73b7d1354f5ae090d0b3d911e1dbf9a262f08df2a94e42ac3d8661bbb216728`.
+The exact control row passed1/1 with actual ordinary42 and oracle221, empty
+stdout/stderr and stable source/image/tool/object/executable identities. All four
+ordered main/Kernel objects were retained before restoration; no FFI object was
+required by this program. Original fixture e86e6562 and each genuine generated
+main27c3c3c4 are separately linked through the unchanged driver/helper recipe.
+This is a poisoned-read result, with no claimed marker/exit125 violation.
+
+Finally restored only the explicit Mir project delta, committed
+`b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4`, and compared actual restored tree
+`accabeeae7251ab5708a5b9117e3b4a6c565abea` with the real before tree: equal.
+Exact project/source bytes and ordinary compiler composite d72dce62/Mir c07391a6
+matched before and differed from control. Ordinary rebuild passed; the exact
+normal row passed1/1 with both modes producing canonical production SEM202 at
+file1:675+14 and no native execution. Whole window exited0 with all restoration
+flags true and no errors. Separate Git stdout/stderr logs retain actual one-path
+control evidence and CRLF diagnostics. Public retention began only after the
+actual restored-tree comparison. Both full TRXs, actual LLVM/commands/objects,
+generated/original sources, image identities and55 matching stage image copies
+are retained on their actual distinct tuples. Old window001 remains unchanged.
+
+The [historical native supplement](evidence/historical-native-001/index.json)
+copies94 original raw-native objects and47 original executables, all matching
+their originally recorded hashes. It compares object order against each retained
+actual verified buk/probe link argument vector and executes nothing. Original
+L2/L5 indices and observation bytes remain unchanged; this closes cheap portable
+byte retention on those original tuples without creating a current replay.
+
+The final matrix audit confirmed one mandatory local metadata gap: original c1/c3
+L5 records include both root and Kernel hashes, but sourceObjects then selected
+dependencies by sorted directory inventory without an actual plan/start snapshot.
+Their actual record-only outcomes remain valid historical observations. The
+current original method now reuses existing observeSource to retain genuine
+generated main/manifest/LLVM as well as the current canonical ordered observer
+proof. This is a bounded REPAIR, with unchanged original fixtures, classifications,
+marker coherence and absence of outcome goldens. Only its two original theory
+rows need the separately authorized format/build/replay/check window. No other
+unchanged passing row or new runtime/language mechanism is requested. Mandatory
+region final acceptance and INT/measurements/SOLVER/PR78 dependencies remain
+explicit in the full O01–O25/R1–R13 matrix.
+
 Executed successful evidence includes raw free/read 42 versus221, native same-owner
 region/end 42 and ended creator221, region stale-write125 with the exact marker,
 clean expected125 without marker versus a stale-write125 collision, moving resize,
 Scratch exit/capacity/alignment, Shared/Weak closure balance, and actual prepared
 dependency/source-deleted consumer anchors plus mixed-mode link refusal. Original
-c1 recorded ordinary42 and oracle125 with marker. H08's ordinary image retained
-SEM202; the separate faulty compiler control remains unexecuted. All results are
+c1 recorded ordinary42 and oracle125 with marker. H08-window-002 recorded its
+distinct control42/221 and restored ordinary SEM202. All results are
 provisional, and mandatory region acceptance and post-performance refresh remain
 explicit questions.
