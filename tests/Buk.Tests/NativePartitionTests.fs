@@ -576,3 +576,302 @@ type NativePartitionTests() =
             Assert.Equal(EmissionPlan.CleanupWorkFailure, message)
             emitSource "module Main; export func Main(): i32 { return 17; }" |> ignore
         | _, other -> failwithf "unexpected actual cleanup boundary result: %A" other
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``every partition identity input separates the sliced cache identity``() =
+        let functions = scalarFunctions ()
+        let calls = scalarCalls ()
+        let baseline = prepareSource (scalarProgram functions calls)
+
+        let identitiesWith startup provided required unit =
+            EmissionPlan.create (Abi.value unit).CExports startup provided required unit
+            |> Helpers.get
+            |> EmissionPlan.partitions
+            |> List.map (fun partition -> EmissionPlan.partitionKey partition, EmissionPlan.codegenIdentity partition)
+
+        let identities unit = identitiesWith true None [] unit
+        let baselineIdentities = identities baseline
+        let allKeys = baselineIdentities |> List.map fst
+
+        let changedKeys other =
+            List.zip baselineIdentities other
+            |> List.choose (fun ((key, before), (_, after)) -> if before = after then None else Some key)
+
+        // A declaration (signature) edit enters the shared declaration digest,
+        // so every partition identity changes.
+        let signatureFunctions =
+            functions
+            |> List.mapi (fun index declaration ->
+                if index = 69 then
+                    "func F069(value: i32): i32 { return value; }"
+                else
+                    declaration)
+
+        let signatureCalls =
+            [ for index in 0..69 -> if index = 69 then "F069(42)" else $"F{index:D3}()" ]
+            |> String.concat " + "
+
+        let signatureEdit = prepareSource (scalarProgram signatureFunctions signatureCalls)
+        Assert.Equal<string list>(allKeys, changedKeys (identities signatureEdit))
+
+        // Support extras (startup, provided and required anchors) separate the
+        // support identity only; bucket identities stay cacheable.
+        Assert.Equal<string list>([ "support" ], changedKeys (identitiesWith false None [] baseline))
+
+        Assert.Equal<string list>(
+            [ "support" ],
+            changedKeys (identitiesWith true (Some "__buk_async_abi_probe") [] baseline)
+        )
+
+        Assert.Equal<string list>(
+            [ "support" ],
+            changedKeys (identitiesWith true None [ "__buk_async_abi_probe" ] baseline)
+        )
+
+        // The target enters through the ABI/layout facts and the codegen
+        // policy identity, so a foreign target separates every partition.
+        let ready = Helpers.codegenReadySource (scalarProgram functions calls)
+        let linux = Buk.Project.Target.resolve "x86_64-unknown-linux-gnu" |> Helpers.get
+        let linuxUnit = Abi.planVerified linux ready |> Helpers.get
+        Assert.Equal<string list>(allKeys, changedKeys (identities linuxUnit))
+
+        // The loader profile enters through the same policy identity.
+        let packageRoot =
+            Helpers.tempSourcePackage "module Main; export func Main(): i32 { return 42; }"
+
+        let session, _ =
+            PackageCompilation.createSession (Path.Combine(packageRoot, "buk.toml"))
+            |> Helpers.get
+
+        let observation =
+            (session.CodegenUnit() |> Helpers.get).ToolchainObservation |> Option.get
+
+        let releaseUnit =
+            Abi.planVerifiedForLoaderProfile "release" Helpers.target observation ready
+            |> Helpers.get
+
+        let developmentUnit =
+            Abi.planVerifiedForLoaderProfile "development" Helpers.target observation ready
+            |> Helpers.get
+
+        let releaseIdentities = identities releaseUnit
+
+        let profileChanged =
+            List.zip releaseIdentities (identities developmentUnit)
+            |> List.choose (fun ((key, before), (_, after)) -> if before = after then None else Some key)
+
+        Assert.Equal<string list>(allKeys, profileChanged)
+
+        // The stored leaf identity additionally binds the qualified native
+        // (toolchain lease) identity, so either component separates leaves.
+        let sliced = baselineIdentities.Head |> snd
+        let nativeA = ContentHash.ofString "native-a"
+        let nativeB = ContentHash.ofString "native-b"
+        let slicedB = ContentHash.ofString "sliced-b"
+        let leaf = LibraryCompilationMemo.leafStoreIdentity nativeA sliced
+        Assert.NotEqual(leaf, LibraryCompilationMemo.leafStoreIdentity nativeB sliced)
+        Assert.NotEqual(leaf, LibraryCompilationMemo.leafStoreIdentity nativeA slicedB)
+        Assert.NotEqual(leaf, sliced)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``build level jobs and cache states reproduce identical outputs and bounded edit publication``() =
+        let root = Helpers.testArtifactRoot "partition-build-parity"
+
+        let write (relative: string) (text: string) =
+            let path = Path.Combine(root, relative)
+            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+            File.WriteAllText(path, text)
+
+        let libSource lastValue =
+            let declarations =
+                [ for index in 0..69 ->
+                      $"func F{index:D3}(): i32 {{ return {if index = 69 then lastValue else index}; }}" ]
+                |> String.concat " "
+
+            let calls = [ for index in 0..69 -> $"F{index:D3}()" ] |> String.concat " + "
+
+            $"module Partition.Lib; {declarations} export func Total(): i32 {{ return {calls}; }}"
+
+        write "lib/buk.toml" "[package]\nname = \"partition-lib\"\nkind = \"library\"\nroot = \"src\"\n"
+        write "lib/src/lib.buk" (libSource 69)
+
+        write
+            "buk.toml"
+            "[package]\nname = \"partition-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib = { path = \"lib\" }\n"
+
+        write
+            "src/main.buk"
+            "module Main; import Partition.Lib.{Total}; export func Main(): i32 { if Total() == 2415 { return 42; } return 7; }"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let request jobs cacheName =
+            let baseRequest = BuildRequest.ofProcess ()
+
+            let variables =
+                System.Collections.Generic.Dictionary<string, string>(
+                    baseRequest.Environment,
+                    BuildRequest.environmentComparer
+                )
+
+            variables["BUK_CACHE_DIR"] <- Path.Combine(root, cacheName)
+            variables["BUK_CACHE_KEY_DIR"] <- Path.Combine(root, cacheName + "-keys")
+
+            { baseRequest with
+                UserStore = true
+                JobsOverride = Some(string jobs)
+                Environment =
+                    variables
+                    |> Seq.map (fun pair -> pair.Key, pair.Value)
+                    |> BuildRequest.environment
+                    |> Helpers.get }
+
+        let build jobs cacheName output =
+            NativeBuild.buildWithSessionMeasured
+                (LibraryCompilationMemo.create 32)
+                { Inspect = false }
+                (PackageCompilation.createSessionWithPolicyMeasured
+                    (request jobs cacheName)
+                    QueryLimits.defaults
+                    manifest
+                    true)
+                true
+                (Path.Combine(root, output))
+                WorkMeasure.Measured
+            |> Helpers.get
+
+        let census output =
+            let directory = Path.Combine(root, output)
+
+            Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
+            |> Array.map (fun path -> Path.GetRelativePath(directory, path), File.ReadAllBytes path)
+            |> Array.sortBy fst
+            |> List.ofArray
+
+        let assertCensusEqual (left: (string * byte array) list) (right: (string * byte array) list) =
+            Assert.Equal<string list>(left |> List.map fst, right |> List.map fst)
+            Assert.Equal<byte array list>(left |> List.map snd, right |> List.map snd)
+
+        let entries cacheName =
+            let directory =
+                LibraryArtifactStore.entriesDirectory (Path.Combine(root, cacheName))
+
+            if Directory.Exists directory then
+                Directory.GetFiles(directory, "*.entry")
+                |> Array.map Path.GetFileName
+                |> Set.ofArray
+            else
+                Set.empty
+
+        let emissions (queries: QueryExecutor) =
+            queries.PhaseRecords()
+            |> List.filter (fun phase -> phase.Name = "llvm-emit")
+            |> List.sumBy _.CallCount
+
+        let work (queries: QueryExecutor) = queries.Statistics().RequestWork
+
+        let fresh1, fresh1Queries = build 1 "store" "fresh1"
+        let fresh1Census = census "fresh1"
+        Assert.Equal(42, Helpers.run fresh1.ExecutablePath)
+        Assert.True(emissions fresh1Queries >= 2L)
+
+        let fresh8, fresh8Queries = build 8 "store8" "fresh8"
+        assertCensusEqual fresh1Census (census "fresh8")
+        Assert.Equal<Map<string, int64>>(work fresh1Queries, work fresh8Queries)
+        Assert.Equal(42, Helpers.run fresh8.ExecutablePath)
+
+        // A new memo over the populated store serves the library without
+        // re-emitting it, at another jobs width, with identical bytes/work.
+        let cached, cachedQueries = build 2 "store" "cached"
+        assertCensusEqual fresh1Census (census "cached")
+        Assert.Equal<Map<string, int64>>(work fresh1Queries, work cachedQueries)
+        Assert.True(emissions cachedQueries < emissions fresh1Queries)
+        Assert.Equal(42, Helpers.run cached.ExecutablePath)
+
+        // One body edit: the mixed build (cached leaves plus the edited
+        // bucket) matches a fresh edited build byte for byte, and the store
+        // gains at most the changed leaves plus their root receipts.
+        let beforeEdit = entries "store"
+        write "lib/src/lib.buk" (libSource 1000)
+        let mixed, mixedQueries = build 8 "store" "mixed"
+        let afterEdit = entries "store"
+        let published = Set.difference afterEdit beforeEdit
+
+        let publishedPartitions =
+            published |> Set.filter (fun name -> name.StartsWith("partition-", StringComparison.Ordinal))
+
+        Assert.True(
+            publishedPartitions.Count >= 1 && publishedPartitions.Count <= 2,
+            $"published {publishedPartitions.Count} new partition entries"
+        )
+
+        Assert.True(published.Count <= 4, $"published {published.Count} new entries")
+        Assert.True(emissions mixedQueries >= 1L)
+
+        let freshEdited, _ = build 1 "store-edited" "fresh-edited"
+        assertCensusEqual (census "fresh-edited") (census "mixed")
+        Assert.Equal(7, Helpers.run mixed.ExecutablePath)
+        Assert.Equal(7, Helpers.run freshEdited.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``build level first error and cancellation agree across jobs``() =
+        let root = Helpers.testArtifactRoot "partition-build-error"
+
+        let write (relative: string) (text: string) =
+            let path = Path.Combine(root, relative)
+            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+            File.WriteAllText(path, text)
+
+        write "lib/buk.toml" "[package]\nname = \"partition-error-lib\"\nkind = \"library\"\nroot = \"src\"\n"
+        write "lib/src/lib.buk" "module Partition.Err; export func Answer(): i32 { return 42; }"
+
+        write
+            "buk.toml"
+            "[package]\nname = \"partition-error-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib = { path = \"lib\" }\n"
+
+        write
+            "src/main.buk"
+            "module Main; import Partition.Err.{Answer}; export func Main(): i32 { return Answer() + Missing(); }"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let buildRaw (request: BuildRequest) output =
+            NativeBuild.buildWithSessionMeasured
+                (LibraryCompilationMemo.create 0)
+                { Inspect = false }
+                (PackageCompilation.createSessionWithPolicyMeasured request QueryLimits.defaults manifest true)
+                true
+                (Path.Combine(root, output))
+                WorkMeasure.Measured
+
+        let rendered jobs =
+            let request =
+                { BuildRequest.ofProcess () with
+                    JobsOverride = Some(string jobs) }
+
+            match buildRaw request $"error{jobs}" with
+            | Ok _ -> failwith "broken build succeeded"
+            | Error(UserDiagnostics diagnostics, _)
+            | Error(PackageDiagnostics(_, diagnostics), _) ->
+                diagnostics |> List.map Diagnostics.render |> String.concat "\n"
+            | Error(failure, _) -> failwithf "unexpected build failure: %A" failure
+
+        let first = rendered 1
+        Assert.False(String.IsNullOrWhiteSpace first)
+        Assert.Equal(first, rendered 8)
+
+        let cancellation = new System.Threading.CancellationTokenSource()
+        cancellation.Cancel()
+
+        let cancelledRequest =
+            BuildRequest.withCancellation
+                cancellation.Token
+                { BuildRequest.ofProcess () with
+                    JobsOverride = Some "8" }
+
+        match buildRaw cancelledRequest "cancelled" with
+        | Error(CompilationCancelled, _) -> ()
+        | other -> failwithf "expected cancellation, found %A" other
+
+        Assert.False(File.Exists(Path.Combine(root, "cancelled", "partition-error-app.exe")))
+        Assert.False(File.Exists(Path.Combine(root, "cancelled", "partition-error-app")))
