@@ -138,3 +138,16 @@ Any proposed deferral needs its own existing-mechanism REPAIR versus NEW
 mechanism verdict, exact owner/missing fact/trigger/Std impact and evidence.
 No such deferral is made by this matrix. Later member matrices are joined by
 exact row references without dropping failures, open gaps or source identities.
+
+## Publication custody assignment
+
+This is compiler-free custody/local verification only. Original implementation,
+execution, review and failed-delivery identities remain unchanged.
+
+| Item | Disposition / actual evidence | Outstanding boundary |
+| --- | --- | --- |
+| custody.bundle | done: exact49,998,969-byte original bundle/c0abd53f and authentic original proof copied; standard Git verify0, sole originalc00 head/f542 prerequisite | Fresh recovery import is documented, unperformed; original raw ancestry never adopted or pushed |
+| custody.mapping | done: exact a57d344a54-row map/bcc67c64 original transport proof retained; local54-domain bijection/54 ordered parents/head-tree checks | Existing2199 materialized-byte/metadata observations remain original proof, not new execution/final review |
+| custody.delivery-report | done: exact upload JSON/e8ec6e7e and raw tool JSONL/4f81a052, consultation0d0ded96/addendumad0a1927 preserved | Actual Git LFS exit2, outer tool exit1,0/1 upload/budget exceeded means remote delivery unavailable; no billing/ref/PR/qualification action |
+| custody.portability | done: [eight-file manifest](publication-storage-001-manifest.json), [local verification](publication-storage-001-local-verification.json) and [standard Git recovery](publication-storage-001-recovery.md) resolve every retained copy without private historical paths | No original path/field normalization, no pointer identity substituted for raw image identity |
+| custody.adoption-final | dependency(owner delivery choice and separate verified Oracle adoption GO), then actualPERF/finalqualification | Mapped19759963/b19b remains unadopted; no gzip payload/proposal/shared consumer patch/heavy command/upload/push/PR in this assignment |

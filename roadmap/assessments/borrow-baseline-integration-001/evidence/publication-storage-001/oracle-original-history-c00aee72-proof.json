@@ -1,0 +1,25 @@
+{
+  "observedUtc": "2026-10-13T22:08:34.3717951Z",
+  "sourceBranch": "slice/borrow-baseline-oracle-001",
+  "sourceHead": "c00aee7275ff13c7e6694911c4e8982a4d905496",
+  "sourceTree": "8d44331ca0e6f61b0c9b5ef380bb9c0ef05dda39",
+  "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+  "commitCount": 54,
+  "bundle": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk\\.buk\\orchestration\\2026-10-13\\borrow-baseline-001\\execution\\publication-storage\\oracle-original-history-c00aee72.bundle",
+  "bytes": 49998969,
+  "sha256": "c0abd53fd369f0c576dda8c8dbb0ff97a1036f33af8c100117e7bf33953fbe30",
+  "verifyExit": 0,
+  "verifyOutput": [
+    "The bundle contains this ref:",
+    "c00aee7275ff13c7e6694911c4e8982a4d905496 refs/heads/slice/borrow-baseline-oracle-001",
+    "The bundle requires this ref:",
+    "f542889c50698bcf42873b74bb2dd5ba39918eeb ",
+    "The bundle uses this hash algorithm: sha1",
+    "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/publication-storage/oracle-original-history-c00aee72.bundle is okay"
+  ],
+  "heads": [
+    "c00aee7275ff13c7e6694911c4e8982a4d905496 refs/heads/slice/borrow-baseline-oracle-001"
+  ],
+  "originalHistoryUnchanged": true,
+  "scope": "Exact frozen unpublished Oracle branch only, excluding the authentic base; no --all, other task refs, push or rewrite"
+}
