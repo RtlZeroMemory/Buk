@@ -558,8 +558,8 @@ type DenseParityTests() =
             Assert.Contains($"{name} count={count}\n", text)
             Assert.DoesNotContain("...", text)
             Assert.Equal(before.Telemetry, after.Telemetry)
-            Assert.NotEqual(DenseParity.baselineSolutionText before, DenseParity.baselineSolutionText after)
-            Assert.NotEqual(DenseParity.baselineSolutionHash before, DenseParity.baselineSolutionHash after)
+            Assert.NotEqual<string>(DenseParity.baselineSolutionText before, DenseParity.baselineSolutionText after)
+            Assert.NotEqual<string>(DenseParity.baselineSolutionHash before, DenseParity.baselineSolutionHash after)
 
     [<Fact>]
     member _.``baseline encoding covers every solution field and telemetry scalar``() =
@@ -606,7 +606,7 @@ type DenseParityTests() =
                   CutoffCount = actual.CutoffCount + 1 } ]
 
         for telemetry in changes do
-            Assert.NotEqual(
+            Assert.NotEqual<string>(
                 DenseParity.baselineSolutionHash original,
                 DenseParity.baselineSolutionHash { original with Telemetry = telemetry }
             )

@@ -24,6 +24,11 @@ assertion overloads need explicit types. All capture/replay/check acceptance
 remains pending;23 raw artifacts and zero-process RELEASE are retained before
 repair. A partial four-file output inventory is not compiler/test image proof.
 
+The three host assertion types are now repaired compiler-free, with unchanged
+operands and one current source/method pin refresh. [L10-002](solver-repairs-001-l10-002-request.md)
+awaits a fresh GO for the same unexecuted acceptance sequence; no failed result
+or original artifact is changed into clearance.
+
 ## Parent tasks
 
 | Task | Owning mechanism / present evidence | Disposition / required combined acceptance |

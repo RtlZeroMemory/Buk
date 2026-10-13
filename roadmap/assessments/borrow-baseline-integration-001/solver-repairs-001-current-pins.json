@@ -1,5 +1,5 @@
 {
-  "phase": "L10 supported format passed; current pins refreshed; build/capture/replay still pending",
+  "phase": "L10 first build failed/released; compiler-free three string assertion types repaired; fresh format/build/capture/replay/check pending",
   "repairBaseCommit": "6a73883570f8940d000dc5e8a94ea34450456c9f",
   "repairBaseTree": "efd8ff3ed377f53bf13232b4a642268f8c28d908",
   "sourceChanges": [
@@ -11,7 +11,7 @@
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
       "oldSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
-      "currentSha256": "2222bc35d039fc758a77567ccc0bc360b67826b9bc240abb66c0bc5c64d9dc30"
+      "currentSha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e"
     },
     {
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
@@ -25,7 +25,7 @@
       "path": "tests/Buk.Tests/DenseParityTests.fs",
       "oldSourceSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
       "oldInputSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
-      "currentSha256": "2222bc35d039fc758a77567ccc0bc360b67826b9bc240abb66c0bc5c64d9dc30"
+      "currentSha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e"
     },
     {
       "caseId": "solver-evidence/production/c05-live-self",
@@ -106,5 +106,19 @@
       "currentSha256": "3863fd4fed22f2289f5ca8d14e43e0cfc1e5db25df9183a127c6608df5ccf5cf",
       "snapshot": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/BorrowBaselineLedgerTests.fs.after-format.snapshot"
     }
-  ]
+  ],
+  "hostAssertionRepair": {
+    "owner": "tests/Buk.Tests/DenseParityTests.fs",
+    "retentionCommit": "fa1604f2f953481739162ff5ecd13894075bac16",
+    "retentionTree": "a78e99d97d3843d5ba80c36ee4b791dffaf9f7db",
+    "failedExecutionCommit": "f748b8493a3a9fd08c17205bdff9ab2709438dc1",
+    "failedExecutionTree": "fef0a6800951fcee27f0737602070a9129741134",
+    "oldSourceSha256": "2222bc35d039fc758a77567ccc0bc360b67826b9bc240abb66c0bc5c64d9dc30",
+    "currentSourceSha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e",
+    "repair": "Explicit <string> on exactly the three FS0041 Assert.NotEqual calls; identical operands and assertion semantics",
+    "newTestRows": 0,
+    "captureFactPrediction": 1,
+    "ordinaryPrediction": 21,
+    "executed": false
+  }
 }

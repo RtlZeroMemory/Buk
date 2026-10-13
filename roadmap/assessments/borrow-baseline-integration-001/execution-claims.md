@@ -288,3 +288,10 @@ full format/build logs, snapshots/pins, before/partial-after inventories,
 the used capture script and partial files. Every old execution/golden remains
 unchanged. The proposed minimal repair is three explicit string generic type
 arguments at the assertion owner; a new heavy GO is required for retry.
+
+Root subsequently authorized those exact three `<string>` annotations. They
+are now authored with identical operands and no new row or expected-result
+change. Only the current DenseParity file/method hashes refresh. The [L10-002
+request](solver-repairs-001-l10-002-request.md) preserves the original failed
+attempt and requests only still-unexecuted capture1/ordinary21/guarded check
+under a fresh GO; no heavy command ran after RELEASE.

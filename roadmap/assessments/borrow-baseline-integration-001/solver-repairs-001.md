@@ -14,6 +14,12 @@ used capture script and four explicitly partial physical outputs. Missing
 bukc-host.dll prevented a complete post-build image tuple. No benchmark,
 final review or S3 clearance follows.
 
+After that retention boundary, root authorized exactly three explicit `<string>`
+assertion types with unchanged operands. This compiler-free host overload repair
+is authored; only the affected DenseParity source/method pins refresh. The
+[L10-002 continuation request](solver-repairs-001-l10-002-request.md) retains the
+same capture1/ordinary21/guarded-check sequence, awaiting fresh root GO.
+
 | Finding / owner | Authored repair | Required execution or review |
 | --- | --- | --- |
 | SSR1 / DenseParity new-baseline encoder | Counted atomic rows cover all loan-state collections, witnesses and errors; complete telemetry, no-ellipsis refusal outside the budget exception handler. Historical t3-7/t4-4 formatter and fixtures retain their exact contracts. | Nine DenseParity rows: two historical Facts, one 100-seed/19-field Fact, four 99/100/101/118 boundary rows, field/scalar coverage Fact and nested-truncation refusal Fact. Replacement dedicated golden remains uncaptured pending explicit GO and ordinary replay. |
