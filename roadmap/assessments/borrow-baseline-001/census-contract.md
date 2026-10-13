@@ -93,13 +93,32 @@ retained authentic metadata; original evidence bytes and identities remain
 unchanged. Initially no local execution anchor exists. Missing anchors cannot
 certify an observation.
 `oracleClass` and `replayResult` are optional collection-consumer fields on
-observations. They preserve the canonical matrix class and its independent
-source/native result. A failed replay observation requires an open source row;
-passing collection, consumer validation or outer TRX cannot close it. BR25
+observations. When present they must equal the hash-pinned raw case's canonical
+class and independent source/native result. The validator derives failure from
+that raw case even when these optional fields are absent. A failed case requires
+an open row or a programme-owned ejection with re-entry obligations; passing
+collection, consumer validation or outer TRX cannot close it. BR25
 separates collection integrity from qualification without changing required
 schema fields, raw historical receipts or the canonical judge. The collection
 packet reports `collectionResult` separately from `replayResult` and actual
 case-class counts; original harness counts in anchors stay unchanged.
+
+BR26 collection anchors additionally carry `runId`, `runEvidencePath` and
+`runEvidenceSha256`, binding the original public run manifest. That run's
+`artifacts[]` pins the authentic snapshot and original TRX by path/hash. The
+existing matrix comparison owner rejudges the snapshot; wrapper cases, exact
+case inputs/oracles and projected outcomes/diagnostics/native exit must agree.
+Original source/image/request identities and the exact harness command match
+the run and raw wrapper. The existing harness TRX reader validates counters,
+per-test results, definitions and the original assembly path from the pinned
+snapshot. It derives outer harness `resultCounts`; caller arithmetic alone is
+insufficient. No previous private image must exist or be loaded. These
+collection-specific bindings do not change other member evidence formats.
+For the retained prefix-repair execution, outer harness counts are1/0/1;
+native case counts are25/9/16. A later passing collection test preserves both
+original counts and failed replay/open obligations. The publication adapter
+still requires complete passing tests with unchanged receipt evidence shape;
+reading a failed measurement cannot issue clearance.
 
 Qualifying anchors reference retained authentic evidence under
 `roadmap/assessments/`, so a fresh harness/S3 checkout can validate them.

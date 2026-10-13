@@ -103,3 +103,16 @@ with failed rows open, and reject loss, duplication, class/input/identity drift
 and forbidden marks. Expectations, raw classes, receipts and compiler verdicts
 remain unchanged. Compilation and delta checks await L6b GO; final baseline,
 reviews and S3 remain unexecuted here.
+
+BR26 repairs two consumer provenance gaps identified by the independent
+consultation. The live ledger now binds collection facts to the hash-pinned
+original run manifest, wrapper, canonical snapshot and public TRX. It derives
+failed status from raw cases, so changing or deleting optional tags cannot close
+a failed row. Original outer counts are read by the extracted existing harness
+owner; the strict publication adapter retains its all-pass admission and output
+shape. The retained prefix run stays1 attempted/0 passed/1 failed, separately
+from25 native cases/9ok/16failed. Eight post-consumption injections independently
+assert raw-fact/count refusal and failed closure. Valid open and programme-owned
+ejected rows remain accepted. The repair awaits L6b format/build/focused tests,
+compiler-free harness selftests and check; no execution or formal clearance is
+claimed for these source changes.

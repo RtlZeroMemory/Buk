@@ -153,16 +153,44 @@ oracle is a candidate semantic oracle. The p-let body emitted SEM149+SEM174,
 while its historical candidate header says SEM174 only; diagnostic-oracle debt
 remains unadjudicated. Old sources, headers and canonical classes are unchanged.
 
-Request L6b format, commit formatted source, ordinary build, then
-the following exact affected selection, expected8 actual tests (seven consumer
-rows and one bounded25 collection; actual counts must come from TRX):
+BR26 supersedes the earlier8-row L6b prediction. The live ledger now follows
+hash-pinned original wrapper/run/snapshot/TRX evidence, reuses the canonical
+judge and authentic TRX count owner, and derives failed status independently of
+optional tags. Present projected facts must match; absent replay/class tags
+cannot bypass closure. Collection anchors bind `runId`, `runEvidencePath` and
+`runEvidenceSha256`; original artifact hashes identify the snapshot/TRX. The
+historical assembly path comes from the pinned snapshot, without loading it or
+repinning to current bytes. Original outer1/0/1 counts remain distinct from
+native25/9/16. Non-collection member schemas retain their existing contract.
+
+The only shared harness delta extracts `Read-TestRunEvidence` for retained
+complete failed measurements. `Read-TestEvidence` is still the strict
+publication adapter with the same all-pass admission, assembly provenance and
+published output shape. Existing harness selftests gain failed measurement,
+counter/outcome/definition/assembly negatives and strict-adapter shape/refusal
+assertions. Eight new live post-consumption cases mutate pass/deleted tags,
+class, counts, outcome, diagnostics, exit and run pin, then independently
+require failed closure refusal. A positive permits absent optional tags while
+open and a programme-owned ejection with unresolved gaps/re-entry. A real
+historical failed-TRX sibling verifies1/0/1 without passing the strict gate.
+No original raw bytes, header, class, identity, receipt or candidate semantic
+oracle is changed. All BR25/26 source changes remain unformatted/uncompiled/
+unexecuted. PowerShell AST parsing was a compiler-free source read only.
+
+Request L6b format, commit formatted actual source/tree, ordinary build, then
+the following exact affected selection, expected18 tests (17 consumer rows:
+3 facts and14 theory rows; one bounded25 collection). Actual attempted/pass/fail
+counts must come from TRX, and passing collection never means passing replay:
 
 ```powershell
 pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~BorrowBaselineReplayConsumerTests|FullyQualifiedName~all twenty five assessment source outcomes are retained before replay assertions'
 ```
 
-Then check. No unchanged55/16 or four-policy selection rerun.
-L7 belongs to CONTRACT; no L6b heavy GO exists yet. Current ownership remains.
+Then `pwsh ./tools/buk.ps1 harness-test` without `-WithCompiler`, and
+`pwsh ./tools/buk.ps1 check`. Preserve every actual before/after source/image/
+driver/policy/route identity, command, TRX and authentic public artifact/hash.
+No unchanged55/16 or four-policy selection rerun.
+L8 belongs to ORACLE; no L6b heavy GO exists yet. Current ownership remains.
 No more heavy command is authorized without a new GO. No Sprint2 repairs,
 full suite, `build -Full`, S3, landing or publication are authorized here.
 

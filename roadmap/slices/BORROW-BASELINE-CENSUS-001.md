@@ -6,7 +6,7 @@
 | Base | `f542889c50698bcf42873b74bb2dd5ba39918eeb` |
 | Tier | C |
 | Status | provisional implementation; final baseline depends on PERF-PARALLEL-001 |
-| Authority | Coordinator BR8–BR25; sole census/policy writer in this worktree |
+| Authority | Coordinator BR8–BR26; sole census/policy writer in this worktree |
 
 The member supplies one checked [census](../assessments/borrow-baseline-001/census.json),
 its [consumer contract](../assessments/borrow-baseline-001/census-contract.md),
@@ -63,6 +63,17 @@ member is IMPLEMENTED without READY. BR25 accepts the contract consultation:
 the unexecuted repair separates exact collection admission from failed replay
 results, with authentic collection-to-ledger regression and loss/class/identity/
 mark negatives. No expectation, raw class, receipt or semantic change was made.
+
+BR26 binds consumed facts to the original public wrapper/run/snapshot/TRX
+hashes. The shared ledger reuses the canonical snapshot judge and derives failed
+closure status from raw evidence, independently of optional tags. Projected
+case/input/outcome/class/diagnostics/native-exit facts must agree; caller counts
+must equal the authentic original TRX. The existing harness count owner is
+minimally extracted for complete failed measurements; its publication adapter
+retains the all-pass gate, assembly provenance and receipt output shape. Live
+post-consumption mutations cover altered/deleted tags, substituted counts and
+facts, and attempted closure; open and proper programme ejection remain valid.
+This source repair is unformatted, uncompiled and unexecuted, waiting L6b.
 
 The provisional checkpoint requires compiled focused tests and `check` under
 coordinator host leases. Final re-anchoring, merged observations/counts,
