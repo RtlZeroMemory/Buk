@@ -16,6 +16,17 @@ actual A2/B2 tuples and the original failed23 are retained. The earlier request/
 uncaptured descriptions below are historical checkpoints; current bounded
 qualification is complete, while same-reviewer/post-PERF/final gates stay pending.
 
+Current independent dispositions are recorded by the verbatim [visible review
+retention](visible-repair-review-retention.json): same visible source/result
+reviewer01a13785 confirms bounded SSR1–3 with actual21/33/tenlocks/all72+7 entries,
+no confirmed defect. New reassigned visibletooling01a1376a confirms the complete
+narrow MSR5 and upload provenance, distinct from original MSRauthor01a136d8.
+No same-original-author/broader measurement/TierC/personal/S3 credit is inferred.
+Physical131-file custody is not independent dynamic assembly-load instrumentation.
+Observer firstSharedWrite/scheduling, finite-seed/runtime/source-free/global-reach
+limits remain explicit. [Actual copied-report Git whitespace](visible-review-whitespace-inspection.json)
+flags two retained originalEOF0A0A blank lines; no bytes/attributes are changed.
+
 The [SSR1–3/MSR5 grouped repair](solver-repairs-001.md) narrows the old T1.5/R9
 hash-completeness claim: original structural/named1,900 sensitivities remain
 executed, while the original hash omitted18 of118 LiveLoans rows. Counted atomic

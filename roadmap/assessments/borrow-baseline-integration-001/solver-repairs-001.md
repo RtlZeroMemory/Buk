@@ -10,14 +10,14 @@ e723e7ecbbfba232b2e7e2d9b7a8fb36119cbd32. Explicit RELEASE at
 
 | Finding / owner | Delivered repair | Actual bounded evidence / remaining review |
 | --- | --- | --- |
-| SSR1 / DenseParity new-baseline encoder | Counted atomic loan-state/witness/error rows and complete telemetry; truncation refuses outside the budget handler. Historical t3-7/t4-4 formatter/fixtures are unchanged. | Capture1 checks100 seeds/1900 semantic sensitivities; all100 old/new hashes retained. Exact c25dd866 raw fixture copied after capture/flag removal, then nine ordinary DenseParity rows pass: two historical Facts, baseline sensitivity1, boundaries99/100/101/118, every field/scalar and nested-truncation refusal. Same reviewer delta pending. |
+| SSR1 / DenseParity new-baseline encoder | Counted atomic loan-state/witness/error rows and complete telemetry; truncation refuses outside the budget handler. Historical t3-7/t4-4 formatter/fixtures are unchanged. | Capture1 checks100 seeds/1900 semantic sensitivities; all100 old/new hashes retained. Exact c25dd866 raw fixture copied after capture/flag removal, then nine ordinary DenseParity rows pass: two historical Facts, baseline sensitivity1, boundaries99/100/101/118, every field/scalar and nested-truncation refusal. Visible source/result reviewer01a13785 independently confirms bounded repair, no confirmed defect; final gates pending. |
 | SSR2 / production overlap experiment | Admitted HIR Run FunctionId selects the scheduled input. Live exclusive overlap, issuing carrier, ConflictingAccess/ConflictingLoans and later-use witness are required. Independent Paranoid SemanticGeneric MIR061 differs from actual CodegenReady Semantic/borrow SEM202 count8. | One actual overlap row and eight result neighbors pass; five raw fact-erasure checks pass inside the production row. Wrong ID/stage/category/count, MIR051 invariant, accepted session and wrong/accepted admission refuse. Whole current phase bytes retained. |
 | SSR3 / current member/census interpretation, sole validator | Two flat member and two C05 historical projections now name SEM202. [Hash-bound reconciliation](solver-overlap-reconciliation.json) preserves independent MIR061 and session class/stage/count from old genuine phase bytes. Case identity always invokes the guard. | Canonical ledger1 and member/census2 rows pass, with14 mutations each. Phase/ID/category/count/class/admission loss, erased optional tags, dropped projection and identity drift refuse. No second diagnostic parser, original packet mutation or old execution repin. |
-| MSR5 / explanatory provenance | Historical preparation wording is archived; current meaning acknowledges actual d48b capture use. [Dated clarification](msr5-capture-reconciliation.json) links unchanged wrapper, captures, results and original report. | Metadata-only correction; same MSR reviewer's recheck pending. No repeated measurement/harness execution. |
+| MSR5 / explanatory provenance | Historical preparation wording is archived; current meaning acknowledges actual d48b capture use. [Dated clarification](msr5-capture-reconciliation.json) links unchanged wrapper, captures, results and original report. | Independently reassigned visibletooling01a1376a reviews the whole narrow correction: unique-string-only change, all original7/I4b53/six boundaries unchanged, no confirmed defect. Distinct from originalauthor01a136d8; no same-author/broader measurement/final-review credit or heavy rerun. |
 
 [Capture evidence](solver-repairs-001-l10-002-capture.json) retains26 raw artifacts;
 the final result packet retains23 more, including whole ordinary/check TRX and
-the current overlap phase. Source,131 loaded images,436 inputs and PowerShell
+the current overlap phase. Source,131 physical test-directory entries,436 inputs and PowerShell
 were stable. Initial capture preparation changed the selected38-file CLI bundle
 before dotnet test; complete old/new tuples and log order remain distinct.
 Ordinary/check whole CLI tuples stayed stable. No numerical price follows.
@@ -38,7 +38,28 @@ actual capture/ordinary delta; they do not repin old evidence. Census remains
 current observations. C05/C20 global reach remains unresolved; C20/MIR051,
 C33's contract-unsound status and suspected Join(a) remain open.
 
-Same-reviewer source/result rechecks, PERF landing/impact reconciliation, Oracle
+The [visible source report](evidence/solver-repairs-001/visible-solver-e1885a6f-consultation-original.md)
+and its [actual result reconciliation](evidence/solver-repairs-001/visible-solver-cc986362-result-reconciliation-original.md)
+are verbatim independent reports from the same visible reviewer01a13785,
+gpt-6.1-sol/xhigh. The latter confirms bounded SSR1–3, all72 attempt/seven
+original raw entries, actual21/33/ten locks, unchanged pins and exact overlap
+output at retainedcc986, with executions still on A2/B2. The
+[new narrow MSR5/upload review](evidence/solver-repairs-001/visible-tooling-msr5-and-upload-provenance-original.md)
+comes from visible01a1376a, distinct from original MSR author01a136d8. It verifies
+the complete metadata preservation set and exact nativeLFSexit2/outer1/0of1/0B
+response. All three scopes are preliminary; [retention metadata](visible-repair-review-retention.json)
+preserves their true identities, with no custody-commit execution repin.
+
+The image capture is physical byte custody, without independent instrumentation
+of every dynamically loaded assembly. The observer reconstructs the scheduling condition and forces inspection solves;
+it omits the facade's upstream firstSharedWrite. It is not a universal
+authenticated pipeline trace. The finite seeds are not fuzz/reference/soak
+qualification. Runtime/source-free/global-reach and the original open soundness
+limits remain. [Copied-report whitespace inspection](visible-review-whitespace-inspection.json)
+reports the two authentic SOLVER0A0A terminal blank lines; originals and
+attributes remain unchanged pending any separately authorized exact treatment.
+
+PERF landing/impact reconciliation, Oracle
 integration, authoritative measurements, final affected evidence, independent
 Tier-C/personal checks, S3 receipt and ready PR remain pending. The bounded
 [original request](solver-repairs-001-request.md) and
