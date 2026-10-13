@@ -196,7 +196,9 @@ type RuntimeOracleTests() =
                    Path = input.Path
                    RecordedSha256 = input.RecordedSha256
                    CurrentSha256 = input.CurrentSha256 |})
-           NativeOrder = observation.NativeOrder
+           NativeOrder =
+            observation.NativeOrder
+            |> List.map (fun item -> {| Kind = item.Kind; InputIds = item.InputIds |})
            Arguments = observation.Arguments
            LinkerPath = observation.LinkerPath
            LinkerSha256 = observation.LinkerSha256
@@ -363,6 +365,24 @@ type RuntimeOracleTests() =
             Assert.Equal(artifact.CodegenIdentity, root.GetProperty("CodegenIdentity").GetString())
             Assert.Equal(AbsolutePath.normalize artifact.ExecutablePath, root.GetProperty("OutputPath").GetString())
             Assert.Equal(14, root.EnumerateObject() |> Seq.length)
+
+            let nativeIds =
+                root.GetProperty("NativeInputs").EnumerateArray()
+                |> Seq.map (fun input -> input.GetProperty("Id").GetString())
+                |> Seq.toList
+
+            for item in root.GetProperty("NativeOrder").EnumerateArray() do
+                Assert.Equal(2, item.EnumerateObject() |> Seq.length)
+                let ids = item.GetProperty("InputIds").EnumerateArray() |> Seq.map _.GetString() |> Seq.toList
+
+                match item.GetProperty("Kind").GetString() with
+                | "input"
+                | "whole-archive" -> Assert.Single ids |> ignore
+                | "group" -> ()
+                | kind -> Assert.Fail("unknown native order observation kind: " + kind)
+
+                for id in ids do
+                    Assert.Contains(id, nativeIds)
 
             for input in root.GetProperty("NativeInputs").EnumerateArray() do
                 Assert.Equal(6, input.EnumerateObject() |> Seq.length)
@@ -717,6 +737,26 @@ type RuntimeOracleTests() =
         Assert.Single observerFailures |> ignore
         Assert.Equal("observer callback sentinel", observerFailures.Head.Message)
         Assert.Equal("nested scope sentinel", nestedException.Value.Value.Message)
+
+        // Synthetic DTO roundtrips are not recorded as observed plan inputs.
+        let syntheticOrder =
+            [ { Kind = "input"; InputIds = [ "quoted\"id" ] }
+              { Kind = "group"; InputIds = [ "second"; "quoted\"id"; "second" ] }
+              { Kind = "whole-archive"; InputIds = [ "archive/id" ] } ]
+
+        let synthetic = { observations.ToArray()[0] with NativeOrder = syntheticOrder }
+
+        use roundtrip = JsonDocument.Parse(JsonSerializer.Serialize(portableLink synthetic))
+        let savedOrder = roundtrip.RootElement.GetProperty("NativeOrder").EnumerateArray() |> Seq.toList
+        Assert.Equal(3, savedOrder.Length)
+
+        for expected, saved in List.zip syntheticOrder savedOrder do
+            Assert.Equal(2, saved.EnumerateObject() |> Seq.length)
+            Assert.Equal(expected.Kind, saved.GetProperty("Kind").GetString())
+            Assert.Equal<string>(
+                expected.InputIds,
+                saved.GetProperty("InputIds").EnumerateArray() |> Seq.map _.GetString() |> Seq.toList
+            )
 
         use portable =
             JsonDocument.Parse(File.ReadAllText(Path.Combine(observedRoot, "observer-scope.json")))
