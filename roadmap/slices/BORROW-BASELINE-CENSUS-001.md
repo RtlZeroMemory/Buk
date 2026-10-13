@@ -6,7 +6,7 @@
 | Base | `f542889c50698bcf42873b74bb2dd5ba39918eeb` |
 | Tier | C |
 | Status | provisional implementation; final baseline depends on PERF-PARALLEL-001 |
-| Authority | Coordinator BR8–BR16; sole census/policy writer in this worktree |
+| Authority | Coordinator BR8–BR21; sole census/policy writer in this worktree |
 
 The member supplies one checked [census](../assessments/borrow-baseline-001/census.json),
 its [consumer contract](../assessments/borrow-baseline-001/census-contract.md),

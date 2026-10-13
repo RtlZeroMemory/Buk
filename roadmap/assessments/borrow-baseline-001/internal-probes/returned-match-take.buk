@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported reconstructed returned-match Take storage shape awaiting current replay
+// expect-verdict: accept 42
 // Complete reconstruction from MATCH-TAKE-TRANSFER-PLACEMENT-001, not the missing original body.
 module Main;
 func Make(in storage: Allocator): Option[List[i32]] { var values = List[i32].Create(2) catch { _ => trap, }; values.AddReserved(42); return .Some(take values); }

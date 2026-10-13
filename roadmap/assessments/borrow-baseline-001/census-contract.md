@@ -5,9 +5,15 @@ retains one `rows[]` entry per documentary/source obligation, even when several
 entries reference the same `cases[]` input. Repository IDs use forward slashes
 and ordinal spelling. The preparation's 445 provenance records remain verbatim
 in each row's `sourceRecord`; added claim/stub obligations have their own keys.
+The original 445 source keys have an immutable ordinal identity seal in the
+validator. Their `sourceRecord.status` is dated provenance, independent of the
+row's current status. Removing a later live mark cannot erase its original
+source record; newly discovered obligations do not acquire this dated marker.
 `baselineCommit` names the fetched base commit; `baselineTree` names that
 commit's actual Git tree. `sourceInspection` records `baseCommit`/`baseTree`,
-with `tree: null` and `sourceChanges: true` while new inputs are uncommitted.
+with `tree: null` and `sourceChanges: true` for source inspection captured
+without an immutable execution identity. This remains dated metadata after a
+later source commit; execution anchors capture their own actual source identity.
 An observation's `tree` always means the actual staged/committed execution
 source tree. It never means a commit hash or the later final candidate tree.
 
@@ -21,6 +27,10 @@ Historical WC/IE/FR and known-FR residual sources remain open candidates until
 current evidence supports their disposition. Counts distinguish source rows,
 candidate obligations and shared canonical inputs; historical classifications
 are never reported as current diagnoses.
+`provisionalAccounting` records and checks source-row, canonical-input,
+applicable-open-source/link and explicit non-census counts separately. Its
+candidate-source-kind counts remain source-inspection workload until reviewed
+reconciliation; copied historical provenance cannot become current diagnoses.
 Partitions are `programme-owned`, `residual`, `shrinkage`, `unassigned`.
 Status is `open`, `adjudicated` or `ejected`; ejected rows retain their programme
 owner and re-entry condition. Open rows count in their partition. Mechanisms
@@ -43,6 +53,7 @@ Consumers (ORACLE/SOLVER/INT) supply a row's `observations[]` entry:
   "anchorId": "executed-evidence-anchor-id",
   "caseId": "canonical-case-id",
   "inputSha256": "64 lower-case hex",
+  "sourceCommit": "40 lower-case hex",
   "tree": "40 lower-case hex",
   "compilerSha256": "64 lower-case hex",
   "assemblySha256": "64 lower-case hex",
@@ -71,8 +82,16 @@ a confirmed inexact disposition is reported before any compiler change.
 Observations bind their exact case input and compiler/assembly/driver identities.
 The top-level `evidenceAnchors[]` names each executed identity tuple and pins
 `evidencePath` with `evidenceSha256`; the validator compares every observation
-to its anchor and the existing evidence file. Initially no execution anchor
-exists. Missing anchors cannot certify an observation.
+to its anchor and the existing evidence file. Each anchor has `sourceCommit`,
+`tree`, `compilerSha256`, `assemblySha256`, `driverSha256`, `verificationPolicy`,
+`route`, `command`, `evidencePath`, `evidenceSha256`, `resultCounts` with
+`attempted`, `passed`, `failed`, and `identityBefore`/`identityAfter` with the
+same immutable identity/policy/route fields. Counts name the exact harness
+selection, including expected-negative probes that pass their assertions.
+Before/after records must agree. Consumers may project these fields from
+retained authentic metadata; original evidence bytes and identities remain
+unchanged. Initially no local execution anchor exists. Missing anchors cannot
+certify an observation.
 Qualifying anchors reference retained authentic evidence under
 `roadmap/assessments/`, so a fresh harness/S3 checkout can validate them.
 Private `.buk` logs/TRX paths may be supplemental references, never required
@@ -83,6 +102,13 @@ Do not repin an old observation to the new compiler, assembly or driver bytes.
 Changed inputs cannot reuse evidence. `openGaps` are explicit acceptance debts,
 including missing pins, arguments, twins, execution and post-performance
 refresh. No mark, absent file or clean oracle run supplies clearance.
+
+A new provisional obligation reported by another member retains that member's
+exact case, input/source/fixture hashes, observation, execution commit/tree and
+public artifact links in `sourceRecord.memberEvidence`. Its current census kind
+counts the reported obligation, while `observations[]` remains empty until INT
+integrates the authentic case/anchor files. This retains the finding without
+inventing a standalone case hash or claiming execution in the census worktree.
 
 The ledger tests re-derive documentary keys, live marks, stub membership, pin
 hashes and headers. They reject missing/duplicate records, stale inputs/oracles,

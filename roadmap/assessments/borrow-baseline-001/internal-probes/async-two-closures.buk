@@ -1,4 +1,4 @@
-// expect-verdict: unsupported retained internal/stage obligation awaiting current replay
+// expect-verdict: accept 28
 // deps: Std.Kernel, Std.Runtime
 // Transcribed from the owning stub; historical and current evidence stay separate.
 // PERF-IDENTITY-001 T4.5: locals are numbered per function, so the outer and inner Suspending

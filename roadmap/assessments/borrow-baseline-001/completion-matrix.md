@@ -15,6 +15,7 @@ lease. Acceptance gaps stay in census rows and count in their partitions.
 | CP03 Join(c) lost original | implemented reconstruction; original recovery open | No-failure-edge discard path source; historical r4 absent; NEW Reclaimed vocabulary remains distinct from existing join REPAIR |
 | CP03 Join(d) lost original | implemented reconstruction; original recovery open | Expression commit source; historical r6/MIR057 remains historical until replay |
 | CP03 C34 complete retained shapes | implemented inventory and available reconstructions | Fourteen rows with requiredVariants; embedded cleanup/default-forwarding/second-async sources transcribed; returned-match/indexed-Shared shapes reconstructed; unknown exact template/forgery/source-free boundaries remain named open |
+| CP03 new SOLVER MIR051 sibling | retained provisional member finding; dependency(INT integration) | Named-local callable source reaches actual CodegenReady MIR051 at SOLVER execution commit4432c81e/tree16b2fc66; method/fixture hashes and authentic member links retained; original direct-field C20 remains unresolved |
 | CP03 BA11 unnamed neighbors | done (retained source gap) | All three candidates pinned; exact two audit inputs unresolved, never arbitrarily selected |
 | CP04 ra02b MIR006 versus successor SEM019 | dependency(INT replay) | Original and reconciled pins preserved; historical ID never copied as current |
 | CP04 DIAG13 MIR061 versus source SEM354/202 | done (source inspection); dependency(INT replay) | Exact existing ProjectionExecutionTests method and source hash pinned; original source obligation retained |
@@ -54,7 +55,7 @@ lease. Acceptance gaps stay in census rows and count in their partitions.
 | L12 stale historical IDs | implemented | Historical source fields and current source assertions stay separate |
 | L13 null non-ICE IDs | implemented | Tripwire/template reasons allowed; actual observation ICE null refused |
 | L14 absent originals/C33 non-detection | implemented | Every lost fallible path retains missing-pin gap; C33 non-detection cannot close soundness |
-| L15 identity reuse | implemented | Current input/library/source identity plus executed evidence anchors; stale input evidence refused |
+| L15 identity reuse | implemented | Current input/library/source identity plus portable execution anchors; source commit/tree separation, before/after drift, image/assembly/driver/policy/route/command and result-count faults independently refused |
 | L16 empty/one/many/permutation/casing | implemented | Full inventory permutation accepted, empty rejected; ordinal keys/paths; overlapping rows preserved |
 | L17 ledger-only affinity | implemented | Exact census JSON selection fact |
 | M01/M02 forbidden marks | implemented | wrong-code <none>, internal-error MIR061/LNK006 refused |

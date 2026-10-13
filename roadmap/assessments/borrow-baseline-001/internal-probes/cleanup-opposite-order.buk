@@ -1,4 +1,4 @@
-// expect-verdict: unsupported retained internal/stage obligation awaiting current replay
+// expect-verdict: accept 42
 // Transcribed from the owning stub; historical and current evidence stay separate.
 module Main;
 

@@ -1,4 +1,4 @@
-// expect-verdict: unsupported retained internal/stage obligation awaiting current replay
+// expect-verdict: reject SEM202
 // deps: Std.Kernel
 // Transcribed from the owning stub; historical and current evidence stay separate.
 module Main;

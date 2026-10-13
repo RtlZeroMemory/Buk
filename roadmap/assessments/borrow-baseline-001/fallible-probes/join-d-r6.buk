@@ -9,4 +9,4 @@ func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch
 func Eat(take l: List[i32]) { return; }
 func Count(take l: List[i32]): i32 { return 1; }
 func Save(v: i32, take l: List[i32]): i32 fails A { return try FA(v + Count(take l)); }
-export func Main(in storage: Allocator): i32 { return Save(39, Make()) catch { _ => 42, }; }
+export func Main(in storage: Allocator): i32 { return Save(41, Make()) catch { _ => 42, }; }

@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported historical Join reconstruction awaiting baseline adjudication
+// expect-verdict: reject SEM174
 // Reconstructed from FALLIBLE-TAKE-RECLAIM-001's shape; the absent historical body is distinct.
 module Main;
 enum A { X }

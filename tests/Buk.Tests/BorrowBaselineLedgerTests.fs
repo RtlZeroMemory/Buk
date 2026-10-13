@@ -12,6 +12,7 @@ open System
 open System.Collections.Generic
 open System.IO
 open System.Security.Cryptography
+open System.Text
 open System.Text.Json.Nodes
 open System.Text.RegularExpressions
 open Xunit
@@ -83,6 +84,7 @@ module internal BorrowBaselineLedger =
                 "C33/c3"
                 "C33/read-through-control" ] ->
               "claim/" + name ]
+        @ [ "member-observation/SOLVER/C20-named-local-callable-MIR051" ]
 
     let precisionKeys =
         [ for name in
@@ -184,7 +186,41 @@ module internal BorrowBaselineLedger =
             let cases = named "case" (items ledger["cases"])
             let actualCases = named "projection" (items current["cases"])
             let rows = named "row" (items ledger["rows"])
+            let accounting = ledger["provisionalAccounting"]
+            check (accounting["sourceRows"].GetValue<int>() = rows.Count && accounting["canonicalCases"].GetValue<int>() = cases.Count) "source accounting drift"
+            let applicableOpen = rows.Values |> Seq.filter (fun row -> field "state" row["applicability"] <> "non-census" && field "status" row = "open") |> Seq.toArray
+            let openLinks = HashSet<string>(StringComparer.Ordinal)
+            for row in applicableOpen do
+                for link in strings row["applicability"]["censusRefs"] do
+                    openLinks.Add link |> ignore
+            check (accounting["applicableOpenSourceRows"].GetValue<int>() = applicableOpen.Length && accounting["linkedOpenObligationIds"].GetValue<int>() = openLinks.Count) "open obligation accounting drift"
+            let nonCensus = rows.Values |> Seq.filter (fun row -> field "state" row["applicability"] = "non-census") |> Seq.length
+            check (accounting["nonCensusSourceRows"].GetValue<int>() = nonCensus) "non-census accounting drift"
+            for kind in [ "historical"; "soundness"; "internal-error"; "false-rejection"; "diagnostic-stage"; "control"; "experiment"; "unclassified" ] do
+                let count = rows.Values |> Seq.filter (fun row -> field "censusKind" row = kind) |> Seq.length
+                check (accounting["candidateSourceRowsByKind"][kind].GetValue<int>() = count) ("candidate source accounting drift " + kind)
             let sourceKeys = HashSet<string>(StringComparer.Ordinal)
+            // This dated identity seal keeps original provenance even after a live mark disappears.
+            let retainedKeys =
+                rows.Values
+                |> Seq.filter (fun row -> field "status" row["sourceRecord"] = "requires-post-performance-reconciliation")
+                |> Seq.map (field "sourceKey")
+                |> Seq.sortWith (fun left right -> String.CompareOrdinal(left, right))
+                |> Seq.toArray
+            let retainedDigest =
+                Encoding.UTF8.GetBytes(String.concat "\n" retainedKeys + "\n")
+                |> SHA256.HashData
+                |> Convert.ToHexStringLower
+            check (retainedKeys.Length = 445 && retainedDigest = "fced6844d1a0e76a8ce962afbb69060b59b685d94118f7ab4fcb52c366bb423c") "original provenance identity loss"
+            for cohort, prefix in
+                [ "backlog", "backlog/"
+                  "qualificationResidual", "qualification-residual/"
+                  "qualificationHistorical", "qualification-historical/"
+                  "qualificationDebt", "qualification-debt/"
+                  "liveMatrixMarks", "live-matrix-mark/"
+                  "planDisposition", "plan-disposition/" ] do
+                let count = retainedKeys |> Array.filter (fun key -> key.StartsWith(prefix, StringComparison.Ordinal)) |> Array.length
+                check (ledger["retainedSourceCounts"][cohort].GetValue<int>() = count) ("retained source count " + cohort)
             let residualRecords =
                 items (read "roadmap/assessments/borrow-qualification-001/residual-scope.json")["cases"]
                 |> List.map (fun record -> field "id" record, record)
@@ -220,6 +256,19 @@ module internal BorrowBaselineLedger =
                 check (id = key && field "sourceKey" row["sourceRecord"] = key) ("source identity " + id)
                 let record = row["sourceRecord"]
                 let sourceId = field "id" record
+                if key = "member-observation/SOLVER/C20-named-local-callable-MIR051" then
+                    let memberEvidence = record["memberEvidence"]
+                    let memberCase = memberEvidence["case"]
+                    let anchor = memberEvidence["anchor"]
+                    let result = memberEvidence["resultRecord"]
+                    check (field "censusKind" row = "internal-error") ("member internal classification loss " + id)
+                    check (field "memberCommit" memberEvidence = "a269bfef0f9746bfd4e259628bbfe70f8805d3e8") ("member source provenance " + id)
+                    check (field "id" memberCase = "solver-evidence/production/c20-take-callable-field" && field "kind" memberCase = "test-method") ("member case loss " + id)
+                    check (field "inputSha256" memberCase = "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76") ("member input drift " + id)
+                    check (field "sourceSha256" memberCase["header"]["fixture"] = "8bda709fd5a1383d5d23aa6c5c7128fa73dd342e62de642fdf1a51531751b41a") ("member fixture drift " + id)
+                    check (field "commit" anchor = "4432c81ef5384dcbf377bd33061b83c3a4ee4aff" && field "tree" anchor = "16b2fc66bd2ba308d4608427e13ba4513494f657") ("member execution identity drift " + id)
+                    check (field "commit" result = field "commit" anchor && field "tree" result = field "tree" anchor && field "command" result <> "") ("member execution command loss " + id)
+                    check (items memberEvidence["observations"] |> List.exists (fun observation -> field "outcome" observation = "internal-error" && field "stage" observation = "CodegenReady" && strings observation["diagnosticIds"] = [ "MIR051" ])) ("member ICE stage loss " + id)
                 if key.StartsWith("qualification-residual/") && residualRecords.ContainsKey sourceId then
                     let original = residualRecords[sourceId]
                     check (field "historicalClass" record = field "class" original && field "historicalOutcome" record = field "outcome" original) ("historical residual verdict drift " + id)
@@ -241,6 +290,7 @@ module internal BorrowBaselineLedger =
                     check (File.ReadAllText(Path.Combine(root, sourcePath)).Contains(historicalRow, StringComparison.Ordinal)) ("historical row drift " + id)
                 let status = field "status" row
                 let kind = field "censusKind" row
+                let partition = field "partition" row
                 check (List.contains kind [ "historical"; "soundness"; "internal-error"; "false-rejection"; "diagnostic-stage"; "control"; "experiment"; "unclassified" ]) ("census kind " + id)
                 let applicability = row["applicability"]
                 let applicabilityState = field "state" applicability
@@ -252,7 +302,6 @@ module internal BorrowBaselineLedger =
                     check (rows.ContainsKey censusRef && field "censusKind" rows[censusRef] <> "historical") ("lost census applicability " + id)
                 if key.StartsWith("backlog/FR-") || (key.StartsWith("qualification-residual/") && field "class" row["sourceRecord"]["historicalKnownFailure"] = "false-rejection") then
                     check (applicabilityState <> "non-census" || partition = "shrinkage") ("unreviewed FR exclusion " + id)
-                let partition = field "partition" row
                 check (List.contains status [ "open"; "adjudicated"; "ejected" ]) ("status " + id)
                 check (List.contains partition [ "programme-owned"; "residual"; "shrinkage"; "unassigned" ]) ("partition " + id)
                 check (field "owner" row <> "") ("owner " + id)
@@ -314,13 +363,15 @@ module internal BorrowBaselineLedger =
                     check (anchors.ContainsKey anchorId) ("missing observation anchor " + id)
                     if anchors.ContainsKey anchorId then
                         let anchor = anchors[anchorId]
-                        for identity in [ "tree"; "compilerSha256"; "assemblySha256"; "driverSha256"; "verificationPolicy"; "route"; "evidencePath" ] do
+                        for identity in [ "sourceCommit"; "tree"; "compilerSha256"; "assemblySha256"; "driverSha256"; "verificationPolicy"; "route"; "command"; "evidencePath" ] do
                             check (field identity observation = field identity anchor) ("observation anchor " + identity + " " + id)
                     let caseId = field "caseId" observation
                     check (cases.ContainsKey caseId) ("observation case " + id)
                     if cases.ContainsKey caseId then
                         check (field "inputSha256" observation = field "inputSha256" cases[caseId]) ("observation input " + id)
                     check (hex 40 (field "tree" observation)) ("observation tree " + id)
+                    check (hex 40 (field "sourceCommit" observation)) ("observation source commit " + id)
+                    check (field "sourceCommit" observation <> field "tree" observation) ("observation commit confused with tree " + id)
                     for identity in [ "compilerSha256"; "assemblySha256"; "driverSha256" ] do
                         check (hex 64 (field identity observation)) ("observation " + identity + " " + id)
                     for name in [ "verificationPolicy"; "route"; "command"; "evidencePath" ] do
@@ -336,6 +387,22 @@ module internal BorrowBaselineLedger =
                         check (status = "open" && kind = "soundness") ("C33 non-detection clearance " + id)
                     check (field "phase" observation <> "post-performance" || field "phase" ledger = "post-performance") ("observation phase " + id)
             for anchor in anchors.Values do
+                let anchorId = field "id" anchor
+                for identity in [ "sourceCommit"; "tree" ] do
+                    check (hex 40 (field identity anchor)) ("anchor " + identity + " " + anchorId)
+                check (field "sourceCommit" anchor <> field "tree" anchor) ("anchor commit confused with tree " + anchorId)
+                for identity in [ "compilerSha256"; "assemblySha256"; "driverSha256"; "evidenceSha256" ] do
+                    check (hex 64 (field identity anchor)) ("anchor " + identity + " " + anchorId)
+                for name in [ "verificationPolicy"; "route"; "command" ] do
+                    check (field name anchor <> "") ("anchor " + name + " " + anchorId)
+                for boundary in [ "identityBefore"; "identityAfter" ] do
+                    for identity in [ "sourceCommit"; "tree"; "compilerSha256"; "assemblySha256"; "driverSha256"; "verificationPolicy"; "route" ] do
+                        check (field identity anchor[boundary] = field identity anchor) ("anchor " + boundary + " " + identity + " " + anchorId)
+                let counts = anchor["resultCounts"]
+                let attempted = counts["attempted"].GetValue<int>()
+                let passed = counts["passed"].GetValue<int>()
+                let failed = counts["failed"].GetValue<int>()
+                check (attempted > 0 && passed >= 0 && failed >= 0 && attempted = passed + failed) ("anchor result counts " + anchorId)
                 let relative = field "evidencePath" anchor
                 check (relative.StartsWith("roadmap/assessments/", StringComparison.Ordinal) && not (relative.Contains "../") && not (relative.Contains '\\')) ("nonportable execution evidence " + field "id" anchor)
                 let path = Path.Combine(root, relative)
@@ -361,6 +428,34 @@ module internal BorrowBaselineLedger =
         with ex ->
             errors.Add("malformed census: " + ex.Message)
         List.ofSeq errors
+
+    // Structural test data only: this never appends a real compiler observation to census.json.
+    // A retained public file supplies the hash fixture, so no private member artifact is required.
+    let observationFixture (ledger: JsonNode) (row: JsonNode) =
+        let set (node: JsonNode) (name: string) (value: string) = node[name] <- JsonValue.Create value
+        let observation = JsonNode.Parse("""{"phase":"provisional","anchorId":"structural-fixture","caseId":"","inputSha256":"","sourceCommit":"","tree":"","compilerSha256":"","assemblySha256":"","driverSha256":"","verificationPolicy":"Production","route":"source","command":"pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineLedger","outcome":"rejected","diagnosticIds":[],"stage":null,"exitCode":null,"evidencePath":"roadmap/assessments/borrow-qualification-001/historical-reconciliation.json","classificationArgument":null}""")
+        let caseId = strings row["caseRefs"] |> List.head
+        let case = items ledger["cases"] |> List.find (fun case -> field "id" case = caseId)
+        set observation "caseId" caseId
+        set observation "inputSha256" (field "inputSha256" case)
+        set observation "sourceCommit" (String.replicate 40 "1")
+        set observation "tree" (String.replicate 40 "2")
+        for identity in [ "compilerSha256"; "assemblySha256"; "driverSha256" ] do
+            set observation identity (String.replicate 64 "3")
+        let anchor = JsonObject()
+        set anchor "id" "structural-fixture"
+        for name in [ "sourceCommit"; "tree"; "compilerSha256"; "assemblySha256"; "driverSha256"; "verificationPolicy"; "route"; "command"; "evidencePath" ] do
+            set anchor name (field name observation)
+        set anchor "evidenceSha256" (hash (Path.Combine(root, field "evidencePath" anchor)))
+        let boundary = JsonObject()
+        for name in [ "sourceCommit"; "tree"; "compilerSha256"; "assemblySha256"; "driverSha256"; "verificationPolicy"; "route" ] do
+            set boundary name (field name observation)
+        anchor["identityBefore"] <- boundary.DeepClone()
+        anchor["identityAfter"] <- boundary.DeepClone()
+        anchor["resultCounts"] <- JsonNode.Parse("""{"attempted":1,"passed":1,"failed":0}""")
+        ledger["evidenceAnchors"].AsArray().Add anchor
+        row["observations"].AsArray().Add observation
+        observation, anchor
 
 [<Trait("Category", "BorrowBaselineLedger")>]
 type BorrowBaselineLedgerTests() =
@@ -396,6 +491,12 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("FR-exclusion")>]
     [<InlineData("historical-row-drift")>]
     [<InlineData("stub-variant-loss")>]
+    [<InlineData("historical-source-marker-loss")>]
+    [<InlineData("retained-count-drift")>]
+    [<InlineData("member-source-loss")>]
+    [<InlineData("member-stage-drift")>]
+    [<InlineData("member-pin-drift")>]
+    [<InlineData("open-count-drift")>]
     member _.``injected reconciliation faults are refused``(fault: string) =
         let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
         let rows = ledger["rows"].AsArray()
@@ -427,21 +528,68 @@ type BorrowBaselineLedgerTests() =
         | "FR-exclusion" -> set (find "backlog/FR-")["applicability"] "state" "non-census"
         | "historical-row-drift" -> set (find "backlog/FR-")["sourceRecord"] "historicalRow" "invented historical verdict"
         | "stub-variant-loss" -> (find "internal/CLEANUP-")["requiredVariants"].AsArray().RemoveAt(0)
+        | "historical-source-marker-loss" -> set rows[0]["sourceRecord"] "status" "rewritten-current"
+        | "retained-count-drift" -> ledger["retainedSourceCounts"]["backlog"] <- JsonValue.Create 204
+        | "member-source-loss" -> rows.Remove(find "member-observation/") |> ignore
+        | "member-stage-drift" ->
+            for observation in BorrowBaselineLedger.items (find "member-observation/")["sourceRecord"]["memberEvidence"]["observations"] do
+                set observation "stage" "SemanticGeneric"
+        | "member-pin-drift" -> set (find "member-observation/")["sourceRecord"]["memberEvidence"]["case"] "inputSha256" (String.replicate 64 "0")
+        | "open-count-drift" -> ledger["provisionalAccounting"]["linkedOpenObligationIds"] <- JsonValue.Create 0
         | _ ->
-            let observation = JsonNode.Parse("""{"phase":"provisional","caseId":"","inputSha256":"","tree":"","compilerSha256":"","assemblySha256":"","driverSha256":"","verificationPolicy":"Production","route":"source","command":"pwsh ./tools/buk.ps1 test","outcome":"rejected","diagnosticIds":[],"stage":null,"exitCode":null,"evidencePath":".buk/probe","classificationArgument":null}""")
-            let caseId = BorrowBaselineLedger.strings row["caseRefs"] |> List.head
-            let case = cases |> Seq.find (fun case -> BorrowBaselineLedger.field "id" case = caseId)
-            set observation "caseId" caseId
-            set observation "inputSha256" (BorrowBaselineLedger.field "inputSha256" case)
-            set observation "tree" (String.replicate 40 "0")
-            for identity in [ "compilerSha256"; "assemblySha256"; "driverSha256" ] do
-                set observation identity (String.replicate 64 "0")
+            let observation, _ = BorrowBaselineLedger.observationFixture ledger row
+            Assert.Empty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
             if fault = "missing-ICE-id" then set observation "outcome" "internal-error"
             elif fault = "stale-observation" then set observation "inputSha256" (String.replicate 64 "0")
             else set observation "outcome" "unproducible"
-            row["observations"].AsArray().Add observation
         let failures = BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
         Assert.False(List.isEmpty failures, "injected fault was accepted: " + fault)
+        let expected =
+            match fault with
+            | "missing-ICE-id" -> "ICE diagnostic "
+            | "stale-observation" -> "observation input "
+            | "unproducible-without-evidence" -> "production reach evidence "
+            | _ -> ""
+        if expected <> "" then Assert.Contains(failures, fun failure -> failure.StartsWith(expected, StringComparison.Ordinal))
+
+    [<Theory>]
+    [<InlineData("sourceCommit")>]
+    [<InlineData("tree")>]
+    [<InlineData("compilerSha256")>]
+    [<InlineData("assemblySha256")>]
+    [<InlineData("driverSha256")>]
+    [<InlineData("verificationPolicy")>]
+    [<InlineData("route")>]
+    [<InlineData("command")>]
+    [<InlineData("identityAfter")>]
+    [<InlineData("evidenceSha256")>]
+    [<InlineData("evidencePath")>]
+    [<InlineData("resultCounts")>]
+    member _.``portable observation anchors independently reject identity drift``(fault: string) =
+        let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
+        let row = BorrowBaselineLedger.items ledger["rows"] |> List.find (fun row -> BorrowBaselineLedger.field "id" row = "claim/C33/c1")
+        let observation, anchor = BorrowBaselineLedger.observationFixture ledger row
+        Assert.Empty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
+        let set (node: JsonNode) (name: string) (value: string) = node[name] <- JsonValue.Create value
+        let expected =
+            match fault with
+            | "identityAfter" ->
+                set anchor["identityAfter"] "compilerSha256" (String.replicate 64 "0")
+                "anchor identityAfter compilerSha256 "
+            | "evidenceSha256" ->
+                set anchor "evidenceSha256" (String.replicate 64 "0")
+                "execution evidence drift "
+            | "evidencePath" ->
+                set anchor "evidencePath" ".buk/previous-member/missing.json"
+                "nonportable execution evidence "
+            | "resultCounts" ->
+                anchor["resultCounts"]["attempted"] <- JsonValue.Create 2
+                "anchor result counts "
+            | _ ->
+                set observation fault "stale"
+                "observation anchor " + fault + " "
+        let failures = BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
+        Assert.Contains(failures, fun failure -> failure.StartsWith(expected, StringComparison.Ordinal))
 
     [<Fact>]
     member _.``ordinal permutation preserves counts and empty inventory loses obligations``() =

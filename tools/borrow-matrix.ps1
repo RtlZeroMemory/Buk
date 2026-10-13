@@ -300,6 +300,7 @@ function Invoke-CensusAction {
         $projection.executionIdentity = Get-ExecutionIdentity (Resolve-Engine)
         $projection.sourceCommit = "$(& git -C $RepositoryRoot rev-parse HEAD)".Trim()
         $projection.sourceTree = "$(& git -C $RepositoryRoot write-tree)".Trim()
+        $projection.verificationSetting = $env:BUK_VERIFY
     }
     $json = $projection | ConvertTo-Json -Depth 12
     if ($Output) {

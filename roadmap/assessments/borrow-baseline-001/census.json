@@ -166,6 +166,10 @@
       "sha256": "5bdc75dacf6434617eca927cec7e7736dcb8073826c547343dc2ffd331270780"
     },
     {
+      "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
+      "sha256": "ed4d42d5e8cf7ea9303e6031041b38dc209471da4133a557721994379c0831f7"
+    },
+    {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
       "sha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f"
     },
@@ -178,8 +182,20 @@
       "sha256": "87858af87a949332c0f6bd1bf048f2d832f3d7fe04a6dd0206a0585a2de5b307"
     },
     {
-      "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "ed4d42d5e8cf7ea9303e6031041b38dc209471da4133a557721994379c0831f7"
+      "path": "language/borrowing.md",
+      "sha256": "33928b879aaa93d55e8a35fcd1a8e8b588d688df2d0b3892633c6271731185ee"
+    },
+    {
+      "path": "language/ownership.md",
+      "sha256": "77429dcd73a8509ce035216ee989ed96d9a296011231af2d3ac5abb7d99085be"
+    },
+    {
+      "path": "language/memory-allocation.md",
+      "sha256": "c1da56dc3069f0631c234c0bff8cdb2238e8f8bc3f57af048a573d0e1fbb18e5"
+    },
+    {
+      "path": "compiler/borrow-solver.md",
+      "sha256": "ce28c56cf87ac2d14328a52006cfbd54576ee7c70f35fe995d638f5a36c949bb"
     }
   ],
   "libraryInputSha256": "5187444e92a22e70413249413b12aea926e0b05a5afef123329b2ffc5b96af3a",
@@ -922,18 +938,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk",
       "variant": "reconstructed",
-      "inputSha256": "e4ee67c7c50eb31989aa437cff206d3cdfc841bf639ea35d5815a886e98e3967",
-      "sourceSha256": "0367b01170abe6ca44d6eea9c993fea5b8ea40f6652e711679d199b3154b97dc",
+      "inputSha256": "5ec0e39af5d38ef4779920c52fc0c502fa80e248d61ed83841c88c4f0dc93b6d",
+      "sourceSha256": "259a6be26e0606b914b94fdfb839d300d0055f8aa1951c6640f75687dfd33827",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -951,18 +969,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk",
       "variant": "reconstructed",
-      "inputSha256": "c0390ba4b695a436a5c0e69be0206359e74532381a3b5162491fb721dc80ee06",
-      "sourceSha256": "e851908aead81699f0998790151054de4f0e5dd27b642814e2beaac70804bc4b",
+      "inputSha256": "fb925c614d4870443258cdf2373acab4c4d2581ce1fc5a129ee64a5de04e41f7",
+      "sourceSha256": "023e4eefa3b336a13edfc1552269377aae0599bab1783eae4a37205eff7242b3",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -980,18 +1000,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-letty.buk",
       "variant": "reconstructed",
-      "inputSha256": "65dc4940c277f6503f8bbb51e75d2065493aaee646a34491f676904be9d479af",
-      "sourceSha256": "44bc8e295a40f6475f568413328f48eca26746bb9d0d4d6e50f1acad24f76e42",
+      "inputSha256": "1beb5ac179075486fad5fb51fc5a45d22bb64f0439597cbeb165236bcde8b46b",
+      "sourceSha256": "647d1f2ea9b6c69ab238e47ffa11fe29c8be1477b6066f3d4c25f5f0839e3fa5",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1009,18 +1031,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-match.buk",
       "variant": "reconstructed",
-      "inputSha256": "9717b8d3c25a0ac431cf63b6feebf15357e9ece65f53f7a4fbf2a64bc97a2687",
-      "sourceSha256": "195861c673938d9e5372d2a8c27ebe57453df02a65b1ce2d1fee9214fad14079",
+      "inputSha256": "bf7c1aab6b26b3380f817321b8fec37f5308c2b6b1264244bb8b3de8ee3337b0",
+      "sourceSha256": "5f298bdfe6ec534efe0d324c0d3b36cf8e08a7b5fd1818d8397a3687a7b77e15",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1038,18 +1062,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-nested.buk",
       "variant": "reconstructed",
-      "inputSha256": "8999f70bbdda94f85276c15eddfc7c211680d8b3f71bcb616f7ed2d737481fc9",
-      "sourceSha256": "5b93aec1a5c8e0eaa009596e3d6abd48f5fc587086cdac214a1a27621808effe",
+      "inputSha256": "01b087d26f0636fc2531982b9eabee0cad97a23c3b7f8ee9add8783bd728318f",
+      "sourceSha256": "54fa8336d215ab21f347211392406aa3ca3fd791d1c9b60df162bbe8f52b2d5a",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1067,18 +1093,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk",
       "variant": "reconstructed",
-      "inputSha256": "21fc21d8dcfc98e67406d65c885df67ba928fbc8498bae5711129e9ad5d7b34d",
-      "sourceSha256": "c518907561bc443227df7065773eb982a3552fa064451ce9f5892f06ec423474",
+      "inputSha256": "1d9164c64c16797fe2745bdf44122fd437c1bab090475a35640b97548fc76d14",
+      "sourceSha256": "420a7b56f90e4e11e415be5947734c21debadf5ea05b5150355bae77b9c8a269",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1096,18 +1124,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk",
       "variant": "reconstructed",
-      "inputSha256": "13f2029ca7aaf087e4bc45add09369da58a5deeb14e5dd5012c3b7dd62ee9d1a",
-      "sourceSha256": "3708b01b8998d544e5c67730f3a84556e3e475e928a16d2bd0f7846afc5bf131",
+      "inputSha256": "44b3fb74731ac2fd5f240b34632610917c898d4806f2c247b5413382e954e478",
+      "sourceSha256": "95eefa39c1e5c309f0c56c257c3756d14241335461d9ae81d63b50420f84022b",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1125,18 +1155,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-var.buk",
       "variant": "reconstructed",
-      "inputSha256": "037ecfdcaeedc9aa277ea00b16c6b6606ec5bd2d3ce9fd1f5faf65ed6f313e78",
-      "sourceSha256": "a8587f7bce4b8d79e514bee557051f8e20e9aa6ebc6853480aff823f727f8fd7",
+      "inputSha256": "681d605c47f4d088c42373ea9711894a1c51a14ca7fb3d4c6d103135e4d9af71",
+      "sourceSha256": "a617f7491ab8d36b02c7293ea492bc131d2760536db5a35eabfa410d2852ee2c",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1154,18 +1186,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk2.buk",
       "variant": "reconstructed",
-      "inputSha256": "3c600b68bf2efb3ea4fa874c71729d734562fb397ca2076b387e571045ee7c2c",
-      "sourceSha256": "be0cb62167be5b621d82ac822f631c597a7b59d349f36bc7b1e59e94da8feb02",
+      "inputSha256": "657e7a7de4a06e35d9420952092655c8377ec33759f26081acd99456ca9fb262",
+      "sourceSha256": "f1e79a19eabc363172699141d0ebc802101bb33a8206e6eaa2ee37490f30f8ce",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join sibling reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1183,18 +1217,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk3.buk",
       "variant": "reconstructed",
-      "inputSha256": "0316410a1b5290e71cddd0d6fe2df6d322c248a862beaaa12117c96b56f11030",
-      "sourceSha256": "b2fd88a2bf1db1db0dd2312a9720695e97310298d15475a4d10d0370ecf7f8b8",
+      "inputSha256": "3716f0df0c197e8f3d489a7c5ad36c57d0e0bd5ffd7e4f0e0290445bd17752fa",
+      "sourceSha256": "bcd54de524500c852f15a520b5de5d7615a7e331eb877e6e9ba01ae4f109e9eb",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join sibling reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1212,18 +1248,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk5.buk",
       "variant": "reconstructed",
-      "inputSha256": "549d7a5e30e5e12959def47885a2a8c0db904933cda6a028f41c604dd20af445",
-      "sourceSha256": "6132f1b270e97c7412308b5a9d910b944e04c4d94bc23dbc2e6a28498b519dbd",
+      "inputSha256": "cdde12dfafc00f3f8fe6cef75477d91871525a3be1c796c143d12ac7704397ce",
+      "sourceSha256": "1072b205ea60d1266c2e6c5f9b421179326a5cc8e0f7f80ebb77278119665988",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join sibling reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1241,18 +1279,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk6.buk",
       "variant": "reconstructed",
-      "inputSha256": "dcda3167b0a0d6a225c1f61516c230e9c3afc8375280fa8a74d777efec5eba5e",
-      "sourceSha256": "1e18edfba453f5a67d3832e526a6f36e92baf74da5b626d245c239ebc37ef5e7",
+      "inputSha256": "85587d941385da8a87ca58e0cb36c540c857681f2163669e653f3b38aae9e998",
+      "sourceSha256": "1c1f6194bf0da4ba6f00fad204ef3c2b83f8c9d020a8ed75c676af0c86e46882",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join sibling reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1270,18 +1310,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk7.buk",
       "variant": "reconstructed",
-      "inputSha256": "675fb9f069064fe307d864d176fd93b979d426bc4648f9c57b180c780e3be012",
-      "sourceSha256": "9fb2cf0ef2e4ad773cb63216cba4bdbc966a1f523e57faa2e10ab12d01c202e0",
+      "inputSha256": "72f505af841f61dc7f798bfc3f495242681780141a00114559cdb795cfd0f83e",
+      "sourceSha256": "69d33dc4df0a4c0787b916a6a7b29e3f6772be452d5e4c4e903b1af3181c3b6a",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join sibling reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1299,18 +1341,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk8.buk",
       "variant": "reconstructed",
-      "inputSha256": "a977cfe007b61216958f6e9d3528a05d9037806d23dee5a9a49126a4b5ab1c97",
-      "sourceSha256": "128ce5475c3599ed610a8837f276801e5a2ff2e3de2491b375c2e83488947f63",
+      "inputSha256": "0246898bc07b5b33a0e32628a75df39615a905ad362473dadb7f3b504231ce9b",
+      "sourceSha256": "b06e713e23c34aa28778c6868e843098e90fb94130e7dcf7493677f0820ec9e3",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
           "accept": null,
-          "reason": "historical Join sibling reconstruction awaiting baseline adjudication"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1328,18 +1372,18 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-c-r4.buk",
       "variant": "reconstructed",
-      "inputSha256": "cb4be55530ffb4c812cc70e457344e9a49e8a16681ee4b669d23d0b99419664b",
-      "sourceSha256": "600c9dc821a7321a15276cfaf58a45e883b9cb49c47bb31fa63893c8803ddb28",
+      "inputSha256": "fd8bf00c0f4bf4e793552dbb71f7f2e25be5123446cf0d3d0528033a95c4204d",
+      "sourceSha256": "ca8a9a6d82fe113d51e42c11e5d10e62522bf91649ec0cf693fddd155a60fb02",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "historical Join reconstruction awaiting baseline adjudication"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1357,8 +1401,8 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-d-r6.buk",
       "variant": "reconstructed",
-      "inputSha256": "362d0dffff90057e765dd1e0ff5590f77204ae513559745165fe2448ea015df9",
-      "sourceSha256": "d00bbb9896cf36e2d5ec637f02562007e3f4ccc3943f0c56500b031c188ba1df",
+      "inputSha256": "3dec2d0d332074bdb6951ce33a2be687c71de11eab832b82e16b942ecd5144d7",
+      "sourceSha256": "18ae39db8192eca9feec2af0dd7e4a5766c03b8a8acf5a9c0c25122692cab291",
       "header": {
         "stage": null,
         "deps": [
@@ -1386,8 +1430,8 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/internal-probes/async-two-closures.buk",
       "variant": "reconstructed",
-      "inputSha256": "c000eb0d1de5e6ffd4e95c1c34686ccf448991f8fac3261cbf6f202606517188",
-      "sourceSha256": "1a20f8c71707714e993cbf823d338919bdd5e6a55a4d5c06f74a4d65a3f18838",
+      "inputSha256": "6804cbe9e9e5290ee2c2b09dc480b3d92af4bbd4ee74b834029ae3906451a829",
+      "sourceSha256": "16ec452a50e92078f1516131fc3199f07e22a454c8c91b1d60c1ac439e6431de",
       "header": {
         "stage": null,
         "deps": [
@@ -1395,10 +1439,10 @@
           "Std.Runtime"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "retained internal/stage obligation awaiting current replay"
+          "accept": 28,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1416,16 +1460,16 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-opposite-order.buk",
       "variant": "reconstructed",
-      "inputSha256": "0b8e0023463ae3041a1f5f4cb5cbb6064578cfd8e98144e8216c32b696855945",
-      "sourceSha256": "05d170c9561dcd726a6e19b4ee970dddad30f1fa3cee6ea9ea0cdebf5a8fbdf6",
+      "inputSha256": "8edecee88c854ecd3c66372c65c90c06793abe517fe10246eac1a92ad12fd505",
+      "sourceSha256": "46171c7bcfb242e0c95846ba9c298227b713c3e4462e8bc64d5c10851ad2cfb3",
       "header": {
         "stage": null,
         "deps": [],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "retained internal/stage obligation awaiting current replay"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1443,16 +1487,16 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-same-order.buk",
       "variant": "reconstructed",
-      "inputSha256": "13022721d52e96b6d5f9887fabccad5cff8c523a4ca9925019cefd566ed2319e",
-      "sourceSha256": "d7a60f714cd4e7e0cff6f7f38ebfd2fd0a7844f952e289304fea5d6f929bdf9f",
+      "inputSha256": "13956f5b6a7bbca4994124ee30dfe2c7e9d4e0f68e58e47cf8c034f6e78d0d56",
+      "sourceSha256": "eaddc3e0cacde610e3012e513221e8a2c002f9abe0451cf6bbf3cb26606c7b78",
       "header": {
         "stage": null,
         "deps": [],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "retained internal/stage obligation awaiting current replay"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1470,16 +1514,16 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-single-branch.buk",
       "variant": "reconstructed",
-      "inputSha256": "be267d4d3d0fa19b2c0552718a5181e6c31a8f7a1c97d76419fd4a659ce09b66",
-      "sourceSha256": "c2f0aa43036c52f189dd2228b4c9ea28dbe8a81c23a546d77613fd47fb930dcb",
+      "inputSha256": "764e0745297922b3754aabb389666c8b6bdf4ef827f6e1df8ebff31dc9dfc345",
+      "sourceSha256": "559e903750ebb093e392fa469a32435b1cfaa57e60a4a7471829af56468f8d6a",
       "header": {
         "stage": null,
         "deps": [],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "retained internal/stage obligation awaiting current replay"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1497,18 +1541,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-live-after-write.buk",
       "variant": "reconstructed",
-      "inputSha256": "4aaaeb5d93e0af514ffe18b2eda321fc272394ad0f8bc60699b3226f4755741b",
-      "sourceSha256": "5d3112946fdd1f209469975becd1aa8c11530fcf725b20cc8af670a7218cfac6",
+      "inputSha256": "bd788436b474d1db97549ca27a95cb9694676394c7543aa517604147c3c10f5e",
+      "sourceSha256": "05b32a9953bb8c2e666c2c9d510610558edbdc12b81de200cae5b7d44676f746",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
           "accept": null,
-          "reason": "retained internal/stage obligation awaiting current replay"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -1584,18 +1630,18 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-001/internal-probes/returned-match-take.buk",
       "variant": "reconstructed",
-      "inputSha256": "16d5a2c8692477f76e96ce35462260f219d940d01ce66c19819fbeecc7a1e351",
-      "sourceSha256": "e436248d9765371ef9074bf1e4d1ed594c6a160220788aeaf4a6d46f887da303",
+      "inputSha256": "b905e8627e6d042e69ba17c5c94772159aafe52415dd6cc57b72209b1659cc61",
+      "sourceSha256": "dee2e3158266701c74de7b33e3dd5d5d06c335b145390f6c960b144827800130",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "reconstructed returned-match Take storage shape awaiting current replay"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -37255,8 +37301,306 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "member-observation/SOLVER/C20-named-local-callable-MIR051",
+      "sourceKey": "member-observation/SOLVER/C20-named-local-callable-MIR051",
+      "sourceRecord": {
+        "sourceKey": "member-observation/SOLVER/C20-named-local-callable-MIR051",
+        "sourcePath": "roadmap/assessments/borrow-final-plan-001/claims-register.md",
+        "sourceKind": "provisional-member-observation",
+        "id": "C20-named-local-callable-MIR051",
+        "status": "member-evidence-awaiting-integration",
+        "memberEvidence": {
+          "memberCommit": "a269bfef0f9746bfd4e259628bbfe70f8805d3e8",
+          "packetPath": "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json",
+          "packetSha256": "d4558f0c381b484af955a786e40569646f650922e5dad756219be119201110d8",
+          "case": {
+            "id": "solver-evidence/production/c20-take-callable-field",
+            "kind": "test-method",
+            "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+            "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+            "variant": "name=c20-take-callable-field",
+            "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+            "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+            "header": {
+              "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+              "arguments": {
+                "name": "c20-take-callable-field"
+              },
+              "fixture": {
+                "path": "tests/fixtures/borrow-baseline/c20-take-callable-field.buk",
+                "sourceSha256": "8bda709fd5a1383d5d23aa6c5c7128fa73dd342e62de642fdf1a51531751b41a",
+                "deps": [
+                  "Std.Kernel"
+                ],
+                "loaderHeader": "corpus: check",
+                "oracle": "custom method phase and control assertions; not a discovered corpus verdict"
+              },
+              "libraryIdentity": "Tracked lib bytes at exact committed execution tree; no Std changes."
+            },
+            "reproductionCommand": null
+          },
+          "observations": [
+            {
+              "phase": "provisional",
+              "anchorId": "solver-experiments-l1",
+              "caseId": "solver-evidence/production/c20-take-callable-field",
+              "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+              "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+              "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+              "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+              "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+              "verificationPolicy": "Production",
+              "route": "source",
+              "command": null,
+              "outcome": "internal-error",
+              "diagnosticIds": [
+                "MIR051"
+              ],
+              "stage": "CodegenReady",
+              "exitCode": null,
+              "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+              "classificationArgument": "Named-local sibling moves field into Local2; SemanticGeneric admission Ok, production borrow scheduled=false; actual CodegenReady invariant MIR051 unresolved Selectable execution callables=[136]. Unsupported direct-field call remains separate."
+            },
+            {
+              "phase": "provisional",
+              "anchorId": "solver-experiments-l1",
+              "caseId": "solver-evidence/production/c20-take-callable-field",
+              "inputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+              "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+              "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+              "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+              "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+              "verificationPolicy": "Production",
+              "route": "source",
+              "command": null,
+              "outcome": "unresolved",
+              "diagnosticIds": [
+                "MIR051"
+              ],
+              "stage": "CodegenReady",
+              "exitCode": null,
+              "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+              "classificationArgument": "Named-local sibling moves field into Local2; SemanticGeneric admission Ok, production borrow scheduled=false; actual CodegenReady invariant MIR051 unresolved Selectable execution callables=[136]. Unsupported direct-field call remains separate."
+            }
+          ],
+          "anchor": {
+            "id": "solver-experiments-l1",
+            "phase": "provisional",
+            "commit": "4432c81ef5384dcbf377bd33061b83c3a4ee4aff",
+            "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+            "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+            "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+            "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+            "verificationPolicy": "Production",
+            "route": "source",
+            "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+            "evidenceSha256": "0c7a8aa28d46c34141b16bcfe054e93d6149abe55a6d9b5297b672e942f1b1b3"
+          },
+          "resultRecord": {
+            "phase": "provisional",
+            "commit": "4432c81ef5384dcbf377bd33061b83c3a4ee4aff",
+            "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+            "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+            "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+            "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+            "verificationPolicy": "Production",
+            "route": "source",
+            "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=BorrowBaselineExperiment\"",
+            "exitCode": 0,
+            "beforeAfterIdentical": true,
+            "total": 8,
+            "passed": 8,
+            "failed": 0,
+            "skipped": 0,
+            "factsPolicy": "Complete atomic input/solution rows, counts, summaries/actions; actual scheduled guard and independent Paranoid admission; actual session CodegenReady.",
+            "artifacts": [
+              {
+                "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-before.json",
+                "sha256": "8f31b65c9bc32c389dab04245ddaf6c876ad4bd851318752c08995615db4b5eb",
+                "bytes": 10283
+              },
+              {
+                "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-after.json",
+                "sha256": "8f31b65c9bc32c389dab04245ddaf6c876ad4bd851318752c08995615db4b5eb",
+                "bytes": 10283
+              },
+              {
+                "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments.trx",
+                "sha256": "3f96c6f4da72dfd1096905f109e67d0011b6e67143b92cd307176df5802e9351",
+                "bytes": 14448
+              },
+              {
+                "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phase-manifest.json",
+                "sha256": "5d00ae51c294f652670b081c99cb5fd8b610ec7766fc398527f0fd057b29ca6b",
+                "bytes": 5421
+              },
+              {
+                "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c05-divergent-kill.txt",
+                "sha256": "2b07a113e00007c9bc29af21b7c339d9bd0ab406ca81b276ebdcbaa528b4c1b0",
+                "bytes": 122731
+              },
+              {
+                "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c05-kill-at-write.txt",
+                "sha256": "34026489d1428763468a061b612c75c77f99b268e7c7d0bc0e302a937090b0a1",
+                "bytes": 130491
+              },
+              {
+                "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c05-live-self.txt",
+                "sha256": "d60a2b307852a4252a69b41de34f9e67d4dd890fd5a32c13298379d6018f284c",
+                "bytes": 109480
+              },
+              {
+                "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c05-overlap-control.txt",
+                "sha256": "27ef55d35403eb376237daae7d21f04a92bf72d4168ce04967d6a8b1fe150e40",
+                "bytes": 130105
+              },
+              {
+                "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c20-deferred-thunk.txt",
+                "sha256": "176830aac5c9cf4ce11b91f5000eb42c78f785aaadefd5da1b347891080f9f2c",
+                "bytes": 103184
+              },
+              {
+                "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c20-static-field.txt",
+                "sha256": "b8b2889b13a284f20e2d3f5aee34ffcafa406fd95c4e0a45fc7471417cf0e47e",
+                "bytes": 105431
+              },
+              {
+                "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c20-take-callable-field.txt",
+                "sha256": "9ed0cda0ca46e24d3186a12fefeb6f46ca6321c40ca6abcbc8430db215d8994a",
+                "bytes": 96841
+              },
+              {
+                "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c20-whole-local.txt",
+                "sha256": "52cd242e1870a4ed6f59325275b4878bd195efc3357749b68d8c418559d29fec",
+                "bytes": 104245
+              }
+            ],
+            "results": [
+              {
+                "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c20-deferred-thunk\")",
+                "outcome": "Passed",
+                "duration": "00:00:10.3342817",
+                "startTime": "2026-10-13T17:23:19.9455345+04:00",
+                "endTime": "2026-10-13T17:23:30.2306165+04:00"
+              },
+              {
+                "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c05-kill-at-write\")",
+                "outcome": "Passed",
+                "duration": "00:00:01.4904334",
+                "startTime": "2026-10-13T17:23:36.0832929+04:00",
+                "endTime": "2026-10-13T17:23:37.5720411+04:00"
+              },
+              {
+                "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c20-take-callable-field\")",
+                "outcome": "Passed",
+                "duration": "00:00:01.2595095",
+                "startTime": "2026-10-13T17:23:30.2576638+04:00",
+                "endTime": "2026-10-13T17:23:31.4901492+04:00"
+              },
+              {
+                "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c20-static-field\")",
+                "outcome": "Passed",
+                "duration": "00:00:01.5589687",
+                "startTime": "2026-10-13T17:23:34.5243794+04:00",
+                "endTime": "2026-10-13T17:23:36.0815223+04:00"
+              },
+              {
+                "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c05-divergent-kill\")",
+                "outcome": "Passed",
+                "duration": "00:00:01.2354104",
+                "startTime": "2026-10-13T17:23:37.5739873+04:00",
+                "endTime": "2026-10-13T17:23:38.8075111+04:00"
+              },
+              {
+                "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c05-live-self\")",
+                "outcome": "Passed",
+                "duration": "00:00:01.0892094",
+                "startTime": "2026-10-13T17:23:38.809027+04:00",
+                "endTime": "2026-10-13T17:23:39.8967833+04:00"
+              },
+              {
+                "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c05-overlap-control\")",
+                "outcome": "Passed",
+                "duration": "00:00:01.4906377",
+                "startTime": "2026-10-13T17:23:31.4937296+04:00",
+                "endTime": "2026-10-13T17:23:32.9807054+04:00"
+              },
+              {
+                "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c20-whole-local\")",
+                "outcome": "Passed",
+                "duration": "00:00:01.5415771",
+                "startTime": "2026-10-13T17:23:32.982833+04:00",
+                "endTime": "2026-10-13T17:23:34.5224836+04:00"
+              }
+            ]
+          }
+        }
+      },
+      "censusKind": "internal-error",
+      "rowKind": "member-observed-internal-error",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "roadmap/assessments/borrow-final-plan-001/claims-register.md",
+        "section": "C20",
+        "text": "The materialized-local callable sibling has authentic CodegenReady MIR051 after SemanticGeneric admission; every admitted compiler path must complete or issue an ordinary located diagnostic. This is distinct from the unresolved direct-field C20 place-cleanup-summary question."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-BASELINE-001",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Actual later compiler invariant on an admitted source path; no semantic change authorized in Sprint 1.",
+        "trigger": "Admitted named-local callable reaches unresolved Selectable execution at CodegenReady.",
+        "stdImpact": "Ordinary named callable use may reach a later compiler invariant."
+      },
+      "openGaps": [
+        "member-case-integration:solver-evidence/production/c20-take-callable-field",
+        "member-anchor-integration:solver-experiments-l1",
+        "contract-classification-review",
+        "post-performance-reconciliation"
+      ],
+      "status": "open",
+      "observations": [],
+      "shrinkage": null,
+      "applicability": {
+        "state": "linked",
+        "censusRefs": [
+          "member-observation/SOLVER/C20-named-local-callable-MIR051"
+        ],
+        "reason": "Authentic provisional internal error reported by SOLVER, retained independently of original direct-field C20 uncertainty."
+      },
+      "sourceInspection": {
+        "phase": "source-inspection",
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f",
+        "tree": null,
+        "sourceChanges": true,
+        "actualExecution": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [],
-  "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb"
+  "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+  "provisionalAccounting": {
+    "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
+    "sourceRows": 513,
+    "canonicalCases": 228,
+    "applicableOpenSourceRows": 349,
+    "linkedOpenObligationIds": 349,
+    "nonCensusSourceRows": 164,
+    "candidateSourceRowsByKind": {
+      "control": 10,
+      "diagnostic-stage": 30,
+      "experiment": 1,
+      "false-rejection": 112,
+      "historical": 164,
+      "internal-error": 58,
+      "soundness": 35,
+      "unclassified": 103
+    }
+  }
 }

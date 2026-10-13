@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported historical Join sibling reconstruction awaiting baseline adjudication
+// expect-verdict: reject SEM174
 // Reconstructed sibling; unavailable tk bodies are retained separately in the ledger.
 module Main;
 enum A { X }
