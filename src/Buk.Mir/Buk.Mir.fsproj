@@ -1,7 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <DefineConstants>$(DefineConstants);BUK_ORACLE_CALL_ACCESS_CONTROL</DefineConstants>
-  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Buk.Semantics\Buk.Semantics.fsproj" />
   </ItemGroup>
