@@ -193,7 +193,10 @@ and [<AllowNullLiteral>] LayerScope() =
     /// outside a keyed entry makes the body's product unreplayable: whether a fresh bind makes it
     /// can depend on what earlier bodies wrote, which no sharing signature records.
     /// A `bodyDetermined` write (an in-place mutation whose occurrence depends only on the body's
-    /// own syntax) never refuses.
+    /// own syntax) never refuses. A write made while a keyed entry is being created is that
+    /// entry's creation write and is logged inside it (in chronological order among its
+    /// events, so a replay applies writes in their original order); any other write is
+    /// logged at the body's top level.
     member _.Wrote(store: ILayerStore, write: LayerWrite, ?bodyDetermined: bool) =
         if logWrites && not (isNull body) then
             match store.Locator with
@@ -208,7 +211,7 @@ and [<AllowNullLiteral>] LayerScope() =
                 then
                     unreplayable <- Some $"shared write outside an entry: {store.Describe}"
 
-                body.Add(Wrote write)
+                append (Wrote write)
 
     /// Whether a body frame logging its writes is open.
     member _.Logging = logWrites && not (isNull body)

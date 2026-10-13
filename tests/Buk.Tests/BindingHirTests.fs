@@ -32,7 +32,7 @@ type BindingHirTests() =
         let program =
             Binding.bindPackageModuleWithWork
                 (Some reuse)
-                ignore
+                (BodyExecutionInputs.serial ignore)
                 "buk.source"
                 None
                 None

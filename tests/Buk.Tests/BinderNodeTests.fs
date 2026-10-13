@@ -367,6 +367,90 @@ type BinderNodeTests() =
             if scenario = "overlay" || scenario = "inference" then
                 Assert.Contains(products, fun product -> not (Array.isEmpty product.Touches))
 
+    [<Theory>]
+    [<InlineData("overlay")>]
+    [<InlineData("inference")>]
+    [<InlineData("constant")>]
+    [<InlineData("failure")>]
+    [<InlineData("crossing")>]
+    [<InlineData("fanout")>]
+    member _.``private worker bodies merge to the serial bind at every job count``(scenario: string) =
+        // T5.2 fork/merge behavioral proof: bodies bind privately on worker forks at
+        // width and merge canonically; the result (module fingerprint, diagnostics, and
+        // the total work the canonical caller accounts) is the serial bind's at every
+        // job count. The test execution counts canonical checks directly and sums
+        // replayed charges, the same amounts the live executor would charge at merge.
+        let bindJobs (jobs: int) (source: string) =
+            let tree =
+                Helpers.parse ((prefix + source).Replace("module Main;", "module Std.Kernel;"))
+
+            let authority = Helpers.canonicalStdAuthority "Buk.Std.Kernel"
+            let mutable charged = 0L
+
+            let execution: BodyExecutionInputs =
+                { Workers = WorkerBudget.shared
+                  Jobs = jobs
+                  Cancellation = System.Threading.CancellationToken.None
+                  CheckWork = fun () -> charged <- charged + 1L
+                  WorkerWork =
+                    BodyExecutionInputs.workerWork "inference-work" 1000000 System.Threading.CancellationToken.None
+                  ReplayWork =
+                    fun charges ->
+                        for charge in charges do
+                            charged <- charged + charge.Amount }
+
+            let result =
+                Binding.bindPackageModuleWithWork
+                    None
+                    execution
+                    "Buk.Std.Kernel"
+                    None
+                    None
+                    authority
+                    (Helpers.semanticContext ())
+                    tree
+
+            StructuralFingerprint.ofValue result, charged
+
+        let source =
+            match scenario with
+            | "overlay" -> overlay
+            | "inference" ->
+                readA
+                + "func Apply(take callback: (func (i32): i32 fails ReadError), value: i32): i32 fails ReadError { return try callback(value); } "
+                + "func H(code: i32): i32 fails { return try Apply(|item| try ReadA(item + code), code); } "
+                + "export func Main(): i32 { return H(-1) catch { error: ReadError => 42, }; }"
+            | "constant" ->
+                "const Count: usize = 2; const Width: usize = Count + 1; func Keep[T](take value: T): T { return value; } "
+                + "func First(): i32 { let values = [Keep(20); Count]; return values[0]; } "
+                + "func Second(): i32 { let values = [Keep(1); Width]; return values[0] + First(); } "
+                + "export func Main(): i32 { return Second() + 1; }"
+            | "failure" ->
+                "func Bad(): i32 { let pair = (1, true); return Missing(pair.0); } "
+                + "func Good(): i32 { let pair = (2, false); return pair.0; } "
+                + "export func Main(): i32 { return Bad() + Good(); }"
+            | "crossing" ->
+                "@must_drop @no_suspend struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { } } "
+                + "func Consume(take value: Resource): i32 { use held = take value; return held.Value; } "
+                + "func Add(value: i32): i32 suspends [noalloc, no_panic, no_trap] { return value; } "
+                + "func Cross(take held: Resource): i32 { let step = await Add(2); return step + Consume(take held); } "
+                + "func Plain(code: i32): (i64, bool) { return (1, code < 0); } "
+                + "export func Main(): i32 { let pair = Plain(1); if pair.1 { return 0; } return Cross(Resource { Value: 40 }); }"
+            | "fanout" ->
+                [ 0..31 ]
+                |> List.map (fun index ->
+                    $"func Value{index}(code: i32): (i64, bool) {{ return ({index}, code < 0); }}")
+                |> String.concat " "
+                |> fun functions ->
+                    functions
+                    + " export func Main(): i32 { let pair = Value7(1); if pair.1 { return 0; } return 42; }"
+            | _ -> invalidOp "unknown merge scenario"
+
+        let serial = bindJobs 1 source
+
+        for jobs in [ 2; 8 ] do
+            Assert.Equal(serial, bindJobs jobs source)
+
     [<Fact>]
     member _.``nonretained reuse inputs retain observer capture without body queries``() =
         let queries = QueryExecutor(measure = true, retained = false)

@@ -497,7 +497,7 @@ type ImportFactsTests() =
                 let result =
                     Binding.bindModuleWithImportsWithWork
                         (Some reuse)
-                        ignore
+                        (BodyExecutionInputs.serial ignore)
                         imports
                         "consumer"
                         None

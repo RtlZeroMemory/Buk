@@ -194,7 +194,9 @@ type internal CompilerSession
           ImportScope = importScope
           Verification = lazy verification
           Work =
-            { Inference = fun () -> queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork)
+            { Execution =
+                CompilationHost.bodyExecutionOn queries cancellation request.Workers jobs (fun () ->
+                    queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork))
               NativeImages = ref None
               Mir = mirWork }
           Workers = request.Workers

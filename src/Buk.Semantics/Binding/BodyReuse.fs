@@ -5,7 +5,9 @@
 // Finds each ordinary body's braces in package space, encodes a product's source positions
 // relative to its own body or in layer coordinates (the package text with every ordinary body
 // removed), decodes them in a later binding, and computes the two input hashes of a `Body`
-// product: its body text and the declaration layer it bound against.
+// product: its body text and the declaration layer it bound against. It also owns the inputs
+// of one package binding: what a retaining binding keeps (`BodyReuseInputs`) and how its
+// ordinary bodies execute (`BodyExecutionInputs`, T5.2), which are independent of each other.
 // Why and how:
 // A body product is reused only when its own text and the declaration layer are unchanged
 // (stage 1 of the dependency rule, ruling R93): then the frozen import and declaration layers
@@ -35,6 +37,62 @@ type BodyReuseInputs =
       Cancellation: CancellationToken
       Package: string
       Environment: string }
+
+/// Raised inside a worker-private body attempt when its own recorded work for a limit
+/// exceeds that limit's maximum: the attempt is incomplete, and its body binds fresh
+/// through the canonical owner, which reproduces the exact capacity crossing.
+exception BodyWorkIncomplete
+
+/// One worker's private work capture over its own `QueryWorkRecorder`: `Check` records
+/// one unit charge per call, `Charges` drains the recorded runs for canonical replay.
+type WorkerWorkCapture =
+    { Check: unit -> unit
+      Charges: unit -> WorkCharge list }
+
+/// How one package binding executes its ordinary bodies (T5.2), independent of whether
+/// body products are retained across requests: the request's worker budget and width,
+/// its cancellation, the canonical caller-only work check (the live executor's
+/// `CheckWork`), the factory of worker-private work captures, and the canonical replay
+/// of a worker's recorded charges (`QueryExecutor.ReplayWorkOrRaise`). Workers never
+/// touch the query executor; only the canonical merge replays their charges into it.
+type BodyExecutionInputs =
+    { Workers: WorkerBudget
+      Jobs: int
+      Cancellation: CancellationToken
+      CheckWork: unit -> unit
+      WorkerWork: unit -> WorkerWorkCapture
+      ReplayWork: WorkCharge list -> unit }
+
+[<RequireQualifiedAccess>]
+module BodyExecutionInputs =
+    /// Serial execution under `checkWork`: one job; no worker capture is ever minted.
+    let serial (checkWork: unit -> unit) : BodyExecutionInputs =
+        { Workers = WorkerBudget.shared
+          Jobs = 1
+          Cancellation = CancellationToken.None
+          CheckWork = checkWork
+          WorkerWork =
+            fun () ->
+                { Check = checkWork
+                  Charges = fun () -> [] }
+          ReplayWork = ignore }
+
+    /// The factory of worker-private captures for one work limit: each capture records
+    /// its checks on its own recorder and trips `BodyWorkIncomplete` when its own
+    /// recorded amount exceeds `maximum`, so a speculative attempt never runs unbounded.
+    let workerWork (limit: string) (maximum: int) (cancellation: CancellationToken) () : WorkerWorkCapture =
+        let recorder = QueryWorkRecorder()
+        let mutable total = 0L
+
+        { Check =
+            fun () ->
+                cancellation.ThrowIfCancellationRequested()
+                recorder.Record(limit, maximum, 1L, 1L, None)
+                total <- total + 1L
+
+                if total > int64 maximum then
+                    raise BodyWorkIncomplete
+          Charges = fun () -> recorder.Take() }
 
 [<RequireQualifiedAccess>]
 module BodyReuse =

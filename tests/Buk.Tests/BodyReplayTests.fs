@@ -588,6 +588,36 @@ type BodyReplayTests() =
         retained.Release()
 
     [<Fact>]
+    member _.``a body that consults crossing facts rebinds instead of replaying``() =
+        // Cross holds a MustDrop owner across a suspension, so binding it consults the
+        // package-wide crossing memo and its cumulative edge/work gates, which no kept
+        // product captures: its product refuses replay (the containment pattern). The
+        // control consumes the owner before the suspension and never consults them.
+        let across =
+            "module Main; @must_drop @no_suspend struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { } } func Consume(take value: Resource): i32 { use held = take value; return held.Value; } func Add(value: i32): i32 suspends [noalloc, no_panic, no_trap] { return value; } func Cross(take held: Resource): i32 { let step = await Add(2); return step + Consume(take held); } export func Main(): i32 { return Cross(Resource { Value: 40 }); }"
+
+        let before =
+            "module Main; @must_drop @no_suspend struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { } } func Consume(take value: Resource): i32 { use held = take value; return held.Value; } func Add(value: i32): i32 suspends [noalloc, no_panic, no_trap] { return value; } func Cross(take held: Resource): i32 { let base = Consume(take held); let step = await Add(2); return step + base; } export func Main(): i32 { return Cross(Resource { Value: 40 }); }"
+
+        let secondRequest (text: string) =
+            let queries = QueryExecutor(QueryLimits.defaults, true, true)
+            let first, _, _ = request queries text
+            let first = first |> Helpers.get
+            let second, bound, replayed = request queries text
+            let second = second |> Helpers.get
+            queries.Release()
+            Assert.Equal(StructuralFingerprint.ofValue first, StructuralFingerprint.ofValue second)
+            bound, replayed
+
+        let bound, replayed = secondRequest across
+        Assert.Equal(1L, bound)
+        Assert.True(replayed > 0L)
+
+        let bound, replayed = secondRequest before
+        Assert.Equal(0L, bound)
+        Assert.True(replayed > 0L)
+
+    [<Fact>]
     member _.``a comment in the first body moves every later body and replay stays exact``() =
         let edit (text: string) =
             firstBody text

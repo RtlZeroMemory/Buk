@@ -2980,7 +2980,7 @@ type QueryTests() =
         let bind text check =
             Binding.bindPackageModuleWithWork
                 None
-                check
+                (BodyExecutionInputs.serial check)
                 "Main"
                 None
                 None
@@ -3114,7 +3114,7 @@ type QueryTests() =
             |> Helpers.parse
             |> Binding.bindPackageModuleWithWork
                 None
-                (fun () -> count <- count + 1)
+                (BodyExecutionInputs.serial (fun () -> count <- count + 1))
                 "Main"
                 None
                 None
@@ -3168,7 +3168,15 @@ type QueryTests() =
         let tree = Helpers.parse source
 
         let bind check =
-            Binding.bindPackageModuleWithWork None check "Main" None None None (Helpers.semanticContext ()) tree
+            Binding.bindPackageModuleWithWork
+                None
+                (BodyExecutionInputs.serial check)
+                "Main"
+                None
+                None
+                None
+                (Helpers.semanticContext ())
+                tree
 
         let mutable fullWork = 0
         let reference = bind (fun () -> fullWork <- fullWork + 1) |> Helpers.get
