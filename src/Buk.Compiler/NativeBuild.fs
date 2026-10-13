@@ -182,7 +182,7 @@ module internal NativeBuild =
     /// to other outputs cannot inherit it; each request captures its observer once. Observer
     /// failures return separately after the action, without changing or replacing its result
     /// or exception. The caller can report those failures after a successful build.
-    let internal withLinkObserver outputRoot record action =
+    let internal withLinkObserver (outputRoot: string) record action =
         if not (Path.IsPathFullyQualified outputRoot) then
             invalidArg (nameof outputRoot) "a link observation scope requires an absolute output root"
 
