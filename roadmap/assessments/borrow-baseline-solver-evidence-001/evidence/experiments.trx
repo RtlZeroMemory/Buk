@@ -1,0 +1,81 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="2580af83-2cb2-480f-a2e3-bdf276595582" name="k3nig@NULLPTRXDE 2026-10-13 17:23:30" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-13T17:23:30.2692213+04:00" queuing="2026-10-13T17:23:30.2692215+04:00" start="2026-10-13T17:23:15.2650800+04:00" finish="2026-10-13T17:23:39.9988161+04:00" />
+  <TestSettings name="default" id="814f8982-4187-48cb-8cd6-7e7040a9e984">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-13_17_23_30" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="864d3590-b4cf-4955-8bf8-5946c5218d9a" testId="4fbc8143-d60e-9036-3268-6a16538ff973" testName="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-deferred-thunk&quot;)" computerName="NULLPTRXDE" duration="00:00:10.3342817" startTime="2026-10-13T17:23:19.9455345+04:00" endTime="2026-10-13T17:23:30.2306165+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="864d3590-b4cf-4955-8bf8-5946c5218d9a" />
+    <UnitTestResult executionId="8a81838b-0516-4d71-afca-6095e0d1b443" testId="f324f39d-3c1d-2287-417c-3100d47e1e9a" testName="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-kill-at-write&quot;)" computerName="NULLPTRXDE" duration="00:00:01.4904334" startTime="2026-10-13T17:23:36.0832929+04:00" endTime="2026-10-13T17:23:37.5720411+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8a81838b-0516-4d71-afca-6095e0d1b443" />
+    <UnitTestResult executionId="897a9aaa-a61d-4eed-a946-e9c26b114f13" testId="223faaab-81ba-e2b6-b401-493fd899564d" testName="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-take-callable-field&quot;)" computerName="NULLPTRXDE" duration="00:00:01.2595095" startTime="2026-10-13T17:23:30.2576638+04:00" endTime="2026-10-13T17:23:31.4901492+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="897a9aaa-a61d-4eed-a946-e9c26b114f13" />
+    <UnitTestResult executionId="257543a3-1f28-460e-abce-920d9eb91600" testId="acd9a644-d703-40ed-bda2-29086e7506fd" testName="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-static-field&quot;)" computerName="NULLPTRXDE" duration="00:00:01.5589687" startTime="2026-10-13T17:23:34.5243794+04:00" endTime="2026-10-13T17:23:36.0815223+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="257543a3-1f28-460e-abce-920d9eb91600" />
+    <UnitTestResult executionId="9a3faaf0-478a-4a8f-9ab5-e2f15920d189" testId="09473f5d-cfd7-4b3e-d002-7d87df7806ab" testName="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-divergent-kill&quot;)" computerName="NULLPTRXDE" duration="00:00:01.2354104" startTime="2026-10-13T17:23:37.5739873+04:00" endTime="2026-10-13T17:23:38.8075111+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9a3faaf0-478a-4a8f-9ab5-e2f15920d189" />
+    <UnitTestResult executionId="0849ad7b-2c2d-4495-8f02-f4477c321b67" testId="f0f1a888-1832-8680-f400-3b88a54e0d0f" testName="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-live-self&quot;)" computerName="NULLPTRXDE" duration="00:00:01.0892094" startTime="2026-10-13T17:23:38.8090270+04:00" endTime="2026-10-13T17:23:39.8967833+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0849ad7b-2c2d-4495-8f02-f4477c321b67" />
+    <UnitTestResult executionId="6b9f014e-156d-4798-aabb-3a86c44206a7" testId="5d2c51cc-ba39-9bf7-d236-d04a931741fa" testName="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-overlap-control&quot;)" computerName="NULLPTRXDE" duration="00:00:01.4906377" startTime="2026-10-13T17:23:31.4937296+04:00" endTime="2026-10-13T17:23:32.9807054+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6b9f014e-156d-4798-aabb-3a86c44206a7" />
+    <UnitTestResult executionId="ee0d793d-bc1c-4313-bfb4-e68abf3bcbc3" testId="ee023688-a257-9967-56bb-d3ee061c1efb" testName="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-whole-local&quot;)" computerName="NULLPTRXDE" duration="00:00:01.5415771" startTime="2026-10-13T17:23:32.9828330+04:00" endTime="2026-10-13T17:23:34.5224836+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ee0d793d-bc1c-4313-bfb4-e68abf3bcbc3" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-whole-local&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="ee023688-a257-9967-56bb-d3ee061c1efb">
+      <Execution id="ee0d793d-bc1c-4313-bfb4-e68abf3bcbc3" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-live-self&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="f0f1a888-1832-8680-f400-3b88a54e0d0f">
+      <Execution id="0849ad7b-2c2d-4495-8f02-f4477c321b67" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-kill-at-write&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="f324f39d-3c1d-2287-417c-3100d47e1e9a">
+      <Execution id="8a81838b-0516-4d71-afca-6095e0d1b443" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-deferred-thunk&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="4fbc8143-d60e-9036-3268-6a16538ff973">
+      <Execution id="864d3590-b4cf-4955-8bf8-5946c5218d9a" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-overlap-control&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="5d2c51cc-ba39-9bf7-d236-d04a931741fa">
+      <Execution id="6b9f014e-156d-4798-aabb-3a86c44206a7" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-take-callable-field&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="223faaab-81ba-e2b6-b401-493fd899564d">
+      <Execution id="897a9aaa-a61d-4eed-a946-e9c26b114f13" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c05-divergent-kill&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="09473f5d-cfd7-4b3e-d002-7d87df7806ab">
+      <Execution id="9a3faaf0-478a-4a8f-9ab5-e2f15920d189" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: &quot;c20-static-field&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-solver-evidence-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="acd9a644-d703-40ed-bda2-29086e7506fd">
+      <Execution id="257543a3-1f28-460e-abce-920d9eb91600" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.BorrowBaselineProductionTests" name="baseline production experiments retain actual phase and solve facts" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="4fbc8143-d60e-9036-3268-6a16538ff973" executionId="864d3590-b4cf-4955-8bf8-5946c5218d9a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f324f39d-3c1d-2287-417c-3100d47e1e9a" executionId="8a81838b-0516-4d71-afca-6095e0d1b443" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="223faaab-81ba-e2b6-b401-493fd899564d" executionId="897a9aaa-a61d-4eed-a946-e9c26b114f13" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="acd9a644-d703-40ed-bda2-29086e7506fd" executionId="257543a3-1f28-460e-abce-920d9eb91600" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="09473f5d-cfd7-4b3e-d002-7d87df7806ab" executionId="9a3faaf0-478a-4a8f-9ab5-e2f15920d189" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f0f1a888-1832-8680-f400-3b88a54e0d0f" executionId="0849ad7b-2c2d-4495-8f02-f4477c321b67" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5d2c51cc-ba39-9bf7-d236-d04a931741fa" executionId="6b9f014e-156d-4798-aabb-3a86c44206a7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ee023688-a257-9967-56bb-d3ee061c1efb" executionId="ee0d793d-bc1c-4313-bfb4-e68abf3bcbc3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="8" executed="8" passed="8" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
+[xUnit.net 00:00:00.16]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:03.97]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:04.01]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:24.04]   Finished:    Buk.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-13T17:23:39.9697502+04:00">
+        <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

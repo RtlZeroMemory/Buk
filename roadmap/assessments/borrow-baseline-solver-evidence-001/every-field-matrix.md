@@ -7,6 +7,12 @@ The permanent test asserts both the named delta and a full hash delta; work
 telemetry alone is insufficient. Synthetic witness selection is checked while
 errors and loan states stay equal.
 
+Executed provisionally: the ordinary fixture replay in the retained 146/146
+focus passed this test, including all **1,900** mutations, named semantic
+assertions and complete hash deltas. Its exact source/image identities are in
+`evidence/focus-before.json` and match `focus-after.json`. No timing claim is
+derived from this bounded contract test.
+
 | Field cleared | Named semantic delta |
 | --- | --- |
 | Points | InvalidPoint at issue p0 |
