@@ -1,3 +1,5 @@
 # Retain authentic execution bytes and their recorded hashes across checkouts.
 * -text whitespace=cr-at-eol
 *.log whitespace=cr-at-eol,-blank-at-eol
+# Preserve this authentic unified diff's context and terminal blank bytes.
+boundaries-build-003-001/implementation.patch whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof

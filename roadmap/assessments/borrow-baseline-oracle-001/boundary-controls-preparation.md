@@ -130,3 +130,17 @@ tuple. Its bounded followup replaces only the host assertion with explicit
 ordinal String.Equals/Assert.False, preserving the separate-activation comparison
 and every source/native/ABI/outcome. It uses distinct format-02/build-02 log names;
 the original logs/scripts/rendering proof remain unchanged.
+
+The ordinal-assertion followup built successfully through the ordinary command's
+automatic required initialization. Its actual formatted source is be5a7650 / tree
+5f46e6de. [Boundaries-003](evidence/boundaries-003/index.json) passed3/3/0/0,
+six native phase pairs and18 actual ordered objects, with complete stable identities,
+actual generated inputs/layout/helper+Run witnesses and empty stderr. The
+[byte witness](evidence/boundaries-byte-witness-003/index.json) retains six
+executables and32 images. The guarded check passed33/33 architecture/ten locks
+then failed diff whitespace on the preserved prior build patch. BR22's exact
+single-path whitespace attributes keep those raw context/terminal bytes and
+reviewable text. A separate check-only window is requested on a genuinely new
+metadata tree with every compiler/test/Std/tools input and runtime image unchanged;
+no native replay or6/6 current-source result is claimed. The previous failed check
+and all original attempt bytes remain immutable.
