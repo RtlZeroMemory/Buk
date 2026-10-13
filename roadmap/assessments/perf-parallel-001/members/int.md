@@ -6,11 +6,18 @@ The coordinator controls member clearance/order, the one full pre-check, final
 reviews, S3, GT5 and PR78. This matrix distinguishes current executed evidence
 from pending combined-tree obligations.
 
+The latest human instruction stops implementation and consolidates unreviewed
+member WIP for a MUSE SPARK handoff. All four exact checkpoints are merged in
+dependency order, with their histories preserved and R75 refusal intact. Only a
+minimal conflict-resolution Release build ran; combined tests/qualification,
+whole INT READY and publication remain open. INT stops after the clean pushed
+handoff recorded in the integration record.
+
 | Item | Required contract and evidence | Disposition |
 | --- | --- | --- |
 | First cleared BUDGET merge | Exact coordinator MERGE; `--no-ff`; preserve reviewed source; report the exact rebase target | done: merge `9e1dd3f8b76c31df3b7d66932a3a6ec544fee1fb`, no conflicts, 331 reviewed hashes equal |
 | BUDGET combined qualification | Current integration build, private grants, API/config/emission/query/host/request/architecture, native/parity, corpus and exact numeric policy | done: zero build warnings/errors; grants (20); API (563), native/parity (1,579), corpus (4,819); strict work 5,344,379 / distinct 1,019,595; check (33 gates) passed |
-| Later member merges | Only exact cleared coordinator MERGE messages; resolve each shared owner once; repeat actual per-merge selections and record counts | dependency: FRONT5/MIR5/PARTS whole members not cleared |
+| Later member merges | Exact human-authorized WIP consolidation for handoff, preserving owners/history; no clearance inferred | done as WIP: BUDGET a8c4b6bd, FRONT bff1bcc8, MIR e63b9c25, PARTS 6b26c0a0; combined qualification not run |
 | Shared ownership and schemas | One worker/flight/recorder/query owner; union registrations/decisions; reconcile final identity/coordinate/native payload/work seams | open on combined tree |
 | Domain publication and capacity | Current serial/jobs1/2/8 source-error, cycle, first-crossing, dropped suffix, failure/cancellation and cleanup equivalence through actual phase owners | BUDGET foundation qualified; dependency on FRONT5/MIR5/PARTS adapters |
 | Jobs parity matrix | bsum, 50k and corpus, jobs1/2/8 × fresh/incremental; exact objects/executables/BKI/diagnostics/work/capacity | open after complete members |

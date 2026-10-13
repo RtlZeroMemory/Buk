@@ -2375,7 +2375,7 @@ name = "{sdkName}"
 
         let product: LibraryCompilationMemo.LibraryProduct =
             { Bundle = [| 1uy; 2uy |]
-              Object = [| 3uy |] }
+              Objects = NativeSupport.syntheticObjects [| 3uy |] }
 
         let mutable compilations = 0
         let mutable computations = 0
@@ -2400,9 +2400,13 @@ name = "{sdkName}"
         let assertProduct (artifact: LibraryCompilationMemo.LibraryArtifact) =
             let bundlePath = Path.Combine(root, "observed.bki")
             let objectPath = Path.Combine(root, "observed.obj")
-            LibraryCompilationMemo.materialize artifact bundlePath objectPath
+            let objectPaths = LibraryCompilationMemo.materialize artifact bundlePath objectPath
+            let objects = NativeObjects.entries product.Objects
             Assert.Equal<byte array>(product.Bundle, File.ReadAllBytes bundlePath)
-            Assert.Equal<byte array>(product.Object, File.ReadAllBytes objectPath)
+            Assert.Equal(objects.Length, objectPaths.Length)
+
+            for object, path in List.zip objects objectPaths do
+                Assert.Equal<byte array>(object.Image.ToArray(), File.ReadAllBytes path)
 
         let obtain (work: CompilationHost.CompilationWork) compile =
             work.Queries.Evaluate(

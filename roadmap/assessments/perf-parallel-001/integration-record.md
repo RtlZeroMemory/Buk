@@ -230,3 +230,49 @@ final frozen-record recheck is versioned in the same manifest.
 This completes the preparation owner. Later member merges still require exact
 coordinator MERGE messages; combined goldens, jobs/fresh/incremental proof,
 T5.6 documentation, pre-check, final reviews, S3 and GT5 remain open.
+
+## Human-requested WIP consolidation (13 October 2026)
+
+The human stopped sprint implementation and requested consolidation for a
+MUSE SPARK coordinator handoff. The coordinator verified these exact clean,
+pushed member heads and authorized the following `--no-ff` merges in dependency
+order. This authorization permits **unreviewed WIP consolidation only**; it is
+not member clearance, combined qualification, PR readiness or publication.
+
+| Member | Exact member head | Merge commit | Exact parents |
+| --- | --- | --- | --- |
+| BUDGET | `d97f69499df5a092c0c802476a4e503d4fd41af8` | `a8c4b6bd0f622bc047249c8fa01b0216b7fedaf8` | `85b554948bf13cce51adee8b3ef716d2ff8f10d7`, `d97f69499df5a092c0c802476a4e503d4fd41af8` |
+| FRONT5 | `a6dad71d73d13940e4f3bae73871b54a9d0d22b6` | `bff1bcc828523d6a5fdac8cf5ece46db5d5561a7` | `a8c4b6bd0f622bc047249c8fa01b0216b7fedaf8`, `a6dad71d73d13940e4f3bae73871b54a9d0d22b6` |
+| MIR5 | `764328f2dee03113bd6f59fbe328794899169777` | `e63b9c254ad042ff00be9491d801c3c09f8b60c1` | `bff1bcc828523d6a5fdac8cf5ece46db5d5561a7`, `764328f2dee03113bd6f59fbe328794899169777` |
+| PARTS | `a7cb3e0709dd1035ef54aee9f43b6d22fcae3da2` | `6b26c0a065a6e84fe900a643ebb6e31c7966c0ed` | `e63b9c254ad042ff00be9491d801c3c09f8b60c1`, `a7cb3e0709dd1035ef54aee9f43b6d22fcae3da2` |
+
+BUDGET had no conflicts. FRONT's three conflicts combined request Workers with
+authority inputs in PackageCompilation/SourceFreeCompilation and retained both
+ImportFacts test additions. MIR's eleven conflicted paths retained the shared
+materialized-member catalog and alternative declaration observations, FRONT's
+lowering/current preparations, both sets of metadata tests, the exact CopyBounds
+transport caller and INT's independent parity classes. Registrations and decision
+evidence were combined; MIR's additional mir-work capacity row was retained.
+PARTS' four conflicts retained its held native scope/object-set/refusal envelope,
+FRONT's Layers fields/authority inputs, BUDGET's worker wait and all owner records.
+The **R75 unconditional native refusal guard remains intact**.
+
+Only the minimal conflict-resolution build was authorized. Its first attempt
+compiled production projects but failed test compilation with fourteen cascading
+errors from old single-object fixture fields, a missing authority tuple and a
+duplicate metadata test type. Mechanical migrations preserve every test case and
+assertion: the existing synthetic object-set helper, exact ordered materialized
+object-byte comparisons, explicit authority inputs, the ordered backend object
+set and the distinct MIR metadata test class name. The repeat Release build
+completed with **zero warnings/errors** (96.6 seconds). Logs are
+`.buk/consolidation/build-01.log` and `build-02.log`; the failed attempt remains.
+Compilation is not runtime, work/capacity, cleanup or native authority proof.
+
+No combined tests, check, grants, numeric policy, full suite, review, S3, GT5,
+golden recapture or publication ran. Prior evidence stays tied to its original
+source/tree, including INT's `85b55494` composition checkpoint and the members'
+individual reports. Primary T5.2/T5.3/T5.5, R125 heap repair, final native consumer
+qualification, combined parity/goldens and final documentation/gates remain open.
+Member branches and histories are preserved. The final clean pushed identity,
+build/source provenance and unresolved work are recorded in
+`.buk/rotation/muse-spark-integration-handoff.md`; INT stops after that handoff.

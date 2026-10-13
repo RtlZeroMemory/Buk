@@ -346,6 +346,7 @@ type ImportFactsTests() =
                     token
                     queries
                     target
+                    (None, None, None)
                     ([ [ ProjectionFixture.map; ProjectionFixture.cell ], ImportFactsFixture.consumer admitted ],
                      ImportedNameSelection.empty)
 
@@ -368,6 +369,7 @@ type ImportFactsTests() =
                 Assert.Equal<_ list>(expected.Compilation.Contracts, actual.Compilation.Contracts)
                 Assert.Equal(1L, ImportFactsFixture.indexHits queries)
                 Assert.Equal(0L, ImportFactsFixture.indexMisses queries)))
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``whole import layers share prepared declarations after current loads and isolate each binding``() =
         ProjectionFixture.withBundle (fun _ path ->

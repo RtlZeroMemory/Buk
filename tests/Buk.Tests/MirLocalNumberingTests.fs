@@ -1067,7 +1067,7 @@ type MirFunctionKeyTransportTests() =
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -1235,7 +1235,7 @@ type MirFunctionKeyTransportTests() =
 
 // Raw metadata transport carries every embedded identity without granting HIR or Copy admission.
 [<Trait("Slice", "hir"); Trait("Category", "MirIdentity")>]
-type HirIdentityMetadataTests() =
+type MirIdentityMetadataTests() =
     static let t = TypeId.create
     static let f = FieldId.create
     static let c = CaseId.create
