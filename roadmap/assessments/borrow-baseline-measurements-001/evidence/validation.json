@@ -49,7 +49,22 @@
     }
   ],
   "check": {
-    "state": "pending"
+    "state": "pending owning SCC-counter refactor retry",
+    "attempts": [
+      {
+        "sourceCommit": "48d197b637c7f8239b9759073b20f7e0c0272761",
+        "sourceTree": "93d435702c97a26053f699dc6d3bf5af5d52309d",
+        "log": "history/l10-r3-check-failed.log",
+        "trx": "history/check-l10-r3.trx",
+        "exitCode": 1,
+        "total": 33,
+        "passed": 32,
+        "failed": 1,
+        "notExecuted": 0,
+        "cause": "FactProducerGateTests: nested solve grew to 62 lines above 60-line limit; unchanged contract gate",
+        "resolution": "Extract sole counted componentPass invocation to inferPass, preserving order/charges/updates; solve is 54 lines"
+      }
+    ]
   },
   "limits": [
     "No combined 53/53 repaired-tuple claim",

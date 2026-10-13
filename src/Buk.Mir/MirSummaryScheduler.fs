@@ -1786,6 +1786,17 @@ module internal MirSummaryScheduler =
                 if changed then
                     conformances <- derived
 
+        let inferPass latest reads inferred =
+            inferencePasses <- inferencePasses + 1L
+            let functions = functionsNow ()
+            let slots = slotsNow ()
+
+            let updates, evaluations =
+                componentPass checkWork program slots functions conformances originals latest reads inferred
+
+            inferenceEvaluations <- inferenceEvaluations + evaluations
+            updates
+
         // One component's inference (P3, P3b ceiling): bottom, passes to the fixed point or the
         // budget, then the members' states. Returns every read its passes made.
         let solve (inferred: FunctionId list) budget =
@@ -1809,16 +1820,8 @@ module internal MirSummaryScheduler =
             while changed && passes <= budget do
                 changed <- false
                 passes <- passes + 1
-                inferencePasses <- inferencePasses + 1L
-                let functions = functionsNow ()
-                let slots = slotsNow ()
 
-                let updates, evaluations =
-                    componentPass checkWork program slots functions conformances originals latest reads inferred
-
-                inferenceEvaluations <- inferenceEvaluations + evaluations
-
-                for id, relations in updates do
+                for id, relations in inferPass latest reads inferred do
                     let function' = Map.find id current
 
                     if relations <> function'.Relations then
