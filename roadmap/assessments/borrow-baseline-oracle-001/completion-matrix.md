@@ -1,18 +1,20 @@
 # Runtime oracle completion matrix
 
-Every disposition is provisional. IMPLEMENTED means code/test construction, not passing evidence.
+Every disposition is provisional. IMPLEMENTED alone means construction; executed
+evidence is named explicitly. The retained [L2-001 index](evidence/L2-001/index.json)
+binds its original source/image tuple and 50 attempted /44 passed /6 failed rows.
 
 | ID | Obligation | Disposition | Evidence / open acceptance |
 | --- | --- | --- | --- |
-| O01 | H08 exact source / distinct control image | IMPLEMENTED | Control seam and paired 42/221 test; execution pending. |
-| O02 | raw free/read paired control | IMPLEMENTED | Native fixture uses HeapAlloc/HeapFree disabled and real emitted owner enabled; actual pin pending. |
-| O03 | c1 escaped-claim payload read | IMPLEMENTED | Tracked c1-read fixture and paired poison-dependent test; execution pending. |
+| O01 | H08 exact source / distinct control image | IMPLEMENTED | L2-001 ordinary SEM202 sibling passed; distinct control image and paired42/221 execution pending. |
+| O02 | raw free/read paired control | IMPLEMENTED | L2-001 actual HeapAlloc/HeapFree42 versus emitted owner221 passed with retained native source/objects/outputs. |
+| O03 | c1 escaped-claim payload read | QUESTION | L2-001 failed PRJ002 at authored manifest kind, before source/native reach. Existing owner admits object-file; fixture repair awaiting bounded replay. |
 | O04 | valid sizes 0/1/alignment/multiple blocks | IMPLEMENTED | Native size matrix and reuse test; execution pending. |
 | O05 | allocation/resize failure preservation | IMPLEMENTED | Actual max-size allocation/resize refusal boundaries; original-live test; execution pending. |
 | O06 | unobserved/self-compared/elided reads | IMPLEMENTED | Volatile unobserved/self-compared reads and native -O2 unused read; execution pending. |
 | O07 | interior and adjacent stale writes | IMPLEMENTED | Entire retired payload and front/end guards affect exit125; execution pending. |
 | O08 | no reuse through intervening allocations | IMPLEMENTED | 100 intervening physical allocations; execution pending. |
-| O09 | duplicate/unknown/provider/context injections | IMPLEMENTED | Native duplicate/unknown tests plus actual local capability raw-pointer/FFI corruption producer experiment; REPAIR test evidence, source/native reach unresolved pending execution. |
+| O09 | duplicate/unknown/provider/context injections | QUESTION | L2-001 duplicate/unknown retirement passed. Four capability producer experiments failed manifest PRJ002 before reach; REPAIR of test evidence, unresolved until corrected object-file replay. |
 | O10 | growth move/prefix/read/write old | IMPLEMENTED | Native move/prefix/stale-write matrix and multiple-growth Scratch source; execution pending. |
 | O11 | same/shrink/null/zero resize | IMPLEMENTED | Every nonnull resize moves; null path uses existing System allocate branch; execution pending. |
 | O12 | fall-through/nested lexical Scratch | IMPLEMENTED | StorageDead hooks and existing ScratchStorageTests; execution pending. |
@@ -21,13 +23,13 @@ Every disposition is provisional. IMPLEMENTED means code/test construction, not 
 | O15 | typed fail/catch/unarmed initializer | IMPLEMENTED | Null-initialized contexts and after-payload terminal hooks; execution pending. |
 | O16 | controlled panic/capacity conversion | IMPLEMENTED | Both panic producers end local Scratch; execution pending. |
 | O17 | trap/kill/timeout/fatal limits | IMPLEMENTED | Paired actual Scratch trap retains fatal path; kill/timeout/fatal exhaustion have no sweep guarantee; execution pending. |
-| O18 | mandatory same-owner reservation/end | QUESTION | Native fixture calls exact emitted helper; execution and bounded final acceptance pending, no Arena waiver. |
-| O19 | region children/siblings/reentry | IMPLEMENTED | Native actual parent/child/sibling fixture; no Arena reset/rewind API claim; execution pending. |
-| O20 | original c1 | IMPLEMENTED | Verbatim tracked slice source; paired recording pending; C33 stays contract-unsound. |
-| O21 | original c3 | IMPLEMENTED | Tracked canonical g10b loop plus slice scratch/escape reconstruction; paired recording pending. |
+| O18 | mandatory same-owner reservation/end | QUESTION | L2-001 same emitted native parent/end42, returned creator221 and stale-write125+marker passed; actual owner LLVM retained. Bounded INT acceptance remains open, no Arena waiver. |
+| O19 | region children/siblings/reentry | IMPLEMENTED | L2-001 authentic parent/child/sibling/reentry fixture passed; no Arena reset/rewind API claim. |
+| O20 | original c1 | IMPLEMENTED | L2-001 verbatim slice source recorded ordinary42 and oracle125+marker; C33 stays contract-unsound. |
+| O21 | original c3 | QUESTION | L2-001 exact canonical-loop/scratch reconstruction compiled; ordinary exited C0000005. Authored assumed42 assertion aborted oracle sibling. Exact baseline pin/both-first recording repair awaiting replay. |
 | O22 | safe claim neighbors | IMPLEMENTED | Existing g10b valid source and planned inner-region neighbor; execution pending. |
 | O23 | all corpus/matrix/source-deleted activation | IMPLEMENTED | One policy/key/anchor contract; private shared patch pending INT adoption and execution. |
-| O24 | normal/oracle/control/cache/host/prepared | IMPLEMENTED | Request/memo/executable/anchor identity implemented; PR78 refresh and route evidence pending. |
+| O24 | normal/oracle/control/cache/host/prepared | IMPLEMENTED | L2-001 normal/oracle/warm/normal, unknown refusal, actual source-deleted/prepared anchors and mixed-mode link refusal passed. Control-image, compile-host and actual PR78 refresh remain pending. |
 | O25 | logical balance/reclaim/suite budgets | QUESTION | Existing leak-before-sweep owner order, paired Shared/Weak/closure and exit125 marker collision tests; execution pending. Aggregate leak baseline remains existing-contract research; suite timing/memory waits post-performance. |
 
 | Preparation ID | Disposition | Owning evidence / remaining acceptance |
