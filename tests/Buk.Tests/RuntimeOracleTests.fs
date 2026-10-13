@@ -307,7 +307,9 @@ type RuntimeOracleTests() =
             $"\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n[native.{linkName}.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"consumer\" }}]\n[native.{linkName}.targets.\"{Helpers.target.Triple}\".inputs.consumer]\nkind = \"object-file\"\npath = \"probe.obj\"\n"
         )
 
-        Service.grantResolvedAuthority manifest [ "test" ] |> Helpers.get |> ignore
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "test" ]
+        |> Helpers.get
+        |> ignore
 
         let artifact =
             Service.buildWithOptionsFor
@@ -772,30 +774,32 @@ type RuntimeOracleTests() =
             let native =
                 "typedef unsigned long long U; struct Table { U abi; void* allocate; void* resize; void* reclaim; }; static struct Table wrong={2,0,0,0}; static struct Table missing={1,0,0,0}; void oracle_corrupt(void* value,int fault) { U* words=(U*)value; if(fault==0) words[0]=0; else if(fault==1) words[1]=0; else if(fault==2) words[0]=(U)&wrong; else words[0]=(U)&missing; }"
 
-            for mode in [ "none"; "poison-quarantine-v1" ] do
-                let artifact, objects = sourceWithNative mode "oracle_corrupt" source native
-                assertMode mode artifact
-                let raw = artifact.RawLlvmText.Value |> Helpers.get
+            let results =
+                [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                      let artifact, objects = sourceWithNative mode "oracle_corrupt" source native
+                      assertMode mode artifact
+                      let raw = artifact.RawLlvmText.Value |> Helpers.get
 
-                for guard in
-                    [ "allocator_provider_present"
-                      "allocator_context_valid"
-                      "allocator_abi_matches"
-                      "allocator_operation_present" ] do
-                    Assert.Contains(guard, raw)
+                      for guard in
+                          [ "allocator_provider_present"
+                            "allocator_context_valid"
+                            "allocator_abi_matches"
+                            "allocator_operation_present" ] do
+                          Assert.Contains(guard, raw)
 
-                Assert.Equal(
-                    103,
-                    observe
-                        (Path.GetDirectoryName artifact.ObjectPath)
-                        ("O09-capability-" + string fault)
-                        mode
-                        "source"
-                        (source + native)
-                        artifact.CodegenIdentity
-                        objects
-                        artifact.ExecutablePath
-                )
+                      yield
+                          observe
+                              (Path.GetDirectoryName artifact.ObjectPath)
+                              ("O09-capability-" + string fault)
+                              mode
+                              "source"
+                              (source + native)
+                              artifact.CodegenIdentity
+                              objects
+                              artifact.ExecutablePath ]
+
+            for result in results do
+                Assert.Equal(103, result)
 
     [<Fact>]
     member _.``logical outstanding trap remains before oracle sweep``() =

@@ -1,0 +1,28 @@
+{
+  "cArguments": [
+    "--target=x86_64-pc-windows-msvc",
+    "-c",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O09-hostile-reclaim-poison-quarantine-v1-346535f792fc4b3090967b1a98b47e19\\probe.c",
+    "-o",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O09-hostile-reclaim-poison-quarantine-v1-346535f792fc4b3090967b1a98b47e19\\probe.obj"
+  ],
+  "cCompiler": "C:\\\\Program Files\\\\LLVM\\\\bin\\clang.exe",
+  "linkArguments": [
+    "/nologo",
+    "/Brepro",
+    "/nodefaultlib",
+    "/machine:x64",
+    "/subsystem:console",
+    "/entry:mainCRTStartup",
+    "/out:C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O09-hostile-reclaim-poison-quarantine-v1-346535f792fc4b3090967b1a98b47e19\\probe.exe",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O09-hostile-reclaim-poison-quarantine-v1-346535f792fc4b3090967b1a98b47e19\\buk.obj",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O09-hostile-reclaim-poison-quarantine-v1-346535f792fc4b3090967b1a98b47e19\\probe.obj",
+    "C:\\Program Files\\LLVM\\lib\\clang\\21\\lib\\windows\\clang_rt.builtins-x86_64.lib",
+    "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libcmt.lib",
+    "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libvcruntime.lib",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\shell32.lib",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib"
+  ],
+  "linker": "C:\\Program Files\\LLVM\\bin\\lld-link.exe"
+}

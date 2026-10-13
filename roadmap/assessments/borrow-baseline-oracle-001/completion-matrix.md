@@ -8,14 +8,14 @@ binds its original source/image tuple and 50 attempted /44 passed /6 failed rows
 | --- | --- | --- | --- |
 | O01 | H08 exact source / distinct control image | IMPLEMENTED | L2-001 ordinary SEM202 sibling passed; distinct control image and paired42/221 execution pending. |
 | O02 | raw free/read paired control | IMPLEMENTED | L2-001 actual HeapAlloc/HeapFree42 versus emitted owner221 passed with retained native source/objects/outputs. |
-| O03 | c1 escaped-claim payload read | QUESTION | L2-001 failed PRJ002 at authored manifest kind, before source/native reach. Existing owner admits object-file; fixture repair awaiting bounded replay. |
+| O03 | c1 escaped-claim payload read | QUESTION | L2-001 failed PRJ002 at authored manifest kind; L5-001 corrected kind then failed PRJ032 after helper omitted Kernel from refreshed full-graph grants. Both before source/native reach; owning fixture grant repair awaits five-row replay. |
 | O04 | valid sizes 0/1/alignment/multiple blocks | IMPLEMENTED | L2-001 native size matrix four rows and intervening-allocation row passed; authentic paired objects/outputs retained. |
 | O05 | allocation/resize failure preservation | IMPLEMENTED | L2-001 max-size allocation and resize refusal passed; original live value42 preserved in both modes. |
 | O06 | unobserved/self-compared/elided reads | IMPLEMENTED | L2-001 volatile unobserved/self-compared reads and native -O2 unused read returned42 without marker; non-detection only. |
-| O07 | interior and adjacent stale writes | IMPLEMENTED | L2-001 three payload/guard rows passed with authentic exit125/marker observations; L5 tightens test assertions to require both. |
+| O07 | interior and adjacent stale writes | IMPLEMENTED | L2-001 observations retained; L5-001 three payload/guard rows passed with tightened exact marker plus exit125 assertions and authentic native pins. |
 | O08 | no reuse through intervening allocations | IMPLEMENTED | L2-001 100 intervening physical allocations passed with authentic object/output pins. |
-| O09 | duplicate/unknown/provider/context injections | QUESTION | L2-001 duplicate/unknown retirement passed. Four capability producer experiments failed manifest PRJ002 before reach; REPAIR of test evidence, unresolved until corrected object-file replay. |
-| O10 | growth move/prefix/read/write old | IMPLEMENTED | L2-001 native move/prefix matrix and multiple-growth Scratch rows passed; L5 tightens old-write marker assertion. |
+| O09 | duplicate/unknown/provider/context injections | QUESTION | L5-001 duplicate/unknown rows passed exact marker/exit assertions. Four capability experiments moved from L2 PRJ002 to L5 PRJ032 before reach; REPAIR of test evidence, full-graph grant repair awaits five-row replay. |
+| O10 | growth move/prefix/read/write old | IMPLEMENTED | L2-001 native move/prefix matrix and multiple-growth Scratch rows passed; L5-001 old-write row passed exact marker/exit assertion with authentic native pins. |
 | O11 | same/shrink/null/zero resize | IMPLEMENTED | L2-001 four nonnull moving-resize sizes passed; null path uses existing System allocate branch and still needs an explicit null-resize case. |
 | O12 | fall-through/nested lexical Scratch | IMPLEMENTED | L2-001 corresponding Scratch exit rows passed in both modes; TRX/source-image tuple retained, per-program native pins for those Helpers.run rows are absent. |
 | O13 | break/continue/reentry/capacity/alignment | IMPLEMENTED | L2-001 corresponding exit/bounds/alignment rows passed in both modes; alignment/bounds native observations retained, exit-row per-program pins remain limited as O12. |
@@ -23,10 +23,10 @@ binds its original source/image tuple and 50 attempted /44 passed /6 failed rows
 | O15 | typed fail/catch/unarmed initializer | IMPLEMENTED | L2-001 corresponding exit rows passed; TRX/source-image tuple retained with O12's pin limit. |
 | O16 | controlled panic/capacity conversion | IMPLEMENTED | L2-001 corresponding controlled Panic rows passed; TRX/source-image tuple retained with O12's pin limit. |
 | O17 | trap/kill/timeout/fatal limits | IMPLEMENTED | L2-001 paired actual Scratch trap103 passed with authentic native pins; kill/timeout/fatal exhaustion have no sweep guarantee and are not executions claimed here. |
-| O18 | mandatory same-owner reservation/end | QUESTION | L2-001 same emitted native parent/end42, returned creator221 and stale-write125+marker passed; actual owner LLVM retained. Bounded INT acceptance remains open, no Arena waiver. |
+| O18 | mandatory same-owner reservation/end | QUESTION | L2-001 emitted owner LLVM retained. L5-001 same-owner parent/end42, returned creator221 and tightened stale-write125+marker passed with authentic pins; bounded final review acceptance remains open, no Arena waiver. |
 | O19 | region children/siblings/reentry | IMPLEMENTED | L2-001 authentic parent/child/sibling/reentry fixture passed; no Arena reset/rewind API claim. |
-| O20 | original c1 | IMPLEMENTED | L2-001 verbatim slice source recorded ordinary42 and oracle125+marker; C33 stays contract-unsound. |
-| O21 | original c3 | QUESTION | L2-001 exact canonical-loop/scratch reconstruction compiled; ordinary exited C0000005. Authored assumed42 assertion aborted oracle sibling. L5 run-and-record repair has no outcome golden; paired recording/classification awaits replay. |
+| O20 | original c1 | IMPLEMENTED | L2-001 source/outcomes retained; L5-001 records paired ordinary42/non-detection and oracle125+marker with explicit classifications and ordered object pins. C33 stays contract-unsound. |
+| O21 | original c3 | IMPLEMENTED | L2-001 aborted oracle sibling is retained; L5-001 same exact reconstruction records ordinary C0000005 and oracle125+marker with classifications and ordered object pins. No assumed outcome golden or C33 safety claim. |
 | O22 | safe claim neighbors | IMPLEMENTED | L2-001 stable-backed c1-safe row passed in both modes; original g10b corpus evidence is separate, no executed inner-region neighbor claim. |
 | O23 | all corpus/matrix/source-deleted activation | IMPLEMENTED | One policy/key/anchor contract; private shared patch pending INT adoption and execution. |
 | O24 | normal/oracle/control/cache/host/prepared | IMPLEMENTED | L2-001 normal/oracle/warm/normal, unknown refusal, actual source-deleted/prepared anchors and mixed-mode link refusal passed. Control-image, compile-host and actual PR78 refresh remain pending. |
