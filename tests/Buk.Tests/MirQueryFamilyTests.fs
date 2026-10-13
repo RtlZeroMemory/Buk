@@ -960,6 +960,90 @@ entry = \"src/main.buk\"
                 Assert.Equal<Map<string, int64>>(expectedWork, work)
                 Assert.Equal(0L, precomputed)
 
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``production verification dispatches speculatively and stays exact at every job width``() =
+        // T5.3 (PAR.2): each function's verification runs against private catalog forks,
+        // a fresh recorded crossing state and a private constant budget; the caller
+        // validates the R78 receipt and crossing roots in canonical order inside the
+        // function's product or discards the outcome and verifies serially. A body mixing
+        // generic instances, borrowed views and plain functions must admit identically:
+        // body, work, functions verified and transience are the serial ones at jobs 1/2/8,
+        // with at least one speculative outcome consumed at width.
+        let source =
+            "module Main; func Keep[T](take value: T): T { let kept = value; return kept; } func Leaf(text: StringView): StringView { return text; } func LeafAgain(text: StringView): StringView { return Leaf(text); } func Plain(value: i32): i32 { return value * 2; } func PlainAgain(value: i32): i32 { return Plain(value) + 1; } export func Main(): i32 { let text = LeafAgain(\"abc\"); _ = text; return Keep(41) + PlainAgain(0) + Keep(1); }"
+
+        let counts = [ "functions-verified"; "functions-verified-transient" ]
+
+        let run jobs =
+            let body, work, count =
+                MirFamilyRun.readyWithJobs jobs (QueryExecutor()) Production MirPhaseChain.ready source
+
+            Pipeline.value (Helpers.get body), work, counts |> List.map count, count "functions-verified-speculative"
+
+        let expectedBody, expectedWork, expectedCounts, expectedSpeculative = run 1
+        Assert.Equal(0L, expectedSpeculative)
+        Assert.True(expectedBody.Functions.Length >= 5)
+
+        for jobs in [ 2; 8 ] do
+            let body, work, actualCounts, speculative = run jobs
+            Assert.Equal<UncheckedMir>(expectedBody, body)
+            Assert.Equal<Map<string, int64>>(expectedWork, work)
+            Assert.Equal<int64 list>(expectedCounts, actualCounts)
+            Assert.True(speculative >= 1L, $"no speculative verification was consumed at jobs {jobs}")
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a verification rejection is the canonical one at every job width``() =
+        // T5.3 (PAR.2/PAR.7): a rejected body under dispatched verification reports the
+        // serial first problem (DS1) for every job count, with the serial charged work:
+        // speculative outcomes of the passing functions merge canonically and the
+        // failing function's problem is its own.
+        let source =
+            "module Main; type Work = func(): i32; func Plain(value: i32): i32 { return value * 2; } func Mk(x: i32): (Work, i32) { return ([copy x] || x + 0, 1); } func PlainAgain(value: i32): i32 { return Plain(value) + 1; } export func Main(): i32 { let (f, k) = Mk(42); _ = PlainAgain(k); return f(); }"
+
+        let run jobs =
+            let body, work, _ =
+                MirFamilyRun.readyWithJobs jobs (QueryExecutor()) Production MirPhaseChain.ready source
+
+            body, work
+
+        let expected, expectedWork = run 1
+        Assert.True(Result.isError expected)
+
+        for jobs in [ 2; 8 ] do
+            let body, work = run jobs
+
+            match expected, body with
+            | Error expectedProblem, Error problem -> Assert.Equal(expectedProblem, problem)
+            | _ -> Assert.Fail $"jobs {jobs} disagrees on rejection"
+
+            Assert.Equal<Map<string, int64>>(expectedWork, work)
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``an edited body reuses retained verification products identically under dispatch``() =
+        // T5.3 (PAR.2): on a retained executor the second request's Verified products hit
+        // and the speculative outcomes are ignored; an edit to one function re-verifies
+        // under dispatch and the edited-reused result, work and transience equal a fresh
+        // serial compile of the edited source.
+        let source =
+            "module Main; func Leaf(text: StringView): StringView { return text; } func LeafAgain(text: StringView): StringView { return Leaf(text); } func Plain(value: i32): i32 { return value * 2; } func PlainAgain(value: i32): i32 { return Plain(value) + 1; } export func Main(): i32 { let text = LeafAgain(\"abc\"); _ = text; return PlainAgain(20); }"
+
+        let edited = source.Replace("value * 2", "value * 3")
+        let counts = [ "functions-verified"; "functions-verified-transient" ]
+        let retained = QueryExecutor(retained = true)
+
+        MirFamilyRun.readyWithJobs 8 retained Production MirPhaseChain.ready source
+        |> ignore
+
+        let reusedBody, reusedWork, reusedCount =
+            MirFamilyRun.readyWithJobs 8 retained Production MirPhaseChain.ready edited
+
+        let freshBody, freshWork, freshCount =
+            MirFamilyRun.readyWithJobs 1 (QueryExecutor()) Production MirPhaseChain.ready edited
+
+        Assert.Equal<UncheckedMir>(Pipeline.value (Helpers.get freshBody), Pipeline.value (Helpers.get reusedBody))
+
+        Assert.Equal<Map<string, int64>>(freshWork, reusedWork)
+        Assert.Equal<int64 list>(counts |> List.map freshCount, counts |> List.map reusedCount)
 
     [<Fact; Trait("Category", "MirFamily")>]
     member _.``a request executor keys no family product and matches the retained route``() =
