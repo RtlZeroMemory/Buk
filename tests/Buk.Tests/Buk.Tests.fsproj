@@ -159,6 +159,7 @@
     <Compile Include="ToolchainFileLeaseTests.fs" />
     <Compile Include="PrimitiveParityTests.fs" />
     <Compile Include="DenseParityTests.fs" />
+    <Compile Include="BorrowBaselineProductionTests.fs" />
     <Compile Include="ContractScheduleTests.fs" />
     <Compile Include="PathologyParityTests.fs" />
     <Compile Include="FactPlanTests.fs" />

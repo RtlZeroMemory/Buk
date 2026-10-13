@@ -1,0 +1,1059 @@
+{
+  "phase": "provisional",
+  "commit": "c019911a14750484416b92df562d95cf7e0e9693",
+  "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+  "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+  "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+  "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+  "verificationPolicy": "Production",
+  "route": "raw-contract",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+  "exitCode": 0,
+  "beforeAfterIdentical": true,
+  "total": 146,
+  "passed": 146,
+  "failed": 0,
+  "skipped": 0,
+  "factsPolicy": "Exact passing assertions; nested phase dump truncated and does not qualify reachability.",
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-before.json",
+      "sha256": "c0d28e61a951a4acbab653079e57dc49afc644fb7ac10c15e3c3f55bdbe59c16",
+      "bytes": 10357
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-after.json",
+      "sha256": "df4193f866522aeae0118e1c339942f80a1b59c16ace904fd5f8ad3fe581f7b5",
+      "bytes": 10358
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus.trx",
+      "sha256": "c2ddd046de7a5f1b651193e70293f1fa47aedbc150c1099b670193da233bddfa",
+      "bytes": 225975
+    }
+  ],
+  "results": [
+    {
+      "name": "Buk.Tests.BorrowRelationTests.NLL ends a shared loan at its last use across a loop",
+      "outcome": "Passed",
+      "duration": "00:00:00.0004064",
+      "startTime": "2026-10-13T17:10:37.8284704+04:00",
+      "endTime": "2026-10-13T17:10:37.8284932+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Span partitions preserve incoming descriptor origin at Change writeback(operation: \"Prefix\", shape: \"local-empty\", escapes: True)",
+      "outcome": "Passed",
+      "duration": "00:00:02.2051500",
+      "startTime": "2026-10-13T17:10:28.4184380+04:00",
+      "endTime": "2026-10-13T17:10:30.5121942+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Span partitions preserve incoming descriptor origin at Change writeback(operation: \"Suffix\", shape: \"foreign-snapshot\", escapes: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0120974",
+      "startTime": "2026-10-13T17:10:30.5973973+04:00",
+      "endTime": "2026-10-13T17:10:30.6076858+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.relation presentations reject invalid authority unknown names and composition(source: \"module Main; interface Bad { func Read(self): i32 \"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0003004",
+      "startTime": "2026-10-13T17:10:33.4816877+04:00",
+      "endTime": "2026-10-13T17:10:33.4817199+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Span partitions preserve incoming descriptor origin at Change writeback(operation: \"Prefix\", shape: \"mixed-branch\", escapes: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0117843",
+      "startTime": "2026-10-13T17:10:30.6098296+04:00",
+      "endTime": "2026-10-13T17:10:30.6195550+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.callable identity completion merges recursive readings and every structural parent(reverse: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0021457",
+      "startTime": "2026-10-13T17:10:37.7852994+04:00",
+      "endTime": "2026-10-13T17:10:37.7863005+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.claim operations keep allocation sources through immediate and stored producers(upgrade: True, stored: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0043377",
+      "startTime": "2026-10-13T17:10:32.2117412+04:00",
+      "endTime": "2026-10-13T17:10:32.2148114+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.changed owner result wrappers preserve only destination backing<String, String, String>(declaration: \"@move_only struct Holder { Value: List[i32]; } fun\"···, resultType: \"Holder\", returned: \"Wrap(take values)\", path: \"Value\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0054463",
+      "startTime": "2026-10-13T17:10:31.3062317+04:00",
+      "endTime": "2026-10-13T17:10:31.3104886+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.admitted pipeline agrees with full raw codegen admission and crossing roots query the crossing owner(source: \"module Main; func Peek(items: [u8; 2]): Span[u8] {\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.2861150",
+      "startTime": "2026-10-13T17:10:31.5341308+04:00",
+      "endTime": "2026-10-13T17:10:31.8191071+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.a Weak scalar claim carries backing without entering StorageReclaim types",
+      "outcome": "Passed",
+      "duration": "00:00:00.0183053",
+      "startTime": "2026-10-13T17:10:38.2429977+04:00",
+      "endTime": "2026-10-13T17:10:38.2605527+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.shared boundary-loan catalogs verify every function as freshly built catalogs do",
+      "outcome": "Passed",
+      "duration": "00:00:00.0548239",
+      "startTime": "2026-10-13T17:10:37.8319194+04:00",
+      "endTime": "2026-10-13T17:10:37.8860305+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c20-whole-local\")",
+      "outcome": "Passed",
+      "duration": "00:00:01.2604975",
+      "startTime": "2026-10-13T17:10:41.3088490+04:00",
+      "endTime": "2026-10-13T17:10:42.5681488+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.malformed relation identities fail closed",
+      "outcome": "Passed",
+      "duration": "00:00:00.0007656",
+      "startTime": "2026-10-13T17:10:37.4713558+04:00",
+      "endTime": "2026-10-13T17:10:37.4713779+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.mutually exclusive branch loans remain exclusive at their join",
+      "outcome": "Passed",
+      "duration": "00:00:00.0021763",
+      "startTime": "2026-10-13T17:10:31.4997621+04:00",
+      "endTime": "2026-10-13T17:10:31.4998116+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.disjoint refinement matches the finite region oracle",
+      "outcome": "Passed",
+      "duration": "00:00:00.1433239",
+      "startTime": "2026-10-13T17:10:38.0946012+04:00",
+      "endTime": "2026-10-13T17:10:38.2365263+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.changed local flow cycles and unknown sources stay unresolved(cycle: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0028212",
+      "startTime": "2026-10-13T17:10:31.1595783+04:00",
+      "endTime": "2026-10-13T17:10:31.1605065+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Span partitions preserve incoming descriptor origin at Change writeback(operation: \"Suffix\", shape: \"self\", escapes: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0336945",
+      "startTime": "2026-10-13T17:10:30.6323047+04:00",
+      "endTime": "2026-10-13T17:10:30.6641026+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.shared graph preserves ordered edges synthetic exits store counts and lazy lifetime",
+      "outcome": "Passed",
+      "duration": "00:00:00.0190550",
+      "startTime": "2026-10-13T17:10:38.2828335+04:00",
+      "endTime": "2026-10-13T17:10:38.3007396+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.borrowed paths walk each type once and keep recursive cuts per path",
+      "outcome": "Passed",
+      "duration": "00:00:00.0013839",
+      "startTime": "2026-10-13T17:10:31.5158753+04:00",
+      "endTime": "2026-10-13T17:10:31.5161271+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
+      "outcome": "Passed",
+      "duration": "00:00:00.4721748",
+      "startTime": "2026-10-13T17:10:32.7459810+04:00",
+      "endTime": "2026-10-13T17:10:33.2148372+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.bodyless path observations never cache ancestor cycle cutoffs",
+      "outcome": "Passed",
+      "duration": "00:00:00.0011738",
+      "startTime": "2026-10-13T17:10:31.0541093+04:00",
+      "endTime": "2026-10-13T17:10:31.0541534+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.S03 suffix MIR rejects forged checked identities and unchecked evaluation(mutation: \"result\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0450703",
+      "startTime": "2026-10-13T17:10:37.4068675+04:00",
+      "endTime": "2026-10-13T17:10:37.4511113+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.a Take input is a transfer source read only as backing",
+      "outcome": "Passed",
+      "duration": "00:00:00.0047996",
+      "startTime": "2026-10-13T17:10:33.4756326+04:00",
+      "endTime": "2026-10-13T17:10:33.4791839+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.released Shared claim cannot authorize a live view across suspension",
+      "outcome": "Passed",
+      "duration": "00:00:00.0209527",
+      "startTime": "2026-10-13T17:10:38.2616362+04:00",
+      "endTime": "2026-10-13T17:10:38.2816421+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.same context same native thread suspension preserves local affinity",
+      "outcome": "Passed",
+      "duration": "00:00:00.0028296",
+      "startTime": "2026-10-13T17:10:32.5420601+04:00",
+      "endTime": "2026-10-13T17:10:32.5431188+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Writer failure payload cannot retain call only offered bytes(shape: \"Prefix\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0807752",
+      "startTime": "2026-10-13T17:10:32.4611078+04:00",
+      "endTime": "2026-10-13T17:10:32.5402477+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Shared Get view crosses suspension while its strong claim remains live",
+      "outcome": "Passed",
+      "duration": "00:00:00.0403914",
+      "startTime": "2026-10-13T17:10:33.2164865+04:00",
+      "endTime": "2026-10-13T17:10:33.2553258+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.transferred Shared backing releases preserve exact claim identity(scenario: \"branch\", accepted: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0001340",
+      "startTime": "2026-10-13T17:10:30.7207685+04:00",
+      "endTime": "2026-10-13T17:10:30.7208172+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.two-phase Change permits reads before activation and rejects them after",
+      "outcome": "Passed",
+      "duration": "00:00:00.0005184",
+      "startTime": "2026-10-13T17:10:37.8872417+04:00",
+      "endTime": "2026-10-13T17:10:37.8872702+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.changed local flow cycles and unknown sources stay unresolved(cycle: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0053856",
+      "startTime": "2026-10-13T17:10:31.1545350+04:00",
+      "endTime": "2026-10-13T17:10:31.1576355+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Span partitions preserve incoming descriptor origin at Change writeback(operation: \"Suffix\", shape: \"self-alias\", escapes: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0123784",
+      "startTime": "2026-10-13T17:10:30.6830543+04:00",
+      "endTime": "2026-10-13T17:10:30.6873663+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.shared affine resolutions match the base walk on random load graphs",
+      "outcome": "Passed",
+      "duration": "00:00:00.1274994",
+      "startTime": "2026-10-13T17:10:31.3629735+04:00",
+      "endTime": "2026-10-13T17:10:31.4887844+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.transferred Shared backing releases preserve exact claim identity(scenario: \"unrelated\", accepted: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0001692",
+      "startTime": "2026-10-13T17:10:30.7260281+04:00",
+      "endTime": "2026-10-13T17:10:30.7260804+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c05-overlap-control\")",
+      "outcome": "Passed",
+      "duration": "00:00:01.2995386",
+      "startTime": "2026-10-13T17:10:40.0093880+04:00",
+      "endTime": "2026-10-13T17:10:41.3076148+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.claim backing selects one owner field without its sibling(retained: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0038572",
+      "startTime": "2026-10-13T17:10:31.5303318+04:00",
+      "endTime": "2026-10-13T17:10:31.5328684+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.claim backing separates allocation from held payload authority(retained: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0056507",
+      "startTime": "2026-10-13T17:10:31.5103450+04:00",
+      "endTime": "2026-10-13T17:10:31.5146786+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.bodyless walks resolve each type once per walk and start fresh per walk",
+      "outcome": "Passed",
+      "duration": "00:00:00.0004646",
+      "startTime": "2026-10-13T17:10:37.4726453+04:00",
+      "endTime": "2026-10-13T17:10:37.4726708+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.a shared borrow of a writable result path is reported",
+      "outcome": "Passed",
+      "duration": "00:00:00.0011463",
+      "startTime": "2026-10-13T17:10:32.1935221+04:00",
+      "endTime": "2026-10-13T17:10:32.1935827+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.MIR operator classification keeps exclusive results and partitions distinct",
+      "outcome": "Passed",
+      "duration": "00:00:00.0024600",
+      "startTime": "2026-10-13T17:10:38.2410147+04:00",
+      "endTime": "2026-10-13T17:10:38.2421418+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.affine evaluation resolves long initializer chains without recursion per local",
+      "outcome": "Passed",
+      "duration": "00:00:03.9143024",
+      "startTime": "2026-10-13T17:10:33.4845734+04:00",
+      "endTime": "2026-10-13T17:10:37.3976458+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.reservation conflicts with active exclusive and completion is authenticated",
+      "outcome": "Passed",
+      "duration": "00:00:00.0009126",
+      "startTime": "2026-10-13T17:10:33.4746616+04:00",
+      "endTime": "2026-10-13T17:10:33.4746906+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.carried result paths include owners arrays writable siblings and unknown payloads",
+      "outcome": "Passed",
+      "duration": "00:00:00.0012353",
+      "startTime": "2026-10-13T17:10:37.4801806+04:00",
+      "endTime": "2026-10-13T17:10:37.4805104+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Shared view follows the live strong claim set",
+      "outcome": "Passed",
+      "duration": "00:00:00.0010119",
+      "startTime": "2026-10-13T17:10:37.4021629+04:00",
+      "endTime": "2026-10-13T17:10:37.4021999+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.changed owner result wrappers preserve only destination backing<String, String, String>(declaration: \"\", resultType: \"List[i32]\", returned: \"take values\", path: \"\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0313294",
+      "startTime": "2026-10-13T17:10:31.2617451+04:00",
+      "endTime": "2026-10-13T17:10:31.2918130+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.callable identity completion stores a singleton reading without changing its ID",
+      "outcome": "Passed",
+      "duration": "00:00:00.0019859",
+      "startTime": "2026-10-13T17:10:37.3993514+04:00",
+      "endTime": "2026-10-13T17:10:37.3996509+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.arena reset and rewind invalidate descendant generation backing",
+      "outcome": "Passed",
+      "duration": "00:00:00.0072819",
+      "startTime": "2026-10-13T17:10:33.4683294+04:00",
+      "endTime": "2026-10-13T17:10:33.4733568+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.unknown fixed-array read records a whole-array read fact",
+      "outcome": "Passed",
+      "duration": "00:00:00.0014463",
+      "startTime": "2026-10-13T17:10:37.4029763+04:00",
+      "endTime": "2026-10-13T17:10:37.4036818+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.pure CFG products share exact block lists with independent demands and weak retention",
+      "outcome": "Passed",
+      "duration": "00:00:00.1056356",
+      "startTime": "2026-10-13T17:10:37.8943406+04:00",
+      "endTime": "2026-10-13T17:10:37.9984568+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.borrow explanation reports inferred presentation and normalized truth",
+      "outcome": "Passed",
+      "duration": "00:00:00.1495893",
+      "startTime": "2026-10-13T17:10:32.0384677+04:00",
+      "endTime": "2026-10-13T17:10:32.1867881+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.retained aggregate claim preserves allocator and excludes copied scalar",
+      "outcome": "Passed",
+      "duration": "00:00:00.0124449",
+      "startTime": "2026-10-13T17:10:31.2495910+04:00",
+      "endTime": "2026-10-13T17:10:31.2602808+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.shared raw function facts retain duplicates precedence and call occurrence order",
+      "outcome": "Passed",
+      "duration": "00:00:00.1538609",
+      "startTime": "2026-10-13T17:10:37.5804850+04:00",
+      "endTime": "2026-10-13T17:10:37.7330097+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Span partitions preserve incoming descriptor origin at Change writeback(operation: \"Prefix\", shape: \"self-alias\", escapes: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0106272",
+      "startTime": "2026-10-13T17:10:30.6225024+04:00",
+      "endTime": "2026-10-13T17:10:30.6302601+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c20-take-callable-field\")",
+      "outcome": "Passed",
+      "duration": "00:00:01.0565056",
+      "startTime": "2026-10-13T17:10:38.9536537+04:00",
+      "endTime": "2026-10-13T17:10:40.0080245+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.S03 suffix MIR rejects forged checked identities and unchecked evaluation(mutation: \"index\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0098862",
+      "startTime": "2026-10-13T17:10:37.4523395+04:00",
+      "endTime": "2026-10-13T17:10:37.4610432+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.relation presentations reject invalid authority unknown names and composition(source: \"module Main; interface Bad { func Read(self): i32 \"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0007956",
+      "startTime": "2026-10-13T17:10:33.4800487+04:00",
+      "endTime": "2026-10-13T17:10:33.4800701+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.claim operations keep allocation sources through immediate and stored producers(upgrade: False, stored: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0036296",
+      "startTime": "2026-10-13T17:10:32.2165396+04:00",
+      "endTime": "2026-10-13T17:10:32.2185032+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.S03 suffix HIR rejects forged index and result identities(mutation: \"result\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0039986",
+      "startTime": "2026-10-13T17:10:32.2316503+04:00",
+      "endTime": "2026-10-13T17:10:32.2345185+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.claim operations keep allocation sources through immediate and stored producers(upgrade: False, stored: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0051907",
+      "startTime": "2026-10-13T17:10:32.2066200+04:00",
+      "endTime": "2026-10-13T17:10:32.2104250+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.source list refinement admits fewer sources and weaker authority only",
+      "outcome": "Passed",
+      "duration": "00:00:00.0037997",
+      "startTime": "2026-10-13T17:10:37.4762624+04:00",
+      "endTime": "2026-10-13T17:10:37.4792374+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.relation source lists reject lending authority gaps owner lists and split exclusive facts(source: \"module Main; interface Bad { func Read(self, take \"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0035659",
+      "startTime": "2026-10-13T17:10:31.4906900+04:00",
+      "endTime": "2026-10-13T17:10:31.4923784+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.claim backing selects one owner field without its sibling(retained: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0083139",
+      "startTime": "2026-10-13T17:10:31.5218223+04:00",
+      "endTime": "2026-10-13T17:10:31.5289567+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.write through a MutView uses only its contained exclusive authority",
+      "outcome": "Passed",
+      "duration": "00:00:00.0030633",
+      "startTime": "2026-10-13T17:10:38.2377935+04:00",
+      "endTime": "2026-10-13T17:10:38.2396225+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
+      "outcome": "Passed",
+      "duration": "00:00:00.0005436",
+      "startTime": "2026-10-13T17:10:37.8251687+04:00",
+      "endTime": "2026-10-13T17:10:37.8251997+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c20-static-field\")",
+      "outcome": "Passed",
+      "duration": "00:00:01.2293871",
+      "startTime": "2026-10-13T17:10:42.5697154+04:00",
+      "endTime": "2026-10-13T17:10:43.7975902+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Span partitions preserve incoming descriptor origin at Change writeback(operation: \"Prefix\", shape: \"foreign-snapshot\", escapes: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0103523",
+      "startTime": "2026-10-13T17:10:30.6893036+04:00",
+      "endTime": "2026-10-13T17:10:30.6977974+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.relation solver rejects quadratic retained fact inputs before allocation",
+      "outcome": "Passed",
+      "duration": "00:00:00.0005737",
+      "startTime": "2026-10-13T17:10:37.7871343+04:00",
+      "endTime": "2026-10-13T17:10:37.7871583+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.callable identity completion merges recursive readings and every structural parent(reverse: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0249691",
+      "startTime": "2026-10-13T17:10:37.7601496+04:00",
+      "endTime": "2026-10-13T17:10:37.7841242+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.overlap is field-sensitive but roots overlap every projection",
+      "outcome": "Passed",
+      "duration": "00:00:00.1864211",
+      "startTime": "2026-10-13T17:10:32.5539377+04:00",
+      "endTime": "2026-10-13T17:10:32.7390983+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Span partitions preserve incoming descriptor origin at Change writeback(operation: \"Prefix\", shape: \"foreign\", escapes: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0471120",
+      "startTime": "2026-10-13T17:10:30.5429841+04:00",
+      "endTime": "2026-10-13T17:10:30.5867627+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.S03 suffix MIR rejects forged checked identities and unchecked evaluation(mutation: \"unchecked\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0086080",
+      "startTime": "2026-10-13T17:10:37.4623138+04:00",
+      "endTime": "2026-10-13T17:10:37.4701697+04:00"
+    },
+    {
+      "name": "Buk.Tests.DenseParityTests.seeded relation solutions differ from the parent only by the DS1 error order",
+      "outcome": "Passed",
+      "duration": "00:00:00.1714747",
+      "startTime": "2026-10-13T17:11:32.4882696+04:00",
+      "endTime": "2026-10-13T17:11:32.6584253+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.claim operations preserve owner allocation through a Take helper(retained: False, helper: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0132288",
+      "startTime": "2026-10-13T17:10:31.0783546+04:00",
+      "endTime": "2026-10-13T17:10:31.0898278+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.suspension requires a live retained Shared backing",
+      "outcome": "Passed",
+      "duration": "00:00:00.0052712",
+      "startTime": "2026-10-13T17:10:32.2263591+04:00",
+      "endTime": "2026-10-13T17:10:32.2304490+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception(reservation: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0025166",
+      "startTime": "2026-10-13T17:10:37.5101853+04:00",
+      "endTime": "2026-10-13T17:10:37.5117508+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.callable identity completion leaves a missing reading distinct from a stated source",
+      "outcome": "Passed",
+      "duration": "00:00:00.0034486",
+      "startTime": "2026-10-13T17:10:32.5459096+04:00",
+      "endTime": "2026-10-13T17:10:32.5466616+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.callable environment roots use invocation authority and do not alias a receiver",
+      "outcome": "Passed",
+      "duration": "00:00:00.0014892",
+      "startTime": "2026-10-13T17:10:32.7406793+04:00",
+      "endTime": "2026-10-13T17:10:32.7407361+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.relation presentation source lists normalize order duplicates and one element",
+      "outcome": "Passed",
+      "duration": "00:00:00.0041786",
+      "startTime": "2026-10-13T17:10:33.4629950+04:00",
+      "endTime": "2026-10-13T17:10:33.4659863+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c05-kill-at-write\")",
+      "outcome": "Passed",
+      "duration": "00:00:01.1901084",
+      "startTime": "2026-10-13T17:10:43.7988790+04:00",
+      "endTime": "2026-10-13T17:10:44.9877496+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.shared call readings retain parameter order and exact snapshot contracts",
+      "outcome": "Passed",
+      "duration": "00:00:00.0058055",
+      "startTime": "2026-10-13T17:10:32.5477744+04:00",
+      "endTime": "2026-10-13T17:10:32.5525427+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.relation source lists reject lending authority gaps owner lists and split exclusive facts(source: \"module Main; interface Bad { func Read(change self\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0014184",
+      "startTime": "2026-10-13T17:10:31.4983778+04:00",
+      "endTime": "2026-10-13T17:10:31.4984271+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Writer failure payload cannot retain call only offered bytes(shape: \"Suffix\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.1337459",
+      "startTime": "2026-10-13T17:10:32.2385037+04:00",
+      "endTime": "2026-10-13T17:10:32.3711631+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.crossing evidence is closed and requirements fail closed",
+      "outcome": "Passed",
+      "duration": "00:00:00.0014318",
+      "startTime": "2026-10-13T17:10:37.4011665+04:00",
+      "endTime": "2026-10-13T17:10:37.4011976+04:00"
+    },
+    {
+      "name": "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
+      "outcome": "Passed",
+      "duration": "00:00:33.1740826",
+      "startTime": "2026-10-13T17:10:59.3153993+04:00",
+      "endTime": "2026-10-13T17:11:32.4866853+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.function relation contracts bind authority and survive MIR",
+      "outcome": "Passed",
+      "duration": "00:00:00.3276363",
+      "startTime": "2026-10-13T17:10:30.7298597+04:00",
+      "endTime": "2026-10-13T17:10:31.0522240+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.relation source lists reject lending authority gaps owner lists and split exclusive facts(source: \"module Main; interface Bad { func Read(self, other\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0007441",
+      "startTime": "2026-10-13T17:10:31.4952105+04:00",
+      "endTime": "2026-10-13T17:10:31.4952595+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.relation presentations reject invalid authority unknown names and composition(source: \"module Main; interface Bad { func Read(self): i32 \"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0006168",
+      "startTime": "2026-10-13T17:10:33.4807274+04:00",
+      "endTime": "2026-10-13T17:10:33.4807460+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.access refinement preserves permission and effect ceilings",
+      "outcome": "Passed",
+      "duration": "00:00:00.0029470",
+      "startTime": "2026-10-13T17:10:37.8293161+04:00",
+      "endTime": "2026-10-13T17:10:37.8311048+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.changed owner result wrappers preserve only destination backing<String, String, String>(declaration: \"@move_only opaque Holder: List[i32] {}\", resultType: \"Holder\", returned: \"Holder { Value: take values }\", path: \"\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0050151",
+      "startTime": "2026-10-13T17:10:31.3012577+04:00",
+      "endTime": "2026-10-13T17:10:31.3049579+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.boundary descriptors normalize finite sources and reject movable self references",
+      "outcome": "Passed",
+      "duration": "00:00:00.0013967",
+      "startTime": "2026-10-13T17:10:37.5026890+04:00",
+      "endTime": "2026-10-13T17:10:37.5030085+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.backing and invalidation loans preserve distinct access laws",
+      "outcome": "Passed",
+      "duration": "00:00:00.0010313",
+      "startTime": "2026-10-13T17:10:33.4835399+04:00",
+      "endTime": "2026-10-13T17:10:33.4835592+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c05-live-self\")",
+      "outcome": "Passed",
+      "duration": "00:00:01.2534957",
+      "startTime": "2026-10-13T17:10:46.3048123+04:00",
+      "endTime": "2026-10-13T17:10:47.5569217+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.admitted pipeline agrees with full raw codegen admission and crossing roots query the crossing owner(source: \"module Main; func Add(left: i32, right: i32): i32 \"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0156529",
+      "startTime": "2026-10-13T17:10:32.0235569+04:00",
+      "endTime": "2026-10-13T17:10:32.0370427+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.same-authority loans coexist but still conflict with accesses",
+      "outcome": "Passed",
+      "duration": "00:00:00.0023814",
+      "startTime": "2026-10-13T17:10:37.8260532+04:00",
+      "endTime": "2026-10-13T17:10:37.8275492+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.finite relation presentations normalize to exact atoms",
+      "outcome": "Passed",
+      "duration": "00:00:00.0038364",
+      "startTime": "2026-10-13T17:10:37.4735918+04:00",
+      "endTime": "2026-10-13T17:10:37.4753989+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.callable identity completion preserves distinct backing and undetermined readings",
+      "outcome": "Passed",
+      "duration": "00:00:00.0363965",
+      "startTime": "2026-10-13T17:10:31.3258371+04:00",
+      "endTime": "2026-10-13T17:10:31.3611445+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.live backing rejects arena generation invalidation",
+      "outcome": "Passed",
+      "duration": "00:00:00.0035187",
+      "startTime": "2026-10-13T17:10:31.3222841+04:00",
+      "endTime": "2026-10-13T17:10:31.3246384+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Span partitions preserve incoming descriptor origin at Change writeback(operation: \"Prefix\", shape: \"self\", escapes: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0273241",
+      "startTime": "2026-10-13T17:10:30.5308016+04:00",
+      "endTime": "2026-10-13T17:10:30.5395524+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.transferred Shared backing releases preserve exact claim identity(scenario: \"wrong-point\", accepted: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0018968",
+      "startTime": "2026-10-13T17:10:30.7150546+04:00",
+      "endTime": "2026-10-13T17:10:30.7152684+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.dead uses and every backing source fail closed deterministically",
+      "outcome": "Passed",
+      "duration": "00:00:00.0065321",
+      "startTime": "2026-10-13T17:10:32.2197662+04:00",
+      "endTime": "2026-10-13T17:10:32.2251098+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.admitted pipeline agrees with full raw codegen admission and crossing roots query the crossing owner(source: \"module Main; @move_only struct Pair[T] { Left: T; \"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0447358",
+      "startTime": "2026-10-13T17:10:31.9782862+04:00",
+      "endTime": "2026-10-13T17:10:32.0213315+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.transferred Shared backing releases preserve exact claim identity(scenario: \"write\", accepted: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0065996",
+      "startTime": "2026-10-13T17:10:30.7094052+04:00",
+      "endTime": "2026-10-13T17:10:30.7133207+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.associated ItemRelation survives syntax binding HIR and MIR",
+      "outcome": "Passed",
+      "duration": "00:00:00.0945565",
+      "startTime": "2026-10-13T17:10:37.9995589+04:00",
+      "endTime": "2026-10-13T17:10:38.0931501+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c05-divergent-kill\")",
+      "outcome": "Passed",
+      "duration": "00:00:01.3155817",
+      "startTime": "2026-10-13T17:10:44.9890957+04:00",
+      "endTime": "2026-10-13T17:10:46.3033691+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.bodyless empty and unknown diamonds share completed observations",
+      "outcome": "Passed",
+      "duration": "00:00:00.0022085",
+      "startTime": "2026-10-13T17:10:37.4046513+04:00",
+      "endTime": "2026-10-13T17:10:37.4059414+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.reaching store memo separates followed moves and supplemental points",
+      "outcome": "Passed",
+      "duration": "00:00:00.0061272",
+      "startTime": "2026-10-13T17:10:37.5039205+04:00",
+      "endTime": "2026-10-13T17:10:37.5091923+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Forwarded over an Owned member publishes Independent and a stated preset stays",
+      "outcome": "Passed",
+      "duration": "00:00:00.0209552",
+      "startTime": "2026-10-13T17:10:37.4813349+04:00",
+      "endTime": "2026-10-13T17:10:37.5015387+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.view alias memo separates repoints and follows its origin facts",
+      "outcome": "Passed",
+      "duration": "00:00:00.0018807",
+      "startTime": "2026-10-13T17:10:32.7420279+04:00",
+      "endTime": "2026-10-13T17:10:32.7425635+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.changed owner result wrappers preserve only destination backing<String, String, String>(declaration: \"struct Token { Code: i32; } func Plain(): Token { \"···, resultType: \"Shared[Holder]\", returned: \"try Shared[Holder].Create(Holder { Token: Plain(),\"···, path: \"\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0080092",
+      "startTime": "2026-10-13T17:10:31.2933271+04:00",
+      "endTime": "2026-10-13T17:10:31.2998664+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.transferred Shared backing releases preserve exact claim identity(scenario: \"retained\", accepted: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0003529",
+      "startTime": "2026-10-13T17:10:30.7189313+04:00",
+      "endTime": "2026-10-13T17:10:30.7189823+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Span partitions preserve incoming descriptor origin at Change writeback(operation: \"Suffix\", shape: \"local-empty\", escapes: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0085774",
+      "startTime": "2026-10-13T17:10:30.7001866+04:00",
+      "endTime": "2026-10-13T17:10:30.7064457+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.relation syntax recovery preserves following declarations",
+      "outcome": "Passed",
+      "duration": "00:00:00.0011731",
+      "startTime": "2026-10-13T17:10:33.4827116+04:00",
+      "endTime": "2026-10-13T17:10:33.4827406+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.claim operations preserve owner allocation through a Take helper(retained: True, helper: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0229987",
+      "startTime": "2026-10-13T17:10:31.0555685+04:00",
+      "endTime": "2026-10-13T17:10:31.0765290+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Writer failure payload cannot retain call only offered bytes(shape: \"direct\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0880220",
+      "startTime": "2026-10-13T17:10:32.3728728+04:00",
+      "endTime": "2026-10-13T17:10:32.4593690+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap(killAtWrite: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0003461",
+      "startTime": "2026-10-13T17:10:37.7594174+04:00",
+      "endTime": "2026-10-13T17:10:37.7594340+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Span partitions preserve incoming descriptor origin at Change writeback(operation: \"Suffix\", shape: \"foreign\", escapes: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0087140",
+      "startTime": "2026-10-13T17:10:30.5890300+04:00",
+      "endTime": "2026-10-13T17:10:30.5955165+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Span partitions preserve incoming descriptor origin at Change writeback(operation: \"Suffix\", shape: \"mixed-branch\", escapes: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0107677",
+      "startTime": "2026-10-13T17:10:30.6667528+04:00",
+      "endTime": "2026-10-13T17:10:30.6749140+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.claim backing separates allocation from held payload authority(retained: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0101026",
+      "startTime": "2026-10-13T17:10:31.5009528+04:00",
+      "endTime": "2026-10-13T17:10:31.5089854+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.transferred Shared backing releases preserve exact claim identity(scenario: \"final-release\", accepted: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0008514",
+      "startTime": "2026-10-13T17:10:30.7170597+04:00",
+      "endTime": "2026-10-13T17:10:30.7171035+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.authenticated Disjoint discharges conservative overlap and forged loan facts fail closed",
+      "outcome": "Passed",
+      "duration": "00:00:00.0034472",
+      "startTime": "2026-10-13T17:10:31.3160637+04:00",
+      "endTime": "2026-10-13T17:10:31.3177838+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.claim operations preserve owner allocation through a Take helper(retained: True, helper: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0090581",
+      "startTime": "2026-10-13T17:10:31.0917609+04:00",
+      "endTime": "2026-10-13T17:10:31.0989861+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.conformance refinement compares allocation backing that callable refinement admits",
+      "outcome": "Passed",
+      "duration": "00:00:00.0008697",
+      "startTime": "2026-10-13T17:10:37.8245878+04:00",
+      "endTime": "2026-10-13T17:10:37.8246062+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.changed owner result wrappers preserve only destination backing<String, String, String>(declaration: \"@move_only struct Holder { Value: List[i32]; }\", resultType: \"Holder\", returned: \"Holder { Value: take values }\", path: \"Value\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0037174",
+      "startTime": "2026-10-13T17:10:31.3118275+04:00",
+      "endTime": "2026-10-13T17:10:31.3142680+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.bounded affine disjointness proves only finite checked forms",
+      "outcome": "Passed",
+      "duration": "00:00:00.0031966",
+      "startTime": "2026-10-13T17:10:31.3190075+04:00",
+      "endTime": "2026-10-13T17:10:31.3210528+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.transferred Shared backing releases preserve exact claim identity(scenario: \"simultaneous-release\", accepted: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0001254",
+      "startTime": "2026-10-13T17:10:30.7225701+04:00",
+      "endTime": "2026-10-13T17:10:30.7226209+04:00"
+    },
+    {
+      "name": "Buk.Tests.DenseParityTests.pinned borrow cases decide and charge as at the parent commit",
+      "outcome": "Passed",
+      "duration": "00:00:31.0086679",
+      "startTime": "2026-10-13T17:10:28.4171620+04:00",
+      "endTime": "2026-10-13T17:10:59.3132699+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.admitted pipeline agrees with full raw codegen admission and crossing roots query the crossing owner(source: \"module Main; interface Waiter { func Wait(self): i\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.1573458",
+      "startTime": "2026-10-13T17:10:31.8217292+04:00",
+      "endTime": "2026-10-13T17:10:31.9765195+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.relation origins retain independent backing and reject incompatible access",
+      "outcome": "Passed",
+      "duration": "00:00:00.0044063",
+      "startTime": "2026-10-13T17:10:31.5173795+04:00",
+      "endTime": "2026-10-13T17:10:31.5205807+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.bodyless default reading follows EL1 per borrowed result path",
+      "outcome": "Passed",
+      "duration": "00:00:00.0052582",
+      "startTime": "2026-10-13T17:10:32.1885591+04:00",
+      "endTime": "2026-10-13T17:10:32.1921050+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.relation source lists reject lending authority gaps owner lists and split exclusive facts(source: \"module Main; interface Bad { func Read(self, other\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0003572",
+      "startTime": "2026-10-13T17:10:31.4963517+04:00",
+      "endTime": "2026-10-13T17:10:31.4963980+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.Iterator conformance infers exact protocol facts from Next",
+      "outcome": "Passed",
+      "duration": "00:00:00.0233092",
+      "startTime": "2026-10-13T17:10:37.7342591+04:00",
+      "endTime": "2026-10-13T17:10:37.7563707+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.HIR and MIR independently reject MustDrop field stores",
+      "outcome": "Passed",
+      "duration": "00:00:00.0060906",
+      "startTime": "2026-10-13T17:10:37.8882141+04:00",
+      "endTime": "2026-10-13T17:10:37.8927301+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.claim operations preserve owner allocation through a Take helper(retained: False, helper: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0531169",
+      "startTime": "2026-10-13T17:10:31.1005726+04:00",
+      "endTime": "2026-10-13T17:10:31.1526685+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.sum payload loans permit dead strong updates and reject live transitions",
+      "outcome": "Passed",
+      "duration": "00:00:00.0366530",
+      "startTime": "2026-10-13T17:10:37.7884769+04:00",
+      "endTime": "2026-10-13T17:10:37.8236496+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
+      "outcome": "Passed",
+      "duration": "00:00:00.0046415",
+      "startTime": "2026-10-13T17:10:31.2448170+04:00",
+      "endTime": "2026-10-13T17:10:31.2477555+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.claim operations keep allocation sources through immediate and stored producers(upgrade: True, stored: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0116838",
+      "startTime": "2026-10-13T17:10:32.1948578+04:00",
+      "endTime": "2026-10-13T17:10:32.2051832+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.raw fixed frame span cannot cross suspension",
+      "outcome": "Passed",
+      "duration": "00:00:00.0131101",
+      "startTime": "2026-10-13T17:10:37.5175007+04:00",
+      "endTime": "2026-10-13T17:10:37.5257254+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.a Change input retains the inputs its contract names",
+      "outcome": "Passed",
+      "duration": "00:00:00.0023623",
+      "startTime": "2026-10-13T17:10:38.3019227+04:00",
+      "endTime": "2026-10-13T17:10:38.3031514+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap(killAtWrite: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0022085",
+      "startTime": "2026-10-13T17:10:37.7579135+04:00",
+      "endTime": "2026-10-13T17:10:37.7586533+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.affine disjointness accepts only authenticated no-wrap addition",
+      "outcome": "Passed",
+      "duration": "00:00:00.0531977",
+      "startTime": "2026-10-13T17:10:37.5269859+04:00",
+      "endTime": "2026-10-13T17:10:37.5790546+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.relation source lists reject lending authority gaps owner lists and split exclusive facts(source: \"module Main; interface Bad { func Read(change self\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0014709",
+      "startTime": "2026-10-13T17:10:31.4937270+04:00",
+      "endTime": "2026-10-13T17:10:31.4939717+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.initialized OwnedArray keeps destination backing beside initializer payload",
+      "outcome": "Passed",
+      "duration": "00:00:00.0823982",
+      "startTime": "2026-10-13T17:10:31.1615483+04:00",
+      "endTime": "2026-10-13T17:10:31.2430439+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.a shared result ceiling admits a complete Take payload without lending its environment",
+      "outcome": "Passed",
+      "duration": "00:00:00.0072439",
+      "startTime": "2026-10-13T17:10:30.7279301+04:00",
+      "endTime": "2026-10-13T17:10:30.7279842+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c20-deferred-thunk\")",
+      "outcome": "Passed",
+      "duration": "00:00:10.6464003",
+      "startTime": "2026-10-13T17:10:28.4184992+04:00",
+      "endTime": "2026-10-13T17:10:38.9514648+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.S03 suffix HIR rejects forged index and result identities(mutation: \"index\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0026874",
+      "startTime": "2026-10-13T17:10:32.2356333+04:00",
+      "endTime": "2026-10-13T17:10:32.2372660+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.flow facts equal the reference dominator fixed point on hostile control flow",
+      "outcome": "Passed",
+      "duration": "00:00:00.2063261",
+      "startTime": "2026-10-13T17:10:33.2567914+04:00",
+      "endTime": "2026-10-13T17:10:33.4617501+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception(reservation: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0007122",
+      "startTime": "2026-10-13T17:10:37.5127095+04:00",
+      "endTime": "2026-10-13T17:10:37.5127498+04:00"
+    }
+  ]
+}
