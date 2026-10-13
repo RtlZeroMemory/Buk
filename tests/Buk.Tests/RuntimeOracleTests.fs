@@ -591,10 +591,12 @@ type RuntimeOracleTests() =
 
         Assert.True(liveCall >= 0, "lexical fixture lacks its actual live-read call")
         let activation = activationAt liveCall
+
         Assert.False(
             String.Equals(captureActivation, activation, StringComparison.Ordinal),
             "capture helper must be separate from Run's Scratch-owning activation and lifetime probes"
         )
+
         let helperCall = "call i32 @" + captureHeader.Groups["symbol"].Value + "("
         Assert.Contains(helperCall, activation)
 
