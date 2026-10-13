@@ -6,7 +6,7 @@
 | Base | `f542889c50698bcf42873b74bb2dd5ba39918eeb` |
 | Tier | C |
 | Status | provisional implementation; final baseline depends on PERF-PARALLEL-001 |
-| Authority | Coordinator BR8–BR21; sole census/policy writer in this worktree |
+| Authority | Coordinator BR8–BR23; sole census/policy writer in this worktree |
 
 The member supplies one checked [census](../assessments/borrow-baseline-001/census.json),
 its [consumer contract](../assessments/borrow-baseline-001/census-contract.md),
@@ -45,6 +45,16 @@ identified independently of an unavailable historical body. Source-free and
 every-failure-edge adjudication remain explicit obligations. Confirmed inexact
 Join(a) publication invokes the accepted plan's priority/split rule before any
 verdict change. C33 remains contract-unsound after oracle non-detection.
+
+`BorrowBaselineReplayTests` is a separate `BorrowBaselineReplay` selection.
+It invokes the existing snapshot owner on exactly the sixteen fallible and nine
+internal assessment inputs, retaining all outcomes and before/after identities
+before asserting the source/native verdicts. Wrong-code, internal errors and
+other failed oracles fail the outer test; snapshot capture alone cannot pass it.
+Pre-stated unsupported inputs retain that boundary, without tolerating ICE.
+The snapshot's `package` stage names its build route; actual compiler phases and
+Join(a) owning-summary/failure-path adjudication remain unresolved without facts.
+The wrapper is implemented and registered; compilation/execution awaits L6.
 
 The provisional checkpoint requires compiled focused tests and `check` under
 coordinator host leases. Final re-anchoring, merged observations/counts,

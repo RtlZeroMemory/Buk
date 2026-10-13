@@ -960,7 +960,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -991,7 +991,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1022,7 +1022,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-letty.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1053,7 +1053,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-match.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1084,7 +1084,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-nested.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1115,7 +1115,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1146,7 +1146,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1177,7 +1177,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-var.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1208,7 +1208,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk2.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1239,7 +1239,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk3.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1270,7 +1270,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk5.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1301,7 +1301,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk6.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1332,7 +1332,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk7.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1363,7 +1363,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk8.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1392,7 +1392,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-c-r4.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1421,7 +1421,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/fallible-probes/join-d-r6.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1451,7 +1451,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/internal-probes/async-two-closures.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1478,7 +1478,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-opposite-order.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1505,7 +1505,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-same-order.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1532,7 +1532,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-single-branch.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1563,7 +1563,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-live-after-write.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1592,7 +1592,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1621,7 +1621,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1d.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1650,7 +1650,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/internal-probes/returned-match-take.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },
@@ -1679,7 +1679,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-baseline-001/internal-probes/span-index-shared-field.buk -Output .buk/borrow-baseline-001/replay",
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay",
       "route": "source",
       "execution": null
     },

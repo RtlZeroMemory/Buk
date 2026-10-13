@@ -172,6 +172,7 @@
     <Compile Include="BorrowMatrixArtifact.fs" />
     <Compile Include="BorrowMatrixToolTests.fs" />
     <Compile Include="BorrowBaselineLedgerTests.fs" />
+    <Compile Include="BorrowBaselineReplayTests.fs" />
     <Compile Include="CompilerClientTests.fs" />
     <Compile Include="ClientHostEndToEndTests.fs" />
     <Compile Include="IncrementalParity.fs" />

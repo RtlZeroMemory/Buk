@@ -27,6 +27,7 @@ lease. Acceptance gaps stay in census rows and count in their partitions.
 | CP07 two-class mark ban | implemented, policy tool tests passed | Read-CaseHeader accepts FR/WD only; ClassNames, actual classifiers and FailOn unchanged |
 | CP08 publication of candidate accounting | implemented; final counts dependency(INT) | All source links and candidates retained, separate canonical cases; no authoritative pre-performance count |
 | CP09 focused tests/check | provisional passing selections/check; L3 released | Policy16, reconciliation42 and identity13 passing rows retain distinct authentic execution tuples; check33/33 and locks10 passed; bounded25 replay pending separate lease; final test -Affected/reviews/S3 at integration |
+| CP09 bounded25 source/native replay | implemented and registered; waiting L6 | Separate BorrowBaselineReplay category invokes existing snapshot on fixed25 inputs; captures all rows/identities before assertions, fails actual source/native faults, retains package-route stage limitation and suspected Join(a); not compiled/executed yet |
 | T1.1 C04 raw crash/control | dependency(SOLVER evidence) | Independent T1a/T1b/T1c rows; today's throw is required |
 | T1.1 C05 raw/control | dependency(SOLVER evidence) | Dead alias, kill-at-point, live-self and pipeline twins separate |
 | T1.1 C05 pipeline reach | dependency(SOLVER evidence) | Producible/unproducible/unresolved; affirmative facts required for unproducible |

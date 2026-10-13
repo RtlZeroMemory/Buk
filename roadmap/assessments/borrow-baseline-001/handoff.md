@@ -71,14 +71,42 @@ assembly/driver bytes before and after, with actual request policy/route,
 command/counts and authentic public evidence hashes. Preserve failed attempts
 under their original identity. Never repin an old execution to a later candidate.
 
-After ledger/policy checks settle, add a bounded named replay test that invokes
-the existing matrix snapshot owner on the 25 assessment inputs. Request a
-separate exact replay selection/lease; execution enters through `buk.ps1 test`.
-Record every attempted outcome/ID/stage/exit and native result. Do not convert
-malformed reconstruction input into an original diagnosis. Confirmed Join(a)
-existing-contract unsoundness is reported with its path facts immediately,
-before any semantic edit. No Sprint 2 solver/compiler repairs, full suite,
-`build -Full`, S3, landing or publication are authorized for this member.
+The bounded wrapper is now implemented in `BorrowBaselineReplayTests.fs`,
+registered immediately after the ledger tests and selected by its separate
+`BorrowBaselineReplay` category. It invokes the existing matrix snapshot owner,
+retains all 25 outcome rows plus before/after source/image/driver/request
+identities, and only then asserts completeness and source/native verdicts.
+Actual wrong-code/internal-error and other failed oracles fail the outer test.
+Snapshot's exit0 means capture completed, never replay clearance. Four small
+policy assertions cover ordinary/unsupported controls and source fault refusal,
+including ICE under a pre-stated unsupported header. No expected-ICE exception
+or tolerated mark exists. The snapshot's `package` stage is a route-level fact;
+actual compiler phase and owning-summary adjudication are not inferred.
+
+Compiler-free discovery confirmed exactly25 unique inputs, zero marks and no
+canonical input/source hash drift. All25 canonical reproduction commands now
+enter through the new harness selection; source headers and pins are unchanged.
+[Preparation metadata](replay-preparation.json) retains the exact command and
+source-inspection identity separately from future executable evidence.
+
+The current writer remains assigned and awaits L6 GO. The proposed exact
+sequence is format, commit formatted source, ordinary build, then:
+
+```powershell
+pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay
+pwsh ./tools/buk.ps1 check
+```
+
+The wrapper has not been compiled or executed. No source/native verdict is
+claimed. Before L6 qualifying execution, capture the committed executable
+tree and actual compiler/assembly/driver bytes before and after. Preserve every
+attempted outcome/ID/stage/exit/native result and authentic artifacts publicly.
+Report actual wrong-code/internal-error before changing any expectation.
+Do not convert malformed reconstruction input into an original diagnosis.
+Accepted Join(a)/native42 keeps the suspicion until actual owning-summary and
+every-failure-path facts adjudicate it. A confirmed existing-contract defect
+is reported immediately before any semantic edit. No Sprint2 compiler repairs,
+full suite, `build -Full`, S3, landing or publication are authorized here.
 
 Post-performance integration still owns authoritative reconciliation, final
 `test -Affected`, Tier C independent reviews, S3 and the final candidate.

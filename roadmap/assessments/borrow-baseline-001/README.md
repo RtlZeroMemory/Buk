@@ -77,5 +77,9 @@ and human-authored documentation retain normal checks. The [check retry](evidenc
 passed all gates, including 33/33 architecture tests, ten locks and diff checking.
 Its before/after source/image metadata agrees; the source execution tuple stays
 permanent when these evidence files are committed later. Bounded source/native
-replay, final baseline, reviews and S3 remain
-unexecuted here.
+replay is implemented in the separately categorized `BorrowBaselineReplayTests`
+wrapper, with fixed25 scope, complete capture, canonical snapshot validation and
+fault-refusing final assertions. Its compilation/execution awaits L6. Pure
+source discovery confirms25 unique pins with zero marks or hash drift, recorded
+in [preparation metadata](replay-preparation.json). No native outcomes are claimed.
+Final baseline, reviews and S3 remain unexecuted here.
