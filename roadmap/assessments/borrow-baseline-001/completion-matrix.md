@@ -7,8 +7,8 @@ lease. Acceptance gaps stay in census rows and count in their partitions.
 | Item | Provisional disposition | Owner / evidence or open obligation |
 | --- | --- | --- |
 | CP01 fetched base and owners | done (source inspection) | Base f542889c; CONTEXT/AGENTS, parent/claims/probes/member specs, canonical contracts, standards and ledgers read; final anchor dependency(PERF-PARALLEL-001 / INT) |
-| CP02 retain all 445 source links | implemented, test pending | census sourceRecord objects; tests independently derive backlog, qualification residual/history/debt, plan and live mark keys |
-| CP02 historical/current separation | implemented, test pending | applicability and candidate kind separate from historical fields; observations initially empty; historical no-census debt/delegation reasons explicit |
+| CP02 retain all 445 source links | implemented, provisional focused evidence passed | census sourceRecord objects; tests independently derive backlog, qualification residual/history/debt, plan and live mark keys |
+| CP02 historical/current separation | implemented, provisional focused evidence passed | applicability and candidate kind separate from historical fields; observations initially empty; historical no-census debt/delegation reasons explicit |
 | CP03 C33 c1/c3/read-through | dependency(ORACLE) | Three soundness rows; canonical scratch argument; no non-detection clearance; exact rebuilt pins/evidence consumed at INT |
 | CP03 Join(a) eight lost originals | implemented reconstruction; original recovery open | Each p-struct/tuple/let/letty/var/match/nested/assign has its own successor source and missing original path; every-failure-edge/source-free publication facts pending replay |
 | CP03 Join(b) six lost originals | implemented reconstruction; original recovery open | tk2/6/7/8/3/5 source shapes separately identified; missing exact bodies and HIR046 sibling history retained |
@@ -23,10 +23,10 @@ lease. Acceptance gaps stay in census rows and count in their partitions.
 | CP04 f09/i13/rr26 PR69; rr23 BA16 | done (retained provenance); dependency(INT replay) | Documentary source records retained; historical solved/retained-rule labels not current clearance |
 | CP05 per-row contracts | implemented structural mechanism | Actual precision rows pin canonical owner/argument; row-specific proof review stays open; historic FR candidates lack proof explicitly |
 | CP05 unsafe twins | implemented structural mechanism | Present FIELD/parametric/REPLACE twins mapped; missing twins counted open; safe rewrites cannot self-certify unsafe distinction |
-| CP06 validator and registration | implemented, compiled evidence pending | BorrowBaselineLedgerTests after existing owner; exact census JSON/test affinity; no second header parser |
-| CP07 two-class mark ban | implemented, tool tests pending | Read-CaseHeader accepts FR/WD only; ClassNames, actual classifiers and FailOn unchanged |
+| CP06 validator and registration | implemented, compiled structural evidence passed | BorrowBaselineLedgerTests after existing owner; exact census JSON/test affinity; no second header parser |
+| CP07 two-class mark ban | implemented, policy tool tests passed | Read-CaseHeader accepts FR/WD only; ClassNames, actual classifiers and FailOn unchanged |
 | CP08 publication of candidate accounting | implemented; final counts dependency(INT) | All source links and candidates retained, separate canonical cases; no authoritative pre-performance count |
-| CP09 focused tests/check | pending host lease | No full suite/build -Full/S3 per member; final test -Affected and independent review/S3 at integration |
+| CP09 focused tests/check | provisional passing selections/check; L3 released | Policy16, reconciliation42 and identity13 passing rows retain distinct authentic execution tuples; check33/33 and locks10 passed; bounded25 replay pending separate lease; final test -Affected/reviews/S3 at integration |
 | T1.1 C04 raw crash/control | dependency(SOLVER evidence) | Independent T1a/T1b/T1c rows; today's throw is required |
 | T1.1 C05 raw/control | dependency(SOLVER evidence) | Dead alias, kill-at-point, live-self and pipeline twins separate |
 | T1.1 C05 pipeline reach | dependency(SOLVER evidence) | Producible/unproducible/unresolved; affirmative facts required for unproducible |
@@ -39,8 +39,8 @@ lease. Acceptance gaps stay in census rows and count in their partitions.
 | T1.1 BA11 member shapes | implemented | From-union row and three unnamed-neighbor candidates; no invented pairing |
 | T1.1 REPLACE corpus/native | implemented | Separate source rows; FN2 NEW facility; entry lineage/rebinding/source-free negatives remain open |
 | T1.1 RELATION-ANY/EMPTY rejected-valid cells | implemented | Original/successor opaque and callable pins; four empty-case limits; historical context not silently omitted |
-| T1.1 nine live FR plus one WD marks | done (source discovery); tests pending | Existing matrix discovery finds ten allowed marks; validator refuses live-source/ledger disagreement |
-| T1.1 source/mark/pin/stub negative gate | implemented, tests pending | Loss, duplication, drift, casing, applicability, partitions, evidence identity and observation-negative injections |
+| T1.1 nine live FR plus one WD marks | done (source discovery and compiled reconciliation) | Existing matrix discovery finds ten allowed marks; validator refuses live-source/ledger disagreement |
+| T1.1 source/mark/pin/stub negative gate | implemented, focused evidence passed | Loss, duplication, drift, casing, applicability, partitions, evidence identity and observation-negative injections |
 | L01 complete/open ledger | implemented | Positive real-source reconciliation; missing acceptance artifacts explicit |
 | L02 missing source/mark/pin/stub | implemented | Independently derived expected keys and source-pins; row-loss/stub-loss/pin-loss faults |
 | L03 duplicate IDs/keys/cases | implemented | Ordinal uniqueness; duplicate-row/source/case injections |

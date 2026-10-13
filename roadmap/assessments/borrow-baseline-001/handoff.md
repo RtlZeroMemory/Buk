@@ -59,8 +59,10 @@ These are separate immutable execution tuples, retained with logs/TRX and
 before/after identities in [evidence](evidence/). They are not a fabricated
 single passing run. The first check's 33 architecture tests and other source
 gates passed; its final diff step failed on retained raw artifact whitespace.
-BR22 records the narrowly scoped artifact encoding attributes; check retry is
-pending. No source/native outcome is inferred from these checks.
+BR22 records the narrowly scoped artifact encoding attributes. The [check
+retry](evidence/check-results.json) passed all gates with 33/33 architecture
+tests and ten locks; before/after identities agree. L3 is released. No
+source/native outcome is inferred from these checks.
 
 Stop at the first failure and trace its owner before a narrow repair/rerun.
 Stage and commit the actual executable sources before qualifying tests.

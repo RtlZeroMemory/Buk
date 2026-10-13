@@ -73,6 +73,9 @@ The [first check](evidence/history/check-first-results.json) passed its 33
 architecture tests and source gates, then failed diff checking on authentic
 artifact CRLF/padding. The coordinator's BR22 requires assessment-local raw
 byte preservation with explicit CRLF/log-whitespace semantics; source, schema
-and human-authored documentation retain normal checks. The check retry is
-pending. Bounded source/native replay, final baseline, reviews and S3 remain
+and human-authored documentation retain normal checks. The [check retry](evidence/check-results.json)
+passed all gates, including 33/33 architecture tests, ten locks and diff checking.
+Its before/after source/image metadata agrees; the source execution tuple stays
+permanent when these evidence files are committed later. Bounded source/native
+replay, final baseline, reviews and S3 remain
 unexecuted here.
