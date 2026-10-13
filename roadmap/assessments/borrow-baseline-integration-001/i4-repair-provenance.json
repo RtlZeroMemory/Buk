@@ -1,5 +1,5 @@
 {
-  "phase": "compiler-free IMPLEMENTED; unexecuted I4 repaired candidate",
+  "phase": "formatted implemented I4 candidate; build/focus/harness/check unexecuted",
   "repairBase": {
     "commit": "67c44e533840b17ab83ea7176aab96da4d7b8e83",
     "tree": "c7a76959c8987b825645a7fd14e93aaf7ea9d7bc"
@@ -38,11 +38,11 @@
     },
     {
       "path": "tests/Buk.Tests/SummaryProductionTests.fs",
-      "sha256": "b2b485f2cb3f8677a9cb642e5fc92e5f002e7da6fd8607ce3c50b3161acdaa2a"
+      "sha256": "3f626bb282c4dfcd51e848006cf074489df7aa386fa754e9a14af1f8bfe4c9f6"
     },
     {
       "path": "tests/Buk.Tests/MirQueryFamilyTests.fs",
-      "sha256": "32d763fbb6271837cc7dc935d96ccb9bb8e9ea3b118e941bfc89d4497e006c0b"
+      "sha256": "91506e56f6884d2f2455f403f590a0498e318dae5b605b6a8093676a9e29f539"
     },
     {
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
@@ -256,5 +256,24 @@
     "sha256": "9a56d48b5241c74b1fd9efe69bc6f0e9b7944a0b84be74f7a30e0a0e9ba20542",
     "path": ".buk/borrow-baseline-integration/i4/capture-identity.ps1",
     "meaning": "Compiler-free authored private copy of existing I3b identity capture with current I4 route/inputs and actual PowerShell/parser hashes. No test runner or count/parser/classifier owner; not executed until GO."
+  },
+  "format": {
+    "command": "pwsh ./tools/buk.ps1 format",
+    "exitCode": 0,
+    "sourceCommit": "ad4a0623b4df6c3f2cd9f921f469bfc805f7ae73",
+    "tree": "1de24a3de33d508da9e717d4b10223d35908b318",
+    "changedFiles": [
+      {
+        "path": "tests/Buk.Tests/SummaryProductionTests.fs",
+        "before": "b2b485f2cb3f8677a9cb642e5fc92e5f002e7da6fd8607ce3c50b3161acdaa2a",
+        "formatted": "3f626bb282c4dfcd51e848006cf074489df7aa386fa754e9a14af1f8bfe4c9f6"
+      },
+      {
+        "path": "tests/Buk.Tests/MirQueryFamilyTests.fs",
+        "before": "32d763fbb6271837cc7dc935d96ccb9bb8e9ea3b118e941bfc89d4497e006c0b",
+        "formatted": "91506e56f6884d2f2455f403f590a0498e318dae5b605b6a8093676a9e29f539"
+      }
+    ],
+    "meaning": "Only two authored F# test files formatted; no semantic or canonical catalogue pin change."
   }
 }

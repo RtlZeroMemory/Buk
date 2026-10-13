@@ -39,3 +39,5 @@ Heavy execution requires an exact root GO. First SOLVER merge interaction is
 complete provisionally under I1; every later merge still requires its exact
 root authorization and subsequent specific host lease. Final readiness awaits
 the complete post-performance acceptance/review/S3 candidate.
+
+| INT-E25 | 2026-10-14 local | Root granted I4 at cleanad4a0623/tree1de24a3d. Authorized format PASS exit0; only two authored F# test files formatted. Refreshed only those current source hash proofs; no canonical catalogue pin or old observation change. Actual formatted clean commit precedes ordinary build/exact58/independent compiler-free harness; guarded check only after both pass stably. No UserCompiler, native, benchmark, unchanged-selection or member merge authorized. |

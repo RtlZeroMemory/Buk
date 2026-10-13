@@ -51,7 +51,7 @@ type SummaryProductionTests() =
 
         System.IO.File.WriteAllText(
             System.IO.Path.Combine(directory, name + ".json"),
-            System.Text.Json.JsonSerializer.Serialize(observation, CompilationHost.measureJsonOptions())
+            System.Text.Json.JsonSerializer.Serialize(observation, CompilationHost.measureJsonOptions ())
         )
 
     let result = { Root = ResultRoot; Path = [] }
@@ -642,19 +642,19 @@ type SummaryProductionTests() =
 
         Pipeline.lower builtins hir |> Pipeline.instantiate |> Helpers.get |> ignore
 
-    [<Theory;
-      InlineData("summary-ring");
-      InlineData("summary-chain");
-      Trait("Category", "BorrowBaselineMeasurement")>]
+    [<Theory; InlineData("summary-ring"); InlineData("summary-chain"); Trait("Category", "BorrowBaselineMeasurement")>]
     member _.``measurement session reports retain actual summary prefixes and repeat deltas``(shape: string) =
         let root = Helpers.tempSourcePackage (measurementSource shape 2)
         let manifest = System.IO.Path.Combine(root, "buk.toml")
         let output = System.IO.Path.Combine(root, "summary-requests.json")
         Service.measureSessionRequests manifest output |> Helpers.get |> ignore
-        use document = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText output)
+
+        use document =
+            System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText output)
 
         let operations =
-            document.RootElement.GetProperty("sessionOperations").EnumerateArray() |> Seq.toArray
+            document.RootElement.GetProperty("sessionOperations").EnumerateArray()
+            |> Seq.toArray
 
         let cold = reportCounters operations[0]
         let repeat = reportCounters operations[1]
@@ -676,7 +676,8 @@ type SummaryProductionTests() =
         let histogram =
             Pipeline.reuseCounts generic
             |> List.filter (fun (name, _) ->
-                name.StartsWith("summary-component-size-") || name.StartsWith("summary-recursive-component-size-"))
+                name.StartsWith("summary-component-size-")
+                || name.StartsWith("summary-recursive-component-size-"))
 
         Assert.NotEmpty histogram
 
@@ -702,7 +703,8 @@ type SummaryProductionTests() =
         let root = Helpers.tempSourcePackage (measurementSource "summary-ring" 2)
 
         let loaded, _ =
-            PackageCompilation.createSession (System.IO.Path.Combine(root, "buk.toml")) |> Helpers.get
+            PackageCompilation.createSession (System.IO.Path.Combine(root, "buk.toml"))
+            |> Helpers.get
 
         let queries = QueryExecutor(measure = true, retained = true)
         let session = loaded.Candidate(loaded.Snapshot, queries)
@@ -716,11 +718,25 @@ type SummaryProductionTests() =
             queries.BeginRequest()
             let instantiated = session.InstantiatedMir() |> Helpers.get
             let counts = queries.Counters() |> Map.ofList
-            retainSummaryObservation root "summary-generic-hit-instantiation-compute" queries (Pipeline.reuseCounts instantiated)
+
+            retainSummaryObservation
+                root
+                "summary-generic-hit-instantiation-compute"
+                queries
+                (Pipeline.reuseCounts instantiated)
+
             Assert.Equal<(string * int64) list>(saved, Pipeline.reuseCounts instantiated)
 
-            Assert.Contains(queries.Records(), fun record -> record.Key.StartsWith("MirGeneric:") && record.Disposition = Hit)
-            Assert.Contains(queries.Records(), fun record -> record.Key.StartsWith("InstantiateMir:") && record.Disposition = Recomputed)
+            Assert.Contains(
+                queries.Records(),
+                fun record -> record.Key.StartsWith("MirGeneric:") && record.Disposition = Hit
+            )
+
+            Assert.Contains(
+                queries.Records(),
+                fun record -> record.Key.StartsWith("InstantiateMir:") && record.Disposition = Recomputed
+            )
+
             Assert.Equal(0L, Map.tryFind "contracts-inferred" counts |> Option.defaultValue 0L)
 
             for name, amount in saved do
@@ -737,7 +753,11 @@ type SummaryProductionTests() =
             Assert.Equal(0L, queries.Statistics().ExecutedQueries - before.ExecutedQueries)
             Assert.True(queries.Statistics().CacheHits > before.CacheHits)
             Assert.Equal<Map<string, int64>>(work, queries.Statistics().RequestWork)
-            Assert.False(queries.Counters() |> List.exists (fun (name, _) -> name.StartsWith("instantiated-summary-")))
+
+            Assert.False(
+                queries.Counters()
+                |> List.exists (fun (name, _) -> name.StartsWith("instantiated-summary-"))
+            )
         finally
             queries.Release()
             loaded.Queries.Release()

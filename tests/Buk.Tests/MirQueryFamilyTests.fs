@@ -376,7 +376,8 @@ entry = \"src/main.buk\"
 
         let histogram =
             Map.filter (fun name _ ->
-                name.StartsWith("summary-component-size-") || name.StartsWith("summary-recursive-component-size-"))
+                name.StartsWith("summary-component-size-")
+                || name.StartsWith("summary-recursive-component-size-"))
 
         Assert.Equal<Map<string, int64>>(histogram cleanCounts, histogram bodyCounts)
         let contract = MirFamilyRun.compile retained Production contractEdit
