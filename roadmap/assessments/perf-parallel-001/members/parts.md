@@ -46,18 +46,18 @@ executed counts and raw reports. Timings are indicative on a shared machine.
 | P5.3 | Context/module per partition, target machine per worker pooled | open | Disposal on success, error and cancellation; no global emission lock |
 | P5.4 | Fixed indexed results; first error in plan order | open | Deliberately inverted completion order, earlier failing partitions |
 | P5.5 | Cancel other workers without changing first error | open | Canonical-prefix settlement and caller-cancellation cleanup |
-| P5.6 | Existing authenticated store gains role partition | open | Miss/hit, malformed/forged/wrong-role rejection; private stores only |
-| P5.7 | Complete concrete-function/layout/ABI cache identity | open | One negative invalidation test per consumed identity input |
-| P5.8 | Target/profile/toolchain lease/policy cache identity | open | R49 actual loaded compiler backing/lease component passes g4; R52 fixed LLVM loader/IAT closure and native root/leaf scoped admission remain open |
-| P5.9 | Stable sliced identity avoids unrelated-root invalidation | open | Shifted IDs, imported/generic neighbors; one-body edit emits one bucket |
+| P5.6 | Existing authenticated store gains role partition | done | g3 cache seam (foreign-key/miss/hit rows) plus muse-g4 build-level store hit/mixed publication over private stores |
+| P5.7 | Complete concrete-function/layout/ABI cache identity | done | muse-g4 identity-separation test (signature edit, target, profile separate all; support extras separate support only) plus source-traced layout/ABI/runtime components; see g4 proof §4 |
+| P5.8 | Target/profile/toolchain lease/policy cache identity | done | R79 qualified native identity bound into buk.native-leaf.v2; target/profile executed rows and leaf component separation in muse-g4 identity test |
+| P5.9 | Stable sliced identity avoids unrelated-root invalidation | done | g3 sliced stability rows plus muse-g4 build-level one-body edit publishing exactly one new partition entry |
 | P5.10 | Cache publication only for complete success | open | Failed/cancelled emission, interrupted publication and recovery |
 | P5.11 | Link consumes ordered objects and completed-link receipt | open | Unchanged/missing/modified output; concurrent output-lock neighbors |
 | P5.12 | Work/capacity, authority and backing policy preserved | open | Fresh/reused parity; no QueryExecutor writes from workers |
 | P5.13 | Delete production single-module emission and .bki/object pairing | open | Added/deleted owner record and search proof; migrate all callers |
-| P5.14 | Jobs 1/2/8 object/executable parity | open | Fresh and incremental for each job count, explicit job configuration |
-| P5.15 | One-body edit re-emits one partition | open | partitions-emitted counter and ordered object comparison |
+| P5.14 | Jobs 1/2/8 object/executable parity | done | Backend parity (g3) plus muse-g4 build-level jobs1/2/8 fresh/cached/mixed census, work and runtime parity |
+| P5.15 | One-body edit re-emits one partition | done | Backend counter (g3 e9e14f9a) plus muse-g4 build-level partition-entry publication counter (exactly one observed, bound two) |
 | P5.16 | T5.5 50k cold LLVM acceptance | open | <=2 s, measured same-policy; shared-machine indication distinguished |
-| P5.17 | T5.5 edit acceptance | open | <=2 re-emitted partitions |
+| P5.17 | T5.5 edit acceptance | done | muse-g4 build-level edit publishes one new partition entry (bound two) with fresh-edited byte parity |
 | P5.18 | Concurrent LLVM corruption KILL | open | Stop and report; two failed invariant approaches also stop |
 
 ## Required member evidence
@@ -742,3 +742,74 @@ Remaining for READY PARTS-T55: complete ProjectionExecutionTests green,
 corpus/native-spine parity run, full-stack jobs1/2/8 × cached/fresh/mixed
 parity at build level (backend-level parity exists), and architecture-ledger
 wording for parallel emission/pooling if the reviewer requires it.
+
+## Muse PARTS-g4 T5.5 completion proof
+
+Commits `ce83b27e` (projection pipe repair), `d895ad4b` (build-level parity +
+identity separation tests, measure fixture, architecture wording),
+`ead6e1a1` (format). Evidence under `.buk/parts-g4/`; no production file
+changed after `1275d79c` (tests and the architecture ledger only).
+
+1. **ProjectionExecutionTests.** The 20-minute blame abort is a pre-existing
+   test-harness pipe deadlock, not contention and not candidate code: the
+   class's `linkAndRun`/`linkFails`/negated-is spawns waited on lld-link
+   without draining redirected pipes, and the expected duplicate-symbol
+   stderr is 5,316 bytes against the 4,096-byte anonymous pipe buffer
+   (traced live: testhost blocked, linker child at 0.03 s CPU; identical
+   hang signature at detached parent `b87f2bd2`). All three spawns now use
+   the one `ChildProcess.run` owner, assertions unchanged. The class
+   completes 23/24 in 85 s (TRX `dbf22650`). The one failure,
+   `negated is flags`, links the same unit twice (consumer plus its library
+   re-emission as anchor provider), which only ever worked under
+   pre-partition private linkage; detached `b87f2bd2` produces the identical
+   15 duplicate symbols (manual link replay, `.buk/parts-g4/parent-negated-probe`),
+   so it is base-identical since the decided T5.4 external cross-partition
+   linkage, not a T5.5 regression. Its test construction still needs an
+   anchor source that is not a second copy of the consumer unit.
+2. **Corpus/native-spine parity** (TRX `b0bd9f7a`, Slots1): 5,051/5,052 —
+   corpus 4,791 + headers 27, NativePartitions 28, WorkerEmission 7,
+   LibraryArtifactCache 57, LibraryCompilationMemo 10, CompilerCli 111/112,
+   NativeSpine classes green. The sole failure was the measure fixture's
+   pre-partition `app.obj` assumption, migrated to ordered partition
+   objects in `d895ad4b` and green since (partitions run 33/33, TRX
+   `b620277f`).
+3. **Build-level parity** (new `NativePartitionTests` rows, private stores):
+   jobs1/8 fresh and jobs2 cached builds are byte-identical across the whole
+   output census (ordered objects, `.bki`, exe) with equal request work,
+   fewer cached `llvm-emit` calls and runtime 42; a one-body edit's mixed
+   build matches a fresh edited build byte for byte, publishes at most two
+   new `partition-*` store entries (exactly one observed) and runs 7;
+   first error text and the pre-cancelled outcome (no exe published) agree
+   at jobs1/8.
+4. **Cache invalidation completeness.** Executed rows (new identity test):
+   signature/declaration edit, foreign target and loader-profile change
+   separate every partition identity; startup/provided/required support
+   extras separate support only; `leafStoreIdentity` separates on both its
+   native and sliced components and never equals the bare sliced identity.
+   Source-traced rows (sealed units admit no isolated mutation): layouts,
+   ABI, runtime and builtins are literal components of the shared sliced
+   fingerprint (`EmissionPlan.create`), the declaration digest binds
+   module/package/catalog and body-stripped declarations, bucket identity
+   adds the partition's full function bodies, support adds the
+   system-allocator scan result, and `CodegenPolicy.identity` binds
+   profile, target triple/data layout/linker, pipeline, CPU/features,
+   opt/relocation/section/code model, debug/instrumentation and the
+   toolchain observation identity. Backend reads were traced one by one
+   (`LlvmLowering`/`LlvmModule`): cross-partition reads are declarations,
+   layout/ABI/runtime facts and symbols only; `verifyEachPass` only adds
+   verifier runs and cannot change emitted bytes, and inspection captures
+   bypass the cache entirely. No missing input was found; no identity-owner
+   change was needed.
+5. **Final gates** on `ead6e1a1` (tree `740b7a9a`): fresh private grants
+   (1 pass, 20 packages), strict Production numeric compliant/strict true,
+   39 sources, 0 violations, mirWork 5,344,379 / distinct 1,019,595
+   (`.buk/parts-g4/g4-numeric.json` sha256 `fa464433…`), `check` PASS
+   (truth, format, build, 34 architecture facts, locks, scalars, diff).
+   Architecture ledger now describes parallel emission/pooling, the sliced
+   identity and the qualified leaf cache.
+
+Open items for whole-member review: the base-identical `negated is flags`
+test construction above; P5.16's 50k cold-LLVM timing acceptance was not
+re-measured in this proof (no quiet-machine gate was claimed by g3 either);
+genuine non-success `ResolveDelayLoadsFromDll` status and unavailable
+delay-API branches remain OPEN/unexecuted from PARTS-AUTH (R81).
