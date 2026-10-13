@@ -19,7 +19,9 @@ open Buk.Compiler
 open Buk.Codegen
 open Buk.Backend.Llvm
 open Buk.Mir
+open Buk.Project
 open Buk.Semantics
+open Buk.SourceSyntax
 open Xunit
 
 [<Trait("Slice", "native"); Trait("Category", "RuntimeOracle")>]
@@ -45,7 +47,7 @@ type RuntimeOracleTests() =
 
     let runNativeTool tool arguments =
         let exit, output, error = nativeToolResult tool arguments
-        Assert.True(exit = 0, output + error)
+        Assert.True((exit = 0), output + error)
 
     let observe
         (root: string)
@@ -92,13 +94,33 @@ type RuntimeOracleTests() =
 
         let output = stdout.Result
         let error = stderr.Result
-        Assert.Equal(before, images ())
-        Assert.Equal(beforeObjects, objects ())
+        let after = images ()
+        Assert.Equal(before, after)
+        Assert.True((beforeObjects = objects ()), "native object bytes drifted during execution")
         Assert.Equal(executableHash, digest (File.ReadAllBytes executable))
+
+        let verificationPolicy =
+            BuildRequest.verification (request mode)
+            |> Helpers.get
+            |> VerificationPolicy.name
+
+        let executionIdentity compiler assembly driver =
+            {| sourceCommit = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMIT"
+               tree = Environment.GetEnvironmentVariable "BUK_ORACLE_TREE"
+               compilerSha256 = compiler
+               assemblySha256 = assembly
+               driverSha256 = driver
+               verificationPolicy = verificationPolicy
+               route = route |}
+
+        let anchor =
+            match Environment.GetEnvironmentVariable "BUK_ORACLE_ANCHOR" with
+            | null -> null
+            | value -> value + "-" + route
 
         let observation =
             {| phase = "provisional"
-               anchorId = Environment.GetEnvironmentVariable "BUK_ORACLE_ANCHOR"
+               anchorId = anchor
                caseId = case
                inputSha256 = digest (Encoding.UTF8.GetBytes source)
                sourceCommit = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMIT"
@@ -106,10 +128,9 @@ type RuntimeOracleTests() =
                compilerSha256 = before.compiler
                assemblySha256 = before.assembly
                driverSha256 = before.driver
-               verificationPolicy =
-                BuildRequest.verification (request mode)
-                |> Helpers.get
-                |> VerificationPolicy.name
+               verificationPolicy = verificationPolicy
+               identityBefore = executionIdentity before.compiler before.assembly before.driver
+               identityAfter = executionIdentity after.compiler after.assembly after.driver
                route = route
                command = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMAND"
                outcome = "accepted"
@@ -117,7 +138,7 @@ type RuntimeOracleTests() =
                stage = "native"
                exitCode = child.ExitCode
                evidencePath = root
-               classificationArgument = Option<string>.None
+               classificationArgument = (None: string option)
                memoryOutcome =
                 if NativeSupport.hasRuntimeOracleViolation error then
                     "canary-detected"
@@ -304,7 +325,7 @@ type RuntimeOracleTests() =
             assertMode "poison-quarantine-v1" artifact
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-        Assert.NotEqual(normal.CodegenIdentity, oracle.CodegenIdentity)
+        Assert.NotEqual<string>(normal.CodegenIdentity, oracle.CodegenIdentity)
         Assert.Equal(oracle.CodegenIdentity, warm.CodegenIdentity)
 
         match compile "misspelled-oracle" "invalid" with
