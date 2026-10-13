@@ -68,6 +68,30 @@ Executed evidence, tracked inputs frozen through harness and wrapper completion:
   `d2db50f3009f4b3bacf58f2cee0b0bea`. Records receive a final frozen check
   before the clean checkpoint and coordinator-ordered rebase.
 
+The one coordinator-authorized BUDGET rebase is complete, onto exact integration
+`9e1dd3f8b76c31df3b7d66932a3a6ec544fee1fb`. Clean pushed source checkpoint
+`0d94274cb9af9d053b79fb148cbdd87e2e6fc136` / tree
+`fde9526d4654a1e1e7be7f9f491155d8aac5a28d` became
+`56b55b09e3825bc993df1a303b2c5d4d8063316e` / tree
+`c554881c7234c45790e5025d861b1c6e31e6a3be`, without conflicts. Raw lowering,
+facade and new body-test blobs are unchanged. The driver's upstream changes are
+the approved worker/job transport, Run guards and emission arguments; its own
+HIR forwarding remains intact.
+
+The first post-rebase build exposed one older fixture's newly Result-returning
+session factory (three FS0039 uses). The standard `Helpers.get` unwrap migrates
+that single call without changing assertions; the failed build is preserved.
+Exact frozen post-rebase qualification then passes 267/267, no skips, TRX
+`d9f22ea95bcd440baea5d4d1a6fd5a99` (HIR body 15, catalog 19, walker 7,
+verifier 17, summaries 9, BodyReplay 13, BodyReuse 23, driver 21, key parity 21,
+Query 92, work recorder 2 and producer gate 28). Fresh private grants again
+prepare 20 packages; strict Production numeric remains zero violations,
+MIR work 5,344,379 and distinct 1,019,595, report SHA-256
+`d073845702325ab490100cfb2fe690fc09fc198eddba4c7e604866915f7e2136`.
+Post-rebase check passes all gates, with 33/33 architecture rows, TRX
+`cf874da3c9b340868f14912241fa685f`. The full heavy bundle returned and released
+its slot before these records changed. Final records receive their own check.
+
 Native/BKI/work/diagnostic and full-field fresh oracles remain complete in the
 owning suites. Logs, raw TRXs and complete census are under `.buk/front5-g7`.
 No timing gain, 50k/deep-source qualification, per-body verified reuse, whole H1-H4,

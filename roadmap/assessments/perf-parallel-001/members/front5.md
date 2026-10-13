@@ -10,7 +10,8 @@ no implementation, build, test or measurement executed at that checkpoint. Every
 obligation began open. The [design note](front5-design.md) names the owners and seams.
 The binding scope is [T5.2/T5.8](../../../slices/PERF-PARALLEL-001.md), the
 coordinator's FRONT5 packet and S5-R1. GO received with binding S5-R1–S5-R9;
-the one BUDGET integration rebase remains pending. S5-R10 assigns common identity
+the one BUDGET integration rebase completed in generation 7 onto the coordinator's
+exact `9e1dd3f8` target. S5-R10 assigns common identity
 leaves to MIR5; S5-R13 separates native schema (PARTS), retention (FRONT5) and
 work receipts (MIR5). S5-R14 orders generation-1 rotation after baseline pricing.
 Generation 2 implements the [whole-closure import checkpoint](front5-imports.md).
@@ -77,7 +78,7 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | R3 | Heap plateau: peak cycles 11–50 ≤ 1.05 × cycle-10 compacted heap | acceptance | open (miss reproduced) | Current original 50-cycle run: 350,259,496 -> 460,674,512 bytes, +31.523775%; physical representation repair/recheck still required |
 | R4 | Physical-product eviction beyond capacity and workspace LRU eviction | test | open | More than 64 products / 4 workspaces; retained count, exact rematerialization, parent lifetime |
 | R5 | Cancellation, capacity, compilation failure and infrastructure failure release failed backing | test | open | Partial work remains observable; retry/revert succeeds; no cached failed product |
-| P0 | One coordinator-ordered rebase onto the BUDGET integration commit | dependency | open | Wait for named commit; force-with-lease only on this member branch |
+| P0 | One coordinator-ordered rebase onto the BUDGET integration commit | dependency | done | Exact reviewed target `9e1dd3f8`, no conflicts; `0d94274c` becomes `56b55b09`. [Post-rebase evidence](front5-hir-lowering.md): 267/267, fresh private grants/strict Production numeric unchanged, check 33/33. One session factory fixture migrated with every assertion preserved. No second rebase or T5.2 proof |
 | P1 | Every ordinary Body uses the one budgeted scheduler, worker-local overlay state and provisional IDs | REPAIR | open | `ordinaryBodies` replaces serial-only scheduling; one body binder/commit route at every jobs value |
 | P2 | Work captured outside QueryExecutor; only canonical merge mutates the request executor | REPAIR | open | Settle exact shared capture/merge API with coordinator and MIR5 |
 | P3 | Canonical body/touch commit, stable keys and DS1 diagnostic order | REPAIR | open | Reuse `replayCommit`; preserve dense allocation, local/cleanup cursor interleaving and request order |
