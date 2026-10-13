@@ -10,6 +10,31 @@ open System.Collections.Generic
 open Buk.Base
 
 module internal HirLowering =
+    // A raw lowering product carries no admission. Both trees and the exact unsafe
+    // lookup answers retain their complete stable reference meaning alongside ranks.
+    type private LoweredBodyProduct =
+        | CapturedBody of
+            body: HirBody *
+            bodyReferences: HirIdentityCatalog.ObservedReferences *
+            unsafeReads: (TextRange * string option) list *
+            readReferences: HirIdentityCatalog.ObservedReferences
+        | UnretainedBody of HirBody
+
+    let private unsafeReadMapping (mapping: IdentityMapping) reads =
+        reads |> List.map (fun (range, reason) -> mapping.Range range, reason)
+
+    let private bodyFingerprint =
+        function
+        | CapturedBody(body, references, reads, readReferences) ->
+            StructuralFingerprint.ofValue (
+                "buk.hir.lowered-body.v1",
+                body,
+                HirIdentityCatalog.referenceFingerprint references,
+                reads,
+                HirIdentityCatalog.referenceFingerprint readReferences
+            )
+        | UnretainedBody body -> StructuralFingerprint.ofValue ("buk.hir.unretained-body.v1", body)
+
     open HirAuthority
 
     let private lowerConversion conversion =
@@ -394,7 +419,17 @@ module internal HirLowering =
                   FlagsRole = case.FlagsRole })
           FiniteScalar = definition.FiniteScalar }
 
-    let lower (program: ExecutableProgram) : HirProgram =
+    let private lowerCore (reuse: (BodyReuseInputs * BuiltinTypes) option) (program: ExecutableProgram) : HirProgram =
+        let reuse = reuse |> Option.filter (fun (inputs, _) -> inputs.Queries.Retained)
+
+        match reuse with
+        | Some(inputs, _) -> inputs.Cancellation.ThrowIfCancellationRequested()
+        | None -> ()
+
+        let catalog =
+            reuse
+            |> Option.map (fun (_, builtins) -> HirIdentityCatalog.prepareBound builtins program.Module)
+
         let sourceCoordinates = BodyReuse.coordinates program.Module
 
         let applicationEffects =
@@ -420,7 +455,7 @@ module internal HirLowering =
             if operation.Category = UnsafeCall then
                 unsafeReasons[operation.Origin] <- operation.Reason)
 
-        let unsafeCallSites statements =
+        let unsafeCallSites observe statements =
             let rec statementExpressions =
                 function
                 | HirLocalDeclaration(_, _, value, _)
@@ -446,7 +481,24 @@ module internal HirLowering =
             while pending.Count > 0 do
                 let expression = pending.Pop()
 
-                match unsafeReasons.TryGetValue expression.Origin, expression.Kind with
+                let reason = unsafeReasons.TryGetValue expression.Origin
+
+                match observe with
+                | Some capture ->
+                    match expression.Kind with
+                    | HirFunctionAddress _
+                    | HirCall _
+                    | HirCallableCall _ ->
+                        capture (
+                            expression.Origin,
+                            match reason with
+                            | true, reason -> Some reason
+                            | _ -> None
+                        )
+                    | _ -> ()
+                | None -> ()
+
+                match reason, expression.Kind with
                 | (true, reason), HirFunctionAddress target
                 | (true, reason), HirCall(target, _, _, _) ->
                     sites.Add
@@ -466,7 +518,7 @@ module internal HirLowering =
 
         let functionKeys = lazy (FunctionKeys.programFunctionKeys program.Module)
 
-        let lowerBody (function': BoundFunction) =
+        let freshBody observe (function': BoundFunction) =
             let statements = function'.Body.Statements |> List.map lowerStatement
 
             { BodyId = function'.BodyId
@@ -513,9 +565,114 @@ module internal HirLowering =
               TakeFailureDispositions = function'.TakeFailureDispositions
               ResultType = function'.ResultType
               FailureType = function'.FailureType
-              UnsafeCalls = unsafeCallSites statements
+              UnsafeCalls = unsafeCallSites observe statements
               Statements = statements
               Origin = function'.Origin }
+
+        let lowerBody (function': BoundFunction) =
+            match reuse, catalog with
+            | Some(inputs, _), Some catalog ->
+                inputs.Cancellation.ThrowIfCancellationRequested()
+                inputs.Queries.Count "hir-bodies-lower-demanded"
+
+                let prepared =
+                    HirIdentityCatalog.boundScope catalog function'
+                    |> Result.bind (fun scope ->
+                        HirIdentityCatalog.capture scope BoundRewrite.function' function'
+                        |> Result.map (fun (normalized, references) -> scope, normalized, references))
+
+                match prepared with
+                | Error _ ->
+                    inputs.Queries.Count "hir-bodies-lower-refused"
+                    inputs.Queries.Count "hir-bodies-lowered"
+                    freshBody None function'
+                | Ok(scope, normalized, references) ->
+                    let input =
+                        StructuralFingerprint.ofValue (
+                            "buk.hir.lower-input.v1",
+                            normalized,
+                            HirIdentityCatalog.referenceFingerprint references,
+                            Map.tryFind function'.FunctionId program.Module.Modules.Functions,
+                            Map.tryFind function'.FunctionId functionKeys.Value,
+                            inputs.Environment
+                        )
+
+                    let key =
+                        let owner =
+                            match Map.tryFind function'.FunctionId functionKeys.Value with
+                            | Some owner -> FunctionKeys.text owner
+                            | None -> invalidOp $"no stable key is derived for function {function'.Name}"
+
+                        QueryKey.create<LoweredBodyProduct> ("HirLowered:" + owner + "@" + ContentHash.value input)
+
+                    let mutable fresh = None
+                    let mutable currentBody = None
+
+                    let current =
+                        function
+                        | UnretainedBody _ -> false
+                        | CapturedBody(body, bodyReferences, reads, readReferences) ->
+                            match
+                                HirIdentityCatalog.recommit scope HirIdentityRewrite.body body bodyReferences,
+                                HirIdentityCatalog.recommit scope unsafeReadMapping reads readReferences
+                            with
+                            | Ok body, Ok reads when
+                                reads
+                                |> List.forall (fun (range, expected) ->
+                                    let actual =
+                                        match unsafeReasons.TryGetValue range with
+                                        | true, reason -> Some reason
+                                        | _ -> None
+
+                                    actual = expected)
+                                ->
+                                currentBody <- Some body
+                                true
+                            | _ -> false
+
+                    let compute () =
+                        inputs.Queries.Count "hir-bodies-lowered"
+                        let reads = ResizeArray<TextRange * string option>()
+                        let body = freshBody (Some reads.Add) function'
+                        fresh <- Some body
+
+                        // Lowering maps the final BoundFunction's declarations without
+                        // allocating new locals. Its explicit source scope therefore owns
+                        // both sides; the two walkers visit parameters in different orders.
+                        let captured =
+                            HirIdentityCatalog.capture scope HirIdentityRewrite.body body
+                            |> Result.bind (fun (normalized, bodyReferences) ->
+                                HirIdentityCatalog.capture scope unsafeReadMapping (List.ofSeq reads)
+                                |> Result.map (fun (reads, readReferences) ->
+                                    CapturedBody(normalized, bodyReferences, reads, readReferences)))
+
+                        match captured with
+                        | Ok product -> Ok product
+                        | Error _ ->
+                            inputs.Queries.Count "hir-bodies-lower-refused"
+                            inputs.Queries.MarkTransient()
+                            Ok(UnretainedBody body)
+
+                    match
+                        inputs.Queries.Evaluate<LoweredBodyProduct, unit>(
+                            key,
+                            inputs.Cancellation,
+                            compute,
+                            bodyFingerprint,
+                            QueryAccounting.Internal,
+                            current = current
+                        )
+                    with
+                    | Ok _ when fresh.IsSome -> fresh.Value
+                    | Ok(CapturedBody _) ->
+                        inputs.Queries.Count "hir-bodies-lower-replayed"
+                        currentBody.Value
+                    | Ok(UnretainedBody _) -> invalidOp "an unretained HIR body was reused"
+                    | Error QueryError.Cancelled -> raise (System.OperationCanceledException inputs.Cancellation)
+                    | Error(QueryError.Capacity capacity) -> QueryWork.raiseCapacity capacity
+                    | Error(QueryError.Cycle _) -> invalidOp "HIR body lowering query cycle"
+                    | Error(QueryError.Failed _) -> invalidOp "HIR body lowering failed outside its owner"
+            | _ -> freshBody None function'
 
         let applicationConcurrencyPrimitives =
             [ yield!
@@ -783,6 +940,11 @@ module internal HirLowering =
                 Set.empty
           Bodies = program.Module.Functions |> List.map lowerBody }
         |> sealPrimitiveAuthority
+
+    let lower program = lowerCore None program
+
+    let lowerWithReuse inputs builtins program =
+        lowerCore (inputs |> Option.map (fun inputs -> inputs, builtins)) program
 
     let createUnchecked context moduleName main types bodies =
         { Context = context
