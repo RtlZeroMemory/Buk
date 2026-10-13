@@ -517,9 +517,19 @@ type RuntimeOracleTests() =
         let directory = Path.GetDirectoryName artifact.ObjectPath
 
         let exit =
-            observe directory case mode "source" (source + native) artifact.CodegenIdentity objects artifact.ExecutablePath
+            observe
+                directory
+                case
+                mode
+                "source"
+                (source + native)
+                artifact.CodegenIdentity
+                objects
+                artifact.ExecutablePath
 
-        use record = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
+        use record =
+            JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
+
         exit, record.RootElement.GetProperty("stdout").GetString(), record.RootElement.GetProperty("stderr").GetString()
 
     let sharedCellLayout (raw: string) =
@@ -529,12 +539,17 @@ type RuntimeOracleTests() =
             matched
 
         let control =
-            require @"^(?<control>%buk_shared_control_(?<id>[0-9]+)) = type \{ i64, i64, i64, i64, (?<cell>%buk_type_[0-9]+) \}$"
+            require
+                @"^(?<control>%buk_shared_control_(?<id>[0-9]+)) = type \{ i64, i64, i64, i64, (?<cell>%buk_type_[0-9]+) \}$"
 
         Assert.Equal("%buk_type_" + control.Groups["id"].Value, control.Groups["cell"].Value)
 
         let cell =
-            require ("^" + Regex.Escape control.Groups["cell"].Value + @" = type \{ (?<array>%buk_type_[0-9]+) \}$")
+            require (
+                "^"
+                + Regex.Escape control.Groups["cell"].Value
+                + @" = type \{ (?<array>%buk_type_[0-9]+) \}$"
+            )
 
         let array =
             require ("^" + Regex.Escape cell.Groups["array"].Value + @" = type \{ \[1 x i8\] \}$")
@@ -549,26 +564,44 @@ type RuntimeOracleTests() =
     let lexicalBoundaryWitness boundary mode (artifact: BuildArtifact) =
         let raw = artifact.RawLlvmText.Value |> Helpers.get
         let layout = sharedCellLayout raw
-        let capture = raw.IndexOf("call i32 @oracle_lexical_capture(", StringComparison.Ordinal)
+
+        let capture =
+            raw.IndexOf("call i32 @oracle_lexical_capture(", StringComparison.Ordinal)
+
         Assert.True(capture >= 0, "lexical fixture lacks its actual live-read call")
         let beginning = raw.LastIndexOf("\ndefine ", capture, StringComparison.Ordinal) + 1
         let ending = raw.IndexOf("\n}", capture, StringComparison.Ordinal)
         Assert.True(beginning > 0 && ending > capture, "lexical calls lack an emitted enclosing activation")
         let activation = raw.Substring(beginning, ending + 2 - beginning)
-        let live = activation.IndexOf("call i32 @oracle_lexical_live(", StringComparison.Ordinal)
-        let after = activation.IndexOf("call i32 @oracle_lexical_after(", StringComparison.Ordinal)
-        Assert.True(live >= 0 && after >= 0, "live and post-lexical reads must execute in the same enclosing activation")
+
+        let live =
+            activation.IndexOf("call i32 @oracle_lexical_live(", StringComparison.Ordinal)
+
+        let after =
+            activation.IndexOf("call i32 @oracle_lexical_after(", StringComparison.Ordinal)
+
+        Assert.True(
+            live >= 0 && after >= 0,
+            "live and post-lexical reads must execute in the same enclosing activation"
+        )
 
         let ends =
             Regex.Matches(activation, @"call void @buk_oracle_region_end_v1\([^\r\n]+")
-            |> Seq.map (fun matched -> {| textOffset = matched.Index; instruction = matched.Value |})
+            |> Seq.map (fun matched ->
+                {| textOffset = matched.Index
+                   instruction = matched.Value |})
             |> Seq.toArray
 
         if mode = "poison-quarantine-v1" then
             // The runtime phase pair distinguishes lexical retirement from these terminal
             // fallbacks. Text offsets are retained as text, not claimed as CFG dominance.
             Assert.True(ends.Length >= 2, "inner and enclosing reservations need actual emitted retirement calls")
-            Assert.True(ends |> Array.exists (fun ended -> ended.textOffset > after), "post-lexical read must precede function-terminal retirement")
+
+            Assert.True(
+                ends |> Array.exists (fun ended -> ended.textOffset > after),
+                "post-lexical read must precede function-terminal retirement"
+            )
+
             Assert.Contains("store ptr null, ptr %scratch_end_address", activation)
         else
             Assert.Empty ends
@@ -584,8 +617,10 @@ type RuntimeOracleTests() =
                    liveTextOffset = live
                    afterTextOffset = after
                    endInstructions = ends
-                   requiredRuntimeOrder = "live=2a before inner exit, ended=2a ordinary/ended=dd oracle before enclosing return"
-                   omissionCriterion = "proposed: deleting only the MirStorageDead oracle hook leaves the post-inner read live and fails ended=dd; premature retirement fails live=2a"
+                   requiredRuntimeOrder =
+                    "live=2a before inner exit, ended=2a ordinary/ended=dd oracle before enclosing return"
+                   omissionCriterion =
+                    "proposed: deleting only the MirStorageDead oracle hook leaves the post-inner read live and fails ended=dd; premature retirement fails live=2a"
                    omissionExecuted = false |},
                 JsonSerializerOptions(WriteIndented = true)
             )
@@ -597,7 +632,10 @@ type RuntimeOracleTests() =
         + "struct SystemContext { void* heap; U outstanding; }; _Static_assert(offsetof(struct SystemContext,outstanding)==8 && sizeof(struct SystemContext)==16, \"actual emitted System context ABI\"); static struct SystemContext* observed_context; int oracle_logical_prepare(const void* value) { struct Control* captured=control(value); struct Table* table=(struct Table*)captured->provider; observed_context=(struct SystemContext*)captured->context; unsigned char* pending=((void* (*)(U,U,U))table->allocate)(captured->context,8,1); if(!pending) return 2; pending[0]=42;"
         + (if corruptRetired then
                " unsigned char* retired=((void* (*)(U,U,U))table->allocate)(captured->context,8,1); if(!retired) return 3; retired[0]=42; if(!((_Bool (*)(U,void*))table->reclaim)(captured->context,retired)) return 4;"
-               + (if mode = "poison-quarantine-v1" then " ((volatile unsigned char*)retired)[0]=7;" else "")
+               + (if mode = "poison-quarantine-v1" then
+                      " ((volatile unsigned char*)retired)[0]=7;"
+                  else
+                      "")
            else
                "")
         + (if retainLeak then
@@ -625,7 +663,11 @@ type RuntimeOracleTests() =
             Assert.Matches(@"(?m)^storage_balanced:[^\r\n]*\r?\n\s*call void @buk_oracle_sweep_v1\(\)", raw)
 
         let staleWrite = "((volatile unsigned char*)retired)[0]=7;"
-        Assert.Equal(corruptRetired && mode = "poison-quarantine-v1", native.Contains(staleWrite, StringComparison.Ordinal))
+
+        Assert.Equal(
+            corruptRetired && mode = "poison-quarantine-v1",
+            native.Contains(staleWrite, StringComparison.Ordinal)
+        )
 
         File.WriteAllText(
             Path.Combine(Path.GetDirectoryName artifact.ObjectPath, "count-witness.json"),
@@ -635,11 +677,15 @@ type RuntimeOracleTests() =
                    corruptRetired = corruptRetired
                    staleWriteIncluded = corruptRetired && mode = "poison-quarantine-v1"
                    nativeSourceSha256 = digest (Encoding.UTF8.GetBytes native)
-                   ordinarySiblingNativeSourceSha256 = digest (Encoding.UTF8.GetBytes(logicalNative "none" corruptRetired retainLeak))
+                   ordinarySiblingNativeSourceSha256 =
+                    digest (Encoding.UTF8.GetBytes(logicalNative "none" corruptRetired retainLeak))
                    actualSharedCellLayout = layout
-                   ownerLayout = "%buk_system_allocator_context = type { ptr, i64 }; actual captured Shared provider/context, four i64 header words and payload offset32"
-                   countRoute = "captured actual System allocate/reclaim -> ordinary Shared.Release -> native read of actual context.outstanding -> startup nonzero trap before sweep"
-                   omissionCriterion = "proposed: deleting logical increment or nonzero startup trap fails leak103; moving sweep before the count trap makes the oracle collision125+marker instead of103/no-marker"
+                   ownerLayout =
+                    "%buk_system_allocator_context = type { ptr, i64 }; actual captured Shared provider/context, four i64 header words and payload offset32"
+                   countRoute =
+                    "captured actual System allocate/reclaim -> ordinary Shared.Release -> native read of actual context.outstanding -> startup nonzero trap before sweep"
+                   omissionCriterion =
+                    "proposed: deleting logical increment or nonzero startup trap fails leak103; moving sweep before the count trap makes the oracle collision125+marker instead of103/no-marker"
                    omissionExecuted = false |},
                 JsonSerializerOptions(WriteIndented = true)
             )
@@ -1359,7 +1405,10 @@ type RuntimeOracleTests() =
                 match boundary with
                 | "fallthrough" -> inner ""
                 | "break" -> "while true { " + inner "break;" + " }"
-                | "continue" -> "var iteration = 0; while iteration < 1 { " + inner "iteration = iteration + 1; continue;" + " }"
+                | "continue" ->
+                    "var iteration = 0; while iteration < 1 { "
+                    + inner "iteration = iteration + 1; continue;"
+                    + " }"
                 | _ -> invalidArg (nameof boundary) "unknown lexical boundary fixture"
 
             let source =
@@ -1380,7 +1429,15 @@ type RuntimeOracleTests() =
 
             for mode, (exit, stdout, stderr) in results do
                 Assert.Equal((if mode = "none" then 42 else 221), exit)
-                Assert.Equal((if mode = "none" then "live=2a\nended=2a\n" else "live=2a\nended=dd\n"), stdout.Replace("\r\n", "\n"))
+
+                Assert.Equal(
+                    (if mode = "none" then
+                         "live=2a\nended=2a\n"
+                     else
+                         "live=2a\nended=dd\n"),
+                    stdout.Replace("\r\n", "\n")
+                )
+
                 Assert.False(NativeSupport.hasRuntimeOracleViolation stderr)
 
     [<Theory; InlineData(16, 42); InlineData(15, 101)>]
@@ -1538,7 +1595,12 @@ type RuntimeOracleTests() =
     member _.``logical leak wins over a real canary collision with a balanced sibling``(retainLeak: bool) =
         if OperatingSystem.IsWindows() then
             let source = logicalSource (if retainLeak then 1 else 0)
-            let modes = if retainLeak then [ "none"; "poison-quarantine-v1" ] else [ "poison-quarantine-v1" ]
+
+            let modes =
+                if retainLeak then
+                    [ "none"; "poison-quarantine-v1" ]
+                else
+                    [ "poison-quarantine-v1" ]
 
             let results =
                 [ for mode in modes do
@@ -1546,7 +1608,18 @@ type RuntimeOracleTests() =
                       let artifact, objects = sourceWithNative mode "oracle_logical" source native
                       assertMode mode artifact
                       logicalCountWitness mode true retainLeak native artifact
-                      yield sourceNativeResult mode (if retainLeak then "O25-leak-collision" else "O25-balanced-collision") source native artifact objects ]
+
+                      yield
+                          sourceNativeResult
+                              mode
+                              (if retainLeak then
+                                   "O25-leak-collision"
+                               else
+                                   "O25-balanced-collision")
+                              source
+                              native
+                              artifact
+                              objects ]
 
             for exit, stdout, stderr in results do
                 Assert.Equal((if retainLeak then "count=01\n" else "count=00\n"), stdout.Replace("\r\n", "\n"))
