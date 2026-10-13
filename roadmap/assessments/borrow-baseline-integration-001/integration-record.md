@@ -55,6 +55,7 @@ remain frozen; corrections belong to this integration branch.
 | INT12 | CONTRACT shared registration and immutable inputs | No textual conflict. Retain Contract's compile entry immediately after CorpusTests and Solver's entry immediately after DenseParity, each once, with both narrow affinities. Preserve all Contract before-images, fixtures, archives and failed attempts unchanged. Its gzip binary attribute is scoped to actual compressed historical archives. |
 | INT13 | CENSUS provenance admission | BR26 requires optional-field/raw-case honesty and authentic TRX/count binding at CENSUS's sole consumer owner. Do not convert an outer collection pass to replay success or invent native/source image qualification. CENSUS is not READY or authorized to merge. |
 | INT14 | Shared strict TRX gate | BR27 authorizes CENSUS's minimal `Read-TestRunEvidence` extraction at the existing harness count owner. `Read-TestEvidence` must remain the strict all-pass publication adapter with unchanged summary/error/aborted/timeout/foreign-assembly/receipt checks and output shape. Original assembly provenance is historical, not today's image. No second parser/runner/CLI; final Tier-C review needs a dedicated harness surface. This member has not merged. |
+| INT15 | I2 archived package manifests/locks | The canonical lock gate enumerates every tracked `buk.lock`. Historical relocated package inputs are artifacts, not live projects. Root authorized naming only copied manifest/lock pairs `buk.toml.snapshot` and `buk.lock.snapshot`; all 24 rename byte hashes remain identical. Original execution tuples/private paths, actual live locks and strict gate remain unchanged; no passing test rerun. |
 
 ## Evidence and impact ledger
 
@@ -201,3 +202,10 @@ Original CONTRACT consumer/claims hashes remain unchanged. No final check,
 full test suite, review, S3, benchmark/time gate or subsequent member merge
 was included. Passing assertions do not clear CENSUS's independent failed
 replay or open/suspected soundness obligations.
+
+Copied historical manifests and locks use `.snapshot` filename suffixes so the
+existing lock gate cannot execute the relocated artifact packages. Their raw
+bytes/SHA-256 and original execution identities remain unchanged; artifact
+paths in I2 results record the filenames. All 175 retained artifact hashes were
+verified after the 24 names changed. No gate exclusion or live-lock edit was
+introduced.

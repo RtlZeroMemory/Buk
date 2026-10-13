@@ -63,3 +63,9 @@ C33, Join(a), MIR051 or final post-performance qualification. BR27's pending
 sole count-owner extraction retains the strict publication adapter; it has not
 merged here and needs dedicated final harness review. The harness truth-claim
 mapping remains empty because I2 adds no capability state/evidence ID.
+
+Only copied historical package manifest/lock filenames carry `.snapshot`
+suffixes. Their bytes and original execution tuples remain exact. This prevents
+the canonical all-tracked-lock gate from treating relocated artifact packages
+as live inputs, without changing that gate or actual live locks. The I2 manifest
+pins every renamed artifact by its unchanged SHA-256.

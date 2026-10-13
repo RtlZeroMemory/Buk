@@ -90,12 +90,12 @@
       "bytes": 12181
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/buk.lock",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/buk.lock.snapshot",
       "sha256": "b94d3a3e7d741c83600a96cd8e6d0cf97bd9a2463f38f2077522bd738ff79358",
       "bytes": 2847
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/buk.toml.snapshot",
       "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
       "bytes": 150
     },
@@ -160,12 +160,12 @@
       "bytes": 716
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/buk.lock",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/buk.lock.snapshot",
       "sha256": "3008eb0770188b386189854cbe960bbc23f09a2ac560a7323ae6980b0158dd86",
       "bytes": 12947
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/buk.toml.snapshot",
       "sha256": "0a9da2ba9418cd1481e4045837c17f427ac31003ed192a282679da7f9ec67c9e",
       "bytes": 205
     },
@@ -230,12 +230,12 @@
       "bytes": 1100
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/buk.lock",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/buk.lock.snapshot",
       "sha256": "2a1c23735159f5da09640a28914461f60dcacc711291d21595bbaee0afb9c4b5",
       "bytes": 2847
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/buk.toml.snapshot",
       "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
       "bytes": 150
     },
@@ -300,12 +300,12 @@
       "bytes": 489
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/buk.lock",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/buk.lock.snapshot",
       "sha256": "f283a8809526d9e89df569175cf3fa4062ad8aa7dd0842b2574004242f8cd955",
       "bytes": 4322
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/buk.toml.snapshot",
       "sha256": "a0a85c7a247502232096f016fb56e53f7d350db692dde4afb8866c191b47a4e2",
       "bytes": 203
     },
@@ -370,12 +370,12 @@
       "bytes": 489
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/buk.lock",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/buk.lock.snapshot",
       "sha256": "ee466ad84e1a664348d8b8d3e7154b5fa01a832adbda6152c0ae410c9d48ba5c",
       "bytes": 899
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/buk.toml.snapshot",
       "sha256": "2ea07886a00f2f46c78771c2e0e13546f656a301872ca1116462ef3b20c237ce",
       "bytes": 82
     },
@@ -440,12 +440,12 @@
       "bytes": 1049
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/buk.lock",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/buk.lock.snapshot",
       "sha256": "07d9a8620df2a0181468816c35d0e17d66586eaa33da300ea512887e4a9a679a",
       "bytes": 899
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/buk.toml.snapshot",
       "sha256": "2ea07886a00f2f46c78771c2e0e13546f656a301872ca1116462ef3b20c237ce",
       "bytes": 82
     },
@@ -510,12 +510,12 @@
       "bytes": 785
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/buk.lock",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/buk.lock.snapshot",
       "sha256": "c5e0ebfa4848a9eb47a6e7d87244e3bcf5cae6f86319b956ad1ab9ad8715fad0",
       "bytes": 1060
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/buk.toml.snapshot",
       "sha256": "7d64f4033fbb2cd648b616736e29b4007eb57383b1d4273ec69074e9981d04a9",
       "bytes": 92
     },
@@ -585,12 +585,12 @@
       "bytes": 306
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/buk.lock",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/buk.lock.snapshot",
       "sha256": "89f27b45c36e8637b7c67c3c51b6f4b6b08f860cc4177ea77a0fb9609adcd979",
       "bytes": 2847
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/buk.toml.snapshot",
       "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
       "bytes": 150
     },
@@ -655,12 +655,12 @@
       "bytes": 890
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/buk.lock",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/buk.lock.snapshot",
       "sha256": "a017b78af20dbb145d7f6b386ed26ae12d53de947a8a4c7e0a34d0667201b7c3",
       "bytes": 2847
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/buk.toml.snapshot",
       "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
       "bytes": 150
     },
@@ -725,12 +725,12 @@
       "bytes": 614
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/buk.lock",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/buk.lock.snapshot",
       "sha256": "d42d8fce57143ba5aa3169096ab79fb8688f9bb65f6e8b3e4054c0ee74e182c9",
       "bytes": 2847
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/buk.toml.snapshot",
       "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
       "bytes": 150
     },
@@ -795,12 +795,12 @@
       "bytes": 509
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/buk.lock",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/buk.lock.snapshot",
       "sha256": "c81073e0ac2bf0110c8cc649a6ac47bf98e8485b2da5c798c2bf3b46e31a3236",
       "bytes": 2847
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/buk.toml.snapshot",
       "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
       "bytes": 150
     },
@@ -865,12 +865,12 @@
       "bytes": 635
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/buk.lock",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/buk.lock.snapshot",
       "sha256": "4e70b5c7d2fb12b6280ae9fac6d7e0f544187918221cd7ceaa0e9920cdee680b",
       "bytes": 2847
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/buk.toml",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/buk.toml.snapshot",
       "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
       "bytes": 150
     },
@@ -1339,7 +1339,7 @@
       "name": "Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: \"fail/memory-safety/capture-demand-defer-element-wr\"···)",
       "outcome": "Passed",
       "duration": "00:00:00.0571694",
-      "startTime": "2026-10-13T20:39:29.8496850+04:00",
+      "startTime": "2026-10-13T20:39:29.849685+04:00",
       "endTime": "2026-10-13T20:39:29.9058136+04:00"
     },
     {
@@ -1396,14 +1396,14 @@
       "outcome": "Passed",
       "duration": "00:00:01.5849880",
       "startTime": "2026-10-13T20:39:01.8797201+04:00",
-      "endTime": "2026-10-13T20:39:03.4632800+04:00"
+      "endTime": "2026-10-13T20:39:03.46328+04:00"
     },
     {
       "name": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-access\", family: \"SEM356\", relative: \"tests/corpus/fail/borrow-fix-g2b1/generic-member-e\"···, sourceHash: \"de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02\"···)",
       "outcome": "Passed",
       "duration": "00:00:01.5696291",
-      "startTime": "2026-10-13T20:39:03.4653370+04:00",
-      "endTime": "2026-10-13T20:39:05.0329650+04:00"
+      "startTime": "2026-10-13T20:39:03.465337+04:00",
+      "endTime": "2026-10-13T20:39:05.032965+04:00"
     },
     {
       "name": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-multi-member\", family: \"SEM356\", relative: \"tests/corpus/fail/borrow-baseline/multi-member-wit\"···, sourceHash: \"59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1\"···)",
@@ -1430,7 +1430,7 @@
       "name": "Buk.Tests.CallableIdentityTests.a callable over a cycle through Box has one identity in every declaration order",
       "outcome": "Passed",
       "duration": "00:00:08.7967818",
-      "startTime": "2026-10-13T20:38:03.9564800+04:00",
+      "startTime": "2026-10-13T20:38:03.95648+04:00",
       "endTime": "2026-10-13T20:38:12.7030467+04:00"
     },
     {
@@ -1543,13 +1543,13 @@
       "outcome": "Passed",
       "duration": "00:00:13.4045222",
       "startTime": "2026-10-13T20:38:34.2992167+04:00",
-      "endTime": "2026-10-13T20:38:47.7017520+04:00"
+      "endTime": "2026-10-13T20:38:47.701752+04:00"
     },
     {
       "name": "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-products-001\")",
       "outcome": "Passed",
       "duration": "00:00:00.2102012",
-      "startTime": "2026-10-13T20:39:30.8687700+04:00",
+      "startTime": "2026-10-13T20:39:30.86877+04:00",
       "endTime": "2026-10-13T20:39:31.0771163+04:00"
     },
     {
@@ -1571,7 +1571,7 @@
       "outcome": "Passed",
       "duration": "00:00:00.5250160",
       "startTime": "2026-10-13T20:39:28.0794394+04:00",
-      "endTime": "2026-10-13T20:39:28.6032450+04:00"
+      "endTime": "2026-10-13T20:39:28.603245+04:00"
     },
     {
       "name": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"range\")",
@@ -1623,5 +1623,6 @@
     "C33 remains contract-unsound; fallible-Take Join(a) suspected",
     "CENSUS BR25/26/27 replay/provenance/count-binding owner pending",
     "post-performance re-anchor, final affected/check/reviews/S3/ready PR pending"
-  ]
+  ],
+  "archiveNaming": "Only copied historical buk.toml and buk.lock filenames use .snapshot, preserving original bytes and SHA256. The canonical lock gate enumerates every tracked buk.lock, so artifact copies must not become live relocated projects. Original private source paths/execution tuples and actual live locks are unchanged."
 }
