@@ -129,7 +129,7 @@ observations do not clear C33 or replace the separately required controls.
 The distinct H08 faulty image and fresh normal-image restoration require a
 separate later lease; no complete-control or READY claim is made here.
 
-L8 is queued for exactly 27 rows: 26 affected acceptance rows and one new scoped
+L8 was prepared for exactly 27 rows: 26 affected acceptance rows and one new scoped
 observer regression. The acceptance selection is the four O09 fixtures, c1-read,
 one new O11 null-resize case, and twenty existing rows with missing or incomplete
 per-program object identities. The original thirteen gaps are request-mode1,
@@ -154,7 +154,35 @@ and concurrent requests. The new fact constructs a genuine concurrent observed
 and unobserved sibling, a nested scope whose action throws, and a callback that
 fails before a real link which must still complete. It records link proof only,
 without claiming a native program cleanup outcome.
-No format, build, test or native execution has occurred for this preparation.
+That preparation was unformatted and unexecuted at commit `341d68f5`.
+
+The first L8 [compiler build attempt](evidence/L8-build-001/index.json) failed with
+FS0041 at NativeBuild.fs:186 on formatted source `d080fc7deddb6838334b76ab566e393e9db88eb2`
+and actual tree `10da8d7cb65c67b8cc88b6104c8b59ad66944761`. It attempted no test or
+native program. A string annotation on the internal output-root parameter resolved
+the overload ambiguity. The subsequent ordinary build completed its required
+initialization with zero warnings/errors; no explicit `-Full` was requested.
+
+The first L8 [focused attempt](evidence/L8-001/index.json) binds source commit
+`6715cf9ba5f2eb962f90bcec53416223478c92ac` and actual tree
+`8bae83993c4c15fc8590727f373862db089edf5e`. Actual TRX counts were 27 attempted,
+one passed, 26 failed and none skipped. All thirteen selected method counts and
+before/after source/image/tool identities matched. Twenty identity rows stopped
+while reading empty `{}` link snapshots: System.Text.Json did not expose the
+internal record getters. The typed observer scope fact passed and its actual
+linker processes completed, but its nested portable records were also `{}` and
+provide incomplete identity evidence. This link proof is distinct from native
+program execution; no native program was launched in this focused attempt.
+
+Four O09 fixtures stopped at settled SEM354, emitted offset474+26, on the computed
+`owner.Get().Bytes.AsSpan()` receiver. O11 stopped at SEM196, offset111+90, because
+its authored restricted effects omitted the required noalloc promise despite
+calling an allocator. c1-read stopped at HIR054 on a Copy read through View.
+The emitted sources, native inputs, full diagnostics/logs/TRX and empty snapshots
+remain authentic, separately retained attempts; none establishes native control
+or authentication-guard reach. L8 was released without running check on this
+unfinished window. Compiler-free repairs and a renewed exact27 L8b lease remain
+required. H08 remains a distinct future control/restore window.
 
 Executed successful evidence includes raw free/read 42 versus221, native same-owner
 region/end 42 and ended creator221, region stale-write125 with the exact marker,
