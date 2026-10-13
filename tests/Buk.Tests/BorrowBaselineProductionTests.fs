@@ -13,7 +13,7 @@ open System.IO
 open Buk.Base
 open Buk.Compiler
 open Buk.Mir
-open Buk.SourceSyntax
+open Buk.Semantics
 open Xunit
 
 [<Trait("Slice", "borrow")>]
