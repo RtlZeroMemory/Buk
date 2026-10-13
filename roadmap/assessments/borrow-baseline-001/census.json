@@ -6763,6 +6763,30 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr15-ra01-opaque-slot-result\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-fix-g2b3/fr16-ra03-union-payload-callable.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-fix-g2b3/fr16-ra03-union-payload-callable.buk",
+      "variant": "retained-current-successor",
+      "inputSha256": "f20292a1ff6d85061dc03ecdbf9c032bedfaabac5081589a719c0c406c3b7cee",
+      "sourceSha256": "23981f50d4d68aa3f71e9262ab6159d81bb4d44908786efa4f623b1fb71ec70d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -37588,7 +37612,7 @@
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 513,
-    "canonicalCases": 228,
+    "canonicalCases": 229,
     "applicableOpenSourceRows": 349,
     "linkedOpenObligationIds": 349,
     "nonCensusSourceRows": 164,

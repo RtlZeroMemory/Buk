@@ -1,0 +1,123 @@
+{
+  "phase": "provisional",
+  "meaning": "Failed/nonqualifying initial format/build attempts and failed first compiled structural/policy focus. No source/native case observation or clearance.",
+  "diagnosticBuilds": [
+    {
+      "command": "pwsh ./tools/buk.ps1 build",
+      "commit": "951d4bf52c52754c91f16cbc3f67028235de3294",
+      "tree": "f6b1beba59c4ac0a9553dee1a771ad1b8d4d7d68",
+      "exitCode": 1,
+      "diagnostics": [
+        "FS0597"
+      ]
+    },
+    {
+      "command": "pwsh ./tools/buk.ps1 build",
+      "commit": "dc192b2f408c2a245ba677765a233749f88e27bd",
+      "tree": "ac096e264ee1f55f712869f388a3afcc4d91f61c",
+      "exitCode": 1,
+      "diagnostics": [
+        "FS3369",
+        "FS0691",
+        "FS0041",
+        "cascading type diagnostics"
+      ]
+    },
+    {
+      "command": "pwsh ./tools/buk.ps1 build",
+      "commit": "663ce8f7ef6d1b4df7f097e411ca13006c245ba9",
+      "tree": "9ff7892449b15985ec707e2a46cecebebf3b8737",
+      "exitCode": 1,
+      "diagnostics": [
+        "FS0041"
+      ]
+    }
+  ],
+  "firstFocus": {
+    "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=BorrowBaselineLedger|FullyQualifiedName~BorrowMatrixToolTests\"",
+    "sourceCommit": "cd13debff28bf1149e911620c3261f875c6e0d7d",
+    "tree": "b0b79b734477aaccf689489c0287c24fa5402af0",
+    "beforeAfterIdentical": true,
+    "total": 68,
+    "passed": 51,
+    "failed": 17,
+    "skipped": 0,
+    "unchangedPolicyTests": 16,
+    "unchangedPolicyPassed": 16,
+    "actualProductionClassification": false,
+    "failures": [
+      "FR16 successor absent from canonical case collection",
+      "structural identity fixture chose intentionally unpinned C33 row"
+    ],
+    "identities": "focus-before.json and focus-after.json",
+    "verificationPolicyApplicability": "Compiler-free structural/tool-policy selection; raw request setting retained, no production/native route claim."
+  },
+  "formatIdentityGap": "Formatter attempts before source commit did not capture immutable source-tree tuples; retained logs and subsequent source commits are failure/provenance only.",
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/build-l3-diagnosis.log",
+      "sha256": "07f1e728af2ae6b6569aa8142f467fbeec6a51d0c0f02fe3b247815574cfb134",
+      "bytes": 7596
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/build-l3-notation-repair.log",
+      "sha256": "66b68f1eec00035b58006a3e549813ed20e3205c58bf28c036fae79e0658f5b6",
+      "bytes": 3098
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/build-l3-overload-repair.log",
+      "sha256": "d15bed210318a6d641b100536f328f519eb513d348b877fda62a3005578b62ba",
+      "bytes": 2006
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/build-l3-parser-repair.log",
+      "sha256": "3c133442ade216f6448989f9204b1b119a3f9492a037efa58adfd8f5f8bce6d2",
+      "bytes": 48515
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/focus-after.json",
+      "sha256": "32e7ccc7619e41dbf178feef8bdd9cbc7ee2712f83a957cfa3a96036d670ad75",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/focus-before.json",
+      "sha256": "32e7ccc7619e41dbf178feef8bdd9cbc7ee2712f83a957cfa3a96036d670ad75",
+      "bytes": 2874
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/focus-first.trx",
+      "sha256": "64adf12e9b9d050472941628b0e014b298ec2c29241469131183b606b3497ff3",
+      "bytes": 140142
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/focus-l3.log",
+      "sha256": "31cf6cd077370c6b083abe685005d45d12b0dc3e95b310b57c7f9219880f8c62",
+      "bytes": 19718
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/format-l3-notation-repair.log",
+      "sha256": "ccc1b3b9f331f842037f5ab30afbe1a07ef5985f84a2b99cf57048f786842e76",
+      "bytes": 682
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/format-l3-overload-repair.log",
+      "sha256": "957961de1b83e2b3cc0ded2b15a58a0ee238123f818004cdc96a130225274333",
+      "bytes": 680
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/format-l3-parser-repair.log",
+      "sha256": "01d5e480cbb5659d355b5124d4441df401f9ebedea998b839d3972a6e47ee63d",
+      "bytes": 682
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/format-l3-repair.log",
+      "sha256": "916ce6265111ca4400a4735811913d2f05286fb16e5a76ae58c5d4b03e5825d3",
+      "bytes": 911
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/history/format-l3.log",
+      "sha256": "ca1835805e7bac1115d5cb55c7adbe6b842c5916edee6c8aefe867e754b8482b",
+      "bytes": 911
+    }
+  ]
+}

@@ -14,7 +14,7 @@ baseline obligations preserve fourteen internal/stage members, sixteen absent
 historical fallible paths, raw/pipeline claims, C33 and precision sources.
 Source inspection never supplies a compiler verdict. Open candidate counts
 are an upper-bound reconciliation workload, not newly diagnosed defects.
-`provisionalAccounting` checks 513 retained source rows, 228 canonical inputs,
+`provisionalAccounting` checks 513 retained source rows, 229 canonical inputs,
 349 applicable open source links and 164 explicit non-census provenance rows.
 Duplicate sources have not been given invented reviewed convergence. The
 112 FR, 58 internal-error and 35 soundness candidate source rows include

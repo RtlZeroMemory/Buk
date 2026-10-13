@@ -1,0 +1,182 @@
+BUILD reuse
+  R2R reuse 0; crossgen 11
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\.buk\compiler\5c49931c420e72405557affc3725e5c6e2610cff5ea254f0ad9e38eb4525c26b-4e3b328320794dc5bd2d4c2553a21e2a\
+TIMING dotnet publish (ReadyToRun publish): 6.4s, exit 0
+  Generating native code
+  Buk.Client -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\.buk\compiler\client-5f70f7083ab14569a6f5bcfcad4af9ac\
+TIMING dotnet publish (NativeAOT client publish): 4.7s, exit 0
+R2R published: 11 crossgen assemblies in 6.4s
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:03.24]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "compilerSha256") [FAIL]
+[xUnit.net 00:00:03.25]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidenceSha256") [FAIL]
+[xUnit.net 00:00:03.25]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidencePath") [FAIL]
+[xUnit.net 00:00:03.26]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "tree") [FAIL]
+[xUnit.net 00:00:03.31]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "route") [FAIL]
+[xUnit.net 00:00:03.32]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "identityAfter") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "compilerSha256") [23 ms]
+  Error Message:
+   System.ArgumentException : The input list was empty. (Parameter 'list')
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Head[T](FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 156
+   at Buk.Tests.BorrowBaselineLedger.observationFixture(JsonNode ledger, JsonNode row) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 842
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1045
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidenceSha256") [12 ms]
+  Error Message:
+   System.ArgumentException : The input list was empty. (Parameter 'list')
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Head[T](FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 156
+   at Buk.Tests.BorrowBaselineLedger.observationFixture(JsonNode ledger, JsonNode row) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 842
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1045
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "evidencePath") [11 ms]
+  Error Message:
+   System.ArgumentException : The input list was empty. (Parameter 'list')
+[xUnit.net 00:00:03.33]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "verificationPolicy") [FAIL]
+[xUnit.net 00:00:03.34]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "sourceCommit") [FAIL]
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Head[T](FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 156
+   at Buk.Tests.BorrowBaselineLedger.observationFixture(JsonNode ledger, JsonNode row) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 842
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1045
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "tree") [27 ms]
+  Error Message:
+   System.ArgumentException : The input list was empty. (Parameter 'list')
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Head[T](FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 156
+   at Buk.Tests.BorrowBaselineLedger.observationFixture(JsonNode ledger, JsonNode row) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 842
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1045
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "route") [47 ms]
+  Error Message:
+   System.ArgumentException : The input list was empty. (Parameter 'list')
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Head[T](FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 156
+   at Buk.Tests.BorrowBaselineLedger.observationFixture(JsonNode ledger, JsonNode row) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 842
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1045
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "identityAfter") [12 ms]
+  Error Message:
+   System.ArgumentException : The input list was empty. (Parameter 'list')
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Head[T](FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 156
+   at Buk.Tests.BorrowBaselineLedger.observationFixture(JsonNode ledger, JsonNode row) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 842
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1045
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:03.35]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "assemblySha256") [FAIL]
+[xUnit.net 00:00:03.36]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "driverSha256") [FAIL]
+[xUnit.net 00:00:03.37]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "resultCounts") [FAIL]
+[xUnit.net 00:00:03.38]     Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "command") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "verificationPolicy") [10 ms]
+  Error Message:
+   System.ArgumentException : The input list was empty. (Parameter 'list')
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Head[T](FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 156
+   at Buk.Tests.BorrowBaselineLedger.observationFixture(JsonNode ledger, JsonNode row) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 842
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1045
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "sourceCommit") [12 ms]
+  Error Message:
+   System.ArgumentException : The input list was empty. (Parameter 'list')
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Head[T](FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 156
+   at Buk.Tests.BorrowBaselineLedger.observationFixture(JsonNode ledger, JsonNode row) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 842
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1045
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "assemblySha256") [11 ms]
+  Error Message:
+   System.ArgumentException : The input list was empty. (Parameter 'list')
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Head[T](FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 156
+   at Buk.Tests.BorrowBaselineLedger.observationFixture(JsonNode ledger, JsonNode row) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 842
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1045
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "driverSha256") [9 ms]
+  Error Message:
+   System.ArgumentException : The input list was empty. (Parameter 'list')
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Head[T](FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 156
+   at Buk.Tests.BorrowBaselineLedger.observationFixture(JsonNode ledger, JsonNode row) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 842
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1045
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "resultCounts") [11 ms]
+  Error Message:
+   System.ArgumentException : The input list was empty. (Parameter 'list')
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Head[T](FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 156
+   at Buk.Tests.BorrowBaselineLedger.observationFixture(JsonNode ledger, JsonNode row) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 842
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1045
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(fault: "command") [9 ms]
+  Error Message:
+   System.ArgumentException : The input list was empty. (Parameter 'list')
+  Stack Trace:
+     at Microsoft.FSharp.Collections.ListModule.Head[T](FSharpList`1 list) in D:\a\_work\1\s\src\fsharp\src\FSharp.Core\list.fs:line 156
+   at Buk.Tests.BorrowBaselineLedger.observationFixture(JsonNode ledger, JsonNode row) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 842
+   at Buk.Tests.BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1045
+   at InvokeStub_BorrowBaselineLedgerTests.portable observation anchors independently reject identity drift(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:09.44]     Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: "stale-observation") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: "stale-observation") [101 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["missing case reference tests/corpus/run/borrow-fix"···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1001
+   at InvokeStub_BorrowBaselineLedgerTests.injected reconciliation faults are refused(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:10.77]     Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: "unproducible-without-evidence") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: "unproducible-without-evidence") [130 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["missing case reference tests/corpus/run/borrow-fix"···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1001
+   at InvokeStub_BorrowBaselineLedgerTests.injected reconciliation faults are refused(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:11.38]     Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: "missing-ICE-id") [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(fault: "missing-ICE-id") [112 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["missing case reference tests/corpus/run/borrow-fix"···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.injected reconciliation faults are refused(String fault) in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1001
+   at InvokeStub_BorrowBaselineLedgerTests.injected reconciliation faults are refused(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:13.07]     Buk.Tests.BorrowBaselineLedgerTests.ordinal permutation preserves counts and empty inventory loses obligations [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.ordinal permutation preserves counts and empty inventory loses obligations [116 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["missing case reference tests/corpus/run/borrow-fix"···]
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.ordinal permutation preserves counts and empty inventory loses obligations() in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 1082
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:16.15]     Buk.Tests.BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile [FAIL]
+  Failed Buk.Tests.BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile [107 ms]
+  Error Message:
+   missing case reference tests/corpus/run/borrow-fix-g2b3/fr16-ra03-union-payload-callable.buk
+  Stack Trace:
+     at Buk.Tests.BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile() in /_//tests/Buk.Tests/BorrowBaselineLedgerTests.fs:line 899
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\.buk\test-results\b9a0170cf58f4989babcb5c276d273b9\k3nig_NULLPTRXDE_2026-10-13_18_18_20_net10.0.trx
+
+Failed!  - Failed:    17, Passed:    51, Skipped:     0, Total:    68, Duration: 1 m 37 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 102.6s, exit 1
+buk test failed: dotnet test failed
