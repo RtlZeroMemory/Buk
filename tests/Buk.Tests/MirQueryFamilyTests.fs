@@ -188,6 +188,45 @@ module internal MirFamilyRun =
     let ready (queries: QueryExecutor) policy chain (source: string) =
         readyWithJobs 1 queries policy chain source
 
+    /// Lowering plus instantiation only (the SemanticGeneric verification and
+    /// instantiation waves live there), at job width `jobs` under an explicit mir/verify
+    /// work maximum: the query outcome (a capacity crossing included) and the request's
+    /// mir-work, for capacity proof inside those waves (T5.3).
+    let instantiateCapped jobs (maximumValue: int) (queries: QueryExecutor) (source: string) =
+        let bound = freshBound source
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        queries.BeginRequest()
+
+        let work =
+            { MirWork.ofExecutor
+                  queries
+                  CancellationToken.None
+                  "test"
+                  (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximumValue))
+                  (fun () -> queries.CheckWork(CancellationToken.None, "verify-work", maximumValue)) with
+                Jobs = jobs }
+
+        let result =
+            queries.Evaluate(
+                QueryKey.create ("InstantiatedMir:test@" + string (Guid.NewGuid())),
+                CancellationToken.None,
+                (fun () ->
+                    Pipeline.lowerWithWork work builtins hir
+                    |> Pipeline.instantiateWithWork Production work
+                    |> Result.map (fun _ -> ())),
+                (fun _ -> ContentHash.ofString (string (Guid.NewGuid()))),
+                QueryAccounting.Internal,
+                QueryTransience.Scope
+            )
+
+        let requestWork =
+            queries.Statistics().RequestWork
+            |> Map.tryFind "mir-work"
+            |> Option.defaultValue 0L
+
+        result, requestWork
+
     /// The edited program compiled on an executor that first compiled the original (reused), and
     /// on a fresh executor (clean).
     let editedTwice policy original edited =
@@ -1105,6 +1144,50 @@ entry = \"src/main.buk\"
         // here, with every product it does compute validated under dispatch.
         Assert.True(reusedCount "functions-verified" < freshCount "functions-verified")
         Assert.Equal(freshCount "functions-verified-transient", reusedCount "functions-verified-transient")
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``a capacity crossing inside the verification and instantiation waves is the serial crossing at every job width``
+        ()
+        =
+        // T5.3 (PAR.7): speculate-then-validate charges only on the caller, in canonical
+        // order, so a mir-work cap one unit under the serial total of lowering plus
+        // instantiation crosses at the same unit, with the same capacity facts and
+        // terminal work, at jobs 1/2/8 - never inside a worker.
+        let source =
+            "module Main; func Keep[T](take value: T): T { let kept = value; return kept; } func Leaf(text: StringView): StringView { return text; } func LeafAgain(text: StringView): StringView { return Leaf(text); } func Plain(value: i32): i32 { return value * 2; } func PlainAgain(value: i32): i32 { return Plain(value) + 1; } export func Main(): i32 { let text = LeafAgain(\"abc\"); _ = text; return Keep(41) + PlainAgain(0) + Keep(1); }"
+
+        let run jobs maximumValue =
+            MirFamilyRun.instantiateCapped jobs maximumValue (QueryExecutor()) source
+
+        let baseline, total = run 1 2000000000
+
+        match baseline with
+        | Ok _ -> ()
+        | other -> Assert.Fail($"expected the uncapped baseline to instantiate, got {other}")
+
+        let cap = int total - 1
+        let expected, expectedWork = run 1 cap
+
+        let expectedCapacity =
+            match expected with
+            | Error(Capacity capacity) -> capacity
+            | other -> failwithf "expected the serial run to cross capacity, got %A" other
+
+        Assert.Equal(int64 cap + 1L, expectedWork)
+
+        for jobs in [ 2; 8 ] do
+            let actual, work = run jobs cap
+
+            match actual with
+            | Error(Capacity capacity) ->
+                Assert.Equal<QueryCapacity>(
+                    { expectedCapacity with
+                        Key = capacity.Key },
+                    capacity
+                )
+            | other -> Assert.Fail($"expected a capacity crossing at jobs {jobs}, got {other}")
+
+            Assert.Equal(expectedWork, work)
 
     [<Fact; Trait("Category", "MirFamily")>]
     member _.``a request executor keys no family product and matches the retained route``() =
