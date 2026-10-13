@@ -1406,9 +1406,14 @@ type RuntimeOracleTests() =
                 | "fallthrough" -> inner ""
                 | "break" -> "while true { " + inner "break;" + " }"
                 | "continue" ->
-                    "var iteration = 0; while iteration < 1 { "
-                    + inner "iteration = iteration + 1; continue;"
-                    + " }"
+                    // An ordinary lexical block ends the bound payload view before the
+                    // backedge. Keep the fallthrough/break source rendering unchanged.
+                    let scoped =
+                        (inner "iteration = iteration + 1; continue;")
+                            .Replace("let payload = owner.Get();", "{ let payload = owner.Get();")
+                            .Replace("} owner.Release();", "} } owner.Release();")
+
+                    "var iteration = 0; while iteration < 1 { " + scoped + " }"
                 | _ -> invalidArg (nameof boundary) "unknown lexical boundary fixture"
 
             let source =

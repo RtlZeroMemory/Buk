@@ -5,8 +5,9 @@ of BORROW-BASELINE-001. Base: `f542889c50698bcf42873b74bb2dd5ba39918eeb`.
 Current status: IMPLEMENTED. H08 control/ordinary restoration, L8c check and the
 bounded original c1/c3 input/ordered-identity replay/check passed. Independent
 consultation confirmed lexical-exit and nonzero-balance test-adequacy repairs.
-The [six-row boundary preparation](boundary-controls-preparation.md) awaits its
-separate format/build/test/check lease and independent delta recheck; no READY or
+The [six-row boundary attempt](boundary-controls-preparation.md) passed5/6 with
+continue rejected at source SEM329. A scoped-view exact1 replay/check and
+independent delta recheck remain mandatory; no READY or
 final clearance is claimed.
 
 The production owner remains `src/Buk.Backend.Llvm/LlvmStorage.fs`. Oracle mode

@@ -1,0 +1,26 @@
+{
+  "phase": "compiler-free-source-rendering-proof",
+  "noProgramExecuted": true,
+  "oldExecutedSource": "dc67a3374d429ed02a71482d58489ebe4f4d8be8",
+  "oldExecutedTree": "980e19b1402502e8545722a082c471504d0e1b15",
+  "oldDriverSha256": "0d85fac86053bddf016c8b05a27f18fe847083c723bd3571d7e6aec02073894a",
+  "currentDriverSha256": "843def6350cabd2603797ff3b41fe571cf043ddc5a308bd48b006be98cdae47d",
+  "regions": [
+    {
+      "region": "prefix",
+      "sha256": "acc9b552fe7b1f6d77af2925eae9192108aa471f92668423567e18aa1661381e",
+      "byteEquivalent": true
+    },
+    {
+      "region": "fallBreak",
+      "sha256": "18df6a8d13645ae0a3278cfda811fcdff83d2209f3cd706103eaea98cfaab3f9",
+      "byteEquivalent": true
+    },
+    {
+      "region": "suffix",
+      "sha256": "e7756c9c250171a7abc71e00c7dc3d057da13a7091a9742ab2c607293418bf25",
+      "byteEquivalent": true
+    }
+  ],
+  "qualification": "Entire file before the continue match arm and after the lexical source constructor remain byte-identical, including shared inner renderer, fallthrough/break arms, source/native/assertion/witness suffix and all logical-count controls. Only continue body uses two ordinary lexical braces around bound payload capture. No current replay or mutant execution inferred."
+}

@@ -1,13 +1,13 @@
 # Boundary-control preparation
 
-Status: IMPLEMENTED waiting lease, unformatted and unexecuted. Independent source
+Status: IMPLEMENTED waiting the exact continue-row delta lease. Independent source
 consultation at34a03402 identified OSR1/O12 and OSR2/O25 as test-adequacy REPAIR,
 with no confirmed production or compiler-verdict defect. The coordinator approved
 this bounded construction; existing fixtures, expectations and old packets stay
 unchanged. Local READY requires the focused execution/check and the same
 independent reviewer's source delta recheck.
 
-Exactly six new TRX rows are requested: three lexical-boundary theory cases
+The initial lease requested six new TRX rows: three lexical-boundary theory cases
 (fallthrough, break, continue), one real logical-leak fact, and two pending-leak
 versus balanced-canary theory cases. Expected native observations are11, counted
 from the authored source: six paired lexical observations, two paired plain-leak
@@ -61,3 +61,33 @@ Full), exact six-row test wrapper, then guarded check only after a coherent stab
 No full suite, S3, benchmark, processor cap, H08 image, main merge or final
 qualification is included. Shared INT consumer adoption and post-performance
 region applicability/reviews/measurements/S3 remain distinct dependencies.
+
+The [first boundary attempt](evidence/boundaries-001/index.json) formatted and
+built successfully at dc67a3374d429ed02a71482d58489ebe4f4d8be8 / actual tree
+980e19b1402502e8545722a082c471504d0e1b15. Exact6/5/1/0 and nine actual native
+observations/27 matching ordered objects were retained unchanged; check was not
+attempted. Fallthrough/break and all logical-count/priority controls passed their
+required outputs. Continue stopped at SEM329 file1:1084+9, with a later payload
+use on the loop backedge; no native continue execution/non-detection claim.
+The [byte witness](evidence/boundaries-byte-witness-001/index.json) copies nine
+genuine executables and32 loaded images. The
+[rejected-input supplement](evidence/boundaries-rejected-input-001/index.json)
+retains the already-compiled C object only; it claims no Buk main/Kernel object,
+program link or native execution.
+
+The revised continue fixture uses an ordinary nested BlockStatement around the
+bound payload/capture, ending that view before Shared.Release and continue.
+Syntax.fs's BlockStatement, BodyBinding's bindScopedStatements and MirLowering's
+lowerScope/endLocals own that existing lexical extent; borrowing.md explicitly
+requires CFG/backedge loan liveness, and arrays.md requires an authenticated
+bound place before AsSpan. Compiler/source verdicts and required42/221 remain.
+The shared inner renderer, fallthrough/break arms, lexical source/native/assertion
+suffix, all helpers and logical-count rows are byte-identical to the executed
+driver outside this continue match arm; compiler-free rendering proof records
+those regions. Only the exact continue theory row is requested through the
+existing DisplayName filter. Expected two native observations/six ordered objects
+are predictions; actual records/TRX remain authoritative. A fresh guard binds
+unchanged five passing rows exclusively to Boundaries-001's genuine old tuple
+and requires a fresh stable1/1 before check; it cannot synthesize6/6 at the revised
+tuple. Source admission, focused proof/check and independent delta review remain
+mandatory before READY.
