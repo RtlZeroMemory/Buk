@@ -587,3 +587,92 @@ mutation code remains unqualified under this final guard. T5.5 sliced-key/object
 cache/parallel-worker/pooling and the complete cleanup/job/cache matrix remain
 OPEN. This is REPAIR of physical admission, with R62's irreducible platform
 observation; no wrong-code acceptance is deferred and no READY is claimed.
+
+## Generation 8 guarded native owner checkpoint (WIP)
+
+R80/R81 close two traced existing-owner boundaries with R75 still installed.
+The SAME delay reader rejects NULL/-1/self module handles before Windows module
+APIs can treat NULL as the process executable. The SAME outer physical
+LibraryCompilation query now checks nativeCurrent before hits/work replay and
+publication, including refused memo bypass with no native child query; independent
+semantic LibraryImports/Bind retain their original gates. No observer API, second
+walker/loader/hasher, dispatch, budget/default change or positive assertion was added.
+
+An actual refused/prior-cohort library fixture with a fresh build-local table
+and SAME outer query key failed before the fix: expected2 LLVM emissions,
+observed1 physical hit (TRX9bca1e05). After repair it emits2, retains no physical
+memo/outer hit, preserves .bki and every ordered object byte, replays exact positive
+aggregate mirWork71/71, keeps an actual semantic Bind hit and closes the scope.
+The initial nonaggregate work-positivity premise and incorrect Bound-prefix probe
+were fixture failures, preserved; the final oracle uses the existing explicit
+aggregate measurement mode and canonical driver phase Bind. Narrow final1/1,
+0skip is TRX482d2ded before final runner logging; final guarded67 requalifies it.
+
+The new mapped-hostile matrix covers populated BIAT first/terminator slots,
+short/out-of-range/unreadable BIAT, attributes/timestamp/unload, invalid module
+slot/self module, invalid lookup bounds/ordinal, IAT/directory termination,
+same-provider export/unresolved/local-stub targets, same-Files phmod swap,
+unavailable required native API, and unresolved delay module. Each isolated
+child restores mapped bytes/protection before fresh emission and compares the
+complete ordered object set; applicable current failures stay sticky after restore.
+Required API unavailability exercises real EntryPointNotFound for
+GetModuleFileNameW, not specifically an unavailable delay-resolution entry point.
+
+First21 froze prospective tree57607f8 and passed20/failed1, TRX94ca3449. Its NEW
+never-qualified delay-status oracle expected non-success status, but actual
+platform behavior was STATUS0 with PHMOD0 and then null-as-dotnet PE refusal.
+Diagnostic failures01fcfcfe/9bca1e05 are preserved. S5-R81 explicitly classifies
+only that oracle invalid. Original source Git blob900cbfca is byte-exact at
+`.buk/parts/g8-status-oracle-original.fs`, rooted by saved prospective tree.
+Corrected delay-unresolved-module asserts exact no-valid-mapped-module-handle
+refusal, callback0, current/sticky/restore and fresh ordered bytes. A genuine
+non-success loader status branch remains OPEN/unexecuted; no status was faked.
+Original14 startup and all69 controlling goldens/assertions remain unchanged.
+
+Final `.buk/parts/g8-guarded-focus-02.log`/`-summary.json` passed67/67,0skip,
+TRXb221a018, own Release/net10.0/win-x64/Buk.Tests.dll. Classes: NativeImages26
+(4 original refusal +21 hostile +1 physical-query), NativePartitions25,
+WorkerEmission4, WorkerBudgetArchitecture2, LibraryArtifactCache1, Query9.
+Real jobs1/2/8 used Slots1 with DOTNET_PROCESSOR_COUNT absent. Wrapper fully
+returned/released2026-10-13T07:08:28.9540381+04:00. Exact tested prospective tree
+cbf5d05b and test/compiler/native source/image hashes are preserved in
+`.buk/parts/g8-final-input-identity.json` and `g8-final-provenance.json`; every
+tracked file stayed frozen until harness AND wrapper returned. Earlier valid66/66
+TRX2ac402ca is the pre-rename source tag, not final67 authority. Failed builds,
+fixture runs, diagnostic logs and the rejected missing-Output trx-summary command
+remain preserved in `.buk/parts/g8-*`.
+
+Fresh private grants after production rebuild prepared20 packages in one pass;
+strict Production numeric39sources/0violations, compliant/strict true,
+mirWork=distinctMirWork=5344379. BUK_VERIFY absent; stores/keys private. Report
+`.buk/parts/g8-guarded-numeric.json` SHA256
+738ac6bcadfce3ed9831e1ef444afb6636c5d5b2adb9689e431cb4ccb86a0d92;
+wrapper `.buk/parts/g8-guarded-grants-numeric-01.log` fully returned exit0/released
+2026-10-13T06:59:03.3204578+04:00. Final test-only rename/logging did not change
+production source/assembly; final owning check runs after these records.
+
+This checkpoint is REPAIR, with native authority unconditionally refused. R79's
+complete original14+hostile+ALL-consumer unguarded qualification, true loader
+status/unavailable-delay-API proof, and R80 observer/full hit/after-wait/work/
+leaf/root/disk/link/error/cancel/lifetime matrix remain OPEN. Root additionally
+identified a shared-scope sticky-latch race in CompilerBuildIdentity.CheckCurrent;
+successor must make SAME check/latch/lifetime linearizable and prove actual
+concurrent failure/restoration/closure before eventual worker calls. No concurrent
+dispatch or partial observer was installed here. Root approved early rotation
+before that WHOLE mechanism/matrix. Exact reported observer storage/lifetime and
+call-point plan are `.buk/parts/g8-consumer-plan.md`. R80 proposal stays unimplemented.
+T5.4 broader cleanup/job/cache and primary T5.5 sliced cache/parallel workers/pooling
+remain OPEN; no READY, complete native identity, cache, golden or performance
+clearance is claimed. Final affected/full pre-check remains coordinator-owned.
+
+Owning final check02 fully returned exit0 and wrapper released at
+2026-10-13T07:11:28.8972412+04:00: truth/format/reused build, architecture,
+33/33 architecture facts, locks/scalars/diff passed. Final record-only check03
+follows this result paragraph; no compiler/test source changes follow guarded67.
+Early rotation preserves guarded WIP, all81 live rulings, exact identities and
+open requirements; it is not READY or publication clearance.
+
+Check03 also fully passed, released2026-10-13T07:15:33.8939397+04:00. A final
+architecture wording correction names the existing package-v5 store directory
+and ordered serial partition plan honestly; per-partition parallelism/pooling
+remain open. Record-only check04 qualifies that inert correction before push.

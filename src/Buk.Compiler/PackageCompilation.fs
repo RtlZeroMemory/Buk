@@ -1214,7 +1214,9 @@ module internal PackageCompilation =
                     ),
                     work.Cancellation,
                     (fun () -> compileDependency authorities snapshot),
-                    (fun _ -> snapshot.Identity)
+                    (fun _ -> snapshot.Identity),
+                    current = (fun _ -> CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.isOk),
+                    publish = (fun () -> CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.isOk)
                 )
                 |> CompilerFailure.ofQueryResult)
 

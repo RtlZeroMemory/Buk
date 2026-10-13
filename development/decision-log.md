@@ -117,6 +117,26 @@ recorded in the PARTS matrix; the earlier unguarded22/22 has no saved prospectiv
 Git tree and remains WIP evidence only. No complete R52, native cache or T5.5
 milestone is claimed from this checkpoint.
 
+S5-R80 closes the existing outer physical LibraryCompilation query as well: a
+refused native memo can bypass its native child query, so this envelope checks the
+same nativeCurrent before hits/work replay and before publication. Independent
+semantic LibraryImports/Bind products keep their original gates. PARTS-g8's
+actual refused-cohort fixture exposed one LLVM emission instead of two across
+requests; the repaired envelope recomputes, preserves BKI/ordered object bytes,
+replays exact aggregate MIR work and keeps a semantic Bind hit. Its mapped
+missing-delay-provider probe observed platform status zero with module slot zero;
+the same delay reader now rejects null/invalid/self module handles before Windows
+module-name APIs can treat null as the process executable. This qualifies that
+unresolved-module refusal, not a non-success delay-loader status. Full native
+consumer qualification remains open under R75/R79. R80's approved inert labelled
+before-check observer and complete consumer matrix are still implementation work.
+S5-R81 classifies only the NEW never-qualified delay-status oracle as invalid for
+its actual status-zero/module-zero input. Preserve prospective tree57607f8,
+original assertion and failed TRXs94ca3449/01fcfcfe/9bca1e05. The corrected
+delay-unresolved-module row checks exact refusal, callback0, sticky current after
+restoration and fresh ordered bytes. Original14/all69 assertions stay controlling;
+the genuine non-success delay-loader status branch remains open and unexecuted.
+
 ## 2026-10-09: compiler performance plan (COMPILER-PERF-PLAN-001)
 
 Decided under the owner's delegation on 9 October 2026 for the accepted

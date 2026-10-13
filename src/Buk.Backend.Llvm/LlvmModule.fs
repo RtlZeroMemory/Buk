@@ -465,15 +465,23 @@ module internal LlvmModule =
                                 if refusal.IsNone then
                                     let dependency = Marshal.ReadIntPtr(image, int fields[2])
 
-                                    match imageExtent dependency, loadedPath dependency with
-                                    | Ok _, Ok modulePath when dependency <> image ->
+                                    // NULL means unresolved, not the executable: Windows
+                                    // module-name APIs accept NULL as the current process.
+                                    let moduleImage =
+                                        if dependency = 0n || dependency = -1n || dependency = image then
+                                            Error "loaded delay import has no valid mapped module handle"
+                                        else
+                                            imageExtent dependency |> Result.bind (fun _ -> loadedPath dependency)
+
+                                    match moduleImage with
+                                    | Ok modulePath ->
                                         delayedModules.Add(
                                             { SourcePath = path
                                               SlotRva = fields[2]
                                               ModulePath = modulePath },
                                             dependency
                                         )
-                                    | _ -> refusal <- Some "loaded delay import has no valid mapped module handle"
+                                    | Error reason -> refusal <- Some reason
 
                                     targets NativeImportKind.Delay fields[4] fields[3]
 

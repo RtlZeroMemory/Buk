@@ -29,7 +29,9 @@ their internal dependency behavior belongs to the explicit Windows build and
 architecture cohort. Initial observation completes validated delay imports with
 `ResolveDelayLoadsFromDll` on their actual importing image, with flags zero and
 success status zero. Every patched IAT address and delay-module handle must have
-a readable, bounded actual provider mapping. Prior/custom/unobserved initialization and other platforms keep
+a readable, bounded actual provider mapping. Null, invalid and self module handles
+refuse before module APIs can interpret null as the process executable.
+Prior/custom/unobserved initialization and other platforms keep
 fresh emission but cannot use or publish physical native cache products. Linux
 mapped-backing qualification remains open. This is NATIVE-LLVM-IMAGE1's internal
 toolchain contract; startup, hostile closure and publication evidence are still
@@ -59,7 +61,9 @@ hostile-input and physical-consumer matrix is open. Its guarded tests prove fres
 execution and refusal, not native hits. Native query publication uses the existing
 cacheability closure, suppressing dependent physical ancestors while preserving
 independent semantic products and exact work. All native consumers use the same
-sticky current scope. Existing fresh calls remain available; defaults and public
+sticky current scope. The outer physical `LibraryCompilation` query also checks
+current and publication when a refused memo bypass supplies no native child query;
+its semantic siblings retain independently. Existing fresh calls remain available; defaults and public
 language rules are unchanged.
 
 The backend creates modules/functions/blocks/values/debug locations, translates
