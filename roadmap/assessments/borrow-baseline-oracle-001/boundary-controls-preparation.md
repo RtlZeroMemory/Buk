@@ -121,3 +121,12 @@ guarded check only on actual stable3/3/0/0. The unchanged logical3 rows/five
 native observations stay on dc67's original tuple with source equivalence and
 normal compiler image guards. No all6 current-source claim or source admission
 is made before execution. All previous failures and review requirements remain.
+
+The first helper window's [host build attempt](evidence/boundaries-build-003-001/index.json)
+formatted successfully at126e894b/8af9efb6, then failed FS0041 at the string
+Assert.NotEqual overload before any Buk source fixture/focus/TRX/native/check.
+The preserved format/build logs and exact formatted driver keep that genuine
+tuple. Its bounded followup replaces only the host assertion with explicit
+ordinal String.Equals/Assert.False, preserving the separate-activation comparison
+and every source/native/ABI/outcome. It uses distinct format-02/build-02 log names;
+the original logs/scripts/rendering proof remain unchanged.
