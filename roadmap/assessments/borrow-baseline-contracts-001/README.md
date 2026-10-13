@@ -15,7 +15,7 @@ bytes, package members, routes and normalization. No compiler verdict changes.
 | Assignment | Current disposition | Evidence / remaining obligation |
 | --- | --- | --- |
 | CM06 SEM202/349/351/354/356/410 | Authored nine route families, including three SEM356 dimensions and package localization | Capture/check pending; full multi-error and DTO label-loss before-images retained once executed |
-| CM07 C28 probes | Authored eight safe/unsafe/get-or-insert/conditional/backedge/disjoint probes | Current accept/reject/native classification pending execution; safe rejection remains census-open |
+| CM07 C28 probes | Authored nine safe/unsafe/get-or-insert/conditional/backedge/disjoint probes | Current accept/reject/native classification pending execution; safe rejection remains census-open |
 | CM08 BA13 | Scope researched; exact constant-index native source retained | Current native execution pending; runtime indices keep may-Panic/SEM168; INT publishes claim only with final evidence |
 | CM09 EDGE-RECLAIM | Exact two aggregate shapes retained | Current native execution pending; remove only disproven aggregate-leak blocker through INT |
 | CM10 MS003 | Failed own S3 and later receipt/ancestry research retained | Portable authentic receipt/TRX retention pending; no retroactive replacement or current qualification |

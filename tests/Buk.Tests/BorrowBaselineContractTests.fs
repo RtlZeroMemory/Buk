@@ -247,6 +247,7 @@ type BorrowBaselineContractTests() =
       InlineData("run/borrow-baseline/conditional-reborrow-ended.buk");
       InlineData("fail/borrow-baseline/conditional-reborrow-live.buk");
       InlineData("fail/borrow-baseline/conditional-reborrow-loop-carried.buk");
+      InlineData("run/borrow-baseline/conditional-reborrow-loop-ended.buk");
       InlineData("run/borrow-baseline/conditional-reborrow-disjoint.buk")>]
     member _.``C28 source probes retain today's corpus verdict``(path: string) =
         CorpusCase.run path
