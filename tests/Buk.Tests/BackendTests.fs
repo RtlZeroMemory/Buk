@@ -209,7 +209,8 @@ type BackendTests() =
             |> Helpers.get
 
         let raw =
-            Abi.planForLoaderProfile "none" profile Helpers.target observation ready |> Helpers.get
+            Abi.planForLoaderProfile "none" profile Helpers.target observation ready
+            |> Helpers.get
 
         Assert.Equal(raw, Abi.value verified)
         Assert.True(Abi.verify raw)

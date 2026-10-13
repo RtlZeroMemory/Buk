@@ -479,7 +479,8 @@ module internal SourceFreeCompilationHost =
         |> Result.mapError consumerRequestFailure
         |> Result.bind compile
 
-    let private withProcessWork compile = withRequestWork (BuildRequest.ofProcess ()) compile
+    let private withProcessWork compile =
+        withRequestWork (BuildRequest.ofProcess ()) compile
 
     /// The one driver of a source-free consumer of `sources` (package "", no raw-FFI authority) whose
     /// Imports demand runs `imports`; `identity` covers every input besides the sources and the request.

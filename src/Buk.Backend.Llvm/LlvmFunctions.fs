@@ -401,15 +401,21 @@ module internal LlvmFunctions =
                         let backingType = LLVMTypeRef.CreateArray2(context.Int8Type, max 1UL capacity)
 
                         let backing =
-                            if LlvmStorage.oracleEnabled unit then LLVMValueRef.CreateConstNull(pointerType)
-                            else builder.BuildAlloca(backingType, $"scratch_{LocalId.value local}_backing")
+                            if LlvmStorage.oracleEnabled unit then
+                                LLVMValueRef.CreateConstNull(pointerType)
+                            else
+                                builder.BuildAlloca(backingType, $"scratch_{LocalId.value local}_backing")
 
                         let scratchContext =
                             builder.BuildAlloca(scratchContextType, $"scratch_{LocalId.value local}_context")
 
                         if LlvmStorage.oracleEnabled unit then
-                            builder.BuildStore(LLVMValueRef.CreateConstNull(pointerType),
-                                builder.BuildStructGEP2(scratchContextType, scratchContext, 0u, "scratch_inactive")) |> ignore
+                            builder.BuildStore(
+                                LLVMValueRef.CreateConstNull(pointerType),
+                                builder.BuildStructGEP2(scratchContextType, scratchContext, 0u, "scratch_inactive")
+                            )
+                            |> ignore
+
                         functionState.ScratchSlots.Add(local, (scratchContext, backing, capacity))
                     | (MirInitializeLocal(_, { Kind = MirScratchAllocator(_, DependentExtent _) }) | MirStoreLocal(_,
                                                                                                                    { Kind = MirScratchAllocator(_,
@@ -553,7 +559,8 @@ module internal LlvmFunctions =
                     | MirRetireLocal _ -> invalidOp "semantic ownership instruction reached LLVM emission"
                     | MirSuspendPoint _ -> ()
                     | MirStorageDead local ->
-                        if LlvmStorage.oracleEnabled unit then LlvmStorage.endOracleScratch context scratchContextType functionState local
+                        if LlvmStorage.oracleEnabled unit then
+                            LlvmStorage.endOracleScratch context scratchContextType functionState local
                     | MirReserveArgument _
                     | MirReleaseArgument _ -> invalidOp "argument window reached LLVM emission"
                     | MirStorageReclaim place ->

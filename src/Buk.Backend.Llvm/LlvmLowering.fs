@@ -31,7 +31,13 @@ module internal LlvmLowering =
         llvmModule.Target <- unit.Abi.Target.Triple
         llvmModule.DataLayout <- unit.Abi.Target.DataLayout
 
-        LlvmDeclarations.declareAbiAnchors context llvmModule unit emitStartup providedAsyncAbiAnchor requiredAsyncAbiAnchors
+        LlvmDeclarations.declareAbiAnchors
+            context
+            llvmModule
+            unit
+            emitStartup
+            providedAsyncAbiAnchor
+            requiredAsyncAbiAnchors
 
         let moduleState: ModuleState =
             { Context = context

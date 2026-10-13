@@ -81,7 +81,11 @@ module internal NativeProcessApi =
 module internal NativeSupport =
     // Corpus and matrix select one immutable suite request before parallel compilation.
     // Other native fixtures choose their own policy and do not share a mutable setting.
-    let private suiteOracleRequest = lazy (BuildRequest.ofProcess () |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1")
+    let private suiteOracleRequest =
+        lazy
+            (BuildRequest.ofProcess ()
+             |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1")
+
     let oracleRequest () = suiteOracleRequest.Value
 
     let hasRuntimeOracleViolation (stderr: string) =
@@ -90,17 +94,40 @@ module internal NativeSupport =
 
     /// Captures actual emitted mode and ordered object bytes before a corpus/matrix launch.
     /// A native source-free object without this mode is failed evidence, never silent reuse.
-    let recordRuntimeInstrumentation (mode: string) (objectPaths: string list) (executable: string) (directory: string) =
+    let recordRuntimeInstrumentation
+        (mode: string)
+        (objectPaths: string list)
+        (executable: string)
+        (directory: string)
+        =
         let anchor = RuntimeInstrumentation.anchor mode
-        let hash bytes = Convert.ToHexString(SHA256.HashData(bytes: byte array)).ToLowerInvariant()
+
+        let hash bytes =
+            Convert.ToHexString(SHA256.HashData(bytes: byte array)).ToLowerInvariant()
+
         let objects =
             objectPaths
             |> List.map (fun path ->
                 let bytes = File.ReadAllBytes path
-                Assert.True(bytes.Length = 0 || Encoding.ASCII.GetString(bytes).Contains(anchor, StringComparison.Ordinal), $"native object {path} lacks {mode} anchor")
+
+                Assert.True(
+                    bytes.Length = 0
+                    || Encoding.ASCII.GetString(bytes).Contains(anchor, StringComparison.Ordinal),
+                    $"native object {path} lacks {mode} anchor"
+                )
+
                 {| path = path; sha256 = hash bytes |})
-        let evidence = {| instrumentation = mode; objects = objects; executable = executable; executableSha256 = hash (File.ReadAllBytes executable) |}
-        File.WriteAllText(Path.Combine(directory, "runtime-instrumentation.json"), JsonSerializer.Serialize(evidence, JsonSerializerOptions(WriteIndented = true)))
+
+        let evidence =
+            {| instrumentation = mode
+               objects = objects
+               executable = executable
+               executableSha256 = hash (File.ReadAllBytes executable) |}
+
+        File.WriteAllText(
+            Path.Combine(directory, "runtime-instrumentation.json"),
+            JsonSerializer.Serialize(evidence, JsonSerializerOptions(WriteIndented = true))
+        )
 
     // Runs an argument-free executable through the host shell with one redirection
     // (cmd.exe on Windows, /bin/sh elsewhere) in `directory`; returns its exit code.

@@ -1055,6 +1055,7 @@ module internal BorrowAccesses =
     let private addCallBoundaryAccesses (rules: CallAccessRules) pointId call =
         let addBoundaryEventAccesses = addBoundaryEventAccesses rules.Pass
         let addBoundaryCrossingDemands = addBoundaryCrossingDemands rules.Pass
+
         call
         |> Option.iter (fun call ->
             addBoundaryEventAccesses pointId call

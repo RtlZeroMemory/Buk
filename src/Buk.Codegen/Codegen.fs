@@ -68,7 +68,9 @@ module Abi =
         elif String.IsNullOrWhiteSpace toolchainIdentity then
             Error "CGN001 toolchain identity is empty"
         elif loaderProfile = "release" then
-            Ok { baseline target toolchainIdentity with Instrumentation = instrumentation }
+            Ok
+                { baseline target toolchainIdentity with
+                    Instrumentation = instrumentation }
         elif loaderProfile = "development" then
             Ok
                 { baseline target toolchainIdentity with

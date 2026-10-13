@@ -428,6 +428,8 @@ module internal LlvmStartup =
             builder.BuildUnreachable() |> ignore
             builder.PositionAtEnd balanced)
 
-        if LlvmStorage.oracleEnabled unit then LlvmStorage.sweepOracle context builder
+        if LlvmStorage.oracleEnabled unit then
+            LlvmStorage.sweepOracle context builder
+
         finishStartup builder (builder.BuildLoad2(context.Int32Type, statusAddress, "process_status_value"))
         startup

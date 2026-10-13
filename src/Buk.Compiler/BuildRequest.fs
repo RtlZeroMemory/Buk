@@ -159,10 +159,14 @@ module BuildRequest =
         let variables =
             seq {
                 for pair in request.Environment do
-                    if not (environmentComparer.Equals(pair.Key, "BUK_RUNTIME_ORACLE")) then yield pair.Key, pair.Value
+                    if not (environmentComparer.Equals(pair.Key, "BUK_RUNTIME_ORACLE")) then
+                        yield pair.Key, pair.Value
+
                 yield "BUK_RUNTIME_ORACLE", mode
             }
-        { request with Environment = environment variables |> Result.defaultWith invalidOp }
+
+        { request with
+            Environment = environment variables |> Result.defaultWith invalidOp }
 
     /// The directory a Shadow compilation appends its records to (BUK_VERIFY_SHADOW_DIR), or
     /// None when the request does not name one.
