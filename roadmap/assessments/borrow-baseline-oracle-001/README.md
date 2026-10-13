@@ -2,8 +2,10 @@
 
 Member [BORROW-BASELINE-ORACLE-001](../../slices/BORROW-BASELINE-ORACLE-001.md)
 of BORROW-BASELINE-001. Base: `f542889c50698bcf42873b74bb2dd5ba39918eeb`.
-Current status: IMPLEMENTED, H08 control/ordinary restoration and L8c check passed;
-waiting for the bounded original c1/c3 input/ordered-identity replay. No READY or final clearance.
+Current status: IMPLEMENTED. H08 control/ordinary restoration, L8c check and the
+bounded original c1/c3 input/ordered-identity replay/check passed. Independent
+consultation is checking lexical-exit and nonzero-balance test adequacy; no READY
+or final clearance is claimed.
 
 The production owner remains `src/Buk.Backend.Llvm/LlvmStorage.fs`. Oracle mode
 allocates a retained physical block with metadata outside usable bytes, two front
@@ -51,7 +53,8 @@ operation. `Shared.Release` reaches `LlvmCleanup.freeShared`, which loads the
 existing provider/context fields and calls LlvmStorage's `allocatorReclaim` through
 `authenticatedAllocatorProvider` and `allocatorOperation`. No Allocator is copied
 or moved and no storage algorithm is implemented in C. Source admission, actual
-guard reach and paired trap103 remain unexecuted obligations. Invalid nonzero
+guard reach and paired trap103 passed in L8-002, with the typed metadata replay
+passing in L8c. The rejected attempts below retain their actual earlier scope. Invalid nonzero
 context pointers retain their prior unsafe ABI behavior.
 
 The prepared O11 fixture obtains the same real captured System provider and calls
@@ -60,7 +63,9 @@ alignment one. `LlvmStorage.emitSystemAllocator` owns the missing-backing branch
 allocation count and reclaim count. Native code writes/reads the successful
 allocation, reclaims it through that actual provider, and then ordinary Shared
 cleanup releases the control block. It requires paired42 with the existing root
-outstanding-balance check intact; no new outcome is claimed yet.
+outstanding-balance check intact. That null-resize fixture passed in L8-002 and
+its typed metadata replay passed in L8c, both with actual paired42 and complete
+ordered object witnesses.
 
 The first L2 focus on source commit `2e4654327295546ace3440da150daae310ae5a6e`
 and actual tree `90bb53f74090a874e1ef92e976ea59cbba85cae5` counted 50 TRX rows:
@@ -126,8 +131,9 @@ paired observations and classifications are retained without an outcome golden.
 All seven tightened canary rows passed with the exact marker/exit pair. These
 observations do not clear C33 or replace the separately required controls.
 
-The distinct H08 faulty image and fresh normal-image restoration require a
-separate later lease; no complete-control or READY claim is made here.
+H08 was initially queued separately; the later H08-window-002 packet below
+records its distinct control image and complete ordinary restoration. Earlier
+unexecuted or failed attempts retain their original scope.
 
 L8 was prepared for exactly 27 rows: 26 affected acceptance rows and one new scoped
 observer regression. The acceptance selection is the four O09 fixtures, c1-read,
@@ -304,9 +310,10 @@ source/image identities. Actual gates passed truth, format, architecture,
 33/33 architecture tests, all10 tracked locks, scalars and diff-check. The guard
 retains the20 unaffected historical passing rows on their L8-002 tuple; it makes
 no27/27 claim at the L8c source. The earlier failed check and all attempted source,
-build and focus packets remain unchanged. L8c is released. H08 remains an
-unexecuted distinct compiler-image control and guaranteed ordinary restoration
-window; post-performance refresh and final qualification remain dependent.
+build and focus packets remain unchanged. At L8c release, H08 was still queued
+as a distinct compiler-image control and guaranteed ordinary restoration window;
+the later packets below record that execution. Post-performance refresh and final
+qualification remain dependent.
 
 The [first H08 window](evidence/H08-window-001/index.json) failed before any
 control commit, control build or native execution. Its changed-path guard mixed
@@ -334,8 +341,8 @@ hashes its original source argument and copies the generated main separately;
 normal rejection records hash the generated main. These actual fields keep their
 distinct meanings. Observe also appends `-source` to the native anchor. Fresh
 private guards must retain separate Git streams and validate both generated
-inputs against the exact original fixture/driver/helper recipe linkage. H08
-control acceptance remains required under a fresh, separately authorized window.
+inputs against the exact original fixture/driver/helper recipe linkage. The
+following fresh, separately authorized window supplied that control acceptance.
 
 The [fresh H08 window](evidence/H08-window-002/index.json) completed both stages.
 Control commit `32f9f51e090aec560c1cbb24996497803f90f80b`, actual tree
@@ -369,18 +376,59 @@ actual verified buk/probe link argument vector and executes nothing. Original
 L2/L5 indices and observation bytes remain unchanged; this closes cheap portable
 byte retention on those original tuples without creating a current replay.
 
-The final matrix audit confirmed one mandatory local metadata gap: original c1/c3
+The matrix audit confirmed one mandatory local metadata gap: original c1/c3
 L5 records include both root and Kernel hashes, but sourceObjects then selected
 dependencies by sorted directory inventory without an actual plan/start snapshot.
 Their actual record-only outcomes remain valid historical observations. The
 current original method now reuses existing observeSource to retain genuine
 generated main/manifest/LLVM as well as the current canonical ordered observer
 proof. This is a bounded REPAIR, with unchanged original fixtures, classifications,
-marker coherence and absence of outcome goldens. Only its two original theory
-rows need the separately authorized format/build/replay/check window. No other
-unchanged passing row or new runtime/language mechanism is requested. Mandatory
-region final acceptance and INT/measurements/SOLVER/PR78 dependencies remain
-explicit in the full O01–O25/R1–R13 matrix.
+marker coherence and absence of outcome goldens.
+
+That bounded [Originals-001 replay](evidence/originals-001/index.json) passed
+exactly2/2/0/0 at actual formatted source
+`34a0340258aa860b07947c6bf5c9935a1b6e1fdc`, tree
+`06aed2ecbf10185bab15ec256209eb98f452f1fa`. Formatting changed no source bytes;
+the honest empty checkpoint records that fact. Ordinary incremental build passed
+with zero warnings/errors. Before/after compiler composite remained d72dce62,
+the new test assembly was779a0bcf and driver ef548f07. The exact check passed with
+stable identities, actual33/33 architecture rows, ten current locks and the
+truth/format/architecture/scalars/diff gates. Both heavy processes were released.
+No unrelated passing selection was repeated.
+
+Four native observations retain actual canonical production policy, source route,
+plan/start/completion, generated main/manifest/LLVM, eight matching ordered
+main/Kernel object copies, and stable executable identities. Original c1 recorded
+ordinary42 with empty outputs and `constant-return-non-detection`; original c3
+recorded ordinary `-1073741819` (`0xC0000005`) with empty outputs and
+`observed-access-violation`. Both oracle runs recorded125, empty stdout and exact
+reserved stderr marker, classified `oracle-violation`. Each raw observation's
+input hash remains its original fixture argument; the separately copied actual
+generated main bytes retain their different hashes. The
+[separate byte witness](evidence/originals-byte-witness-001/index.json) copies four
+matching executed programs and32 matching loaded runtime images without a new
+execution or tuple. C33 remains contract-unsound independently of detection.
+
+The [all-packet retention audit](evidence/retention-audit-002/index.json) compares
+all1,774 unique declared authentic files/indices across17 packets with raw
+committed Git blob streams at actual tree ea90e961: zero drift or omissions.
+The scoped [25-file](evidence/H08-git-retention-001/index.json) and
+[four-file](evidence/H08-git-retention-002/index.json) repairs add already-retained
+H08 artifacts that the existing `artifacts/` ignore rule omitted. Original
+indices/observations/hashes stay unchanged, including failed H08-window-001 and
+the [failed first portability audit](evidence/retention-audit-001/index.json).
+These compiler-free retention commits have genuinely different actual trees
+from the executed tuples; no execution evidence is relabeled.
+
+Ownership remains active and status IMPLEMENTED while independent consultation
+checks two possible test-adequacy gaps. The nine Scratch rows prove final exits
+but have no same-function observation after lexical end and before terminal
+fallback. The balanced startup fact is allocation-free and text-only for the
+nonzero outstanding-count branch; it provides no actual logical-leak precedence
+claim. A concrete existing-owner repair brief and host lease must precede any
+source changes or new execution. Mandatory region final acceptance and
+INT/measurements/SOLVER/PR78 dependencies remain explicit in the full
+O01–O25/R1–R13 matrix.
 
 Executed successful evidence includes raw free/read 42 versus221, native same-owner
 region/end 42 and ended creator221, region stale-write125 with the exact marker,
