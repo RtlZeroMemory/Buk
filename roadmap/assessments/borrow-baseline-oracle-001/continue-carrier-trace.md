@@ -1,0 +1,66 @@
+# Continue fixture carrier trace
+
+This compiler-free trace follows two genuine failed source attempts. The
+[first](evidence/boundaries-001/index.json) was6/5/1/0 at dc67a337/980e19b1;
+the [scoped-view replay](evidence/boundaries-002/index.json) was1/0/1/0 at
+e11353d4/42cd5ae2. Both diagnosed SEM329 before a native continue program
+existed. The latter's exact diagnostic names inner's backing loan into payload
+at618+26, later payload use808+56 (the capture pointer expression), and
+continue1088+9. Neither attempt produced a rejected MIR dump. Exact hidden
+carrier local/loan/edge IDs are therefore unobserved.
+
+The scalar `before: i32` is not a confirmed payload carrier. The canonical
+[BodylessReading.read](../../../src/Buk.Base/BoundaryRelations.fs) adds no
+reading for a result with no borrow paths. BorrowRecovery.canCarryView and
+canCarryLoan classify views/loan-holding aggregates and allocation-backed
+owners; undescribedBacking additionally gates allocation-backed result types.
+BorrowIssue.storedBorrowValues reports calls only through
+BorrowCalls.borrowsResult. An ordinary scalar does not become allocation-backed
+merely because its bodyless native producer receives a pointer. The proposed
+scalar-carrying explanation is rejected by these owner gates, rather than
+reported as an observed scalar escape.
+
+The actual named payload and derived pointer remain relevant.
+[BorrowIssue.issueCompilerKnownLoans](../../../src/Buk.Mir/BorrowIssue.fs)
+issues Shared Get backing and tracks raw-pointer carriers. BorrowAccesses
+useCarriers includes derived lifetime loans, loanUses follows reachable CFG
+uses, and addScopeKills requires storage end for every still-reaching derived
+root. BorrowRecovery.carrierReaches reads the actual stores and entered/forwarded
+edges through the shared MirStoreRecovery owner. A block ending the named
+payload alone does not establish that every derived hidden carrier ended.
+
+[MirLowering](../../../src/Buk.Mir/MirLowering.fs) gives named block locals
+MirStorageDead and ends scopes on continue. Its Copy snapshotValue emits hidden
+declarations/snapshots without declareInScope; materializeTemporary uses the
+ordinary statement frame, and declareCopyArgument has a separate iteration
+extent. The completed lowerOperands computation and final passing facts decide
+which mechanism applies. The authentic admitted fallthrough LLVM shows the
+connected span-address store into local_10, load_10 into the native capture,
+and its scalar result into local_1. Those IDs belong only to the old admitted
+fallthrough image. They are not substituted for the rejected continue MIR.
+
+The changed source-derived hypothesis confines Get/view/pointer computation to
+an ordinary body-bearing `Capture(owner: Shared[Cell]): i32` helper. Existing
+corpus `relations/shared-get-inferred-relation.buk` already uses a Shared Look
+parameter and ordinary Get. The helper owns no Scratch or cleanup claimant;
+its inferred scalar result carries no view. Run calls it while its inner
+reservation is live, performs ordinary Shared Release, and observes live42
+through the same audited volatile probe. Run then observes ordinary42/oracle221
+after fallthrough/break/continue while Run and outer are still active. The helper
+return cannot retire Run's inner reservation or satisfy the post-inner poison
+proof through terminal fallback. The emitted witness will separately retain
+the actual helper activation/symbol and the enclosing Run activation with its
+real helper call, both lifetime probes, end calls and context clear. Missing
+admission, linkage or witnesses fails the test.
+
+This is an unexecuted fixture REPAIR hypothesis, not a confirmed compiler
+defect or newly accepted source. Native capture ABI/body, volatile reads,
+42/221 outputs and marker expectations remain byte-identical. No API,
+intrinsic, verifier or production storage owner changes. Shared source and
+witness changes affect all three lexical rows, so the request is exact3,
+with predicted six native observations/18 ordered objects; actual TRX and
+artifacts remain authoritative. The three logical-count rows and their five
+native observations/15 objects stay on the original dc67 tuple, authenticated
+by byte-equivalent source/helper/native rendering and the unchanged normal
+compiler image. There is no synthetic6/6 at the new tuple. Both failed attempts,
+proposed omission criteria and independent delta review remain explicit.

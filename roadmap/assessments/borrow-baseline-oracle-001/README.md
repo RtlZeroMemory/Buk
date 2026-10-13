@@ -7,7 +7,8 @@ bounded original c1/c3 input/ordered-identity replay/check passed. Independent
 consultation confirmed lexical-exit and nonzero-balance test-adequacy repairs.
 The [six-row boundary attempt](boundary-controls-preparation.md) passed5/6 with
 continue rejected at source SEM329. The scoped-view exact1 replay also failed
-SEM329 before native execution; source repair, bounded replay/check and
+SEM329 before native execution. An ordinary Capture helper candidate now
+confines view/pointer computation; its exact3 lexical replay/check and
 independent delta recheck remain mandatory; no READY or
 final clearance is claimed.
 
@@ -437,7 +438,11 @@ also failed1/0/1/0 at e11353d42f743c624065a8cf403283e7be810aa1 / actual tree
 42cd5ae216d25be7e7e5d1c38547f25c5cf24a1e. SEM329 file1:1088+9 preceded
 native program execution, and check was withheld. Its source/input/driver/TRX,
 32 loaded images and compiled C probe are retained on that genuine tuple.
-The repeat requires a changed source hypothesis and new bounded lease/check, then the same
+The [carrier trace](continue-carrier-trace.md) rejects a scalar-before loan
+explanation and records the unobserved rejected MIR IDs. The ordinary helper
+candidate changes all three lexical inputs/witnesses while keeping the native
+ABI/body and required outputs. It awaits exact3 replay/check under a new bounded
+lease, then the same
 independent reviewer's delta recheck. Mandatory region final acceptance and
 INT/measurements/SOLVER/PR78 dependencies remain explicit in the full
 O01–O25/R1–R13 matrix.

@@ -107,3 +107,17 @@ resolve the diagnosed loop loan; no native non-detection or acceptance follows.
 The next compiler-free trace must follow actual liveness/relation/carrier owners,
 including the outer before destination and bodyless capture return propagation,
 before proposing a changed fixture source hypothesis and bounded execution.
+
+The new [carrier trace](continue-carrier-trace.md) follows those owners and
+rejects a scalar-before loan explanation. The compiler-free candidate uses an
+ordinary body-bearing Capture Shared Look helper, with no Scratch or cleanup
+of its own; native capture ABI/body and exact required outputs are unchanged.
+The helper's view/pointer temporaries stay in its activation. Both live and
+post-inner probes still execute in Run while its enclosing reservation/function
+remain alive. The emitted witness separately binds actual helper and Run
+activations; no rejected MIR carrier IDs are invented. This shared source/witness
+change requires all3 lexical rows (predicted6 native/18 objects), followed by
+guarded check only on actual stable3/3/0/0. The unchanged logical3 rows/five
+native observations stay on dc67's original tuple with source equivalence and
+normal compiler image guards. No all6 current-source claim or source admission
+is made before execution. All previous failures and review requirements remain.
