@@ -825,7 +825,18 @@ function Get-RunDirectory {
     return Join-Path $RepositoryRoot ('.buk/borrow-matrix/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss'))
 }
 
-function Get-SafeName([string] $Id) { return ($Id -replace '[^A-Za-z0-9._-]', '.') }
+# A case directory name (BP-R26). The one owner of case directory naming: every writer and reader
+# derives the directory from the full case id, which records keep, so nothing reverses a hash. Ids
+# up to the cap keep their readable form; longer ids keep a readable prefix, '-', then 12 hex of
+# SHA256 of the full id, so a deep checkout stays under MAX_PATH for process launches (exe and
+# working directory; see Test-SafeNameSelf).
+$script:SafeNameCap = 32
+function Get-SafeName([string] $Id) {
+    $plain = $Id -replace '[^A-Za-z0-9._-]', '.'
+    if ($plain.Length -le $script:SafeNameCap) { return $plain }
+    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Id))).ToLowerInvariant().Substring(0, 12)
+    return $plain.Substring(0, $script:SafeNameCap - 13) + '-' + $hash
+}
 
 # Writes each case's package under <run>/cases (or its tool-error outcome when the
 # case cannot be built) and returns the plan entries an engine builds; with
@@ -1825,6 +1836,36 @@ function Test-EngineGuardSelf([scriptblock] $Check) {
     finally { if (Test-Path -LiteralPath $run) { Remove-Item -LiteralPath $run -Recurse -Force } }
 }
 
+# BP-R26: case directory names are capped, deterministic and unique over the current matrix store
+# (every case file and package directory id under tests/borrow-matrix) plus constructed ids that
+# share a long prefix; and the runner's process launches (<case>/out/probe.exe and the working
+# directory <case>/pkg) stay under MAX_PATH for a 120-character checkout root under the longest
+# known artifact run directories (the sample shard runs and the engine tests' in-process cases).
+function Test-SafeNameSelf([scriptblock] $Check) {
+    $store = Join-Path $RepositoryRoot 'tests/borrow-matrix'
+    $ids = [Collections.Generic.List[string]]::new()
+    foreach ($file in Get-ChildItem -LiteralPath $store -File -Recurse -Filter '*.buk') { $ids.Add((Get-RelativeName $file.FullName)); $ids.Add((Get-RelativeName $file.DirectoryName)) }
+    $long = 'tests/borrow-matrix/generated/pairs/m-closure-alias-nested-plain-after-same'
+    foreach ($suffix in @('', '-a', '-b', '.buk', '/a.buk', '/b.buk')) { $ids.Add($long + $suffix) }
+    $distinct = @($ids | Sort-Object -Unique -CaseSensitive)
+    $names = @($distinct | ForEach-Object { Get-SafeName $_ })
+    & $Check 'safe name: capped' (-not @($names | Where-Object { $_.Length -gt $script:SafeNameCap }).Count)
+    & $Check 'safe name: unique' (@($names | Sort-Object -Unique).Count -eq $distinct.Count)
+    & $Check 'safe name: deterministic' ((@($distinct | ForEach-Object { Get-SafeName $_ }) -join '|') -ceq ($names -join '|'))
+    & $Check 'safe name: short ids unchanged' ((Get-SafeName 'tests/borrow-matrix/a.buk') -ceq 'tests.borrow-matrix.a.buk')
+    $root = 'C:/' + ('r' * 117)
+    $hex = 'f' * 32
+    $deepest = 0
+    foreach ($run in @("$root/.buk/test-artifacts/borrow-matrix-sample-$hex/run", "$root/.buk/test-artifacts/link-receipt-payload-$hex/in-process", "$root/.buk/test-artifacts/borrow-matrix-engines-$hex/in-process")) {
+        foreach ($name in $names) {
+            $case = "$run/cases/$name"
+            foreach ($path in @("$case/out/probe.exe", "$case/pkg")) { if ($path.Length -gt $deepest) { $deepest = $path.Length } }
+        }
+    }
+    & $Check "safe name: deepest launch path $deepest < 260 for a 120-character root" ($deepest -lt 260)
+    Write-Host "safe-name: $($distinct.Count) ids, cap $($script:SafeNameCap), deepest launch path $deepest of 259 for a 120-character root"
+}
+
 function Invoke-SelfTest {
     $failures = [Collections.Generic.List[string]]::new()
     $check = { param([string] $Name, [bool] $Condition) if (-not $Condition) { $failures.Add($Name) } }
@@ -1930,6 +1971,7 @@ function Invoke-SelfTest {
     Test-CaseLimitSelf $check
     Test-CompilerFaultSelf $check
     Test-EngineGuardSelf $check
+    Test-SafeNameSelf $check
     if ($failures.Count) { $failures | ForEach-Object { Write-Host "FAIL $_" }; exit 1 }
     Write-Host 'PASS borrow-matrix selftest'
 }

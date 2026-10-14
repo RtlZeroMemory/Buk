@@ -875,3 +875,24 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
   `{ whole_archive = "archive" }`, and asserts the completed observation projects it as
   `group` then `whole-archive` (the three SDK occurrences stay `input`, PRJ003). LinkReceiptTests 28/28
   (TRX `.buk/test-results/02e63e2cb748402f826ca6d556bd8b8c/`).
+- A (merged tree, current head): corpus-wide `Category=Corpus` 4829/4829 (TRX `.buk/test-results/5f6d9713…`)
+  on the BP-R20/R23/R25 oracle and the M1 partition marker; the seven deep recursive-storage cases now
+  pass. Strict numeric policy: 39 sources, 0 violations (`.buk/int-b2/numeric-policy.json`).
+- BP-R26 (MAX_PATH): the first borrow-matrix sample + `Category=BorrowMatrix` run gave 21/25 (TRX
+  `.buk/test-results/767d5e7d…`). Every failure was a tool error, CreateProcess "The filename or
+  extension is too long" for `<case>/out/probe.exe`: 11 sample cases in shards 1–3, plus
+  BorrowMatrixArtifactEngineTests. This checkout's root is 95 characters and Get-SafeName kept the
+  whole dotted case path. No verdict, wrong-code or internal-error rows; known-failures as before. Fix
+  at the runner owner: `Get-SafeName` keeps ids up to 32 characters unchanged; a longer id becomes a
+  19-character readable prefix, '-', then 12 hex of SHA256 of the full id. Every writer and reader
+  (case writing, worker chunks, record reading, census) goes through it. Records and the in-process
+  plan keep the full id beside the directory, so nothing reverses a hash. Historical evidence keeps
+  its names. Self-test `Test-SafeNameSelf`: capped, unique (case-insensitively) and deterministic over
+  all 3,317 current store ids plus constructed shared-prefix ids. The deepest process-launch path
+  (`<case>/out/probe.exe`, `<case>/pkg`) for a 120-character root under the sample, link-receipt and
+  engine run directories is 259 ≤ 259. File APIs (.NET, lld) are long-path capable and were not
+  bounded. BorrowMatrixToolTests regression "case directory names are capped unique deterministic and
+  launchable from a deep checkout". The snapshot engine test now reads case directories from the
+  runner's plan instead of re-deriving the name. Rerun: `FullyQualifiedName~BorrowMatrixSampleShard|
+  Category=BorrowMatrix` 26/26 (TRX `.buk/test-results/4c56ee24…`). An intermediate run (TRX `dc5730da…`)
+  had 25/26: the snapshot test still re-derived the old names.

@@ -1584,6 +1584,30 @@ type BorrowMatrixToolTests() =
         Assert.True((exitCode = 0), $"borrow-matrix.ps1 selftest exited {exitCode}: {output}")
         Assert.Contains("PASS borrow-matrix selftest", output)
 
+    [<Fact>]
+    member _.``case directory names are capped unique deterministic and launchable from a deep checkout``() =
+        // BP-R26: the runner's self-test checks Get-SafeName over every current matrix store id
+        // plus constructed shared-prefix ids, and computes the deepest process-launch path
+        // (<case>/out/probe.exe, <case>/pkg) for a 120-character checkout root.
+        let exitCode, output =
+            BorrowMatrixTools.pwsh
+                (TimeSpan.FromMinutes 5.0)
+                [ BorrowMatrixTools.script "borrow-matrix.ps1"; "selftest" ]
+
+        Assert.True((exitCode = 0), $"borrow-matrix.ps1 selftest exited {exitCode}: {output}")
+
+        let line =
+            Text.RegularExpressions.Regex.Match(
+                output,
+                @"safe-name: (?<ids>[0-9]+) ids, cap (?<cap>[0-9]+), deepest launch path (?<deepest>[0-9]+) of 259"
+            )
+
+        Assert.True(line.Success, output)
+        Assert.True(int line.Groups["ids"].Value > 1000, output)
+        Assert.Equal("32", line.Groups["cap"].Value)
+        Assert.True(int line.Groups["deepest"].Value <= 259, output)
+        Assert.DoesNotContain("FAIL safe name", output)
+
 // BorrowMatrixSnapshotEngineTests and BorrowMatrixArtifactEngineTests hold the longest engine-agreement
 // tests, each class its own xUnit collection, so they run beside the other tool tests.
 [<Trait("Category", "BorrowMatrix")>]
@@ -1672,8 +1696,18 @@ type BorrowMatrixSnapshotEngineTests() =
             Assert.True((compared = 0), $"the in-process snapshot differs from the command line's: {comparison}")
 
             // Beyond the snapshot, each case's whole outcome record (all but its seconds) is the same.
+            // The case directory is the runner's (Get-SafeName, BP-R26), read from the plan that
+            // records it beside the full id; both engines name a case's directory the same way.
+            use inProcessPlan =
+                JsonDocument.Parse(File.ReadAllText(Path.Combine(artifacts, "in-process", "plan.json")))
+
+            let directories =
+                [ for case in inProcessPlan.RootElement.GetProperty("cases").EnumerateArray() ->
+                      case.GetProperty("id").GetString(), Path.GetFileName(case.GetProperty("directory").GetString()) ]
+                |> Map.ofList
+
             for id in records.Keys do
-                let safe = Regex.Replace(id, "[^A-Za-z0-9._-]", ".")
+                let safe = directories[id]
 
                 let recorded engine =
                     BorrowMatrixEngineParity.outcomeRecord (
