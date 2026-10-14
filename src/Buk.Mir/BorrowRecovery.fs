@@ -1602,6 +1602,33 @@ module internal BorrowRecovery =
         else
             canCarryView recovery.Facts typeId
 
+    // C33 (round-1 F3, ruling BP-R27): a contract states no fact of a call's failure
+    // payload, so an allocation-backed payload may live in the allocations of any argument
+    // that can carry backing, an invoked callable's captures included (a claim retained
+    // from a scratch-backed Change input, moved into `fail`). The backing recovery follows
+    // a caught or propagated failure into each of them; the borrow recovery does not.
+    let private failureBacking (recovery: BorrowValueRecovery) (value: MirValue) =
+        match value.Kind with
+        | MirInvokeFailure predecessor when
+            recovery.AllocationBackingOnly
+            && recovery.Facts.AllocationBackedTypes.Contains value.Type
+            ->
+            let terminator =
+                Map.tryFind predecessor recovery.Graph.BlocksById |> Option.bind _.Terminator
+
+            let invokedCallable =
+                match terminator with
+                | Some(MirCallableInvoke(callee, _, _, _, _)) -> [ callee ]
+                | _ -> []
+
+            match terminatorCall recovery.Facts.Boundary terminator with
+            | Some(_, _, _, _, arguments) ->
+                arguments @ invokedCallable
+                |> List.filter (fun argument -> carriesBacking recovery argument.Type)
+                |> List.map (fun argument -> [], argument, [])
+            | None -> []
+        | _ -> []
+
     let private undescribedBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         let facts = recovery.Facts
 
@@ -2076,6 +2103,7 @@ module internal BorrowRecovery =
             transferredArguments recovery value
             @ backedArguments recovery value
             @ undescribedBacking recovery value
+            @ failureBacking recovery value
 
         let constructedAggregate =
             match value.Kind with

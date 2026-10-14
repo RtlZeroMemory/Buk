@@ -1,0 +1,82 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// C33 round-1 F3 (r3): the same failure propagated out of the scratch block with `try`.
+// Before: oracle exit 125.
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+union Failure { Bad(Resource) }
+func Pull(change source: Resources): bool fails Failure
+{
+    return match source.Next()
+    {
+        .None => false,
+        .Some(item) => { fail Failure.Bad(take item); },
+    };
+}
+func Run(in storage: Allocator): i32 fails AllocError | Failure
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Resources.Create(take state.Retain());
+        let ok = try Pull(change source);
+    }
+    return 42;
+}
+
+func Drain(take e: Failure): i32
+{
+    match e { Failure.Bad(r) => r.Close(), };
+    return 7;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { e: Failure => Drain(take e), e: AllocError => 1, };
+}
