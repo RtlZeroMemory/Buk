@@ -85,7 +85,7 @@ module internal LinkReceiptFixture =
     let addSdkOccurrences root =
         File.AppendAllText(
             Path.Combine(root, "app", "buk.toml"),
-            $"\n[native.system.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"sdk\" }}, {{ group = [\"sdk\"] }}, {{ whole_archive = \"sdk\" }}]\n[native.system.targets.\"{Helpers.target.Triple}\".inputs.sdk]\nkind = \"system-library\"\nname = \"kernel32.lib\"\n")
+            $"\n[native.system.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"sdk\" }}, {{ group = [\"sdk\"] }}, {{ whole_archive = \"sdk\" }}]\n[native.system.targets.\"{Helpers.target.Triple}\".inputs.sdk]\nkind = \"system-library\"\nname = \"user32.lib\"\n")
 
     let manifest root = Path.Combine(root, "app", "buk.toml")
 

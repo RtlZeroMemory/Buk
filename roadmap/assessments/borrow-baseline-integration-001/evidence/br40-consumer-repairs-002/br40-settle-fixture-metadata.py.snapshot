@@ -1,0 +1,49 @@
+from pathlib import Path
+import hashlib,json,os,subprocess
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'br40-consumer-repairs-001'
+ASSESS=Path('roadmap/assessments/borrow-baseline-integration-001')
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'):ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode:raise RuntimeError(run.stderr.decode())
+    return run.stdout
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+if git('rev-parse','HEAD').decode().strip()!='9e01cb8e19a60465f04280afdf1db76c40bed399' or git('status','--porcelain'):raise RuntimeError('exact preview source required')
+path=ROOT/'tests/Buk.Tests/BorrowMatrixToolTests.fs'
+source=path.read_text(encoding='utf-8-sig')
+old='''                use plan = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "plan.json")))'''
+new='''                let planPath = Path.Combine(output, if engine = "command-line" then "chunk-0.json" else "plan.json")
+                use plan = JsonDocument.Parse(File.ReadAllText planPath)'''
+if source.count(old)!=1:raise RuntimeError('existing engine metadata anchor')
+path.write_text(source.replace(old,new,1),encoding='utf-8',newline='\n')
+path=ROOT/'tests/Buk.Tests/LinkReceiptTests.fs'
+source=path.read_text(encoding='utf-8-sig')
+start=source.index('    let addSdkOccurrences root =')
+end=source.index('\n    let manifest root',start)
+block=source[start:end]
+if block.count('kernel32.lib')!=1:raise RuntimeError('SDK occurrence fixture changed')
+source=source[:start]+block.replace('kernel32.lib','user32.lib')+source[end:]
+path.write_text(source,encoding='utf-8',newline='\n')
+previous=ROOT/ASSESS/'evidence/br40-consumer-repairs-001'
+current=ROOT/ASSESS/'evidence/br40-consumer-repairs-002'
+current.mkdir(exist_ok=False)
+for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1'):
+    source=(previous/name).read_text(encoding='utf-8-sig')
+    if name=='execute-l11.ps1':source=source.replace('-ne 94','-ne 95').replace('authorized94','authorized95')
+    if name=='capture-identity.ps1':source=source.replace('evidence/br40-consumer-repairs-001/','evidence/br40-consumer-repairs-002/')
+    (current/name).write_text(source,encoding='utf-8',newline='\n')
+(current/(Path(__file__).name+'.snapshot')).write_bytes(Path(__file__).read_bytes())
+record=dict(phase='compiler-free fixture metadata delta; UNEXECUTED',previewSource='9e01cb8e19a60465f04280afdf1db76c40bed399',previewTree='3b98fde650f8f49eeeb02a61b1015052cfc8173d',changes=['real command-line chunk0 versus in-process plan metadata owner','selected user32 SDK path distinct from default kernel32/shell32 system libraries'],additionalExistingSelectedSdkFact='BackendTests.resolved link observations preserve SDK occurrences and reject changed hashes',plannedHarnessRows=95,newWrappers=[dict(path=(current/name).relative_to(ROOT).as_posix(),sha256=sha(current/name),executed=False) for name in ('capture-identity.ps1','execute-l11.ps1','read-run-evidence.ps1')],prior94WrappersPreserved=True,noCompilerOrHarnessOrNative=True)
+(ROOT/ASSESS/'consumer-repairs-002-fixture-metadata.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8')
+git('diff','--check')
+git('add','--','tests/Buk.Tests/BorrowMatrixToolTests.fs','tests/Buk.Tests/LinkReceiptTests.fs',ASSESS.as_posix())
+git('diff','--cached','--check')
+git('commit','-m','Bind native fixture assertions to existing engine metadata and distinct SDK input')
+head=git('rev-parse','HEAD').decode().strip()
+tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if git('status','--porcelain'):raise RuntimeError('settled source must be clean')
+record.update(sourceCommit=head,sourceTree=tree)
+(OUT/'settled-source-checkpoint.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8')
+print(json.dumps(record))

@@ -1700,7 +1700,8 @@ type BorrowMatrixArtifactEngineTests() =
                                       "-Jobs"; "1"; "-Path"; Path.Combine(root, "app"); "-Output"; output ]
                 File.WriteAllText(Path.Combine(root, engine + "-snapshot.log"), text)
                 Assert.True(code = 0, text)
-                use plan = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "plan.json")))
+                let planPath = Path.Combine(output, if engine = "command-line" then "chunk-0.json" else "plan.json")
+                use plan = JsonDocument.Parse(File.ReadAllText planPath)
                 let cases = plan.RootElement.GetProperty("cases").EnumerateArray() |> Seq.toList
                 let case = Assert.Single cases
                 let directory = case.GetProperty("directory").GetString()
