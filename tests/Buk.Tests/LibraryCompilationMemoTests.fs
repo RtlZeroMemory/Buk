@@ -521,7 +521,12 @@ type LibraryCompilationMemoTests() =
         Assert.Equal(baseline, key app (LibraryMemoFixture.work QueryLimits.defaults) library)
 
         let variants =
-            [ "instrumentation", key app { defaults with Request = BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1" defaults.Request } library
+            [ "instrumentation",
+              key
+                  app
+                  { defaults with
+                      Request = BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1" defaults.Request }
+                  library
               "library profile", key app defaults { library with Profile = "o2" }
               "root profile", key { app with Profile = "o2" } defaults library
               "root toolchain",

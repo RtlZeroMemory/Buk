@@ -369,54 +369,131 @@ type BorrowBaselineReplayConsumerTests() =
     member _.``genuine native marker125 survives both engines snapshot replay and census projection``() =
         if OperatingSystem.IsWindows() then
             Helpers.withArtifactRoot "marker125-engines" (fun artifacts ->
-                let source = "// expect-verdict: accept 125\n@link(marker) module Main; export extern unsafe func Corrupt(value: Ptr[C.Void]): C.Void; struct Cell { Bytes: [u8; 1]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[Cell].Create(Cell { Bytes: [42] }); let payload = owner.Get(); unsafe \"audited native control corrupts a retired allocation through this captured provider\" { Corrupt(payload.Bytes.AsSpan().AsPointer().Reinterpret[C.Void]()); } owner.Release(); return 125; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                let source =
+                    "// expect-verdict: accept 125\n@link(marker) module Main; export extern unsafe func Corrupt(value: Ptr[C.Void]): C.Void; struct Cell { Bytes: [u8; 1]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[Cell].Create(Cell { Bytes: [42] }); let payload = owner.Get(); unsafe \"audited native control corrupts a retired allocation through this captured provider\" { Corrupt(payload.Bytes.AsSpan().AsPointer().Reinterpret[C.Void]()); } owner.Release(); return 125; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+
                 let cases =
                     [ for corrupt in [ false; true ] do
-                        let root = Helpers.tempKernelSourcePackage source
-                        let native = "#include <stddef.h>\ntypedef unsigned long long U; struct Table { U kind, allocate, resize, reclaim; }; struct Control { U strong, weak, provider, context; }; _Static_assert(sizeof(struct Control)==32, \"captured Shared header\"); void Corrupt(const void* value) { struct Control* c=(struct Control*)((const unsigned char*)value-32); struct Table* t=(struct Table*)c->provider;"
-                                     + (if corrupt then " unsigned char* p=((void* (*)(U,U,U))t->allocate)(c->context,8,1); if(!p) return; p[0]=42; ((_Bool (*)(U,void*))t->reclaim)(c->context,p); ((volatile unsigned char*)p)[0]=7;" else " (void)t;") + " }"
-                        NativeSupport.compileWindowsProbe Helpers.target.Triple root native |> ignore
-                        File.AppendAllText(Path.Combine(root, "buk.toml"), $"\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n[native.marker.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"control\" }}]\n[native.marker.targets.\"{Helpers.target.Triple}\".inputs.control]\nkind = \"object-file\"\npath = \"probe.obj\"\n")
-                        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel"; "test" ] |> Helpers.get |> ignore
-                        let witness = NativeSupport.captureLink (Path.Combine(root, "witness")) (fun () ->
-                            Service.buildWithOptionsFor (NativeSupport.oracleRequest ()) { Inspect = true } "baseline" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "witness"))) |> Helpers.get
-                        Assert.Contains(" = type { i64, i64, i64, i64, ", witness.RawLlvmText.Value |> Helpers.get)
-                        File.WriteAllText(Path.Combine(root, "actual-layout.ll"), witness.RawLlvmText.Value |> Helpers.get)
-                        yield root, corrupt ]
+                          let root = Helpers.tempKernelSourcePackage source
+
+                          let native =
+                              "#include <stddef.h>\ntypedef unsigned long long U; struct Table { U kind, allocate, resize, reclaim; }; struct Control { U strong, weak, provider, context; }; _Static_assert(sizeof(struct Control)==32, \"captured Shared header\"); void Corrupt(const void* value) { struct Control* c=(struct Control*)((const unsigned char*)value-32); struct Table* t=(struct Table*)c->provider;"
+                              + (if corrupt then
+                                     " unsigned char* p=((void* (*)(U,U,U))t->allocate)(c->context,8,1); if(!p) return; p[0]=42; ((_Bool (*)(U,void*))t->reclaim)(c->context,p); ((volatile unsigned char*)p)[0]=7;"
+                                 else
+                                     " (void)t;")
+                              + " }"
+
+                          NativeSupport.compileWindowsProbe Helpers.target.Triple root native |> ignore
+
+                          File.AppendAllText(
+                              Path.Combine(root, "buk.toml"),
+                              $"\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n[native.marker.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"control\" }}]\n[native.marker.targets.\"{Helpers.target.Triple}\".inputs.control]\nkind = \"object-file\"\npath = \"probe.obj\"\n"
+                          )
+
+                          Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel"; "test" ]
+                          |> Helpers.get
+                          |> ignore
+
+                          let witness =
+                              NativeSupport.captureLink (Path.Combine(root, "witness")) (fun () ->
+                                  Service.buildWithOptionsFor
+                                      (NativeSupport.oracleRequest ())
+                                      { Inspect = true }
+                                      "baseline"
+                                      (Path.Combine(root, "buk.toml"))
+                                      (Path.Combine(root, "witness")))
+                              |> Helpers.get
+
+                          Assert.Contains(" = type { i64, i64, i64, i64, ", witness.RawLlvmText.Value |> Helpers.get)
+
+                          File.WriteAllText(
+                              Path.Combine(root, "actual-layout.ll"),
+                              witness.RawLlvmText.Value |> Helpers.get
+                          )
+
+                          yield root, corrupt ]
+
                 let runner = BorrowMatrixTools.script "borrow-matrix.ps1"
+
                 for name, arguments in [ "in-process", []; "cli", [ "-Bukc"; Helpers.compilerPath () ] ] do
                     let output = Path.Combine(artifacts, name)
-                    let exit, log = BorrowMatrixTools.pwsh (TimeSpan.FromMinutes 10.) ([ runner; "snapshot"; "-Path"; String.concat "," (cases |> List.map fst); "-Output"; output ] @ arguments)
+
+                    let exit, log =
+                        BorrowMatrixTools.pwsh
+                            (TimeSpan.FromMinutes 10.)
+                            ([ runner
+                               "snapshot"
+                               "-Path"
+                               String.concat "," (cases |> List.map fst)
+                               "-Output"
+                               output ]
+                             @ arguments)
+
                     Assert.Equal(0, exit)
                     File.WriteAllText(Path.Combine(artifacts, name + ".log"), log)
-                    let snapshot = JsonNode.Parse(File.ReadAllText(Path.Combine(output, "snapshot.json")))
+
+                    let snapshot =
+                        JsonNode.Parse(File.ReadAllText(Path.Combine(output, "snapshot.json")))
+
                     let records = BorrowBaselineLedger.items snapshot.["cases"]
                     Assert.Equal(2, records.Length)
+
                     for record in records do
                         let id = BorrowBaselineLedger.field "id" record
-                        let corrupt = cases |> List.find (fun (path, _) -> Path.GetFullPath(id, BorrowMatrixTools.root) = Path.GetFullPath path) |> snd
+
+                        let corrupt =
+                            cases
+                            |> List.find (fun (path, _) ->
+                                Path.GetFullPath(id, BorrowMatrixTools.root) = Path.GetFullPath path)
+                            |> snd
+
                         Assert.Equal("accepted", BorrowBaselineLedger.field "outcome" record)
                         Assert.Equal("125", record.["runExit"].ToJsonString())
-                        Assert.Equal((if corrupt then "wrong-code" else "ok"), BorrowBaselineLedger.field "class" record)
+
+                        Assert.Equal(
+                            (if corrupt then "wrong-code" else "ok"),
+                            BorrowBaselineLedger.field "class" record
+                        )
+
                         let projection = BorrowBaselineLedger.collectedObservationFacts record
                         Assert.Empty(BorrowBaselineLedger.collectedObservationProblems record projection "open")
+
                         if corrupt then
                             Assert.Equal("failed", BorrowBaselineLedger.field "replayResult" projection)
+
                             for fault in [ "failure-deleted"; "class-pass"; "closed" ] do
                                 let changed = projection.DeepClone()
                                 let status = if fault = "closed" then "closed" else "open"
-                                if fault = "failure-deleted" then changed.AsObject().Remove "nativeFailure" |> ignore
-                                if fault = "class-pass" then changed.["oracleClass"] <- JsonValue.Create "ok"
-                                Assert.NotEmpty(BorrowBaselineLedger.collectedObservationProblems record changed status)
+
+                                if fault = "failure-deleted" then
+                                    changed.AsObject().Remove "nativeFailure" |> ignore
+
+                                if fault = "class-pass" then
+                                    changed.["oracleClass"] <- JsonValue.Create "ok"
+
+                                Assert.NotEmpty(
+                                    BorrowBaselineLedger.collectedObservationProblems record changed status
+                                )
+
                             for fault in [ "marker-deleted"; "class-pass" ] do
                                 let altered = snapshot.DeepClone()
-                                let row = BorrowBaselineLedger.items altered.["cases"] |> List.find (fun row -> BorrowBaselineLedger.field "id" row = id)
-                                if fault = "marker-deleted" then row.["failure"] <- null else row.["class"] <- JsonValue.Create "ok"
+
+                                let row =
+                                    BorrowBaselineLedger.items altered.["cases"]
+                                    |> List.find (fun row -> BorrowBaselineLedger.field "id" row = id)
+
+                                if fault = "marker-deleted" then
+                                    row.["failure"] <- null
+                                else
+                                    row.["class"] <- JsonValue.Create "ok"
+
                                 let judged, _ = BorrowBaselineLedger.judgeSnapshot altered artifacts
                                 Assert.NotEqual(0, judged)
+
                             Assert.NotEmpty(BorrowBaselineReplay.verdictFailures [ record ])
-                        else Assert.Empty(BorrowBaselineReplay.verdictFailures [ record ])
-                )
+                        else
+                            Assert.Empty(BorrowBaselineReplay.verdictFailures [ record ]))
 
     [<Fact>]
     member _.``actual complete fault collection enters the ledger with failed replay rows still open``() =

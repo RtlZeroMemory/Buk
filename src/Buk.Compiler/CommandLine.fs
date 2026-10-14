@@ -170,7 +170,13 @@ module CommandLine =
           Switches = switches }
 
     let commands =
-        [ command [ "build" ] 1 (Some 1) [ "--out"; "--profile"; "--report"; "--native-link-evidence" ] [ "--out" ] [ "--locked" ]
+        [ command
+              [ "build" ]
+              1
+              (Some 1)
+              [ "--out"; "--profile"; "--report"; "--native-link-evidence" ]
+              [ "--out" ]
+              [ "--locked" ]
           command [ "measure"; "native" ] 1 (Some 1) [ "--out"; "--profile"; "--build-out" ] [ "--out" ] []
           command
               [ "measure"; "session" ]
@@ -310,7 +316,11 @@ module CommandLine =
     // Path-valued options; every other option names a member, module, dependency, triple,
     // profile or format and is never a path.
     let private pathOptions =
-        [ Flag.Out; Flag.BuildOut; Flag.Report; Flag.EditSource; Flag.NativeLinkEvidence ]
+        [ Flag.Out
+          Flag.BuildOut
+          Flag.Report
+          Flag.EditSource
+          Flag.NativeLinkEvidence ]
         |> List.map spelling
         |> set
 

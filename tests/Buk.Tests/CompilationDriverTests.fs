@@ -523,7 +523,11 @@ type CompilationDriverTests() =
                             inputs.LoaderProfile + "-other"
                         else
                             inputs.LoaderProfile
-                    Instrumentation = if changes "instrumentation" then "poison-quarantine-v1" else inputs.Instrumentation
+                    Instrumentation =
+                        if changes "instrumentation" then
+                            "poison-quarantine-v1"
+                        else
+                            inputs.Instrumentation
                     Target = if changes "target" then other else inputs.Target
                     ToolchainIdentity =
                         if changes "toolchain" then

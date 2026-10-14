@@ -65,6 +65,7 @@ module internal BorrowBaselineLedger =
 
         if field "failure" record = "BUK_RUNTIME_ORACLE_VIOLATION_V1" then
             facts.["nativeFailure"] <- record.["failure"].DeepClone()
+
         facts.["oracleClass"] <- record.["class"].DeepClone()
         facts.["replayResult"] <- JsonValue.Create(replayResult [ record ])
 
@@ -91,16 +92,37 @@ module internal BorrowBaselineLedger =
     let collectedObservationProblems (record: JsonNode) (observation: JsonNode) status =
         let facts = collectedObservationFacts record
         let problems = ResizeArray<string>()
-        for name in [ "caseId"; "inputSha256"; "outcome"; "diagnosticIds"; "stage"; "snapshotStage"; "exitCode" ] do
-            if not (observation.AsObject().ContainsKey name) || not (JsonNode.DeepEquals(observation.[name], facts.[name])) then
+
+        for name in
+            [ "caseId"
+              "inputSha256"
+              "outcome"
+              "diagnosticIds"
+              "stage"
+              "snapshotStage"
+              "exitCode" ] do
+            if
+                not (observation.AsObject().ContainsKey name)
+                || not (JsonNode.DeepEquals(observation.[name], facts.[name]))
+            then
                 problems.Add("observation raw " + name)
+
         for name in [ "oracleClass"; "replayResult"; "nativeFailure" ] do
-            if observation.AsObject().ContainsKey name && not (JsonNode.DeepEquals(observation.[name], facts.[name])) then
+            if
+                observation.AsObject().ContainsKey name
+                && not (JsonNode.DeepEquals(observation.[name], facts.[name]))
+            then
                 problems.Add("observation raw " + name)
-        if facts.AsObject().ContainsKey "nativeFailure" && not (observation.AsObject().ContainsKey "nativeFailure") then
+
+        if
+            facts.AsObject().ContainsKey "nativeFailure"
+            && not (observation.AsObject().ContainsKey "nativeFailure")
+        then
             problems.Add "observation raw nativeFailure deleted"
+
         if field "replayResult" facts = "failed" && status <> "open" && status <> "ejected" then
             problems.Add "failed replay closure"
+
         List.ofSeq problems
 
     // Reuse the matrix's one canonical snapshot judge. All generated comparison

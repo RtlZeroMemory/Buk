@@ -223,8 +223,16 @@ module internal BorrowMatrixEngine =
                     (fun (artifact: BuildArtifact) -> lines [ artifact.ExecutablePath ])
                     (fun failure -> (buildFailure manifest failure).Stderr)
                     (fun () ->
-                        Service.withNativeLinkEvidence out (Path.Combine(Path.GetDirectoryName out, "native-link-evidence.json"))
-                            (fun () -> Service.buildWithOptionsFor (NativeSupport.oracleRequest ()) { Inspect = false } "baseline" manifest out))
+                        Service.withNativeLinkEvidence
+                            out
+                            (Path.Combine(Path.GetDirectoryName out, "native-link-evidence.json"))
+                            (fun () ->
+                                Service.buildWithOptionsFor
+                                    (NativeSupport.oracleRequest ())
+                                    { Inspect = false }
+                                    "baseline"
+                                    manifest
+                                    out))
           ExplainBorrow =
             fun directory manifest ->
                 command id (humanFailure directory manifest) (fun () ->
@@ -565,9 +573,23 @@ module internal BorrowMatrixEngine =
 
                     let stable =
                         if compiler.RequireNativeEvidence then
-                            let path = Path.Combine(case.Directory, if case.Kind = "published-artifact" then "consumer-native-link.json" else "native-link-evidence.json")
-                            NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" path executable case.Directory
-                        else fun () -> ()
+                            let path =
+                                Path.Combine(
+                                    case.Directory,
+                                    if case.Kind = "published-artifact" then
+                                        "consumer-native-link.json"
+                                    else
+                                        "native-link-evidence.json"
+                                )
+
+                            NativeSupport.recordRuntimeInstrumentation
+                                "poison-quarantine-v1"
+                                path
+                                executable
+                                case.Directory
+                        else
+                            fun () -> ()
+
                     let runExit, stdout, stderr =
                         runExecutable
                             executable
@@ -579,7 +601,13 @@ module internal BorrowMatrixEngine =
                     stable ()
                     File.WriteAllText(Path.Combine(case.Directory, "runtime-stderr.txt"), stderr)
                     clock.Start()
-                    let failure = if NativeSupport.hasRuntimeOracleViolation stderr then Some Buk.Codegen.RuntimeInstrumentation.violationMarker else None
+
+                    let failure =
+                        if NativeSupport.hasRuntimeOracleViolation stderr then
+                            Some Buk.Codegen.RuntimeInstrumentation.violationMarker
+                        else
+                            None
+
                     let node =
                         outcome "accepted" (Some built.ExitCode) runExit diagnostics failure (Some stdout)
 

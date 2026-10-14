@@ -130,8 +130,10 @@ module internal NativeSupport =
     let captureLink output action =
         Directory.CreateDirectory output |> ignore
         let observations = ResizeArray<NativeLinkObservation>()
+
         let record (observation: NativeLinkObservation) =
             observations.Add observation
+
             File.WriteAllText(
                 Path.Combine(output, "native-link-" + observation.State + ".json"),
                 JsonSerializer.Serialize(portableLink observation, JsonSerializerOptions(WriteIndented = true))
@@ -139,8 +141,13 @@ module internal NativeSupport =
 
         let result, observerFailures = Service.withNativeLinkObserver output record action
 
-        File.WriteAllText(Path.Combine(output, "native-link-evidence.json"),
-            JsonSerializer.Serialize(observations |> Seq.map portableLink |> Seq.toArray, JsonSerializerOptions(WriteIndented = true)))
+        File.WriteAllText(
+            Path.Combine(output, "native-link-evidence.json"),
+            JsonSerializer.Serialize(
+                observations |> Seq.map portableLink |> Seq.toArray,
+                JsonSerializerOptions(WriteIndented = true)
+            )
+        )
 
         if not observerFailures.IsEmpty then
             File.WriteAllText(
@@ -157,46 +164,94 @@ module internal NativeSupport =
 
     /// Reads the single producer's actual order and preserves opaque FFI inputs separately.
     let linkedObservation (path: string) =
-        let rows = JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText path)
-        rows |> Array.rev |> Array.find (fun row -> row.State = "completed" || row.State = "receipt-reused")
+        let rows =
+            JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText path)
+
+        rows
+        |> Array.rev
+        |> Array.find (fun row -> row.State = "completed" || row.State = "receipt-reused")
 
     /// Captures and later rechecks native evidence; a caller runs the returned check after execution.
     let recordRuntimeInstrumentation (mode: string) (linkEvidence: string) (executable: string) (directory: string) =
         let observation = linkedObservation linkEvidence
         Assert.Contains("|" + mode + "|", observation.CodegenIdentity)
         Assert.NotEmpty observation.Objects
-        let hashFile path = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes path)).ToLowerInvariant()
+
+        let hashFile path =
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes path)).ToLowerInvariant()
+
         let sourceRoot = Helpers.repositoryRoot AppContext.BaseDirectory
+
         let images () =
-            [ Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(CompilerBuildIdentity.currentPhysicalImage ()))).ToLowerInvariant()
+            [ Convert
+                  .ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(CompilerBuildIdentity.currentPhysicalImage ())))
+                  .ToLowerInvariant()
               hashFile typeof<NativeStartupInfo>.Assembly.Location
               hashFile observation.LinkerPath
-              for driver in [ "tests/Buk.Tests/NativeSupport.fs"; "tests/Buk.Tests/CorpusTests.fs"; "tests/Buk.Tests/BorrowMatrixArtifact.fs"; "tests/Buk.Tests/BorrowMatrixToolTests.fs"; "tools/borrow-matrix.ps1" ] do
+              for driver in
+                  [ "tests/Buk.Tests/NativeSupport.fs"
+                    "tests/Buk.Tests/CorpusTests.fs"
+                    "tests/Buk.Tests/BorrowMatrixArtifact.fs"
+                    "tests/Buk.Tests/BorrowMatrixToolTests.fs"
+                    "tools/borrow-matrix.ps1" ] do
                   hashFile (Path.Combine(sourceRoot, driver)) ]
-        let objects () = observation.Objects |> List.map (fun row -> row.PublishedPath, hashFile row.PublishedPath)
+
+        let objects () =
+            observation.Objects
+            |> List.map (fun row -> row.PublishedPath, hashFile row.PublishedPath)
+
         let nativeInputs () =
-            observation.NativeInputs |> List.choose (fun input -> input.Path |> Option.map (fun path -> path, hashFile path))
+            observation.NativeInputs
+            |> List.choose (fun input -> input.Path |> Option.map (fun path -> path, hashFile path))
+
         let beforeInputs = nativeInputs ()
         let before = objects ()
         let beforeImages = images ()
         let beforeExecutable = hashFile executable
         let evidenceHash = hashFile linkEvidence
         Assert.Equal(Some beforeExecutable, observation.ExecutableSha256)
+
         for row in observation.Objects do
             Assert.Equal<string>(row.PublishedSha256, hashFile row.PublishedPath)
             Assert.Equal<string>(row.PublishedSha256, row.LinkedSha256)
-            let ffi = observation.NativeInputs |> List.exists (fun input -> input.Kind = "object" && input.Path = Some row.PublishedPath)
+
+            let ffi =
+                observation.NativeInputs
+                |> List.exists (fun input -> input.Kind = "object" && input.Path = Some row.PublishedPath)
+
             if not ffi then
                 let bytes = File.ReadAllBytes row.PublishedPath
-                Assert.True(bytes.Length = 0 || Encoding.ASCII.GetString(bytes).Contains(RuntimeInstrumentation.anchor mode, StringComparison.Ordinal), "Buk object lacks captured instrumentation anchor: " + row.PublishedPath)
+
+                Assert.True(
+                    bytes.Length = 0
+                    || Encoding.ASCII
+                        .GetString(bytes)
+                        .Contains(RuntimeInstrumentation.anchor mode, StringComparison.Ordinal),
+                    "Buk object lacks captured instrumentation anchor: " + row.PublishedPath
+                )
+
         for input in observation.NativeInputs do
             match input.Path with
-            | Some path -> Assert.Equal(Some (hashFile path), input.CurrentSha256)
+            | Some path -> Assert.Equal(Some(hashFile path), input.CurrentSha256)
             | None -> ()
+
         let save boundary currentObjects currentImages currentExecutable =
-            File.WriteAllText(Path.Combine(directory, "runtime-instrumentation-" + boundary + ".json"),
-                JsonSerializer.Serialize({| instrumentation = mode; codegenIdentity = observation.CodegenIdentity; linkEvidenceSha256 = evidenceHash; objects = currentObjects; physicalImages = currentImages; executableSha256 = currentExecutable; nativeLink = portableLink observation |}, JsonSerializerOptions(WriteIndented = true)))
+            File.WriteAllText(
+                Path.Combine(directory, "runtime-instrumentation-" + boundary + ".json"),
+                JsonSerializer.Serialize(
+                    {| instrumentation = mode
+                       codegenIdentity = observation.CodegenIdentity
+                       linkEvidenceSha256 = evidenceHash
+                       objects = currentObjects
+                       physicalImages = currentImages
+                       executableSha256 = currentExecutable
+                       nativeLink = portableLink observation |},
+                    JsonSerializerOptions(WriteIndented = true)
+                )
+            )
+
         save "before" before beforeImages beforeExecutable
+
         fun () ->
             Assert.True(beforeInputs = nativeInputs (), "native SDK/FFI inputs changed during execution")
             let after = objects ()
@@ -205,7 +260,12 @@ module internal NativeSupport =
             save "after" after afterImages afterExecutable
             Assert.Equal<string>(evidenceHash, hashFile linkEvidence)
             Assert.True(before = after, "native object bytes changed during execution")
-            Assert.True(beforeImages = afterImages, "native physical compiler/test/driver bytes changed during execution")
+
+            Assert.True(
+                beforeImages = afterImages,
+                "native physical compiler/test/driver bytes changed during execution"
+            )
+
             Assert.Equal<string>(beforeExecutable, afterExecutable)
 
     // Runs an argument-free executable through the host shell with one redirection

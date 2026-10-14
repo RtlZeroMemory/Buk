@@ -80,8 +80,14 @@ type RuntimeOracleTests() =
 
         let nativeStable =
             if route = "source" || route = "source-free" then
-                NativeSupport.recordRuntimeInstrumentation mode (Path.Combine(root, "native-link-evidence.json")) executable root
-            else fun () -> () // The pre-stated same-owner raw emitter uses the witness below.
+                NativeSupport.recordRuntimeInstrumentation
+                    mode
+                    (Path.Combine(root, "native-link-evidence.json"))
+                    executable
+                    root
+            else
+                fun () -> () // The pre-stated same-owner raw emitter uses the witness below.
+
         let before = images ()
         let beforeObjects = objects ()
         let executableHash = digest (File.ReadAllBytes executable)
@@ -987,15 +993,30 @@ type RuntimeOracleTests() =
         let source = "module Main; export func Main(): i32 { return 42; }"
         let ordinary = build "none" source
         let poisoned = build "poison-quarantine-v1" source
-        Assert.True(NativeBuild.verifyDependencyInstrumentation "none" [ ordinary.ObjectPath ] |> Result.isOk)
-        Assert.True(NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ poisoned.ObjectPath ] |> Result.isOk)
+
+        Assert.True(
+            NativeBuild.verifyDependencyInstrumentation "none" [ ordinary.ObjectPath ]
+            |> Result.isOk
+        )
+
+        Assert.True(
+            NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ poisoned.ObjectPath ]
+            |> Result.isOk
+        )
+
         match NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ ordinary.ObjectPath ] with
-        | Error(InfrastructureFailure message) -> Assert.StartsWith("ORC002 dependency object lacks oracle identity:", message)
+        | Error(InfrastructureFailure message) ->
+            Assert.StartsWith("ORC002 dependency object lacks oracle identity:", message)
         | _ -> Assert.Fail("an ordinary Buk object was admitted as a poisoned dependency")
+
         let empty = Path.Combine(Path.GetDirectoryName ordinary.ObjectPath, "empty.obj")
         File.WriteAllBytes(empty, [||])
-        Assert.True(NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ empty ] |> Result.isOk)
-        // FFI inputs belong to the actual link/native-input witness, not this Buk-only guard.
+
+        Assert.True(
+            NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ empty ]
+            |> Result.isOk
+        )
+    // FFI inputs belong to the actual link/native-input witness, not this Buk-only guard.
 
     [<Fact>]
     member _.``request mode is snapshotted closed and keyed through normal oracle normal``() =
@@ -1077,7 +1098,8 @@ type RuntimeOracleTests() =
             let output = Path.Combine(root, "out")
 
             let artifact =
-                captureLink output (fun () -> Service.buildWithOptionsFor captured { Inspect = true } "baseline" manifest output)
+                captureLink output (fun () ->
+                    Service.buildWithOptionsFor captured { Inspect = true } "baseline" manifest output)
                 |> Helpers.get
 
             assertMode mode artifact
@@ -1088,7 +1110,12 @@ type RuntimeOracleTests() =
                 |> List.map _.PublishedPath
                 |> List.filter (fun path -> path <> artifact.ObjectPath)
 
-            let producerStable = NativeSupport.recordRuntimeInstrumentation mode (Path.Combine(output, "native-link-evidence.json")) artifact.ExecutablePath output
+            let producerStable =
+                NativeSupport.recordRuntimeInstrumentation
+                    mode
+                    (Path.Combine(output, "native-link-evidence.json"))
+                    artifact.ExecutablePath
+                    output
 
             Assert.Equal(
                 42,
@@ -1156,8 +1183,15 @@ type RuntimeOracleTests() =
                 |> Helpers.get
 
             captureLink directory (fun () -> Service.linkVerifiedFor captured compiled.Artifact.CodegenIdentity plan)
-            |> Helpers.get |> ignore
-            let consumerStable = NativeSupport.recordRuntimeInstrumentation mode (Path.Combine(directory, "native-link-evidence.json")) executable directory
+            |> Helpers.get
+            |> ignore
+
+            let consumerStable =
+                NativeSupport.recordRuntimeInstrumentation
+                    mode
+                    (Path.Combine(directory, "native-link-evidence.json"))
+                    executable
+                    directory
 
             Assert.Equal(
                 42,

@@ -547,7 +547,13 @@ module internal CorpusCase =
             | Corpus.Run, Ok artifact ->
                 Assert.Contains("|poison-quarantine-v1|", artifact.CodegenIdentity)
 
-                let stable = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" (Path.Combine(root, "out", "native-link-evidence.json")) artifact.ExecutablePath root
+                let stable =
+                    NativeSupport.recordRuntimeInstrumentation
+                        "poison-quarantine-v1"
+                        (Path.Combine(root, "out", "native-link-evidence.json"))
+                        artifact.ExecutablePath
+                        root
+
                 let exitCode, stdout, stderr = Corpus.execute artifact.ExecutablePath root
                 stable ()
 
