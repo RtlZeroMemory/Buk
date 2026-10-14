@@ -418,3 +418,20 @@ went through the heavy wrapper. Job-count runs used `-Slots 1` with no processor
   CLI edit's MIR total is 11.5 s. The MIR owner repairs this in
   `slice/perf-parallel-001-mir-int2`; INT merges it on order, before the single recapture and
   the final parity/comparator re-proof.
+
+## Step 3.3: REV77-02 on the combined tree
+
+This reruns REV77-02's exact r1 selection, minus the WorkerFlightResolutionTests class that
+S5-R112 deleted. Result: 116 passed and 27 failed of 143, TRX
+`c304ce35ea304b9681659a1912273d19`.
+
+- **The exact 16 retention rows are green.** These are the 6 `actual product memo waits` rows in
+  LibraryArtifactCacheTests and the 10 original LibraryCompilationMemoTests rows. The memo
+  class now has 12 rows, including both INT-1 facts.
+- Also green: WorkerBudget 32, ImportFacts 21, HirIdentityCatalog 25, HirIdentityMetadata 4,
+  MirIdentityMetadata 4 and MirFunctionKeyTransport 6.
+- **The 27 failures** are `ImportFactsTests.T2.1`: corpus 24 and dogfood 3, all
+  "Collections differ" against parent goldens. These are r1's 27 attributed T2 golden rows,
+  which wait for the single Step 3.4 recapture.
+- So every one of r1's 43 classified failures is now either green (16) or a row in the
+  pending recapture (27).
