@@ -226,4 +226,3 @@ Worktree `perf-parallel-001-front-int3` from `e84bca6c0`; commits `54ae3c2a7` (I
 - **Not run (S5-R119):** strict numeric policy, `check`, corpus shard, PerfParity on base.
 - **Priced, not changed:** the retained route still precomputes every body on workers before
   the canonical demand, including bodies that then replay (RF-2/P11).
-
