@@ -657,7 +657,9 @@ module internal BorrowRecovery =
             |> List.collect (changedCallRootsInValue context.Boundary.Calls)
             |> List.append (
                 DenseMap.tryFind at graph.Terminators
-                |> Option.map (changedRootsAfterTerminator context.Boundary.Calls)
+                |> Option.map (fun terminator ->
+                    changedRootsAfterTerminator context.Boundary.Calls terminator
+                    @ mutatorChangedRoots terminator)
                 |> Option.defaultValue []
             )
             |> List.append (
@@ -2686,6 +2688,13 @@ module internal BorrowRecovery =
         let named = callbackNamed query
         let namedOrigins = callbackNamedOrigins query
 
+        let operationBacked (graph: BorrowStoreGraph) (value: MirValue) =
+            let operatorValue =
+                checkedPredecessorValue graph.BlocksById value |> Option.defaultValue value
+
+            MirOperation.valueClassification context.Boundary.Calls.Definitions operatorValue
+            |> Option.exists (fun usage -> usage.Classification.Backing.IsSome)
+
         let point =
             match recovered with
             | DefinedAt at -> Some at
@@ -2719,7 +2728,47 @@ module internal BorrowRecovery =
                 origin
                 prefix
                 selection
-        | None, _ -> [ named calleeGraph captureMap origin, prefix, selection ]
+        | None, _ ->
+            match named calleeGraph captureMap origin with
+            // C33 (round-1 F1): the backing recovery follows an operation that backs its
+            // result (a retained claim) into its operand (recoverOperationBacking), so the
+            // operation names no allocation of its own: its operand's origins stand for it.
+            | UnnamedOrigin when allocationBackingOnly && operationBacked calleeGraph origin -> []
+            // A producer the closure body built (a fresh aggregate stored into a Change
+            // capture) is no producer the invoking body can interpret: it names what the
+            // producer carries instead, recovered through the same body.
+            | UnnamedOrigin when
+                producersOnly
+                && point.IsSome
+                && not (Set.contains (point.Value, origin) visited)
+                ->
+                let at = point.Value
+                let visited = Set.add (at, origin) visited
+
+                [ for nested in
+                      recoverValues
+                          context
+                          allocationBackingOnly
+                          false
+                          reportsCall
+                          activeFunctions
+                          work
+                          calleeGraph
+                          (Some at)
+                          (Some at)
+                          origin do
+                      for named, _, nestedSelection in
+                          namedOrigins
+                              calleeGraph
+                              captureMap
+                              activeFunctions
+                              repeated
+                              visited
+                              (Some at)
+                              completedAt
+                              nested do
+                          yield named, prefix, nestedSelection ]
+            | named -> [ named, prefix, selection ]
         | Some _, Some at when Set.contains (at, origin) visited -> []
         | Some arguments, Some at ->
             let visited = Set.add (at, origin) visited
