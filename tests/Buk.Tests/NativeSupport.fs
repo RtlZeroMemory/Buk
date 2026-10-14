@@ -196,8 +196,9 @@ module internal NativeSupport =
             Assert.Equal<string>(row.PublishedSha256, hashFile row.PublishedPath)
             Assert.Equal<string>(row.PublishedSha256, row.LinkedSha256)
 
-        // Each Buk package links as one native partition set (`stem.<partition>.ext`); its
-        // support partition carries the instrumentation anchor, its bucket partitions none.
+        // Every Buk object (not a native input) passes the production instrumentation guard
+        // (NativeBuild.verifyDependencyInstrumentation): under the oracle each non-empty
+        // partition carries the anchor, and an ordinary link carries none.
         let bukObjects =
             observation.Objects
             |> List.filter (fun row ->
@@ -207,28 +208,9 @@ module internal NativeSupport =
                 ))
             |> List.map _.PublishedPath
 
-        let partitionSet (path: string) =
-            let stem = Path.GetFileNameWithoutExtension path
-            let dot = stem.LastIndexOf '.'
-
-            if dot > 0 && (NativeObjects.partitionIndex (stem.Substring(dot + 1))).IsSome then
-                Path.Combine(Path.GetDirectoryName path, stem.Substring(0, dot)), stem.Substring(dot + 1)
-            else
-                path, "support"
-
-        for set, members in bukObjects |> List.groupBy (partitionSet >> fst) do
-            let nonEmpty = members |> List.exists (fun path -> FileInfo(path).Length > 0L)
-
-            if nonEmpty then
-                Assert.True(
-                    members
-                    |> List.exists (fun path ->
-                        snd (partitionSet path) = "support"
-                        && Encoding.ASCII
-                            .GetString(File.ReadAllBytes path)
-                            .Contains(RuntimeInstrumentation.anchor mode, StringComparison.Ordinal)),
-                    "Buk partition set lacks captured instrumentation anchor: " + set
-                )
+        match NativeBuild.verifyDependencyInstrumentation mode bukObjects with
+        | Ok() -> ()
+        | Error failure -> Assert.Fail($"Buk objects do not prove the captured instrumentation mode: %A{failure}")
 
         for input in observation.NativeInputs do
             match input.Path with

@@ -774,3 +774,149 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
   `.buk/test-results/ebda480e…`), after 4/4 with the metadata, all-twenty-five and runner self-test tests
   (TRX `.buk/test-results/977cd763…`). A shell loop of 120 parallel `git write-tree` on the shared
   index reproduced the race once; the private-copy form passed 180/180. Test parallelism unchanged.
+- Census pin fix (coordinator FIX census-pin): `internal/VERIFIER-CONFORMANCE-EMPTY-SLOT-001` named three
+  historical pins under `tests/corpus/run/memory-safety/`, where no such path ever existed in git history;
+  the cases are the borrow-matrix packages `tests/borrow-matrix/g10b/g10b-sf-from-take-{generic-wrapper,list-u8}`
+  and `tests/borrow-matrix/g10r/g10r-sf-from-take-string` (added `11704fc5b`). Pins now name them as
+  present with their `main.buk` header hashes; the three `missing-pin:` gaps are removed, the row stays
+  open with its other gaps. Sweep of all 19 historical pins: the other 16 are private `.buk/product-workers/`
+  inputs, correctly absent with gaps. The ledger already refuses an unresolvable present pin and an absent
+  pin without a gap ("historical pin drift", "absent pin without gap"). Ledger + replay consumer 95/95
+  (TRX `.buk/test-results/8f3b0b84…`).
+- A: corpus-wide `Category=Corpus` on the merged tree (oracle request): 4822/4829, TRX
+  `.buk/test-results/87cf1090…`. The 7 failures are all `run/recursive-storage/deep-*` cases whose oracle
+  executables exceed the two-minute run limit (deep-chain-empty-kids, deep-inactive-case,
+  deep-right-chain-drop, deep-last-child-drop, deep-left-chain-drop, deep-cons-list-drop,
+  deep-linked-list-drop). Not yet triaged: likely the oracle's linear quarantine lookup
+  (`buk_oracle_find_v1`) on deep recursive drops; owner T1.4 (oracle cost), open.
+
+## Claude INT-B2 (successor of INT-B1)
+
+- BP-R20 (oracle deep-teardown cost, owner T1.4): diagnosed as the hypothesis said. Every
+  `buk_oracle_retire_v1`, `region_child`, `resize` and `region_end` resolved its pointer through
+  `buk_oracle_find_v1`, a linear scan of the whole quarantine list. Quarantined records never leave the
+  list, so a depth-n teardown scanned O(n) records per retirement: quadratic, beyond the two-minute
+  run limit at depth 1,000,000. Fix at the owner (`LlvmStorage.declareOracle`): every record is now also
+  pushed (lock-free CAS, like the quarantine list) onto one bucket chain of a fixed internal index
+  `buk_oracle_index_v1` (2^20 buckets, Fibonacci hash of the usable address, defined only in the
+  executable that defines the oracle; library objects are unchanged), linked through a sixth record
+  field that fits before the front guards. `find` scans one bucket. Poisoning, the quarantine (no reuse;
+  sweeps and region ends still walk the full list), the guards/canary sweep and the unknown/duplicate
+  reclamation refusals are unchanged. Lookup stays constant per record up to ~10^6 reservations and
+  degrades as n/2^20 beyond that, within the quarantine's own O(total bytes) memory bound.
+  Residual cost observation (not a failure): `region_end` still sweeps the full quarantine per scratch
+  exit, so many scratch exits over a large quarantine stay quadratic; recorded for the T1.4 ceiling row.
+  Evidence: `Category=RuntimeOracle` 60/60 (TRX `.buk/test-results/2a99b484…`) including the new
+  regression "oracle deep cons list teardown grows linearly with depth" (min of 3 runs, depth 400,000
+  must take < 3x depth 200,000), and all three oracle controls (retired payload, both guards,
+  duplicate/unknown reclamation); `Category=Corpus&DisplayName~recursive-storage` 126/126 (TRX
+  `.buk/test-results/7468a700…`), the seven deep cases included. Paired normal/oracle execution time of
+  the seven cases (bukc-host build, min of 5 runs, ms, indicative: machine not quiet, other writers
+  active; the D row re-measures under BP-R10): deep-chain-empty-kids 578/1303, deep-inactive-case
+  381/623, deep-right-chain-drop 366/545, deep-last-child-drop 371/365, deep-left-chain-drop 385/576,
+  deep-cons-list-drop 383/470, deep-linked-list-drop 369/454 (script `.buk/int-b2/oracle-pair.ps1`).
+- BP-R23 (region-end cost, owner T1.4): `buk_oracle_region_end_v1` swept the whole quarantine (every
+  record's canaries and every retired byte's poison) and then walked the whole quarantine for its
+  children at every scratch exit, so many scratch exits over a large quarantine were quadratic. Fix in
+  `LlvmStorage.declareOracle`: the record grows to 64 bytes (front guards now at 64/72, usable storage
+  at 80, overhead 88) with a per-region child chain (field 6, first child; field 7, next sibling).
+  `region_child` pushes the child onto its parent's chain (lock-free), `resize` re-adopts a region
+  child's replacement onto the same parent. `region_end` finds its own record (unknown region:
+  violation), checks its canaries, recursively ends its live children through its own chain (each
+  checks its canaries), then retires itself (poison, no reuse, duplicate refusal unchanged). Retired
+  storage stays in the quarantine and is verified, poison and canaries, by the full sweep at process
+  exit, which is unchanged. Detection-timing change, disclosed: a stale write into storage retired
+  outside the ending region is now reported by the process-exit sweep instead of at the next scratch
+  exit; an abrupt exit that skips the final sweep (already documented as promising no canary sweep)
+  no longer gets that earlier check. Pre-fix evidence: the new regression's depth-100,000 program did
+  not finish in about seven minutes under the pre-fix oracle (stopped). Evidence: `Category=RuntimeOracle`
+  61/61 (TRX `.buk/test-results/04f747c4…`), including "oracle scratch exits over a growing quarantine
+  grow linearly" (min of 3, depth 200,000 < 3x depth 100,000; one 64-byte scratch exit per cons
+  cell) and the BP-R20 regression; `Category=Corpus&(DisplayName~recursive-storage|DisplayName~scratch)`
+  175/175 (TRX `.buk/test-results/00e7b30a…`).
+- BP-R25 (exit sweep on runtime-controlled abnormal exits): a panic already reaches startup teardown
+  as a status and runs the full sweep. The runtime trap handler `buk.trap` (the target's
+  process-exit ABI) now runs the same full guard-and-poison sweep before its fatal exit under the
+  oracle. The startup logical-leak trap keeps its decided precedence over a canary verdict
+  ("logical leak wins over a real canary collision"): under the oracle it calls the process exit
+  with the trap status directly (`LlvmStorage.leakTrap`), without the sweep. Ordinary mode is
+  unchanged. Limits stated in the oracle record's new "Integration amendments" section: an OS-level
+  crash, a foreign process exit, or a target without a process-exit ABI (bare `llvm.trap`) gets no
+  sweep. Regression "stale write before a runtime panic or trap exit is reported" (panic and trap
+  cells: ordinary 101/103 without the marker, oracle 125 with the marker).
+- BP-R18 M1–M4. M1: under the oracle every bucket partition now requires the mode anchor through
+  `llvm.used` (`LlvmDeclarations.declarePartitionMode`; the support partition keeps
+  `declareAbiAnchors`, both through one `requireAnchors`). So every non-empty partition proves its own
+  mode, a poisoned bucket cannot link into an ordinary executable, and ordinary object bytes are
+  unchanged (PerfParity and NativeOutputParity goldens pass unchanged). The guard
+  `NativeBuild.verifyDependencyInstrumentation` now checks every non-empty Buk object: under the oracle
+  each must carry the anchor (ORC002); in an ordinary build none may (ORC003, a typed refusal before the
+  link). M3 is settled by elimination: the rule no longer depends on partition membership, so the
+  three filename-suffix copies are gone. `NativeSupport.recordRuntimeInstrumentation` calls the owner
+  guard directly, and `tools/borrow-matrix.ps1` `Get-NativeRunWitness` mirrors the per-object rule and
+  cites the owner. Regression: the guard test is now built from a scratch-allocating source (bucket bytes
+  differ between modes) and refuses both mixed cells, support(poisoned)@buckets(ordinary) and
+  support(ordinary)@buckets(poisoned), in both modes, plus whole ordinary/poisoned sets in the wrong
+  mode; empty objects are admitted. M4: `linkVerifiedFor` runs the guard itself over the plan's Buk
+  objects (native inputs excluded) before verifying the plan, fail closed, and is named a test-support
+  entry in its header. M2: "summary inference and component size counts are job independent under
+  speculation" compares `summary-inference-*`, `summary-component-size-*` and
+  `summary-recursive-component-size-*` reuse counts of the instantiated body (CodegenReady drops
+  them) at BUK_JOBS 1/2/8 with `contracts-precomputed` ≥ 1 at 2 and 8 (new helper
+  `MirFamilyRun.instantiatedWithJobs`, sharing one stage runner with `readyWithJobs`).
+  Evidence: `Category=RuntimeOracle|LinkReceiptTests|BorrowMatrixToolTests|Category=MirFamily|
+  Category=PerfParity|NativeOutputParity` 608/608 (TRX `.buk/test-results/0ad7d75e…`). The first run
+  of that selection (TRX `c5fc3a47…`) failed 4: the leak-path text witness pinned `call @buk.trap` in
+  oracle mode (2 cells plus the System-count witness, now mode-specific), and the M2 test read counts
+  from CodegenReady, which carries none. A tracked doc edit during that run also voided its evidence.
+- B(1) (group/whole-archive SDK observation projection): "native evidence preserves payload and SDK
+  facts on cold link and receipt reuse" now also links a real static archive (clang + llvm-lib via
+  `NativeSupport.compileWindowsProbe`, one unreferenced function) used as `{ group = ["archive"] }` and
+  `{ whole_archive = "archive" }`, and asserts the completed observation projects it as
+  `group` then `whole-archive` (the three SDK occurrences stay `input`, PRJ003). LinkReceiptTests 28/28
+  (TRX `.buk/test-results/02e63e2cb748402f826ca6d556bd8b8c/`).
+- A (merged tree, current head): corpus-wide `Category=Corpus` 4829/4829 (TRX `.buk/test-results/5f6d9713…`)
+  on the BP-R20/R23/R25 oracle and the M1 partition marker; the seven deep recursive-storage cases now
+  pass. Strict numeric policy: 39 sources, 0 violations (`.buk/int-b2/numeric-policy.json`).
+- BP-R26 (MAX_PATH): the first borrow-matrix sample + `Category=BorrowMatrix` run gave 21/25 (TRX
+  `.buk/test-results/767d5e7d…`). Every failure was a tool error, CreateProcess "The filename or
+  extension is too long" for `<case>/out/probe.exe`: 11 sample cases in shards 1–3, plus
+  BorrowMatrixArtifactEngineTests. This checkout's root is 95 characters and Get-SafeName kept the
+  whole dotted case path. No verdict, wrong-code or internal-error rows; known-failures as before. Fix
+  at the runner owner: `Get-SafeName` keeps ids up to 32 characters unchanged; a longer id becomes a
+  19-character readable prefix, '-', then 12 hex of SHA256 of the full id. Every writer and reader
+  (case writing, worker chunks, record reading, census) goes through it. Records and the in-process
+  plan keep the full id beside the directory, so nothing reverses a hash. Historical evidence keeps
+  its names. Self-test `Test-SafeNameSelf`: capped, unique (case-insensitively) and deterministic over
+  all 3,317 current store ids plus constructed shared-prefix ids. The deepest process-launch path
+  (`<case>/out/probe.exe`, `<case>/pkg`) for a 120-character root under the sample, link-receipt and
+  engine run directories is 259 ≤ 259. File APIs (.NET, lld) are long-path capable and were not
+  bounded. BorrowMatrixToolTests regression "case directory names are capped unique deterministic and
+  launchable from a deep checkout". The snapshot engine test now reads case directories from the
+  runner's plan instead of re-deriving the name. Rerun: `FullyQualifiedName~BorrowMatrixSampleShard|
+  Category=BorrowMatrix` 26/26 (TRX `.buk/test-results/4c56ee24…`). An intermediate run (TRX `dc5730da…`)
+  had 25/26: the snapshot test still re-derived the old names.
+- BP-R22 census additions (E): three programme-owned open rows under the new cohort
+  `integration-observation/BP-R22/`, each pinned by a reduced case under
+  `roadmap/assessments/borrow-baseline-integration-001/probes/` (projected through the census runner,
+  so the case header and hashes are the runner's).
+  1. `holder-from-scratch-MIR062` (internal-error, owner BORROW-CORE-001 TOTAL-VERIFY): the v6 probe
+     from SCRATCH-CLAIM-CONTAINER-ESCAPE-001, reduced to the @must_drop Holder built from a change-self
+     method result and returned out of a scratch block. It still ends in MIR062 "relation contract of
+     function#278 was not produced". The open gaps include a comparison with
+     FORWARDED-LENDING-DEFAULT-ICE-001's mechanism.
+  2. `owned-method-result-return-SEM351` (false-rejection, Sprint 4): the v11 probe reduced, rejected
+     SEM351 "outlives 'source'". Safety argument (in the row's mechanism): `One(change self): Resource`
+     declares no relation and Resource is owned. The unsafe twin is still missing, so the row stays
+     open (gap `contract-and-unsafe-twin`).
+  3. `plus-chain-view-recursion-SEM351` (false-rejection, Sprint 4): REV-MERGE's `+` chain of
+     view-returning mutually recursive calls, reduced to one module; rejected SEM351. Its neighbour,
+     with the same calls in separate lets, is accepted with exit 42 and is pinned as the second case.
+     The unsafe twin is still missing.
+  The census now counts 552 rows, 283 cases, 388 applicable open (59 internal-error, 114
+  false-rejection). The join provenance file stays the dated join record. The ledger's required-key
+  set gains the cohort. The test "BP-R22 census probes retain today's internal error and false
+  rejections" asserts each outcome: the MIR062 internal failure as an internal failure, never a
+  known-failure mark; SEM351 twice; and the split neighbour built and run to 42.
+  `Category=BorrowBaselineLedger` 75/75 (TRX `.buk/test-results/e09cd5b7876a45929e6607474427a26c`); `Category=BorrowBaselineReplay`
+  26/26 (TRX `.buk/test-results/289828b6c3db45248aac893f688fddde/`).

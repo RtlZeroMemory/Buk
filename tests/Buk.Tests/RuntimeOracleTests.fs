@@ -213,9 +213,10 @@ type RuntimeOracleTests() =
         else
             Assert.DoesNotContain("buk_oracle_allocate_v1", text)
 
-    let nativeResultWithOptions options mode name body =
-        let source =
-            "@link(test) module Main; export extern unsafe func oracle_probe(): i32 [noalloc, no_panic, no_trap]; export func Main(): i32 { unsafe \"native oracle fixture controls raw storage lifetime\" { return oracle_probe(); } }"
+    let probeSource =
+        "@link(test) module Main; export extern unsafe func oracle_probe(): i32 [noalloc, no_panic, no_trap]; export func Main(): i32 { unsafe \"native oracle fixture controls raw storage lifetime\" { return oracle_probe(); } }"
+
+    let nativeResultFrom source options mode name body =
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -314,10 +315,27 @@ type RuntimeOracleTests() =
 
         exit, record.RootElement.GetProperty("stderr").GetString()
 
+    let nativeResultWithOptions options mode name body =
+        nativeResultFrom probeSource options mode name body
+
     let nativeResult mode name body =
         nativeResultWithOptions [] mode name body
 
     let native mode name body = nativeResult mode name body |> fst
+
+    // Min-of-3 oracle execution time of one source built in the oracle mode (exit 42, clean).
+    let oracleMilliseconds source =
+        let artifact = build "poison-quarantine-v1" source
+        assertMode "poison-quarantine-v1" artifact
+
+        [ for _ in 1..3 do
+              let watch = Stopwatch.StartNew()
+              let exit, _, stderr = nativeToolResult artifact.ExecutablePath []
+              watch.Stop()
+              Assert.Equal(42, exit)
+              Assert.False(NativeSupport.hasRuntimeOracleViolation stderr, stderr)
+              yield watch.Elapsed.TotalMilliseconds ]
+        |> List.min
 
     let assertViolation (exit: int, stderr: string) =
         Assert.Equal(125, exit)
@@ -665,7 +683,12 @@ type RuntimeOracleTests() =
         Assert.Contains("system_reclaim_allocator_outstanding", raw)
         Assert.Matches(@"storage_is_balanced[0-9]* = icmp eq i64 %system_outstanding[0-9]*, 0", raw)
         Assert.Matches(@"br i1 %storage_is_balanced[0-9]*, label %storage_balanced, label %storage_leaked", raw)
-        Assert.Matches(@"(?m)^storage_leaked:[^\r\n]*\r?\n\s*call void @buk\.trap\(\)\s*unreachable", raw)
+        // The leak trap takes precedence over a canary verdict: under the oracle it exits with the
+        // trap status directly, without the trap handler's quarantine sweep (BP-R25).
+        if mode = "poison-quarantine-v1" then
+            Assert.Matches(@"(?m)^storage_leaked:[^\r\n]*\r?\n\s*call void @ExitProcess\(i32 103\)\s*unreachable", raw)
+        else
+            Assert.Matches(@"(?m)^storage_leaked:[^\r\n]*\r?\n\s*call void @buk\.trap\(\)\s*unreachable", raw)
 
         if mode = "poison-quarantine-v1" then
             Assert.Matches(@"(?m)^storage_balanced:[^\r\n]*\r?\n\s*call void @buk_oracle_sweep_v1\(\)", raw)
@@ -1041,37 +1064,41 @@ type RuntimeOracleTests() =
 
     [<Fact>]
     member _.``prepared Buk dependency guard refuses missing poison anchor and admits empty objects``() =
-        let source = "module Main; export func Main(): i32 { return 42; }"
+        // A scratch-allocating body: oracle mode changes the bucket code itself, not only the
+        // anchors, so a mixed set really mixes code of both modes (BP-R18 M1).
+        let source =
+            "module Main; func Child(in storage: Allocator): i32 fails AllocError { let value = try Box[i32].Create(21); return value.Get(); } func Run(): i32 fails AllocError { scratch 64 as temp { return try Child(in: temp) + try Child(in: temp); } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+
         let ordinary = build "none" source
         let poisoned = build "poison-quarantine-v1" source
 
+        let refused code mode objects =
+            match NativeBuild.verifyDependencyInstrumentation mode objects with
+            | Error(InfrastructureFailure message) -> Assert.StartsWith(code, message)
+            | other -> Assert.Fail($"a mixed-mode object set was admitted in mode {mode}: %A{other}")
+
         Assert.True(
-            NativeBuild.verifyDependencyInstrumentation "none" [ ordinary.ObjectPaths ]
+            NativeBuild.verifyDependencyInstrumentation "none" ordinary.ObjectPaths
             |> Result.isOk
         )
 
         Assert.True(
-            NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ poisoned.ObjectPaths ]
+            NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" poisoned.ObjectPaths
             |> Result.isOk
         )
 
-        match NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ ordinary.ObjectPaths ] with
-        | Error(InfrastructureFailure message) ->
-            Assert.StartsWith("ORC002 dependency object lacks oracle identity:", message)
-        | _ -> Assert.Fail("an ordinary Buk object was admitted as a poisoned dependency")
+        refused "ORC002 dependency object lacks oracle identity:" "poison-quarantine-v1" ordinary.ObjectPaths
+        refused "ORC003 oracle-instrumented object in an ordinary build:" "none" poisoned.ObjectPaths
 
         let empty =
             Path.Combine(Path.GetDirectoryName ordinary.ObjectPaths.Head, "empty.obj")
 
         File.WriteAllBytes(empty, [||])
 
-        Assert.True(
-            NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ [ empty ] ]
-            |> Result.isOk
-        )
+        for mode in [ "none"; "poison-quarantine-v1" ] do
+            Assert.True(NativeBuild.verifyDependencyInstrumentation mode [ empty ] |> Result.isOk)
 
-        // Partition sets: only the support partition declares the anchor. A poisoned set
-        // without its support partition, or with an ordinary one, is refused.
+        // Every partition proves its own mode: both mixed cells are refused in both modes.
         let isSupport (path: string) =
             Path.GetFileNameWithoutExtension(path).EndsWith(".support", StringComparison.Ordinal)
 
@@ -1079,15 +1106,22 @@ type RuntimeOracleTests() =
         let buckets paths = paths |> List.filter (isSupport >> not)
         Assert.Single(support poisoned.ObjectPaths) |> ignore
         Assert.Single(support ordinary.ObjectPaths) |> ignore
+        Assert.NotEmpty(buckets poisoned.ObjectPaths)
+        Assert.Equal((buckets ordinary.ObjectPaths).Length, (buckets poisoned.ObjectPaths).Length)
 
-        for set in
-            [ support ordinary.ObjectPaths @ buckets poisoned.ObjectPaths
-              buckets poisoned.ObjectPaths ] do
-            if set |> List.exists (fun path -> FileInfo(path).Length > 0L) then
-                match NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ set ] with
-                | Error(InfrastructureFailure message) ->
-                    Assert.StartsWith("ORC002 dependency object lacks oracle identity:", message)
-                | _ -> Assert.Fail("a partition set without a poisoned support partition was admitted")
+        for ordinaryBucket, poisonedBucket in List.zip (buckets ordinary.ObjectPaths) (buckets poisoned.ObjectPaths) do
+            Assert.NotEqual<byte array>(File.ReadAllBytes ordinaryBucket, File.ReadAllBytes poisonedBucket)
+
+        let poisonedSupportOrdinaryBuckets =
+            support poisoned.ObjectPaths @ buckets ordinary.ObjectPaths
+
+        let ordinarySupportPoisonedBuckets =
+            support ordinary.ObjectPaths @ buckets poisoned.ObjectPaths
+
+        for set in [ poisonedSupportOrdinaryBuckets; ordinarySupportPoisonedBuckets ] do
+            refused "ORC002 dependency object lacks oracle identity:" "poison-quarantine-v1" set
+            refused "ORC003 oracle-instrumented object in an ordinary build:" "none" set
+
     // FFI inputs belong to the actual link/native-input witness, not this Buk-only guard.
 
     [<Fact>]
@@ -1956,3 +1990,64 @@ type RuntimeOracleTests() =
 
             Assert.Equal(125, exit)
             Assert.True(NativeSupport.hasRuntimeOracleViolation stderr)
+
+    // BP-R20: deep recursive teardown under the oracle stays linear in depth. Before the
+    // address index every retirement scanned the whole quarantine, so doubling the depth
+    // quadrupled the oracle time; the bound below leaves margin for timing noise only.
+    [<Fact>]
+    member _.``oracle deep cons list teardown grows linearly with depth``() =
+        let source (depth: int) =
+            "module Main; union Chain { Nil, Cons(i32, Box[Chain]) } export func Main(in storage: Allocator): i32 { var chain: Chain = .Nil; var i = 0; while i < "
+            + string depth
+            + " { let tail = Box[Chain].Create(take chain) catch { _ => panic, }; chain = .Cons(i, take tail); i = i + 1; } return 42; }"
+
+        let timed depth = oracleMilliseconds (source depth)
+
+        let single = timed 200000
+        let double = timed 400000
+
+        Assert.True(
+            (double < 3.0 * single),
+            $"oracle teardown is not linear: depth 200000 took %.0f{single} ms, depth 400000 took %.0f{double} ms"
+        )
+
+    // BP-R23: a scratch exit retires only its own region's records; it no longer sweeps the
+    // whole quarantine, which made many scratch exits over a large quarantine quadratic.
+    [<Fact>]
+    member _.``oracle scratch exits over a growing quarantine grow linearly``() =
+        let source (depth: int) =
+            "module Main; union Chain { Nil, Cons(i32, Box[Chain]) } func Child(in storage: Allocator): i32 fails AllocError { let value = try Box[i32].Create(1); return value.Get(); } func Run(in storage: Allocator): i32 fails AllocError { var chain: Chain = .Nil; var i = 0; var total = 0; while i < "
+            + string depth
+            + " { let tail = try Box[Chain].Create(take chain); chain = .Cons(i, take tail); scratch 64 as temp { total = total + try Child(in: temp); } i = i + 1; } if total != "
+            + string depth
+            + " { return 1; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+
+        let single = oracleMilliseconds (source 100000)
+        let double = oracleMilliseconds (source 200000)
+
+        Assert.True(
+            (double < 3.0 * single),
+            $"oracle scratch exits are not linear: depth 100000 took %.0f{single} ms, depth 200000 took %.0f{double} ms"
+        )
+
+    // BP-R25: abnormal exits through the runtime's own handlers verify the quarantine, so a
+    // stale write into retired storage is reported although no scratch exit swept it.
+    [<Theory; InlineData("panic"); InlineData("trap")>]
+    member _.``stale write before a runtime panic or trap exit is reported``(exit: string) =
+        if OperatingSystem.IsWindows() then
+            let source =
+                "@link(test) module Main; export extern unsafe func oracle_probe(): i32 [noalloc, no_panic, no_trap]; export func Main(): i32 { var status = 0; unsafe \"native oracle fixture writes retired storage\" { status = oracle_probe(); } if status == 42 { "
+                + exit
+                + "; } return status; }"
+
+            let body =
+                "unsigned char* p=alloc(8); release(p); ((volatile unsigned char*)p)[0]=7; return 42;"
+
+            let ordinaryExit, ordinaryError =
+                nativeResultFrom source [] "none" ("O26-clean-" + exit) "return 42;"
+
+            Assert.Equal((if exit = "panic" then 101 else 103), ordinaryExit)
+            Assert.False(NativeSupport.hasRuntimeOracleViolation ordinaryError)
+
+            nativeResultFrom source [] "poison-quarantine-v1" ("O26-stale-" + exit) body
+            |> assertViolation

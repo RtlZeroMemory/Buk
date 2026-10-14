@@ -187,6 +187,21 @@ module internal LlvmStorage =
     // One process-wide native oracle owns physical reservations. Library objects declare
     // these symbols; the executable defines them, so source-free dependencies share the
     // same quarantine. Metadata is outside usable storage and no dead stack address survives.
+    // Every record is on the quarantine list (the process-exit sweep), on one bucket chain of a
+    // fixed lock-free address index, and, when a region owns it, on that region's child chain.
+    // Lookup scans one bucket instead of the whole quarantine (deep teardown was quadratic,
+    // BP-R20); a region end checks the canaries of and retires only its own records instead of
+    // sweeping the whole quarantine at every scratch exit (BP-R23). Retired storage stays
+    // quarantined and is verified (poison and canaries) by the sweep at process exit.
+    // The trap handler (declared first) and the oracle share one sweep declaration.
+    let private oracleSweepFunction (llvmModule: LLVMModuleRef) (trapType: LLVMTypeRef) =
+        let existing = llvmModule.GetNamedFunction "buk_oracle_sweep_v1"
+
+        if existing.Handle = IntPtr.Zero then
+            llvmModule.AddFunction("buk_oracle_sweep_v1", trapType)
+        else
+            existing
+
     let private declareOracle
         (context: LLVMContextRef)
         (llvmModule: LLVMModuleRef)
@@ -211,9 +226,22 @@ module internal LlvmStorage =
                    pointerType
                    context.Int64Type
                    context.Int64Type
+                   pointerType
+                   pointerType
+                   pointerType
                    pointerType |],
                 false
             )
+
+        // Node fields: 0 quarantine next, 1 usable backing, 2 bytes, 3 state, 4 region parent
+        // (its usable backing), 5 index-bucket next, 6 first region child, 7 next region sibling.
+        // The 64-byte record precedes the two front guards at 64 and 72; usable storage starts
+        // at 80 and is followed by the 8-byte tail guard.
+        let header = 80UL
+        let overhead = header + 8UL
+        let frontGuards = [ 64UL; 72UL ]
+        let indexBits = 20
+        let indexType = LLVMTypeRef.CreateArray2(pointerType, 1UL <<< indexBits)
 
         let allocType =
             LLVMTypeRef.CreateFunction(pointerType, [| pointerType; context.Int64Type |], false)
@@ -237,10 +265,20 @@ module internal LlvmStorage =
         let endRegion = llvmModule.AddFunction("buk_oracle_region_end_v1", retireType)
         let resize = llvmModule.AddFunction("buk_oracle_resize_v1", resizeType)
         let region = llvmModule.AddFunction("buk_oracle_region_enter_v1", regionType)
-        let sweep = llvmModule.AddFunction("buk_oracle_sweep_v1", trapType)
+        let sweep = oracleSweepFunction llvmModule trapType
         let fail = llvmModule.AddFunction("buk_oracle_violation_v1", trapType)
         let find = llvmModule.AddFunction("buk_oracle_find_v1", findType)
         let mutable head = llvmModule.AddGlobal(pointerType, "buk_oracle_quarantine_v1")
+
+        let index =
+            if emitStartup then
+                let mutable table = llvmModule.AddGlobal(indexType, "buk_oracle_index_v1")
+                table.Linkage <- LLVMLinkage.LLVMInternalLinkage
+                table.Initializer <- LLVMValueRef.CreateConstNull indexType
+                table
+            else
+                nullPointer
+
         let guard = 0xBADC0FFEE0DDF00DUL
         let poison = LLVMValueRef.CreateConstInt(context.Int8Type, 0xDDUL, false)
 
@@ -304,21 +342,32 @@ module internal LlvmStorage =
 
                 LLVM.SetVolatile(store, 1))
 
-        let register (builder: LLVMBuilderRef) node =
-            let loop = context.AppendBasicBlock(builder.InsertBlock.Parent, "oracle_register")
+        // Fibonacci hashing of the usable address selects one bucket of the address index.
+        let bucket (builder: LLVMBuilderRef) address =
+            let bits = builder.BuildPtrToInt(address, context.Int64Type, "oracle_address_bits")
 
-            let done' =
-                context.AppendBasicBlock(builder.InsertBlock.Parent, "oracle_registered")
+            let mixed = builder.BuildMul(bits, u64 0x9E3779B97F4A7C15UL, "oracle_address_mixed")
+
+            let slot =
+                builder.BuildLShr(mixed, u64 (uint64 (64 - indexBits)), "oracle_bucket_index")
+
+            builder.BuildInBoundsGEP2(indexType, index, [| u64 0UL; slot |], "oracle_bucket")
+
+        // Lock-free push of a fully initialised record onto one list (link field `link`).
+        let push (builder: LLVMBuilderRef) list node link (name: string) =
+            let loop = context.AppendBasicBlock(builder.InsertBlock.Parent, name)
+
+            let done' = context.AppendBasicBlock(builder.InsertBlock.Parent, name + "_done")
 
             builder.BuildBr loop |> ignore
             builder.PositionAtEnd loop
-            let previous = atomicLoad builder head
-            builder.BuildStore(previous, field builder node 0u) |> ignore
+            let previous = atomicLoad builder list
+            builder.BuildStore(previous, field builder node link) |> ignore
 
             let exchanged: LLVMValueRef =
                 LLVM.BuildAtomicCmpXchg(
                     LLVMBuilderRef.op_Implicit builder,
-                    LLVMValueRef.op_Implicit head,
+                    LLVMValueRef.op_Implicit list,
                     LLVMValueRef.op_Implicit previous,
                     LLVMValueRef.op_Implicit node,
                     LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent,
@@ -331,6 +380,38 @@ module internal LlvmStorage =
             |> ignore
 
             builder.PositionAtEnd done'
+
+        let register (builder: LLVMBuilderRef) node backing =
+            push builder (bucket builder backing) node 5u "oracle_index"
+            push builder head node 0u "oracle_register"
+
+        // Front and tail canaries of one record; a broken canary is a violation.
+        let checkGuards (builder: LLVMBuilderRef) node backing bytes =
+            for position in frontGuards do
+                let actual =
+                    builder.BuildLoad2(
+                        context.Int64Type,
+                        offset builder node (u64 position) "oracle_guard",
+                        "oracle_guard_value"
+                    )
+
+                LLVM.SetVolatile(actual, 1)
+
+                check
+                    builder
+                    (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, actual, u64 guard, "oracle_guard_intact"))
+                    "oracle_guard_valid"
+
+            let actual =
+                builder.BuildLoad2(context.Int64Type, offset builder backing bytes "oracle_tail", "oracle_tail_value")
+
+            LLVM.SetAlignment(actual, 1u)
+            LLVM.SetVolatile(actual, 1)
+
+            check
+                builder
+                (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, actual, u64 guard, "oracle_tail_intact"))
+                "oracle_tail_valid"
 
         let heap (builder: LLVMBuilderRef) =
             if usesProcessHeap then
@@ -389,7 +470,7 @@ module internal LlvmStorage =
             let nextBlock = context.AppendBasicBlock(find, "next")
             let found = context.AppendBasicBlock(find, "found")
             let missing = context.AppendBasicBlock(find, "missing")
-            let first = atomicLoad builder head
+            let first = atomicLoad builder (bucket builder (find.GetParam(0u)))
             builder.BuildBr loop |> ignore
             builder.PositionAtEnd loop
             let current = builder.BuildPhi(pointerType, "oracle_node")
@@ -413,7 +494,7 @@ module internal LlvmStorage =
             |> ignore
 
             builder.PositionAtEnd nextBlock
-            let next = load builder current 0u pointerType
+            let next = load builder current 5u pointerType
             builder.BuildBr loop |> ignore
             current.AddIncoming([| next |], [| nextBlock |], 1u)
             builder.PositionAtEnd found
@@ -427,7 +508,12 @@ module internal LlvmStorage =
             let failed = context.AppendBasicBlock(allocate, "failed")
 
             builder.BuildCondBr(
-                builder.BuildICmp(LLVMIntPredicate.LLVMIntULE, bytes, u64 (UInt64.MaxValue - 72UL), "oracle_size_fits"),
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntULE,
+                    bytes,
+                    u64 (UInt64.MaxValue - overhead),
+                    "oracle_size_fits"
+                ),
                 fits,
                 failed
             )
@@ -439,7 +525,7 @@ module internal LlvmStorage =
                 rawAllocate
                     builder
                     (allocate.GetParam(0u))
-                    (builder.BuildAdd(bytes, u64 72UL, "oracle_physical_bytes"))
+                    (builder.BuildAdd(bytes, u64 overhead, "oracle_physical_bytes"))
                     "oracle_reservation"
 
             let accepted = context.AppendBasicBlock(allocate, "accepted")
@@ -452,13 +538,16 @@ module internal LlvmStorage =
             |> ignore
 
             builder.PositionAtEnd accepted
-            let backing = offset builder node (u64 64UL) "oracle_usable"
+            let backing = offset builder node (u64 header) "oracle_usable"
             builder.BuildStore(backing, field builder node 1u) |> ignore
             builder.BuildStore(bytes, field builder node 2u) |> ignore
             builder.BuildStore(u64 0UL, field builder node 3u) |> ignore
             builder.BuildStore(nullPointer, field builder node 4u) |> ignore
+            builder.BuildStore(nullPointer, field builder node 5u) |> ignore
+            builder.BuildStore(nullPointer, field builder node 6u) |> ignore
+            builder.BuildStore(nullPointer, field builder node 7u) |> ignore
 
-            for position in [ 48UL; 56UL ] do
+            for position in frontGuards do
                 builder.BuildStore(u64 guard, offset builder node (u64 position) "oracle_front_guard")
                 |> ignore
 
@@ -466,7 +555,7 @@ module internal LlvmStorage =
                 builder.BuildStore(u64 guard, offset builder backing bytes "oracle_tail_guard")
 
             LLVM.SetAlignment(tail, 1u)
-            register builder node
+            register builder node backing
             builder.BuildRet backing |> ignore
             builder.PositionAtEnd failed
             builder.BuildRet nullPointer |> ignore
@@ -500,31 +589,7 @@ module internal LlvmStorage =
             builder.BuildBr guards |> ignore
             builder.PositionAtEnd guards
 
-            for position in [ 48UL; 56UL ] do
-                let actual =
-                    builder.BuildLoad2(
-                        context.Int64Type,
-                        offset builder node (u64 position) "oracle_guard",
-                        "oracle_guard_value"
-                    )
-
-                LLVM.SetVolatile(actual, 1)
-
-                check
-                    builder
-                    (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, actual, u64 guard, "oracle_guard_intact"))
-                    "oracle_guard_valid"
-
-            let actual =
-                builder.BuildLoad2(context.Int64Type, offset builder backing bytes "oracle_tail", "oracle_tail_value")
-
-            LLVM.SetAlignment(actual, 1u)
-            LLVM.SetVolatile(actual, 1)
-
-            check
-                builder
-                (builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, actual, u64 guard, "oracle_tail_intact"))
-                "oracle_tail_valid"
+            checkGuards builder node backing bytes
 
             builder.BuildBr payload |> ignore
             builder.PositionAtEnd payload
@@ -638,6 +703,7 @@ module internal LlvmStorage =
 
             let node = builder.BuildCall2(findType, find, [| backing |], "oracle_child_record")
             builder.BuildStore(child.GetParam(0u), field builder node 4u) |> ignore
+            push builder (field builder parent 6u) node 7u "oracle_adopt"
             builder.BuildRet backing |> ignore
 
             entry endRegion
@@ -657,9 +723,18 @@ module internal LlvmStorage =
             |> ignore
 
             builder.PositionAtEnd present
-            builder.BuildCall2(trapType, sweep, Array.empty, "") |> ignore
+
+            let owner =
+                builder.BuildCall2(findType, find, [| endRegion.GetParam(0u) |], "oracle_region_record")
+
+            check
+                builder
+                (builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, owner, nullPointer, "oracle_region_known"))
+                "oracle_region_present"
+
+            checkGuards builder owner (endRegion.GetParam(0u)) (load builder owner 2u context.Int64Type)
             let start = builder.InsertBlock
-            let first = atomicLoad builder head
+            let first = atomicLoad builder (field builder owner 6u)
             let loop = context.AppendBasicBlock(endRegion, "children")
             let inspect = context.AppendBasicBlock(endRegion, "inspect_child")
             let invalidate = context.AppendBasicBlock(endRegion, "end_child")
@@ -704,7 +779,7 @@ module internal LlvmStorage =
 
             builder.BuildBr nextBlock |> ignore
             builder.PositionAtEnd nextBlock
-            let next = load builder node 0u pointerType
+            let next = load builder node 7u pointerType
             builder.BuildBr loop |> ignore
             node.AddIncoming([| next |], [| nextBlock |], 1u)
             builder.PositionAtEnd finish
@@ -770,8 +845,31 @@ module internal LlvmStorage =
             let replacementNode =
                 builder.BuildCall2(findType, find, [| replacement |], "oracle_replacement_record")
 
-            builder.BuildStore(load builder node 4u pointerType, field builder replacementNode 4u)
+            let parent = load builder node 4u pointerType
+            builder.BuildStore(parent, field builder replacementNode 4u) |> ignore
+            let adopted = context.AppendBasicBlock(resize, "adopted")
+            let adopt = context.AppendBasicBlock(resize, "adopt")
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, parent, nullPointer, "oracle_resize_child"),
+                adopt,
+                adopted
+            )
             |> ignore
+
+            builder.PositionAtEnd adopt
+
+            let parentNode =
+                builder.BuildCall2(findType, find, [| parent |], "oracle_resize_parent")
+
+            check
+                builder
+                (builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, parentNode, nullPointer, "oracle_resize_parent_known"))
+                "oracle_resize_parent_present"
+
+            push builder (field builder parentNode 6u) replacementNode 7u "oracle_readopt"
+            builder.BuildBr adopted |> ignore
+            builder.PositionAtEnd adopted
 
             let bytes =
                 builder.BuildSelect(
@@ -822,6 +920,23 @@ module internal LlvmStorage =
 
     let oracleEnabled (unit: CodegenUnit) =
         unit.Policy.Instrumentation = RuntimeInstrumentation.poisonQuarantine
+
+    /// The startup's logical-leak trap: the leak verdict takes precedence over a canary verdict,
+    /// so under the oracle it exits with the trap status without the handler's sweep.
+    let leakTrap (context: LLVMContextRef) (builder: LLVMBuilderRef) (unit: CodegenUnit) trapType trapFunction =
+        match unit.Abi.ProcessExitSymbol with
+        | Some symbol when oracleEnabled unit ->
+            let exitType =
+                LLVMTypeRef.CreateFunction(context.VoidType, [| context.Int32Type |], false)
+
+            builder.BuildCall2(
+                exitType,
+                builder.InsertBlock.Parent.GlobalParent.GetNamedFunction symbol,
+                [| LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 (unit.Abi.PanicExitCode + 2)), false) |],
+                ""
+            )
+            |> ignore
+        | _ -> builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
 
     let sweepOracle (context: LLVMContextRef) (builder: LLVMBuilderRef) =
         let ty = LLVMTypeRef.CreateFunction(context.VoidType, Array.empty, false)
@@ -1228,6 +1343,12 @@ module internal LlvmStorage =
 
                     use builder = context.CreateBuilder()
                     builder.PositionAtEnd block
+
+                    // An abnormal exit through the runtime's handler verifies the quarantine
+                    // like a normal exit does (BP-R25); a violation exits through the oracle.
+                    if unit.Policy.Instrumentation = RuntimeInstrumentation.poisonQuarantine then
+                        builder.BuildCall2(trapType, oracleSweepFunction llvmModule trapType, Array.empty, "")
+                        |> ignore
 
                     builder.BuildCall2(
                         exitType,

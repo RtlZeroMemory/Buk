@@ -424,7 +424,7 @@ module internal LlvmStartup =
             |> ignore
 
             builder.PositionAtEnd leaked
-            builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+            LlvmStorage.leakTrap context builder unit trapType trapFunction
             builder.BuildUnreachable() |> ignore
             builder.PositionAtEnd balanced)
 

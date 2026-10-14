@@ -600,6 +600,13 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
               yield "precision/BA11-unnamed-neighbor/" + name
           yield "precision/REPLACE-native-mutateOld-false" ]
 
+    // BP-R22 integration observations: rows the integration adds from executed probes, each pinned
+    // by a reduced case whose current outcome the "BP-R22 census probes" test asserts.
+    let integrationKeys =
+        [ "integration-observation/BP-R22/holder-from-scratch-MIR062"
+          "integration-observation/BP-R22/owned-method-result-return-SEM351"
+          "integration-observation/BP-R22/plus-chain-view-recursion-SEM351" ]
+
     let documentaryKeys () =
         let backlog =
             File.ReadAllText(Path.Combine(root, "roadmap/assessments/borrow-backlog-2026-09.md"))
@@ -940,7 +947,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                       if not (isNull case.["header"].["knownFailure"]) then
                           yield "live-matrix-mark/" + field "id" case ]
 
-            for key in documentaryKeys () @ baselineKeys @ precisionKeys @ marks do
+            for key in documentaryKeys () @ baselineKeys @ precisionKeys @ integrationKeys @ marks do
                 check (rows.ContainsKey key) ("missing source obligation " + key)
 
             for row in rows.Values do
@@ -1473,6 +1480,53 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
 [<Trait("Category", "BorrowBaselineLedger")>]
 type BorrowBaselineLedgerTests() =
+    // BP-R22: the reduced probes pinned by the integration-observation rows keep today's outcome.
+    // The internal error is asserted as the internal error it is (never a known-failure mark); the
+    // two false rejections are asserted as SEM351 and the split neighbour as accepted, exit 42.
+    [<Fact>]
+    member _.``BP-R22 census probes retain today's internal error and false rejections``() =
+        let probe name =
+            File.ReadAllText(
+                Path.Combine(
+                    BorrowBaselineLedger.root,
+                    "roadmap/assessments/borrow-baseline-integration-001/probes",
+                    name + ".buk"
+                )
+            )
+
+        let build name =
+            let root = Helpers.tempKernelSourcePackage (probe name)
+            let output = Path.Combine(root, "out")
+
+            Buk.Compiler.Service.buildWithOptionsFor
+                (Buk.Compiler.BuildRequest.ofProcess ())
+                { Inspect = false }
+                "baseline"
+                (Path.Combine(root, "buk.toml"))
+                output
+
+        match build "bp-r22-holder-from-scratch-mir062" with
+        | Ok _ -> Assert.Fail "the BP-R22 MIR062 probe compiled; re-adjudicate its census row"
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Fail($"the BP-R22 MIR062 probe now reports user diagnostics: %A{diagnostics}")
+        | Error failure -> Assert.Contains("MIR062", $"%A{failure}")
+
+        for name in [ "bp-r22-owned-method-result-return"; "bp-r22-plus-chain-view-recursion" ] do
+            match build name with
+            | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+                Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
+            | other -> Assert.Fail($"{name}: expected today's SEM351 false rejection, got %A{other}")
+
+        match build "bp-r22-plus-chain-view-recursion-split" with
+        | Ok artifact ->
+            let start =
+                Diagnostics.ProcessStartInfo(artifact.ExecutablePath, UseShellExecute = false)
+
+            use child = Diagnostics.Process.Start start
+            child.WaitForExit()
+            Assert.Equal(42, child.ExitCode)
+        | other -> Assert.Fail($"the split neighbour must be accepted: %A{other}")
+
     [<Fact>]
     member _.``retained sources live marks stubs and pins reconcile``() =
         let failures =

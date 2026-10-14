@@ -7842,6 +7842,118 @@
         "oracle": "Exact existing assertion, including source/source-free or invariant-position distinctions as named."
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter Category=CallableIdentity"
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-holder-from-scratch-mir062.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-holder-from-scratch-mir062.buk",
+      "variant": "reconstructed",
+      "inputSha256": "fa24edcce042630e3f401c06a7c8c3f37a59791459bd2ae170bc849e7d051518",
+      "sourceSha256": "6127cfe41207015793718a24a3b7ed61a7f836c289de0355f89f411729d6fc7d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR062 (relation contract not produced), pinned by BP-R22"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-owned-method-result-return.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-owned-method-result-return.buk",
+      "variant": "reconstructed",
+      "inputSha256": "8cc243b5adf8c9f6c489acf0bae2d91a97a1928086a0a5078b34accc9a1057de",
+      "sourceSha256": "919b3ae3051cbbae93b1e691a0164eb520bcae617aa3723cc9cf3222bc7f26b0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion-split.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion-split.buk",
+      "variant": "reconstructed",
+      "inputSha256": "87c0ee22ec2d3c3b2cf8623cb250c5c5d2c6e816d5d1a6fd8520173862cc3c74",
+      "sourceSha256": "af212acb78d241d149c579b3f7a0abcc9020863ce785b5361eebca814db829f7",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion.buk",
+      "variant": "reconstructed",
+      "inputSha256": "0575602553ddf8c5b1ed3b1d0b0126a748673297f442c7c344cf6818fb9d7b1b",
+      "sourceSha256": "21aa955736c374cbec42fcd45a843718726828e2dd31ffcc0d6bf312f6f52b87",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -22107,22 +22219,22 @@
       "caseRefs": [],
       "historicalPins": [
         {
-          "path": "tests/corpus/run/memory-safety/g10b-sf-from-take-generic-wrapper",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "tests/borrow-matrix/g10b/g10b-sf-from-take-generic-wrapper",
+          "present": true,
+          "sourceSha256": "c3da6e4f9b5a3b6e4813838fbbf81032b5c353427bc2a92ad7d214899cdf100f",
+          "reason": "historical record named tests/corpus/run/memory-safety/, where the case never existed; the named case is this borrow-matrix package (added 11704fc5b); sourceSha256 is its main.buk header"
         },
         {
-          "path": "tests/corpus/run/memory-safety/g10b-sf-from-take-list-u8",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "tests/borrow-matrix/g10b/g10b-sf-from-take-list-u8",
+          "present": true,
+          "sourceSha256": "4ae1acbffc405a407e45ec444588f769547cb3ec9308ae3dad9d5437b8cfa21e",
+          "reason": "historical record named tests/corpus/run/memory-safety/, where the case never existed; the named case is this borrow-matrix package (added 11704fc5b); sourceSha256 is its main.buk header"
         },
         {
-          "path": "tests/corpus/run/memory-safety/g10r-sf-from-take-string",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "tests/borrow-matrix/g10r/g10r-sf-from-take-string",
+          "present": true,
+          "sourceSha256": "4a71dad54f394fa504f964685acef1cf30b95c84092ddc061499bd12341d80b9",
+          "reason": "historical record named tests/corpus/run/memory-safety/, where the case never existed; the named case is this borrow-matrix package (added 11704fc5b); sourceSha256 is its main.buk header"
         }
       ],
       "contractArgument": null,
@@ -22139,9 +22251,6 @@
       "openGaps": [
         "post-performance-refresh",
         "current-execution",
-        "missing-pin:tests/corpus/run/memory-safety/g10b-sf-from-take-generic-wrapper",
-        "missing-pin:tests/corpus/run/memory-safety/g10b-sf-from-take-list-u8",
-        "missing-pin:tests/corpus/run/memory-safety/g10r-sf-from-take-string",
         "complete-reproduction-route-and-current-stage",
         "sibling-and-source-free-boundaries",
         "missing-executable-pin",
@@ -42481,6 +42590,169 @@
         ],
         "reason": "Completed-reading identity assertion only; no missing-reading policy or broad first-class contract promotion."
       }
+    },
+    {
+      "id": "integration-observation/BP-R22/holder-from-scratch-MIR062",
+      "sourceKey": "integration-observation/BP-R22/holder-from-scratch-MIR062",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R22/holder-from-scratch-MIR062",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001 probe v6 (BP-R22 item 1), reduced; today an internal compiler error, asserted by the BP-R22 census probe test.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR062"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-holder-from-scratch-mir062.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY (relation inference)",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "MIR062 \"relation contract of function#278 was not produced\" for a @must_drop Holder built from a change-self method result and returned out of a scratch block; compare FORWARDED-LENDING-DEFAULT-ICE-001.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger",
+        "owning-mechanism-adjudication",
+        "forwarded-lending-mechanism-comparison",
+        "sibling-and-source-free-boundaries"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "integration-observation/BP-R22/holder-from-scratch-MIR062"
+        ],
+        "reason": "Integration observation (BP-R22); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R22/owned-method-result-return-SEM351",
+      "sourceKey": "integration-observation/BP-R22/owned-method-result-return-SEM351",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R22/owned-method-result-return-SEM351",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001 probe v11 (BP-R22 item 2), reduced; rejected SEM351 today.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-owned-method-result-return.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 (Sprint 4)",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "Resources.One(change self): Resource declares no relation to self and Resource is an owned (non-view) value holding a retained Shared handle, so returning it outlives nothing; SEM351 \"outlives source\" is a false rejection.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "contract-and-unsafe-twin",
+        "current-execution-in-ledger",
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "integration-observation/BP-R22/owned-method-result-return-SEM351"
+        ],
+        "reason": "Integration observation (BP-R22); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R22/plus-chain-view-recursion-SEM351",
+      "sourceKey": "integration-observation/BP-R22/plus-chain-view-recursion-SEM351",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R22/plus-chain-view-recursion-SEM351",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "REV-MERGE early merge review probe (BP-R22 item 3), reduced to one module; rejected SEM351 on base and candidate.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion.buk",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion-split.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 (Sprint 4)",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "Each view result of the mutually recursive A*M* calls is read (.Value) and dies inside the expression; the same calls in separate lets are accepted (42), so SEM351 on the + chain is a false rejection.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "contract-and-unsafe-twin",
+        "current-execution-in-ledger",
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "integration-observation/BP-R22/plus-chain-view-recursion-SEM351"
+        ],
+        "reason": "Integration observation (BP-R22); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -43095,18 +43367,18 @@
   "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 549,
-    "canonicalCases": 279,
-    "applicableOpenSourceRows": 385,
-    "linkedOpenObligationIds": 385,
+    "sourceRows": 552,
+    "canonicalCases": 283,
+    "applicableOpenSourceRows": 388,
+    "linkedOpenObligationIds": 388,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 29,
       "diagnostic-stage": 40,
       "experiment": 1,
-      "false-rejection": 112,
+      "false-rejection": 114,
       "historical": 164,
-      "internal-error": 58,
+      "internal-error": 59,
       "soundness": 35,
       "unclassified": 110
     }

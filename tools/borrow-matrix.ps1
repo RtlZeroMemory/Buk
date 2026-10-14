@@ -540,25 +540,18 @@ function Get-NativeRunWitness([string] $File, [string] $Executable) {
     $row = @($rows | Where-Object { $_.State -cin @('completed', 'receipt-reused') })[-1]
     if (-not $row -or -not $row.CodegenIdentity.Contains('|poison-quarantine-v1|') -or -not @($row.Objects).Count) { throw 'native evidence has no captured oracle completion' }
     $paths = [Collections.Generic.List[string]]::new()
-    # A Buk package links as one native partition set (stem.<partition>.ext); only its support
-    # partition declares the oracle anchor, so the anchor is required once per set with code.
-    $sets = [ordered]@{}
+    # Mirrors the owner NativeBuild.verifyDependencyInstrumentation: under the oracle every
+    # non-empty Buk object (any partition; native inputs excluded) carries the oracle anchor.
     foreach ($object in @($row.Objects)) {
         $actual = (Get-FileHash -LiteralPath $object.PublishedPath -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($actual -cne $object.PublishedSha256 -or $actual -cne $object.LinkedSha256) { throw 'native object differs from the actual link witness' }
         $ffi = @($row.NativeInputs | Where-Object { $_.Kind -ceq 'object' -and $_.Path -ceq $object.PublishedPath }).Count
         if (-not $ffi) {
-            $stem = [IO.Path]::GetFileNameWithoutExtension($object.PublishedPath)
-            $set = $object.PublishedPath; $partition = 'support'
-            if ($stem -match '^(?<set>.+)\.(?<partition>support|bucket-[0-9]{3})$') { $set = Join-Path ([IO.Path]::GetDirectoryName($object.PublishedPath)) $Matches.set; $partition = $Matches.partition }
-            if (-not $sets.Contains($set)) { $sets[$set] = [pscustomobject]@{ code = $false; anchored = $false } }
             $bytes = [IO.File]::ReadAllBytes($object.PublishedPath)
-            if ($bytes.Length) { $sets[$set].code = $true }
-            if ($partition -ceq 'support' -and [Text.Encoding]::ASCII.GetString($bytes).Contains('__buk_runtime_instrumentation_poison_quarantine_v1')) { $sets[$set].anchored = $true }
+            if ($bytes.Length -and -not [Text.Encoding]::ASCII.GetString($bytes).Contains('__buk_runtime_instrumentation_poison_quarantine_v1')) { throw 'Buk object lacks captured oracle anchor' }
         }
         $paths.Add($object.PublishedPath)
     }
-    foreach ($set in $sets.Values) { if ($set.code -and -not $set.anchored) { throw 'Buk object lacks captured oracle anchor' } }
     foreach ($input in @($row.NativeInputs)) {
         if ($input.Path) {
             $actual = (Get-FileHash -LiteralPath $input.Path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -832,7 +825,18 @@ function Get-RunDirectory {
     return Join-Path $RepositoryRoot ('.buk/borrow-matrix/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss'))
 }
 
-function Get-SafeName([string] $Id) { return ($Id -replace '[^A-Za-z0-9._-]', '.') }
+# A case directory name (BP-R26). The one owner of case directory naming: every writer and reader
+# derives the directory from the full case id, which records keep, so nothing reverses a hash. Ids
+# up to the cap keep their readable form; longer ids keep a readable prefix, '-', then 12 hex of
+# SHA256 of the full id, so a deep checkout stays under MAX_PATH for process launches (exe and
+# working directory; see Test-SafeNameSelf).
+$script:SafeNameCap = 32
+function Get-SafeName([string] $Id) {
+    $plain = $Id -replace '[^A-Za-z0-9._-]', '.'
+    if ($plain.Length -le $script:SafeNameCap) { return $plain }
+    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Id))).ToLowerInvariant().Substring(0, 12)
+    return $plain.Substring(0, $script:SafeNameCap - 13) + '-' + $hash
+}
 
 # Writes each case's package under <run>/cases (or its tool-error outcome when the
 # case cannot be built) and returns the plan entries an engine builds; with
@@ -1832,6 +1836,36 @@ function Test-EngineGuardSelf([scriptblock] $Check) {
     finally { if (Test-Path -LiteralPath $run) { Remove-Item -LiteralPath $run -Recurse -Force } }
 }
 
+# BP-R26: case directory names are capped, deterministic and unique over the current matrix store
+# (every case file and package directory id under tests/borrow-matrix) plus constructed ids that
+# share a long prefix; and the runner's process launches (<case>/out/probe.exe and the working
+# directory <case>/pkg) stay under MAX_PATH for a 120-character checkout root under the longest
+# known artifact run directories (the sample shard runs and the engine tests' in-process cases).
+function Test-SafeNameSelf([scriptblock] $Check) {
+    $store = Join-Path $RepositoryRoot 'tests/borrow-matrix'
+    $ids = [Collections.Generic.List[string]]::new()
+    foreach ($file in Get-ChildItem -LiteralPath $store -File -Recurse -Filter '*.buk') { $ids.Add((Get-RelativeName $file.FullName)); $ids.Add((Get-RelativeName $file.DirectoryName)) }
+    $long = 'tests/borrow-matrix/generated/pairs/m-closure-alias-nested-plain-after-same'
+    foreach ($suffix in @('', '-a', '-b', '.buk', '/a.buk', '/b.buk')) { $ids.Add($long + $suffix) }
+    $distinct = @($ids | Sort-Object -Unique -CaseSensitive)
+    $names = @($distinct | ForEach-Object { Get-SafeName $_ })
+    & $Check 'safe name: capped' (-not @($names | Where-Object { $_.Length -gt $script:SafeNameCap }).Count)
+    & $Check 'safe name: unique' (@($names | Sort-Object -Unique).Count -eq $distinct.Count)
+    & $Check 'safe name: deterministic' ((@($distinct | ForEach-Object { Get-SafeName $_ }) -join '|') -ceq ($names -join '|'))
+    & $Check 'safe name: short ids unchanged' ((Get-SafeName 'tests/borrow-matrix/a.buk') -ceq 'tests.borrow-matrix.a.buk')
+    $root = 'C:/' + ('r' * 117)
+    $hex = 'f' * 32
+    $deepest = 0
+    foreach ($run in @("$root/.buk/test-artifacts/borrow-matrix-sample-$hex/run", "$root/.buk/test-artifacts/link-receipt-payload-$hex/in-process", "$root/.buk/test-artifacts/borrow-matrix-engines-$hex/in-process")) {
+        foreach ($name in $names) {
+            $case = "$run/cases/$name"
+            foreach ($path in @("$case/out/probe.exe", "$case/pkg")) { if ($path.Length -gt $deepest) { $deepest = $path.Length } }
+        }
+    }
+    & $Check "safe name: deepest launch path $deepest < 260 for a 120-character root" ($deepest -lt 260)
+    Write-Host "safe-name: $($distinct.Count) ids, cap $($script:SafeNameCap), deepest launch path $deepest of 259 for a 120-character root"
+}
+
 function Invoke-SelfTest {
     $failures = [Collections.Generic.List[string]]::new()
     $check = { param([string] $Name, [bool] $Condition) if (-not $Condition) { $failures.Add($Name) } }
@@ -1937,6 +1971,7 @@ function Invoke-SelfTest {
     Test-CaseLimitSelf $check
     Test-CompilerFaultSelf $check
     Test-EngineGuardSelf $check
+    Test-SafeNameSelf $check
     if ($failures.Count) { $failures | ForEach-Object { Write-Host "FAIL $_" }; exit 1 }
     Write-Host 'PASS borrow-matrix selftest'
 }

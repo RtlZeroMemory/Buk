@@ -166,3 +166,63 @@ execution, review and failed-delivery identities remain unchanged.
 | custody.adoption-final | dependency(owner delivery choice and separate verified Oracle adoption GO), then actualPERF/finalqualification | Mapped19759963/b19b remains unadopted; no gzip payload/proposal/shared consumer patch/heavy command/upload/push/PR in this assignment |
 
 BR37 current checkpoint: reviewed gzip Oracle actually adopted through b48d80a4 and exact aced6876 custody. [Consumer source repair](consumer-repairs-001.md) is implemented but UNEXECUTED; no new qualification or repinned old tuple. Local delivery verified, remote delivery/final readiness pending. Final review requires five distinct surfaces, including dedicated SOLVER and CONTRACT. Current-only pin reconciliation and every heavy command await the separate serialized GO.
+
+## Post-PERF dispositions (Claude INT-B2, head `95a3ea2ab`)
+
+Every row above stays as written. This table gives each item its post-performance disposition on
+the merged tree (origin/main `ef13ad251` merged at `a50af0923`). It cites only evidence counted from
+TRX on that tree; the [integration record](integration-record.md) holds the details. States:
+**done** (implemented and executed on the merged tree; final review/S3 still pending), **pending-D**
+(the number is re-measured in D after C, per BP-R10/R11), **pending-final** (final review, pre-check
+or S3), **open** (a programme row owned by a named later task; never a deferral of wrong code).
+
+| Item | Post-PERF disposition | Evidence on the merged tree |
+| --- | --- | --- |
+| T1.1 | done: ledger re-anchored (four pins), census-pin fix, BP-R22 cohort (552 rows, 283 cases, 388 open); every row stays open unless adjudicated | BorrowBaselineLedger 75/75 (`e09cd5b7`), BorrowBaselineReplay 26/26 |
+| T1.2 | pending-D: every pre-PERF number is void as current evidence; re-measured N=5 quiet on the landing candidate | none yet (BP-R11) |
+| T1.3 | done: one policy, no wrong-code/internal-error known-failure mark; the BP-R22 MIR062 probe is asserted as an internal error, never marked | Ledger 75/75; matrix sample 26/26 (`4c56ee24`) |
+| T1.4 | done for the mechanism: oracle on for every corpus and matrix run; BP-R20 index, BP-R23 region chains, BP-R25 trap-handler sweep, M1 per-partition proof, M4 guarded source-free link; suite-time row pending-D | Corpus 4829/4829 (`5f6d9713`), matrix 26/26, RuntimeOracle 61/61 (`04f747c4`) + 608/608 interaction (`0ad7d75e`) |
+| T1.5 | done (unchanged): solver sources byte-unchanged base→main | DenseParity/BorrowRelation in focused-3 (`65226e58`); rerun in H |
+| T1.6 | done for counts: re-expressed through `SolveEnv.CountPass`, job-independent at BUK_JOBS 1/2/8 (M2); numbers pending-D | M2 regression in 608/608 |
+| T1.7 | done (unchanged): C28 nine rows, diagnostic families | BorrowBaselineContract in focused-3 |
+| T1.8 | done (unchanged): raw C04/C05/C06/C07/C09 assertions | BorrowBaselineExperiment/Production in focused-3 |
+| T1.9 | done: every repair re-executed on the merged tree; no capability state moved | [truth reconciliation](truth-reconciliation.md#post-performance-execution-of-the-t19-repairs-claude-int-b2), TRX `225af755`, corpus `5f6d9713` |
+| T1.10 | done: BB1–BB3 stay exactly three proposed rows, owner ratification required | decision log |
+| CP01 | pending-final: base is the merged PERF main; BUILD-RUNTIME-PATCH-001 re-merge (C) still due | merge `a50af0923` |
+| CP02 | done: all 513 original source records, 36 member rows and 3 BP-R22 rows | Ledger 75/75 |
+| CP03 | open: C33 variants, eight Join(a), six Join(b) stay visible and open; g10b/g10r pins corrected | census-pin fix (`e87e9dab5`) |
+| CP04 | done (unchanged): historical diagnostic/source drift rows retained | Ledger 75/75 |
+| CP05 | open: every missing safety argument and unsafe twin stays a gap (BP-R22 adds two twin gaps) | census rows |
+| CP06 | done: one validator; the required-key set gains the BP-R22 cohort, nothing else | Ledger 75/75 |
+| CP07 | done: policy and README unchanged; no forbidden marks | Ledger, matrix sample |
+| CP08 | done: 552 source rows / 283 cases / 388 open / 164 non-census; frozen 513/229/349/164 kept in provenance | census `provisionalAccounting` |
+| CP09 | pending-final | — |
+| R1 | done: LlvmStorage is the sole allocator owner; lookup O(1) per record (BP-R20) | RuntimeOracle 61/61, corpus deep cases |
+| R2 | done: scratch region end retires its own records (BP-R23); every runtime-controlled exit sweeps (BP-R25) | scratch corpus 175/175 (`00e7b30a`), O26 panic/trap |
+| R3 | done for same-owner regions (region end retires live descendants, then itself); no Arena owner is claimed | "same owner region end…" in RuntimeOracle |
+| R4 | done: request snapshot, mode-keyed caches, per-partition anchor, ORC002/ORC003 guard in both directions | M1 mixed-cell test, LinkReceipt 28/28 (`02e63e2c`) |
+| R5 | done (unchanged): three paired controls | RuntimeOracle 61/61 |
+| R6 | done for O01–O26 behaviour; overhead pending-D (indicative paired times recorded) | RuntimeOracle 61/61; record BP-R20 |
+| R7 | open: C33 stays contract-unsound in Sprint 1, owned by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (lands right after Sprint 1); c1/c3 outputs retained | C33 tests in RuntimeOracle |
+| R8 | done (unchanged) | focused-3 |
+| R9 | done (unchanged): L10-002 sensitivities | focused-3 |
+| R10 | done (unchanged) | focused-3 |
+| R11 | done: C05 experiment pins re-anchored, outcomes and labels unchanged | focused-3 |
+| R12 | done: C20 experiments re-anchored; MIR051 stays its own member-observation row | focused-3, census |
+| R13 | done: Step 2 table; partition sets, object cache and link observation reconciled | record Step 2 |
+| CM01 | done for workloads and count parity; values pending-D | M2 |
+| CM02 | pending-D (BP-R10 rules) | — |
+| CM03 | pending-D: policy budgets with rationale (BP-R10(b), BP-R14 controls) | — |
+| CM04 | pending-D: paired normal/oracle suite rule (BP-R10(c)) | indicative deep-case pairs in record |
+| CM05 | pending-D: the ~92 s refusal is a known exceedance owned by T2.6 (BP-R10(a)) | — |
+| CM06 | done (unchanged) | focused-3 |
+| CM07 | done (unchanged) | focused-3 |
+| CM08 | done (F): BA13 rows passed on the merged tree | truth reconciliation, post-performance section |
+| CM09 | done (F): aggregate evidence IDs passed on the merged tree | truth reconciliation, post-performance section |
+| CM10 | done (F): receipt ancestry documentary, unchanged on the merged tree | truth reconciliation, post-performance section |
+| CM11 | done (F): EL1/point-liveness cases passed on the merged tree | truth reconciliation, post-performance section |
+| CM12 | done: BB1 proposed, owner-only | decision log |
+| CM13 | done: BB2 proposed, owner-only | decision log |
+| CM14 | done: BB3 proposed, owner-only | decision log |
+| CM15 | done: parity goldens BP-R8 (INSTRUMENTATION-ANCHOR1), Step 2 table; ordinary bytes unchanged by M1 | PerfParity/NativeOutputParity in 608/608 |
+| CM16 | pending-final (G: five surfaces incl. SOLVER and CONTRACT) | — |
