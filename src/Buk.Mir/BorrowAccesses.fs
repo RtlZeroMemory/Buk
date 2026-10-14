@@ -43,10 +43,14 @@ module internal BorrowAccesses =
 
     /// What access generation hands the solve (BorrowSolve.solveAccesses).
     type internal GeneratedAccesses =
-        { Pass: AccessPass
-          LoanUses: (LoanId * PointId) list
-          SharedBackingReleases: ResizeArray<PointId * Place * Place * BackingId>
-          CrossingEvidence: CrossingEvidence list }
+        {
+            Pass: AccessPass
+            /// The solver's loan uses: at a loan's own kill point, only a use before that
+            /// kill (BorrowAccesses.usesBeforeKill).
+            LoanUses: (LoanId * PointId) list
+            SharedBackingReleases: ResizeArray<PointId * Place * Place * BackingId>
+            CrossingEvidence: CrossingEvidence list
+        }
 
     /// The rules one function's call accesses read: the Take classifier (D-2) and the
     /// closures structured child starts hand to their children (by reference), whose
@@ -450,22 +454,15 @@ module internal BorrowAccesses =
     // allocator, not borrowed payload elements: only allocation backing stays live
     // through cleanup. A place rooted in `moved` (a self guard's carrier moved out whole
     // here, selfGuard) is not a use.
-    // At a point that kills the loan (`killed`), its uses are evaluated before the kill and
-    // its own effect after it (COINCIDENT-USE-LIVENESS-001). A kill there ends the loan its
-    // stored local alone held for its old value (addStoreKills), so the one use before it is
-    // a read of that old value in the stored value (`s = Pass(s)`); the instruction's implicit
-    // use (a field store over the carrier, a reclaim) and reads of other places do not use it.
     let private pointUses
         (accessPass: AccessPass)
         (issue: LoanIssue)
         (moved: Set<LocalId>)
-        (killed: bool)
         instruction
         (rootPlaces: Place list)
         =
         let implicitUse =
             match instruction with
-            | _ when killed -> None
             | Some(MirStoreField(local, _, _)) -> Some { Root = local; Projections = [] }
             | Some(MirStorageReclaim place) when accessPass.State.AllocationBackingLoans.Contains issue.Loan ->
                 Some
@@ -486,16 +483,21 @@ module internal BorrowAccesses =
             | Some(MirSuspendPoint _)
             | None -> None
 
-        let valueUses =
-            if killed then
-                match instruction |> Option.bind MirInstruction.wholeDefinition with
-                | Some(stored, _) -> rootPlaces |> List.filter (fun place -> place.Root = stored)
-                | None -> []
-            else
-                rootPlaces
-
-        valueUses @ (implicitUse |> Option.toList)
+        rootPlaces @ (implicitUse |> Option.toList)
         |> List.filter (fun place -> not (moved.Contains place.Root))
+
+    // The places a point that also kills the loan uses before that kill
+    // (COINCIDENT-USE-LIVENESS-001: a point's uses, then its kill, then its own effect). A
+    // kill at a store ends the loan the stored local alone held for its old value
+    // (addStoreKills), so the one such use is a read of that old value in the stored value
+    // (`s = Pass(s)`). The instruction's implicit use (a field store over the carrier, a
+    // reclaim) and reads of other places follow the kill.
+    let private usesBeforeKill (moved: Set<LocalId>) instruction (rootPlaces: Place list) =
+        match instruction |> Option.bind MirInstruction.wholeDefinition with
+        | Some(stored, _) ->
+            rootPlaces
+            |> List.filter (fun place -> place.Root = stored && not (moved.Contains place.Root))
+        | None -> []
 
     let private loanUses (accessPass: AccessPass) (storeKills: Map<LoanId, Set<PointId>>) =
         let issues = accessPass.State.Issues
@@ -542,12 +544,7 @@ module internal BorrowAccesses =
                               else
                                   Set.empty
 
-                          let killed =
-                              Map.tryFind issue.Loan storeKills |> Option.exists (Set.contains pointId)
-
-                          let used = pointUses accessPass issue moved killed instruction rootPlaces.Value
-
-                          if
+                          let usesCarrier (used: Place list) =
                               carriers
                               |> Seq.exists (fun (supportingIssue, carrier) ->
                                   used |> List.exists (Relations.placeOverlaps carrier)
@@ -557,8 +554,15 @@ module internal BorrowAccesses =
                                       supportingIssue
                                       carrier
                                       pointId)
-                          then
-                              yield issue.Loan, pointId ]
+
+                          if usesCarrier (pointUses accessPass issue moved instruction rootPlaces.Value) then
+                              let killed =
+                                  Map.tryFind issue.Loan storeKills |> Option.exists (Set.contains pointId)
+
+                              let beforeKill =
+                                  not killed || usesCarrier (usesBeforeKill moved instruction rootPlaces.Value)
+
+                              yield issue.Loan, pointId, beforeKill ]
 
         uses
 
@@ -2596,9 +2600,21 @@ module internal BorrowAccesses =
             |> Seq.map (fun (loan, kills) -> loan, kills |> Seq.map snd |> Set.ofSeq)
             |> Map.ofSeq
 
-        let loanUses = loanUses accessPass lifetimeKills
+        let pointLoanUses = loanUses accessPass lifetimeKills
         let structuredWork = addStructuredChildReservations accessPass
-        let loanUses = loanUses @ addArgumentWindows accessPass
+        let argumentWindows = addArgumentWindows accessPass
+
+        let loanUses =
+            (pointLoanUses |> List.map (fun (loan, point, _) -> loan, point))
+            @ argumentWindows
+
+        // The solver reads a use at the loan's own kill point as one before the kill, so it
+        // receives only those uses there (usesBeforeKill); the others stay the accesses' own.
+        let liveUses =
+            (pointLoanUses
+             |> List.choose (fun (loan, point, beforeKill) -> if beforeKill then Some(loan, point) else None))
+            @ argumentWindows
+
         addEntryAccesses (callAccessRules accessPass structuredWork) loanUses
         let sharedBackingReleases = addStableOwnerAccesses accessPass
 
@@ -2610,6 +2626,6 @@ module internal BorrowAccesses =
             loanUses
 
         { Pass = accessPass
-          LoanUses = loanUses
+          LoanUses = liveUses
           SharedBackingReleases = sharedBackingReleases
           CrossingEvidence = crossingEvidence accessPass }
