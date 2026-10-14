@@ -92,40 +92,8 @@ module internal NativeSupport =
         stderr.Replace("\r\n", "\n").Split('\n')
         |> Array.exists (fun line -> line = RuntimeInstrumentation.violationMarker)
 
-    // Internal F# record getters are invisible to System.Text.Json; project every nested field.
-    let portableLink (observation: NativeLinkObservation) =
-        {| State = observation.State
-           OutputPath = observation.OutputPath
-           LinkedOutputPath = observation.LinkedOutputPath
-           CodegenIdentity = observation.CodegenIdentity
-           Objects =
-            observation.Objects
-            |> List.map (fun item ->
-                {| PublishedPath = item.PublishedPath
-                   LinkedPath = item.LinkedPath
-                   PublishedSha256 = item.PublishedSha256
-                   LinkedSha256 = item.LinkedSha256 |})
-           NativeInputs =
-            observation.NativeInputs
-            |> List.map (fun input ->
-                {| Dependency = input.Dependency
-                   Id = input.Id
-                   Kind = input.Kind
-                   Path = input.Path
-                   RecordedSha256 = input.RecordedSha256
-                   CurrentSha256 = input.CurrentSha256 |})
-           NativeOrder =
-            observation.NativeOrder
-            |> List.map (fun item ->
-                {| Kind = item.Kind
-                   InputIds = item.InputIds |})
-           Arguments = observation.Arguments
-           LinkerPath = observation.LinkerPath
-           LinkerSha256 = observation.LinkerSha256
-           ExitCode = observation.ExitCode
-           StandardOutput = observation.StandardOutput
-           StandardError = observation.StandardError
-           ExecutableSha256 = observation.ExecutableSha256 |}
+    // Every nested DTO has public immutable getters; transport the owning snapshot directly.
+    let portableLink (observation: NativeLinkObservation) = observation
 
     let captureLink output action =
         Directory.CreateDirectory output |> ignore
@@ -190,6 +158,8 @@ module internal NativeSupport =
               hashFile observation.LinkerPath
               for driver in
                   [ "tests/Buk.Tests/NativeSupport.fs"
+                    "tests/Buk.Tests/LinkReceiptTests.fs"
+                    "tests/Buk.Tests/RuntimeOracleTests.fs"
                     "tests/Buk.Tests/CorpusTests.fs"
                     "tests/Buk.Tests/BorrowMatrixArtifact.fs"
                     "tests/Buk.Tests/BorrowMatrixToolTests.fs"
@@ -201,8 +171,14 @@ module internal NativeSupport =
             |> List.map (fun row -> row.PublishedPath, hashFile row.PublishedPath)
 
         let nativeInputs () =
-            observation.NativeInputs
-            |> List.choose (fun input -> input.Path |> Option.map (fun path -> path, hashFile path))
+            [ for input in observation.NativeInputs do
+                  for path in input.Path |> Option.toList do yield path, hashFile path
+              for library in observation.SystemLibraries do yield library.Path, hashFile library.Path
+              for library in observation.SdkLibraries do
+                  for path in library.Path |> Option.toList do yield path, hashFile path
+              for payload in observation.RuntimePayloads do
+                  yield payload.SourcePath, hashFile payload.SourcePath
+                  yield payload.DeployedPath, hashFile payload.DeployedPath ]
 
         let beforeInputs = nativeInputs ()
         let before = objects ()
@@ -235,13 +211,31 @@ module internal NativeSupport =
             | Some path -> Assert.Equal(Some(hashFile path), input.CurrentSha256)
             | None -> ()
 
-        let save boundary currentObjects currentImages currentExecutable =
+        for library in observation.SystemLibraries do
+            Assert.Equal<string>(library.RecordedSha256, library.CurrentSha256)
+            Assert.Equal<string>(library.CurrentSha256, hashFile library.Path)
+        for occurrence, library in observation.SdkLibraries |> List.indexed do
+            Assert.Equal(occurrence, library.Occurrence)
+            match library.Path with
+            | Some path ->
+                Assert.Equal(library.RecordedSha256, library.CurrentSha256)
+                Assert.Equal(Some(hashFile path), library.CurrentSha256)
+            | None -> ()
+        for payload in observation.RuntimePayloads do
+            Assert.Equal<string>(payload.RecordedSha256, payload.SourceSha256)
+            Assert.Equal<string>(payload.RecordedSha256, hashFile payload.SourcePath)
+            Assert.Equal<string>(payload.RecordedSha256, hashFile payload.DeployedPath)
+            if observation.State = "receipt-reused" then
+                Assert.Equal(Some payload.RecordedSha256, payload.DeployedSha256)
+
+        let save boundary currentInputs currentObjects currentImages currentExecutable =
             File.WriteAllText(
                 Path.Combine(directory, "runtime-instrumentation-" + boundary + ".json"),
                 JsonSerializer.Serialize(
                     {| instrumentation = mode
                        codegenIdentity = observation.CodegenIdentity
                        linkEvidenceSha256 = evidenceHash
+                       nativeFiles = currentInputs
                        objects = currentObjects
                        physicalImages = currentImages
                        executableSha256 = currentExecutable
@@ -250,14 +244,15 @@ module internal NativeSupport =
                 )
             )
 
-        save "before" before beforeImages beforeExecutable
+        save "before" beforeInputs before beforeImages beforeExecutable
 
         fun () ->
-            Assert.True(beforeInputs = nativeInputs (), "native SDK/FFI inputs changed during execution")
+            let afterInputs = nativeInputs ()
             let after = objects ()
             let afterImages = images ()
             let afterExecutable = hashFile executable
-            save "after" after afterImages afterExecutable
+            save "after" afterInputs after afterImages afterExecutable
+            Assert.True(beforeInputs = afterInputs, "native SDK/FFI/payload files changed during execution")
             Assert.Equal<string>(evidenceHash, hashFile linkEvidence)
             Assert.True(before = after, "native object bytes changed during execution")
 

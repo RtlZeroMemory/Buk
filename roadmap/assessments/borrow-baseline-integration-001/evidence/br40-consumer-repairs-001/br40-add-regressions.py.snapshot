@@ -1,0 +1,258 @@
+"""BR40 fixture-owned source regressions only; execution remains forbidden."""
+from pathlib import Path
+import json,hashlib
+
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'br40-consumer-repairs-001'
+def replace(source,old,new):
+    if source.count(old)!=1:raise RuntimeError('single anchor changed: '+old[:100])
+    return source.replace(old,new,1)
+def edit(path,action):
+    target=ROOT/path
+    raw=target.read_bytes()
+    (OUT/(target.name+'.before-regression.snapshot')).write_bytes(raw)
+    target.write_text(action(raw.decode('utf-8-sig')),encoding='utf-8',newline='\n')
+
+def receipt(source):
+    source=replace(source,'module private LinkReceiptFixture =','module internal LinkReceiptFixture =')
+    fact=source.index('    member _.``a changed runtime payload source or destination is relinked and recopied``() =')
+    start=source.index('            let root = Helpers.testArtifactRoot "link-receipt-payload"',fact)
+    end=source.index('            let environment = environment root',start)
+    oldfixture=source[start:end]
+    helper='    // The existing receipt payload fixture is also used by its evidence consumers.\n    let createPayload () =\n'+''.join(line[8:]+'\n' if line.startswith('        ') else line+'\n' for line in oldfixture.splitlines())+'        root\n\n'
+    # Remove the unused fixture-local target declaration from the original Fact only.
+    source=source[:start]+'            let root = createPayload ()\n'+source[end:]
+    source=replace(source,'    let manifest root = Path.Combine(root, "app", "buk.toml")',helper+'''    let addSdkOccurrences root =
+        File.AppendAllText(
+            Path.Combine(root, "app", "buk.toml"),
+            $"\\n[native.system.targets.\\"{Helpers.target.Triple}\\"]\\norder = [{{ input = \\"sdk\\" }}, {{ group = [\\"sdk\\"] }}, {{ whole_archive = \\"sdk\\" }}]\\n[native.system.targets.\\"{Helpers.target.Triple}\\".inputs.sdk]\\nkind = \\"system-library\\"\\nname = \\"kernel32.lib\\"\\n")
+
+    let manifest root = Path.Combine(root, "app", "buk.toml")''')
+    # Normalize the helper's declaration indentation after lifting its exact original body.
+    source=replace(source,'    let createPayload () =\n    let root =','    let createPayload () =\n        let root =') if '    let createPayload () =\n    let root =' in source else source
+    # The body starts with twelve spaces in the original Fact; lifting removes four.
+    hs=source.index('    let createPayload () =')
+    he=source.index('    let addSdkOccurrences root =',hs)
+    body=oldfixture.replace('            ','        ',1) if False else '\n'.join(line[4:] for line in oldfixture.splitlines())+'\n        root\n\n'
+    source=source[:hs]+'    // The existing receipt payload fixture is reused, with identical manifest and bytes.\n    let createPayload () =\n'+body+source[he:]
+    insert=source.index('    [<Fact; Trait("Category", "Native")>]\n    member _.``a substituted dependency entry changes the key',source.index('a changed runtime payload'))
+    tests=r'''
+    [<Fact; Trait("Category", "Native")>]
+    member _.``native evidence preserves payload and SDK facts on cold link and receipt reuse``() =
+        if OperatingSystem.IsWindows() then
+            let root = createPayload ()
+            addSdkOccurrences root
+            let settings = environment root
+            let request = storeRequest settings CancellationToken.None |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1"
+            let output = Path.Combine(root, "out")
+            let evidence = Path.Combine(root, "link.json")
+            let build () = Service.withNativeLinkEvidence output evidence (fun () -> Service.buildWithOptionsFor request { Inspect = false } "baseline" (manifest root) output) |> Helpers.get
+            let rows () = JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText evidence)
+            let cold = build ()
+            let completed = rows () |> Array.find (fun row -> row.State = "completed")
+            Assert.True(completed.RuntimePayloads.Head.DeployedSha256.IsNone)
+            Assert.Equal(3, completed.SdkLibraries.Length)
+            Assert.Equal<int list>([ 0; 1; 2 ], completed.SdkLibraries |> List.map _.Occurrence)
+            Assert.Equal<string list>([ "sdk"; "sdk"; "sdk" ], completed.SdkLibraries |> List.map _.InputId)
+            Assert.NotEmpty completed.SystemLibraries
+            let originalJson = JsonSerializer.Serialize(rows ())
+            let roundtrip = JsonSerializer.Deserialize<NativeLinkObservation array>(originalJson)
+            Assert.Equal<string>(originalJson, JsonSerializer.Serialize roundtrip)
+            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence cold.ExecutablePath output
+            let outcome = ChildProcess.run request (ProcessStartInfo(cold.ExecutablePath))
+            File.WriteAllText(Path.Combine(output, "cold-run.json"), JsonSerializer.Serialize outcome)
+            finish ()
+            Assert.Equal(42, outcome.ExitCode)
+            let warm = build ()
+            Assert.False(rows () |> Array.exists (fun row -> row.State = "launch"))
+            let reused = rows () |> Array.find (fun row -> row.State = "receipt-reused")
+            Assert.Equal(Some reused.RuntimePayloads.Head.RecordedSha256, reused.RuntimePayloads.Head.DeployedSha256)
+            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output
+            let outcome = ChildProcess.run request (ProcessStartInfo(warm.ExecutablePath))
+            File.WriteAllText(Path.Combine(output, "reuse-run.json"), JsonSerializer.Serialize outcome)
+            finish ()
+            Assert.Equal(42, outcome.ExitCode)
+            let payload = reused.RuntimePayloads.Head
+            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output
+            File.WriteAllText(payload.DeployedPath, "mutated deployed payload")
+            Assert.ThrowsAny<Exception>(fun () -> finish ()) |> ignore
+            // The same witness refuses a changed destination before execution, too.
+            Assert.ThrowsAny<Exception>(fun () -> NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output |> ignore) |> ignore
+            File.Copy(payload.SourcePath, payload.DeployedPath, true)
+
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData("executable")>]
+    [<InlineData("object")>]
+    [<InlineData("payload-source")>]
+    [<InlineData("payload-destination")>]
+    [<InlineData("system")>]
+    [<InlineData("sdk")>]
+    member _.``Service evidence collisions refuse every canonical protected domain``(domain: string) =
+        if OperatingSystem.IsWindows() then
+            let root = createPayload ()
+            addSdkOccurrences root
+            let settings = environment root
+            let request = storeRequest settings CancellationToken.None
+            let output = Path.Combine(root, "out")
+            let evidence = Path.Combine(root, "link.json")
+            let action () = Service.buildWithOptionsFor request { Inspect = false } "baseline" (manifest root) output
+            Service.withNativeLinkEvidence output evidence action |> Helpers.get |> ignore
+            let row = NativeSupport.linkedObservation evidence
+            let protectedPath =
+                match domain with
+                | "executable" -> row.OutputPath
+                | "object" -> row.Objects.Head.PublishedPath
+                | "payload-source" -> row.RuntimePayloads.Head.SourcePath
+                | "payload-destination" -> row.RuntimePayloads.Head.DeployedPath
+                | "system" -> row.SystemLibraries.Head.Path
+                | "sdk" -> row.SdkLibraries.Head.Path.Value
+                | _ -> invalidOp domain
+            let before = File.ReadAllBytes protectedPath
+            match Service.withNativeLinkEvidence output protectedPath action with
+            | Error(InfrastructureFailure message) -> Assert.Contains("cannot overwrite", message)
+            | other -> failwithf "expected typed protected-path failure, got %A" other
+            Assert.Equal<byte array>(before, File.ReadAllBytes protectedPath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``evidence failures preserve action error exception and restored observer scope``() =
+        if OperatingSystem.IsWindows() then
+            let root = createPayload ()
+            let settings = environment root
+            let request = storeRequest settings CancellationToken.None
+            let output = Path.Combine(root, "out")
+            let evidence = Path.Combine(root, "link.json")
+            let action () = Service.buildWithOptionsFor request { Inspect = false } "baseline" (manifest root) output
+            let artifact = Service.withNativeLinkEvidence output evidence action |> Helpers.get
+            let blocked = Path.Combine(root, "blocked")
+            Directory.CreateDirectory blocked |> ignore
+            for path in [ artifact.ExecutablePath; blocked ] do
+                let failed () = action () |> Result.bind (fun _ -> Error CompilationCancelled)
+                match Service.withNativeLinkEvidence output path failed with
+                | Error CompilationCancelled -> ()
+                | other -> failwithf "evidence replaced the original action error: %A" other
+            match Service.withNativeLinkEvidence output blocked action with
+            | Error(InfrastructureFailure _) -> ()
+            | other -> failwithf "unwritable successful-action evidence escaped typed result: %A" other
+            let sentinel = InvalidOperationException "action sentinel"
+            let observed = ResizeArray<NativeLinkObservation>()
+            let result, failures = Service.withNativeLinkObserver output observed.Add (fun () ->
+                let caught = Assert.Throws<InvalidOperationException>(fun () ->
+                    Service.withNativeLinkEvidence output artifact.ExecutablePath (fun () -> action () |> ignore; raise sentinel) |> ignore)
+                Assert.Same(sentinel, caught)
+                action ())
+            result |> Helpers.get |> ignore
+            Assert.Empty failures
+            Assert.NotEmpty observed
+            let mutable called = false
+            match Service.withNativeLinkEvidence output "relative.json" (fun () -> called <- true; Ok()) with
+            | Error(InfrastructureFailure _) -> Assert.False called
+            | other -> failwithf "relative Service path escaped validation: %A" other
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``SDK witness detects isolated selected-byte mutation without changing installed SDK``() =
+        if OperatingSystem.IsWindows() then
+            let root = createPayload ()
+            addSdkOccurrences root
+            let settings = environment root
+            let request = storeRequest settings CancellationToken.None |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1"
+            let output = Path.Combine(root, "out")
+            let evidence = Path.Combine(root, "link.json")
+            let artifact = Service.withNativeLinkEvidence output evidence (fun () -> Service.buildWithOptionsFor request { Inspect = false } "baseline" (manifest root) output) |> Helpers.get
+            let rows = JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText evidence)
+            let selected = (rows |> Array.find (fun row -> row.State = "completed")).SdkLibraries.Head.Path.Value
+            let privateCopy = Path.Combine(root, "selected-sdk-copy.lib")
+            File.Copy(selected, privateCopy)
+            // Structural negative fixture only: retain the actual selected bytes/identity and
+            // occurrences in an isolated copy. It is never a link or native-execution witness.
+            let isolated = rows |> Array.map (fun row -> { row with SdkLibraries = row.SdkLibraries |> List.map (fun sdk -> { sdk with Path = Some privateCopy }) })
+            let negative = Path.Combine(root, "isolated-sdk-negative.json")
+            File.WriteAllText(negative, JsonSerializer.Serialize isolated)
+            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" negative artifact.ExecutablePath output
+            File.AppendAllText(privateCopy, "changed isolated SDK bytes")
+            Assert.ThrowsAny<Exception>(fun () -> finish ()) |> ignore
+            Assert.ThrowsAny<Exception>(fun () -> NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" negative artifact.ExecutablePath output |> ignore) |> ignore
+
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData("executable")>]
+    [<InlineData("object")>]
+    [<InlineData("directory")>]
+    [<InlineData("relative")>]
+    member _.``CLI evidence paths render typed JSON failures and resolve request-relative output``(domain: string) =
+        if OperatingSystem.IsWindows() then
+            let root = createPayload ()
+            let settings = { environment root with WorkingDirectory = root }
+            let output = Path.Combine(root, "out")
+            let evidence = Path.Combine(root, "link.json")
+            let arguments path = [ "build"; "app/buk.toml"; "--out"; "out"; "--diagnostics"; "json"; "--native-link-evidence"; path ]
+            let first, stdout, stderr = bukc settings (arguments "link.json")
+            File.WriteAllText(Path.Combine(root, "cli-initial.stdout.log"), stdout)
+            File.WriteAllText(Path.Combine(root, "cli-initial.stderr.log"), stderr)
+            Assert.True(first = 0, stderr)
+            let row = NativeSupport.linkedObservation evidence
+            let path =
+                match domain with
+                | "executable" -> row.OutputPath
+                | "object" -> row.Objects.Head.PublishedPath
+                | "directory" -> let directory = Path.Combine(root, "blocked") in Directory.CreateDirectory directory |> ignore; directory
+                | "relative" -> Path.Combine(root, "relative-evidence.json")
+                | _ -> invalidOp domain
+            let before = if File.Exists path then Some(File.ReadAllBytes path) else None
+            let code, stdout, stderr = bukc settings (arguments (Path.GetRelativePath(root, path)))
+            File.WriteAllText(Path.Combine(root, "cli-result.stdout.log"), stdout)
+            File.WriteAllText(Path.Combine(root, "cli-result.stderr.log"), stderr)
+            if domain = "relative" then
+                Assert.True(code = 0, stderr)
+                let rows = JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText path)
+                Assert.Contains(rows, fun row -> row.State = "receipt-reused")
+            else
+                Assert.NotEqual(0, code)
+                use document = JsonDocument.Parse stderr
+                Assert.Equal("infrastructure", document.RootElement.GetProperty("failure").GetString())
+                Assert.Contains("native", document.RootElement.GetProperty("message").GetString())
+            match before with
+            | Some bytes -> Assert.Equal<byte array>(bytes, File.ReadAllBytes path)
+            | None -> ()
+
+'''
+    source=source[:insert]+tests+source[insert:]
+    return source
+
+def matrix(source):
+    anchor='type BorrowMatrixArtifactEngineTests() =\n'
+    test=r'''    [<Fact; Trait("Category", "Native")>]
+    member _.``source-free evidence retains producer-private native and runtime payload bytes``() =
+        if OperatingSystem.IsWindows() then
+            let root = LinkReceiptFixture.createPayload ()
+            LinkReceiptFixture.addSdkOccurrences root
+            LinkReceiptFixture.write root "lib/buk.toml" "[package]\nname = \"receipt-lib\"\nkind = \"library\"\nroot = \"src\"\n"
+            LinkReceiptFixture.write root "lib/src/lib.buk" "module Receipt.Lib; export func Read(): i32 { return 42; }"
+            File.AppendAllText(LinkReceiptFixture.manifest root, "\n[dependencies]\nlib = { path = \"../lib\" }\n")
+            LinkReceiptFixture.write root "consumer/main.buk" "module Main; import Receipt.Lib.{Read}; export func Main(): i32 { return Read(); }"
+            let output = Path.Combine(root, "out")
+            let code, stdout, stderr = BorrowMatrixArtifact.build root (LinkReceiptFixture.manifest root) output
+            File.WriteAllText(Path.Combine(root, "sourcefree-build.stdout.log"), stdout)
+            File.WriteAllText(Path.Combine(root, "sourcefree-build.stderr.log"), stderr)
+            Assert.True(code = 0, stderr)
+            for name in [ "lib"; "app" ] do Assert.False(Directory.Exists(Path.Combine(root, name)))
+            let evidence = Path.Combine(root, "consumer-native-link.json")
+            let row = NativeSupport.linkedObservation evidence
+            let published = Path.Combine(root, "consumer", "published") + string Path.DirectorySeparatorChar
+            let payload = row.RuntimePayloads.Head
+            Assert.StartsWith(published, payload.SourcePath)
+            for input in row.NativeInputs do
+                match input.Path with
+                | Some path when input.Kind <> "system" -> Assert.StartsWith(published, path)
+                | _ -> ()
+            Assert.Equal(3, row.SdkLibraries.Length)
+            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence row.OutputPath output
+            let result = ChildProcess.run (NativeSupport.oracleRequest ()) (ProcessStartInfo(row.OutputPath))
+            File.WriteAllText(Path.Combine(root, "sourcefree-run.json"), JsonSerializer.Serialize result)
+            finish ()
+            Assert.Equal(42, result.ExitCode)
+
+'''
+    return replace(source,anchor,anchor+test)
+
+edit('tests/Buk.Tests/LinkReceiptTests.fs',receipt)
+edit('tests/Buk.Tests/BorrowMatrixToolTests.fs',matrix)
+print(json.dumps(dict(phase='BR40 fixture source regressions authored; UNEXECUTED',newRows=14,files=['LinkReceiptTests.fs','BorrowMatrixToolTests.fs'])))

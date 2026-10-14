@@ -325,7 +325,13 @@ type RuntimeOracleTests() =
             let root = record.RootElement
             Assert.Equal(artifact.CodegenIdentity, root.GetProperty("CodegenIdentity").GetString())
             Assert.Equal(AbsolutePath.normalize artifact.ExecutablePath, root.GetProperty("OutputPath").GetString())
-            Assert.Equal(14, root.EnumerateObject() |> Seq.length)
+            Assert.Equal(17, root.EnumerateObject() |> Seq.length)
+            for library in root.GetProperty("SystemLibraries").EnumerateArray() do
+                Assert.Equal(3, library.EnumerateObject() |> Seq.length)
+            for library in root.GetProperty("SdkLibraries").EnumerateArray() do
+                Assert.Equal(6, library.EnumerateObject() |> Seq.length)
+            for payload in root.GetProperty("RuntimePayloads").EnumerateArray() do
+                Assert.Equal(8, payload.EnumerateObject() |> Seq.length)
 
             let nativeIds =
                 root.GetProperty("NativeInputs").EnumerateArray()
@@ -406,7 +412,6 @@ type RuntimeOracleTests() =
     let observeSource mode case source (artifact: BuildArtifact) =
         let directory = Path.GetDirectoryName artifact.ObjectPath
         let objects = sourceObjects artifact
-        NativeSupport.recordRuntimeInstrumentation mode objects artifact.ExecutablePath directory
         File.WriteAllText(Path.Combine(directory, "emitted.ll"), artifact.RawLlvmText.Value |> Helpers.get)
         let sourceRoot = Path.GetDirectoryName directory
         File.Copy(Path.Combine(sourceRoot, "src/main.buk"), Path.Combine(directory, "main.executed.buk"))

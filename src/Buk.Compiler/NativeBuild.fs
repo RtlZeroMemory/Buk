@@ -67,6 +67,29 @@ type NativeLinkInputObservation =
 
 type NativeLinkOrderObservation = { Kind: string; InputIds: string list }
 
+type NativeLinkSystemLibraryObservation =
+    { Path: string
+      RecordedSha256: string
+      CurrentSha256: string }
+
+type NativeLinkSdkLibraryObservation =
+    { Occurrence: int
+      InputId: string
+      SdkName: string
+      Path: string option
+      RecordedSha256: string option
+      CurrentSha256: string option }
+
+type NativeLinkPayloadObservation =
+    { Id: string
+      SourcePath: string
+      Destination: string
+      DeployedPath: string
+      Loader: string
+      RecordedSha256: string
+      SourceSha256: string
+      DeployedSha256: string option }
+
 type NativeLinkObservation =
     { State: string
       OutputPath: string
@@ -75,6 +98,9 @@ type NativeLinkObservation =
       Objects: NativeLinkObjectObservation list
       NativeInputs: NativeLinkInputObservation list
       NativeOrder: NativeLinkOrderObservation list
+      SystemLibraries: NativeLinkSystemLibraryObservation list
+      SdkLibraries: NativeLinkSdkLibraryObservation list
+      RuntimePayloads: NativeLinkPayloadObservation list
       Arguments: string list
       LinkerPath: string
       LinkerSha256: string
@@ -213,67 +239,65 @@ module internal NativeBuild =
 
     /// Explicit evidence transport for the same scoped observer; ordinary callers do no extra IO.
     let withLinkEvidence (outputRoot: string) (evidencePath: string) (action: unit -> Result<'T, CompilerFailure>) =
-        if not (Path.IsPathFullyQualified evidencePath) then
-            invalidArg (nameof evidencePath) "native evidence requires an absolute path"
+        let normalized =
+            if not (Path.IsPathFullyQualified outputRoot) || not (Path.IsPathFullyQualified evidencePath) then
+                Error(InfrastructureFailure "native evidence requires absolute output and evidence paths")
+            else
+                try Ok(AbsolutePath.normalize outputRoot, AbsolutePath.normalize evidencePath)
+                with
+                | :? ArgumentException as error -> Error(InfrastructureFailure $"native link evidence path: {error.Message}")
+                | :? PathTooLongException as error -> Error(InfrastructureFailure $"native link evidence path: {error.Message}")
 
-        let observations = ResizeArray<NativeLinkObservation>()
-        let result, failures = withLinkObserver outputRoot observations.Add action
+        normalized
+        |> Result.bind (fun (outputRoot, evidencePath) ->
+            let observations = ResizeArray<NativeLinkObservation>()
+            let result, failures = withLinkObserver outputRoot observations.Add action
+            match result with
+            | Error failure when observations.Count = 0 || not failures.IsEmpty -> Error failure
+            | Ok _ when not failures.IsEmpty ->
+                Error(InfrastructureFailure(
+                    "native link observer failed: " + String.concat "; " (failures |> List.map _.Message)))
+            | _ ->
+                let written =
+                    try
+                        let protectedPaths =
+                            [ for row in observations do
+                                  yield row.OutputPath
+                                  yield row.LinkedOutputPath
+                                  yield row.LinkerPath
+                                  for item in row.Objects do
+                                      yield item.PublishedPath
+                                      yield item.LinkedPath
+                                  for input in row.NativeInputs do
+                                      yield! input.Path |> Option.toList
+                                  for library in row.SystemLibraries do
+                                      yield library.Path
+                                  for library in row.SdkLibraries do
+                                      yield! library.Path |> Option.toList
+                                  for payload in row.RuntimePayloads do
+                                      yield payload.SourcePath
+                                      yield payload.DeployedPath ]
 
-        let written =
-            try
-                let protectedPaths =
-                    [ for row in observations do
-                          yield row.OutputPath
-                          yield row.LinkedOutputPath
-                          yield row.LinkerPath
+                        if protectedPaths |> List.exists (fun path ->
+                            BuildRequest.environmentComparer.Equals(
+                                AbsolutePath.normalize path, AbsolutePath.normalize evidencePath)) then
+                            Error(InfrastructureFailure "native evidence cannot overwrite a linked input or output")
+                        else
+                            let directory = Path.GetDirectoryName evidencePath
+                            if not (String.IsNullOrEmpty directory) then
+                                Directory.CreateDirectory directory |> ignore
+                            File.WriteAllText(
+                                evidencePath,
+                                JsonSerializer.Serialize(observations.ToArray(), JsonSerializerOptions(WriteIndented = true)))
+                            Ok()
+                    with
+                    | :? IOException as error -> Error(InfrastructureFailure $"native link evidence IO: {error.Message}")
+                    | :? UnauthorizedAccessException as error -> Error(InfrastructureFailure $"native link evidence access: {error.Message}")
+                    | :? ArgumentException as error -> Error(InfrastructureFailure $"native link evidence path: {error.Message}")
 
-                          for item in row.Objects do
-                              yield item.PublishedPath
-                              yield item.LinkedPath
-
-                          for input in row.NativeInputs do
-                              yield! input.Path |> Option.toList ]
-
-                if
-                    protectedPaths
-                    |> List.exists (fun path ->
-                        BuildRequest.environmentComparer.Equals(
-                            AbsolutePath.normalize path,
-                            AbsolutePath.normalize evidencePath
-                        ))
-                then
-                    invalidArg (nameof evidencePath) "native evidence cannot overwrite a linked input or output"
-
-                let directory = Path.GetDirectoryName evidencePath
-
-                if not (String.IsNullOrEmpty directory) then
-                    Directory.CreateDirectory directory |> ignore
-
-                File.WriteAllText(
-                    evidencePath,
-                    JsonSerializer.Serialize(observations.ToArray(), JsonSerializerOptions(WriteIndented = true))
-                )
-
-                Ok()
-            with
-            | :? IOException as error -> Error(InfrastructureFailure $"native link evidence IO: {error.Message}")
-            | :? UnauthorizedAccessException as error ->
-                Error(InfrastructureFailure $"native link evidence access: {error.Message}")
-
-        match result with
-        | Error failure -> Error failure
-        | Ok value ->
-            written
-            |> Result.bind (fun () ->
-                if failures.IsEmpty then
-                    Ok value
-                else
-                    Error(
-                        InfrastructureFailure(
-                            "native link observer failed: "
-                            + String.concat "; " (failures |> List.map _.Message)
-                        )
-                    ))
+                match result with
+                | Error failure -> Error failure
+                | Ok value -> written |> Result.map (fun () -> value))
 
     let private claimObserver (scope: LinkObservationScope option) (outputRoot: string) =
         scope
@@ -442,6 +466,34 @@ module internal NativeBuild =
                 | NativeWholeArchive id ->
                     { Kind = "whole-archive"
                       InputIds = [ id ] })
+          SystemLibraries =
+            List.zip published.SystemLibraryPaths published.SystemLibraryHashes
+            |> List.map (fun (path, expected) ->
+                { Path = path
+                  RecordedSha256 = ContentHash.value expected
+                  CurrentSha256 = hash path })
+          SdkLibraries =
+            published.SdkLibraries
+            |> List.mapi (fun occurrence library ->
+                { Occurrence = occurrence
+                  InputId = library.InputId
+                  SdkName = library.SdkName
+                  Path = library.Path
+                  RecordedSha256 = library.Identity |> Option.map ContentHash.value
+                  CurrentSha256 = library.Path |> Option.map hash })
+          RuntimePayloads =
+            published.Runtime.Payloads
+            |> List.map (fun payload ->
+                let destination = Path.GetFullPath(payload.Destination, Path.GetDirectoryName published.OutputPath)
+                { Id = payload.Id
+                  SourcePath = payload.SourcePath
+                  Destination = payload.Destination
+                  DeployedPath = destination
+                  Loader = payload.Loader
+                  RecordedSha256 = ContentHash.value payload.Identity
+                  SourceSha256 = hash payload.SourcePath
+                  // Ordinary completion precedes deployment; reuse observes existing deployed bytes.
+                  DeployedSha256 = if File.Exists destination then Some(hash destination) else None })
           Arguments = arguments
           LinkerPath = linker
           LinkerSha256 = hash linker

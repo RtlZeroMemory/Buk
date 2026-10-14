@@ -532,6 +532,28 @@ function Get-NativeRunWitness([string] $File, [string] $Executable) {
             $paths.Add($input.Path)
         }
     }
+    foreach ($library in @($row.SystemLibraries)) {
+        $actual = (Get-FileHash -LiteralPath $library.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -cne $library.RecordedSha256 -or $actual -cne $library.CurrentSha256) { throw 'system library differs from canonical link witness' }
+        $paths.Add($library.Path)
+    }
+    $occurrence = 0
+    foreach ($library in @($row.SdkLibraries)) {
+        if ($library.Occurrence -ne $occurrence) { throw 'SDK occurrence order differs from canonical link witness' }
+        $occurrence++
+        if ($library.Path) {
+            $actual = (Get-FileHash -LiteralPath $library.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -cne $library.RecordedSha256 -or $actual -cne $library.CurrentSha256) { throw 'SDK library differs from canonical link witness' }
+            $paths.Add($library.Path)
+        }
+    }
+    foreach ($payload in @($row.RuntimePayloads)) {
+        $source = (Get-FileHash -LiteralPath $payload.SourcePath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $deployed = (Get-FileHash -LiteralPath $payload.DeployedPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($source -cne $payload.RecordedSha256 -or $source -cne $payload.SourceSha256 -or $deployed -cne $source) { throw 'runtime deployment differs from authenticated payload source' }
+        if ($row.State -ceq 'receipt-reused' -and $payload.DeployedSha256 -cne $deployed) { throw 'reused runtime deployment differs from receipt witness' }
+        $paths.Add($payload.SourcePath); $paths.Add($payload.DeployedPath)
+    }
     $paths.Add($row.LinkerPath); $paths.Add($Executable); $paths.Add($File)
     $files = @($paths | ForEach-Object { [ordered]@{ path = $_; sha256 = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant() } })
     if ($files[-2].sha256 -cne $row.ExecutableSha256) { throw 'executable differs from link witness' }
