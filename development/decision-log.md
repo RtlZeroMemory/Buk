@@ -83,6 +83,8 @@ and the [BUDGET matrix](../roadmap/assessments/perf-parallel-001/members/budget.
 
 S5-R77 adds a synchronous `WorkerBudget.Await(cancellation, wait: unit -> T)` beside
 Task Await, through the same permit surrender and uncancelable restoration owner.
+S5-R112 later removed the Task Await overload with the unused flight API; the synchronous
+`Await` is the one wait owner.
 Cancellation is checked before entry and by the wait itself; no post-wait check may
 skip cleanup of a resource the wait acquired. All physical product/facts/index LRU
 waits use the actual request Workers inside existing measurement. Source-free
@@ -93,7 +95,9 @@ cleanup remain with their existing owners. The BUDGET-DELTA member matrix record
 scoped runtime, neighbor and numeric qualification.
 
 **Status (S5-R113):** implemented in PERF-PARALLEL-001 (BUDGET T5.1 and the S5-R77 waits),
-independently reviewed and cleared (budget-r77 r1/r2).
+independently reviewed and cleared (budget-r77 r1/r2). S5-R112 removed the Task Await overload
+(no production caller); `WorkerBudget` `Active`/`Peak` remain as test instrumentation, a recorded
+exception to keeping only members that src calls.
 
 ## 2026-10-12: native partition policy and cleanup admission
 

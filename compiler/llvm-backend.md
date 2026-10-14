@@ -291,7 +291,14 @@ of physical membership; job count never enters it.
   `partition-load`; the backend validates its key, identity and image hash.
   Fresh objects are published only after `admitObjects` has checked the
   complete cached, fresh or mixed set (exact membership and the cleanup bound).
-  The memo's `publishObjects` under `memo-retain` is the only store writer.
+  The memo's `publishObjects` under `memo-retain` is the only store writer;
+  `NativePartitionCache.Publish` is a no-op in production and exists as a test
+  seam only.
+- **Symbol visibility.** Partitioning makes local functions, async initializers
+  and cancel functions object-external (`__buk_<pkg8>_<fn64>`) and shares
+  generated helpers as `linkonce_odr` COMDATs. On COFF these names stay inside
+  the linked image. An ELF build would export the `__buk_*` symbols at default
+  visibility; hidden visibility is a follow-up, and no Linux native claim is made.
 - **Link.** `NativeObjects` carries the immutable ordered object set
   (support, then numeric buckets). `LinkPlan` and the completed-link receipt
   consume that ordered list; library receipts record the ordered partition set,
@@ -319,7 +326,9 @@ by package-wide position (see the residual below).
   function of a library has `codeSymbol(key)` (`buk_<32 hex>`, `.bki`-visible) or
   its C export name. Every other local function (all executable functions,
   library generic instances, instances MIR interns) is
-  `__buk_<pkg8>_<fn64>`, private linkage: `pkg8` is the first 8 hex of SHA-256
+  `__buk_<pkg8>_<fn64>`, with external linkage so that a call between two
+  partition objects of one package links (PERF-PARALLEL-001; async initializers
+  and cancel functions likewise): `pkg8` is the first 8 hex of SHA-256
   of the package key (`IdentityPackage`), `fn64` the full SHA-256 of the
   function's `FunctionKey` (`MirFunction.StableKey`: declaration key, plus the
   argument type keys of an instance; `FunctionKeys` in Buk.Semantics owns it).
@@ -383,9 +392,13 @@ debug info.
   fails closed the same way (`LLVM003 reclaim routine requested for an
   obligation-carrying recursive component`); the cut never asks.
 - **Reclaim routines.** Each unblocked component has one routine per LLVM
-  module, `buk_reclaim_recursive_<id>(i32 owner, ptr value)`: private linkage,
-  created on first use with a fresh builder and function state, cached in the
-  helper caches by component `Id`, so its name is stable across compilations.
+  module, `(i32 owner, ptr value)`, named as a keyed helper
+  (`__buk_helper_<64 hex>`, role `reclaim-recursive`) from the component members'
+  stable type keys in ordinal-sorted order, never from the component ordinal.
+  It is shared through `shareHelper`: `linkonce_odr` in a COMDAT of its own
+  name, so every partition that needs it may emit it and the linker keeps one.
+  It is created on first use with a fresh builder and function state and cached
+  in the helper caches by component `Id` within one module.
   It visits the node an owner holds in pre-order over its inline
   representation (fields and the active union case in declaration order,
   elements in index order), expands the component's non-owner members inline,

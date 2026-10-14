@@ -91,6 +91,9 @@ candidate ([Sprint 4 record](../perf-identity-001/README.md#sprint-gate-spec-acc
 | PATH remainders (O2, PATH.1, PATH.2) | binder/HIR/flow/reclaim owners | not repriced | REPAIR |
 | Generic Handle sharing refusal (G1) | sharing/translation owner | not started | REPAIR |
 | Genuine non-success delay-loader status (R81) | native image observation owner | refusal path, never executed | REPAIR (evidence) |
+| Whole-program tables re-derived per partition (LLVM-F5) | LLVM backend (`MirTypeKeys.ofProgram` and siblings per partition) | final review S5-R121/R122; priced at GT5 against the 50k cold LLVM row | REPAIR |
+| `NativePartitionCache.Publish` is a production no-op (LLVM-F4) | compiler store owner | documented as a test seam; the memo's `publishObjects` is the only store writer | recorded |
+| `WorkerBudget` `Active`/`Peak` kept as test instrumentation (SCHED-F5) | BUDGET | recorded exception to S5-R112's "only members src calls" | recorded |
 | Explain workspace/witness lifecycle | [EXPLAIN-BORROW-QUERY-001](../../slices/EXPLAIN-BORROW-QUERY-001.md) | separate slice | REPAIR |
 
 Follow-up slice stubs, one per priced remainder, are added at the end of the sprint.
