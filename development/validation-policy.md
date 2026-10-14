@@ -212,7 +212,11 @@ locked mode. R2R publication has not yet executed on Linux; until
 lane failure inside the publisher is that known gap, not evidence about the slice
 under test. The crossgen and runtime packs are pinned by `BukRuntimePackVersion`
 (`Directory.Build.props`): publication fails closed when the SDK resolves a crossgen or
-runtime pack of any other version, or none. Publication
+runtime pack of any other version, or none. The host is self-contained on that runtime
+pack and starts through its apphost; an image whose runtimeconfig names a shared framework
+or another runtime version is refused. Every restore also checks that each project's
+restored runtime-family packs (runtime, apphost, Crossgen2, ILCompiler, ILLink) are exactly
+the pin. Publication
 is serialized and never unlinks older images that may still serve running
 commands; `clean` removes images older than its retention except the one
 `ready-to-run.json` names. The image manifest is separate from the Release
