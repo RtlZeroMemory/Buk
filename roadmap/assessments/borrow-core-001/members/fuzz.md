@@ -4,7 +4,7 @@ Member of [BORROW-CORE-001](../../../slices/BORROW-CORE-001.md), task
 [T2.14](../../../slices/BORROW-CORE-001.md#t214-borrow-fuzz-targets-fuzz-001-borrow-realization)
 (the borrow targets of [FUZZ-001](../../../slices/FUZZ-001.md); FUZZ-001's general
 parser/bki/mir targets stay lane H). Design: [fuzz-design.md](fuzz-design.md).
-Phase A base: `ef13ad251`. Every row is `open` until executed evidence exists.
+Phase A base: `ef13ad251`. Rulings: BP-R14 (control mechanism (a), reference fragment, `notCovered` oracle, BKI201 control, exclusive-write mutant). Every row is `open` until executed evidence exists.
 
 | ID | Item | DONE WHEN | Test and acceptance | State |
 | --- | --- | --- | --- | --- |
@@ -19,6 +19,8 @@ Phase A base: `ef13ad251`. Every row is `open` until executed evidence exists.
 | F7c | Control `borrow-program/exclusive-write` | The same removed check is detected through a production-reachable generated program (model verdict and native oracle run) within budget | Control run record | open |
 | F7d | Control `borrow-program/c05` | Present only if T1.8 proves a production-reachable C05 witness; otherwise recorded as inapplicable with the T1.8 evidence | Control run record or inapplicability record | open |
 | F7e | Control `bki-relation/<named check>` | Removing the named structural/admission check (proposed: the `RelationDescriptor.create` impossible-summary admission behind BKI201 in `decodeRelation`) is detected with an otherwise valid violating descriptor, plus the genuine twin and the violating consumer | Control run record | open |
+| F7f | H08 control migration (BP-R14 1) | After the GO merge of the Sprint 1 tip: Sprint 1's H08 control moves from the `BUK_ORACLE_CALL_ACCESS_CONTROL` `#if` in `BorrowAccesses.fs` to a tracked patch under the fuzz control mechanism (private `git archive` export, private output, image cached by patch hash and source tree); the define is deleted | The control still exits 42 without the oracle and is caught with it; zero control defines remain in production files | open |
+| F7g | BKI117 inapplicability (BP-R14 4) | BKI117's canonical-bytes check is recorded as inapplicable to a fail-closed oracle, with its evidence, never as a passed detection | Inapplicability record | open |
 | F8 | Control matrix and budgets frozen | The target-specific control matrix and the detection, case and time budgets are recorded in the gate table (Sprint 1 numbers consumed; any change only by a decision-log row, FN1); cross-target mutants recorded applicable or inapplicable with evidence | Gate-table rows reviewed | open |
 | F9 | Landing soak | One recorded manual soak per target at this sprint's landing (command, tree, gate-table budgets) completes with 0 unresolved crashes | Soak records under `roadmap/assessments/borrow-core-001/` | open |
 | F10 | Findings landed as regressions | Every minimised finding is a stored regression (raw fixture, corpus case or descriptor fixture); an accepted-unsound finding is reported `BLOCKED` at once | Regression replay in `FuzzTests`; finding list | open |

@@ -13,7 +13,7 @@ via `RelationDescriptor.create`, `src/Buk.Base/BoundaryRelations.fs` 287). Matri
 **Owning functions (all new; no compiler owner changes).**
 - `tools/buk.ps1` `Invoke-Fuzz`: verified build reuse, then `dotnet test` on `Category=Fuzz` with
   `BUK_FUZZ_TARGET/SEED/CASES/SECONDS/OUTPUT/CONTROL`; writes the run record. A control run builds a
-  private control image (mechanism: Q1) and runs the same target against it.
+  private control image (BP-R14 1: tracked patch on a `git archive` export, cached by patch hash and tree; H08 migrates to it) and runs the same target against it.
 - `tests/Buk.Tests/Fuzz*.fs`: `FuzzRelation` (generator, mutator, shrinker), `FuzzReference` (the
   independent checker), `FuzzProgram` (Buk generator over C K W X U B plus `notCovered` families,
   compiled in process through `Service`, native runs under the oracle), `FuzzBki` (genuine library,
@@ -30,7 +30,7 @@ loan L iff some path issue ->* p ->* use visits no kill (enumerated over simple 
 points). Conflicts restated from `compiler/borrow-solver.md` and the post-T2.2 contract, not from
 the solver code: loan/loan (issue ordering, overlap, exclusivity, reservations) and loan/access by
 kind; write-through authorized only by a live exclusive authority containing the place.
-Fragment: Q2. Before SOLVER's M1 merges, C04 throws and C05 disagrees by design; both are expected
+Fragment (BP-R14 2): named in `tests/fuzz/README.md` and the gate-table row, with the unmodeled fields' weaker oracles. Before SOLVER's M1 merges, C04 throws and C05 disagrees by design; both are expected
 findings that the merged M1 must clear.
 
 **Needed from other members (BP-R12).** SOLVER: pushed M1 commit (T2.1 no-throw, T2.2 conjunct,
@@ -43,7 +43,7 @@ coordinator for its owner.
 
 **Risks.** (1) Native runs dominate cost; the program target batches a case set per build and runs
 through heavy.ps1. (2) Reference fragment too narrow to catch the controls: the fragment is chosen
-so F7a/F7b lie inside it. (3) `notCovered` cells have no verdict model (Q3). (4) A finding that is
+so F7a/F7b lie inside it. (3) `notCovered` cells have no verdict model (BP-R14 3 sets their oracle). (4) A finding that is
 accepted-unsound pre-empts everything (`BLOCKED`). (5) Control-image builds are full Release builds
 (~minutes each); run serially.
 
