@@ -750,11 +750,31 @@ type CompilerCliTests() =
                   "import-selection"
                   "import-overlay"
                   "import-wire-closure"
-                  "import-wire-merge"
-                  "import-type-catalog"
-                  "import-declarations"
-                  "import-generic-inventory" ] do
+                  "import-wire-merge" ] do
                 Assert.Equal(1L, phases[phase])
+
+            // FRONT5 I1 (whole-closure import layer, members/front5-imports.md): the prepared
+            // import layer is a process-wide single-flight product. Each operation prepares it
+            // (a miss, or the unadmitted bypass) or is served it (a hit), never both, and a hit
+            // runs none of the preparation phases.
+            let count name =
+                phases |> Map.tryFind name |> Option.defaultValue 0L
+
+            let preparation =
+                [ "import-type-catalog"; "import-declarations"; "import-generic-inventory" ]
+
+            if count "import-layer-hit" = 1L then
+                Assert.Equal(0L, count "import-layer-miss")
+                Assert.Equal(0L, count "import-layer-refusal")
+
+                for phase in preparation do
+                    Assert.Equal(0L, count phase)
+            else
+                Assert.Equal(0L, count "import-layer-hit")
+                Assert.True(count "import-layer-miss" + count "import-layer-refusal" <= 1L)
+
+                for phase in preparation do
+                    Assert.Equal(1L, count phase)
 
         let last = Array.last operations
 
