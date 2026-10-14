@@ -538,6 +538,7 @@ module Relations =
 
         let loanIds = input.Loans |> List.map _.Loan
         let reservationIds = input.ChangeReservations |> List.map _.Loan
+        let reservationLoans = Set.ofList reservationIds
         let allLoanIds = Set.ofList (loanIds @ reservationIds)
         let errors = ResizeArray<RelationError>()
 
@@ -664,8 +665,11 @@ module Relations =
         let kinds = Dictionary<LoanId, LoanKind * Place>()
 
         // A loan is live where issue-reachability meets use-reachability backwards.
-        // Kills stop both walks and are removed from the intersection; unreachable
-        // uses produce their own diagnostic rather than extending the loan.
+        // One point is one instruction, and its uses are evaluated before its kill
+        // (COINCIDENT-USE-LIVENESS-001): a kill stops the forward walk after its point, and
+        // stops the backward walk and leaves the live set only where it is not also a use of
+        // the loan, so a loan used at its own kill point is live from its issue through that
+        // use. Unreachable uses produce their own diagnostic rather than extending the loan.
         validLoans
         |> List.iter (fun issue ->
             if not (points.Contains issue.Point) then
@@ -673,9 +677,10 @@ module Relations =
 
             let kills = Map.tryFind issue.Loan killsByLoan |> Option.defaultValue Set.empty
             let uses = Map.tryFind issue.Loan usesByLoan |> Option.defaultValue Set.empty
+            let killsAfterUses = Set.difference kills uses
             let forward = reachable successors [ issue.Point ] kills.Contains
-            let backward = reachable predecessors uses kills.Contains
-            let livePoints = (forward.Intersect backward).ExceptKeys kills
+            let backward = reachable predecessors uses killsAfterUses.Contains
+            let livePoints = (forward.Intersect backward).ExceptKeys killsAfterUses
             charge livePoints.Count
             live[issue.Loan] <- livePoints
             kinds[issue.Loan] <- issue.Kind, issue.Place
@@ -1440,14 +1445,20 @@ module Relations =
             pending.Enqueue start
             let mutable found = None
 
+            // An ordinary loan's use at its own kill point precedes that kill, so it is a
+            // witness; a reservation used at its kill point is dead (C07), so it is not.
+            let usesBeforeKill = not (reservationLoans.Contains loan)
+
             while pending.Count > 0 && found.IsNone do
                 charge 1
                 let point = pending.Dequeue()
 
-                if points.Contains point && reached.Add point && not (kills.Contains point) then
-                    if targets.Contains point && admits point then
+                if points.Contains point && reached.Add point then
+                    let killed = kills.Contains point
+
+                    if targets.Contains point && admits point && (usesBeforeKill || not killed) then
                         found <- Some point
-                    else
+                    elif not killed then
                         match successors.TryGetValue point with
                         | true, next -> next |> Seq.sortBy PointId.value |> Seq.iter pending.Enqueue
                         | _ -> ()

@@ -285,6 +285,27 @@ conflicts with live dependents. Obligation transfer removes the source carrier
 and adds the target at that point. Invocation completion kills a reborrow unless
 returned backing carries it.
 
+**Coincident points (COINCIDENT-USE-LIVENESS-001).** One point is one
+instruction, and a loan's uses at a point are evaluated before that point's
+kill. The rule is the same in liveness, in the access and loan checks and in the
+witness search:
+
+- A loan used at its own kill point is live from its issue through that point.
+  The backward walk from its uses passes through the point, the point stays in
+  the live set, and an access there or between the issue and the point that
+  conflicts with the loan is reported.
+- The kill still ends the loan after its point: the forward walk stops there,
+  and a use reachable only past the kill is a `DeadLoanUse`.
+- A conflict's witness may be the use at a kill point.
+- Change reservations are the decided exception (C07): a reservation used at its
+  own kill point is not live there and that use is a `DeadLoanUse`, because a
+  reservation must be active, not ending, to be used.
+
+The rule closes a production use-after-free. In `s = Pass(s)`, the call uses
+the view and the store kills the loan the view's old value held. When the kill
+came first, the loan was never live, so reallocating writes to the borrowed
+list between the borrow and that statement were accepted.
+
 Change reservation conflicts with transfer, write, invalidation, active
 exclusive, and overlapping reservation; compatible shared reads may occur until
 activation. Successful call entry activates. Failed argument evaluation does
