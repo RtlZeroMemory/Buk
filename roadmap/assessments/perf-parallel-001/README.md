@@ -13,11 +13,14 @@ integrated them on `slice/perf-parallel-001`. BUDGET merged first. FRONT5, MIR5 
 reviewed and cleared independently, then merged `--no-ff` in that order (S5-R108/R109).
 Coordination passed from Sol through Muse to Claude (S5-R82, S5-R111).
 
-> Status: **not yet a candidate.** The combined defect INT-1 (job-dependent `mir-work` in
-> build-level partition parity) is fixed by the MIR owner and awaits its integration merge. The
-> combined parity matrix, the one golden recapture, the full pre-check, three Tier C final
-> reviews, S3 and GT5 are still open. The rows below say `pending GT5` until they are measured.
-> The text "landed through PR #78" elsewhere describes the state after the owner's merge.
+> Status: **integration in progress.** Combined-tree defects found at integration and repaired
+> by their owners before the candidate: INT-1 (job-dependent `mir-work` in build-level partition
+> parity; MIR, `9eb9f6cce`), INT-2 (host 50k private-edit MIR regression, 131 s at jobs 1
+> against GT4's 18 s; MIR-INT2, `10615f5a9`), INT-3 (body reuse dependent on job width; the host
+> 50k edit bound 1 body at jobs 1 and 1,035 at jobs 8; FRONT-INT3) and the final-review code
+> findings (FIX-C1, `690b3c665`). The one golden recapture, the post-merge parity proof, the full
+> pre-check, S3 and GT5 follow the last merge. The rows below say `pending GT5` until they are
+> measured. The text "landed through PR #78" elsewhere describes the state after the owner's merge.
 
 - [Integration record](integration-record.md): every merge, conflict decision, the INT-1
   defect, the shared-ownership audit and combined evidence with executed counts.
@@ -52,9 +55,9 @@ candidate ([Sprint 4 record](../perf-identity-001/README.md#sprint-gate-spec-acc
 | --- | --- | --- | --- |
 | BUDGET | T5.1; recorder extraction (S5-R7); LRU waits (S5-R77) | `9e1dd3f8` merge, wait repair in `a8c4b6bd` (budget-r77 r1/r2) | One `WorkerBudget` ceiling, request widths (JOBS1), ordered `Map`, permit-surrendering waits; `nativeEmissionGate` deleted; `QueryWorkRecorder` is the one collector. The flight registry was implemented and qualified but has no production caller; S5-R112 deletes it at INT. |
 | FRONT5 | T5.2; front-end T5.8; R125 attribution | `2b0e1164` (front-muse r1/r2) | Bodies bind on private forks and merge in header order with canonical work replay; jobs 1/2/8 corpus 4,818×3 and IncrementalParity 360/360 at jobs 8. Whole-closure import bottom layer wired (NEW, done). R125 attributed to physical object bytes (99.63%); the repair is open. |
-| MIR5 | T5.3; MIR T5.8 identity transport; INT-1 fix | `c2087fac` (mir-muse r1/r2); INT-1 fix `9eb9f6cce` (recheck pending) | Contract components, verification, instantiation, primitive and codegen-ready stages dispatch per function with canonical replay; `MirLowered` survives identity shifts. Specialize stays serial. |
+| MIR5 | T5.3; MIR T5.8 identity transport; INT-1 and INT-2 fixes | `c2087fac` (mir-muse r1/r2); INT-1 fix `9eb9f6cce` (REVMIR-r3 cleared); INT-2 fix `10615f5a9` | Contract components, verification, instantiation, primitive and codegen-ready stages dispatch per function with canonical replay; `MirLowered` survives identity shifts. Specialize stays serial. |
 | PARTS | T5.4, T5.5, T5.7 | `3393eadb3` (parts-muse r1/r2) | Sealed `EmissionPlan` (`buk.native.partition.v2`), parallel per-partition emission, partition cache, ordered object sets; native physical authority qualified (S5-R79); T5.7 priced (CODEGEN-DEFAULT1, owner decision). |
-| INT | S3 composition, console repair, seams, T5.6 | this branch | S3 tail split into disjoint default-collection classes (S5-R12/R64); CONSOLE-CHILD-PROCESS1; shared-ownership audit; T5.6 documents. |
+| INT | S3 composition, console repair, seams, golden transition, T5.6 | this branch | S3 tail split into disjoint default-collection classes (S5-R12/R64); CONSOLE-CHILD-PROCESS1; shared-ownership audit; WorkerSingleFlight deleted (S5-R112); field-level golden attribution and the one recapture; full diagnostics equal to the base (0 differences over 4,791 corpus, 3,005 matrix and 23 package dumps); T5.6 documents. |
 
 ## Recorded deviations from the spec text
 
@@ -68,9 +71,9 @@ candidate ([Sprint 4 record](../perf-identity-001/README.md#sprint-gate-spec-acc
   PAR.4 instead speculates in serial demand order with hit-only validation, so dense IDs, work and
   fingerprints keep the serial allocation order. This was accepted conditionally (S5-R100), and
   REVMIR-r1/r2 confirmed the equivalence (S5-R104).
-- **Partition policy spelling.** S5-R3 and CS-NATIVE2-PARTITION1 name `buk.native.partition.v1`.
+- **Partition policy spelling.** S5-R3 and CS-NATIVE2-PARTITION1 named `buk.native.partition.v1`.
   PARTS raised it to `v2` when partition identity became read-complete and sliced (`121a9ca8`).
-  Membership rules are unchanged. The decision row update is with the coordinator.
+  Membership rules are unchanged; the decision row records v2 with v1 as history (S5-R113).
 
 ## Measured-short and open rows (to be finalised after GT5)
 
@@ -96,7 +99,18 @@ candidate ([Sprint 4 record](../perf-identity-001/README.md#sprint-gate-spec-acc
 | `WorkerBudget` `Active`/`Peak` kept as test instrumentation (SCHED-F5) | BUDGET | recorded exception to S5-R112's "only members src calls" | recorded |
 | Explain workspace/witness lifecycle | [EXPLAIN-BORROW-QUERY-001](../../slices/EXPLAIN-BORROW-QUERY-001.md) | separate slice | REPAIR |
 
-Follow-up slice stubs, one per priced remainder, are added at the end of the sprint.
+Follow-up slice stubs (one per priced remainder; GT5 misses add rows after the gate):
+
+- [PERF-MIR-COLD-001](../../slices/PERF-MIR-COLD-001.md): the T5.3 cold MIR gap, FINE.1, ONCE.1, SHAPE.1.
+- [PERF-MIR-IDENTITY-002](../../slices/PERF-MIR-IDENTITY-002.md): ID.3, ID.4.
+- [PERF-SUBSTITUTION-001](../../slices/PERF-SUBSTITUTION-001.md): SUB.1-SUB.3.
+- [PERF-RECEIPT-DEDUP-001](../../slices/PERF-RECEIPT-DEDUP-001.md): RECEIPT.1.
+- [PERF-HIR-BODY-001](../../slices/PERF-HIR-BODY-001.md): D3 (H1-H4).
+- [PERF-FINE-READS-001](../../slices/PERF-FINE-READS-001.md): F1-F5, G1.
+- [PERF-BIND-DEMAND-001](../../slices/PERF-BIND-DEMAND-001.md): RF-2, O1.
+- [PERF-HOST-HEAP-001](../../slices/PERF-HOST-HEAP-001.md): R125.
+- [PERF-PATH-001](../../slices/PERF-PATH-001.md): O2, PATH.1, PATH.2.
+- [NATIVE-IMAGE-DELAY-STATUS-001](../../slices/NATIVE-IMAGE-DELAY-STATUS-001.md): R81.
 
 ## Decided output changes (one recapture, pending)
 
@@ -109,4 +123,9 @@ Follow-up slice stubs, one per priced remainder, are added at the end of the spr
 - **T2 import-facts goldens.** 27 rows, attributed to the same transitions (S5-R86).
 
 INT recaptures these once, in one commit that contains nothing else, with an old/new hash table
-and per-row attribution. Any delta that cannot be attributed stops the recapture.
+and per-row attribution. Any delta that cannot be attributed stops the recapture. The
+classification ran before the recapture ([integration record](integration-record.md#step-34-classification-before-the-recapture-int-c2)):
+every MIR row is attributed to exactly the two metadata fields, and every native row is
+attributed to the partition object set. With only the partition transforms applied, the LLVM
+texts match base entity for entity, and the object symbol sets match too. S5-R118 adds the two
+metadata fields to the decided rank form, so `t4-5` stays unchanged.
