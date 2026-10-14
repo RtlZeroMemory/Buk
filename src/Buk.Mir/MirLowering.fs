@@ -5790,6 +5790,18 @@ module internal MirLowering =
             else
                 None
 
+        // The environment is body-independent: it is walked and fingerprinted once per
+        // lowering, and each body input binds its fingerprint (HirIdentityCatalog.captureWithin).
+        let sharedEnvironment =
+            match catalog, environment with
+            | Some catalog, Some environment ->
+                Some(
+                    lazy
+                        (families.Count "mir-lowered-environment-captures"
+                         HirIdentityCatalog.captureShared catalog.Value rewriteEnvironment environment.Value)
+                )
+            | _ -> None
+
         let failureCatalog = SemanticTypeCatalog.create [] [] []
 
         for KeyValue(identity, key) in hir.StableTypeKeys do
@@ -5844,10 +5856,15 @@ module internal MirLowering =
                 lowerBodyFresh body
 
             MirWork.segment recorder (FunctionWork body.StableKey) (fun () ->
-                match catalog, environment with
-                | Some catalog, Some environment ->
+                match catalog, environment, sharedEnvironment with
+                | Some catalog, Some environment, Some sharedEnvironment ->
                     let catalog = catalog.Value
 
+                    // The complete input: normalized raw HIR, the full LocalNumbering relation and
+                    // the complete environment, with stable reference meaning. The joint form binds
+                    // the once-captured environment by fingerprint (one walk and hash per lowering,
+                    // INT-2); a body naming a reference the environment lacks captures body and
+                    // environment together.
                     let preparation =
                         HirIdentityCatalog.hirScope catalog body
                         |> Result.bind (fun scope ->
@@ -5856,25 +5873,50 @@ module internal MirLowering =
                                 |> Map.toList
                                 |> List.map (fun (local, rank) -> local, LocalId.value rank)
 
-                            let walk mapping (body, numbering, environment) =
-                                HirIdentityRewrite.body mapping body,
-                                numbering |> List.map (fun (local, rank) -> mapping.Local local, rank),
-                                rewriteEnvironment mapping environment
+                            let numbered mapping =
+                                List.map (fun (local, rank) -> (mapping: IdentityMapping).Local local, rank)
 
-                            HirIdentityCatalog.capture scope walk (body, numbering, environment.Value))
+                            let together () =
+                                families.Count "mir-lowered-environment-captures"
+
+                                let walk mapping (body, numbering, environment) =
+                                    HirIdentityRewrite.body mapping body,
+                                    numbered mapping numbering,
+                                    rewriteEnvironment mapping environment
+
+                                HirIdentityCatalog.capture scope walk (body, numbering, environment.Value)
+                                |> Result.map (fun (normalized, references) ->
+                                    StructuralFingerprint.ofValue (
+                                        "buk.mir.lowered.input.v1",
+                                        normalized,
+                                        HirIdentityCatalog.referenceFingerprint references
+                                    ))
+
+                            match sharedEnvironment.Value with
+                            | Ok shared ->
+                                let walk mapping (body, numbering) =
+                                    HirIdentityRewrite.body mapping body, numbered mapping numbering
+
+                                HirIdentityCatalog.captureWithin shared scope walk (body, numbering)
+                                |> Result.bind (function
+                                    | Some(normalized, references) ->
+                                        Ok(
+                                            StructuralFingerprint.ofValue (
+                                                "buk.mir.lowered.input.joint.v1",
+                                                normalized,
+                                                references
+                                            )
+                                        )
+                                    | None -> together ())
+                            // The environment names no local, cleanup or range, so its own
+                            // refusal is the refusal of every joint capture.
+                            | Error refusal -> Error refusal)
 
                     match preparation with
                     | Error _ ->
                         families.Count "mir-lowered-refused"
                         fresh ()
-                    | Ok(normalizedInput, inputReferences) ->
-                        let input =
-                            StructuralFingerprint.ofValue (
-                                "buk.mir.lowered.input.v1",
-                                normalizedInput,
-                                HirIdentityCatalog.referenceFingerprint inputReferences
-                            )
-
+                    | Ok input ->
                         let cleanups = ResizeArray<CleanupId * IdentityCleanupDeclaration>()
 
                         let declarations =

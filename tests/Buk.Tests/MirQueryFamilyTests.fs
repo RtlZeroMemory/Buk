@@ -424,6 +424,57 @@ module internal SpeculationFixture =
 
 [<Trait("Slice", "mir")>]
 type MirLoweredIdentityProductTests() =
+    // INT-2 (S5-R115): the retained lowering environment is body-independent, so a lowering
+    // walks and fingerprints it once, never once per body (the host 50k route spent 111 s
+    // re-capturing it for each of 5,012 bodies). A private one-body edit relowers that body
+    // only and charges what a clean compile charges; an environment change still relowers all.
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``retained MirLowered captures the lowering environment once per lowering not per body``() =
+        let functions =
+            [ for index in 1..8 -> $"func F{index}(value: i32): i32 {{ let kept = value + {index}; return kept; }}" ]
+            |> String.concat " "
+
+        let original =
+            "module Main; struct Unused { V: i32; } "
+            + functions
+            + " export func Main(): i32 { return F1(41); }"
+
+        let edited = original.Replace("value + 3;", "value + 3; let extra = 0; _ = extra;")
+
+        let environment =
+            edited.Replace("struct Unused { V: i32; }", "struct Unused { V: i32; W: i64; }")
+
+        let retained = QueryExecutor(retained = true)
+
+        let cold, _, coldCount =
+            MirFamilyRun.ready retained Production MirPhaseChain.ready original
+
+        let reused, reusedWork, reusedCount =
+            MirFamilyRun.ready retained Production MirPhaseChain.ready edited
+
+        let clean = QueryExecutor(retained = true)
+
+        let fresh, freshWork, freshCount =
+            MirFamilyRun.ready clean Production MirPhaseChain.ready edited
+
+        Assert.True(Result.isOk cold && Result.isOk reused && Result.isOk fresh)
+        Assert.True(coldCount "functions-lowered" >= 9L)
+        Assert.Equal(0L, coldCount "mir-lowered-refused")
+        Assert.Equal(1L, coldCount "mir-lowered-environment-captures")
+        Assert.Equal(1L, reusedCount "functions-lowered")
+        Assert.Equal(1L, reusedCount "mir-lowered-environment-captures")
+        Assert.Equal(1L, freshCount "mir-lowered-environment-captures")
+        Assert.Equal<Map<string, int64>>(freshWork, reusedWork)
+
+        let changed, _, changedCount =
+            MirFamilyRun.ready retained Production MirPhaseChain.ready environment
+
+        Assert.True(Result.isOk changed)
+        Assert.Equal(freshCount "functions-lowered", changedCount "functions-lowered")
+        Assert.Equal(1L, changedCount "mir-lowered-environment-captures")
+        retained.Release()
+        clean.Release()
+
     [<Fact; Trait("Category", "MirFamily")>]
     member _.``actual MirLowered prepared application members recommit with current source owners``() =
         let source =
