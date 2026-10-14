@@ -764,3 +764,13 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
   `write-tree`), with the runner's `git status --porcelain` in `Get-ExecutionIdentity` for every
   snapshot/run test as a further index-lock taker. Rerun alone: 1/1. Test parallelism is unchanged;
   the fix belongs to the runner's identity capture (open item).
+- BP-R9 fix (supersedes the open item above): `tools/borrow-matrix.ps1` `Get-SourceTree` runs
+  `git write-tree` in a child whose `GIT_INDEX_FILE` is a private copy of the index (removed after),
+  never touching the shared index or the process environment, and fails loudly; `Get-ExecutionIdentity`
+  uses `git --no-optional-locks status`. Before the fix the census silently recorded an empty tree when
+  the lock was taken. Regression `BorrowBaselineLedgerTests.concurrent identity captures never contend
+  for the shared index` holds the shared `index.lock` while 3 rounds of 6 concurrent captures run and
+  requires 18 identical trees and an untouched index: before the fix 0/1 (empty tree, TRX
+  `.buk/test-results/ebda480e…`), after 4/4 with the metadata, all-twenty-five and runner self-test tests
+  (TRX `.buk/test-results/977cd763…`). A shell loop of 120 parallel `git write-tree` on the shared
+  index reproduced the race once; the private-copy form passed 180/180. Test parallelism unchanged.

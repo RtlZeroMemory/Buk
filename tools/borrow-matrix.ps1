@@ -283,6 +283,31 @@ function New-MatrixCase([string] $Kind, [string] $Full) {
     return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header; inputSha256 = $inputHash; sourceSha256 = (Get-FileHash -LiteralPath $headerFile -Algorithm SHA256).Hash.ToLowerInvariant() }
 }
 
+# The index's tree without touching the shared index: parallel identity captures (and any other
+# git user of the worktree) never contend for its lock. write-tree runs on a private copy of the
+# index (the index is replaced by rename, so a copy is one consistent snapshot) that is removed.
+function Get-SourceTree {
+    $index = "$(& git -C $RepositoryRoot rev-parse --path-format=absolute --git-path index)".Trim()
+    $private = Join-Path ([IO.Path]::GetTempPath()) ('buk-index-' + [guid]::NewGuid().ToString('N'))
+    try {
+        Copy-Item -LiteralPath $index -Destination $private
+        # The private index reaches only this child; the process environment is never changed.
+        $start = [Diagnostics.ProcessStartInfo]::new('git')
+        foreach ($argument in @('-C', $RepositoryRoot, 'write-tree')) { $start.ArgumentList.Add($argument) }
+        $start.Environment['GIT_INDEX_FILE'] = $private
+        $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true; $start.UseShellExecute = $false
+        $child = [Diagnostics.Process]::Start($start)
+        $errors = $child.StandardError.ReadToEndAsync()
+        $tree = $child.StandardOutput.ReadToEnd().Trim()
+        $child.WaitForExit()
+        if ($child.ExitCode -ne 0 -or $tree -notmatch '^[0-9a-f]{40}$') { throw "git write-tree on a private index copy failed ($($child.ExitCode)): $($errors.Result.Trim())" }
+        return $tree
+    }
+    finally {
+        if (Test-Path -LiteralPath $private) { Remove-Item -LiteralPath $private -Force }
+    }
+}
+
 # Compiler-free projection for the checked baseline. Discovery, header grammar,
 # package input and library identity stay with the runner's existing owners.
 function Invoke-CensusAction {
@@ -299,7 +324,7 @@ function Invoke-CensusAction {
     if ($CaptureExecutionIdentity) {
         $projection.executionIdentity = Get-ExecutionIdentity (Resolve-Engine)
         $projection.sourceCommit = "$(& git -C $RepositoryRoot rev-parse HEAD)".Trim()
-        $projection.sourceTree = "$(& git -C $RepositoryRoot write-tree)".Trim()
+        $projection.sourceTree = Get-SourceTree
         $projection.verificationSetting = $env:BUK_VERIFY
     }
     $json = $projection | ConvertTo-Json -Depth 12
@@ -764,7 +789,7 @@ function Get-CompilerIdentity([string] $Engine, [string] $Directory) {
     }
     $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($lines -join "`n") + "`n"))).ToLowerInvariant()
     $commit = (& git -C $RepositoryRoot rev-parse HEAD 2>$null)
-    $dirty = [bool] (& git -C $RepositoryRoot status --porcelain --untracked-files=no -- src 2>$null)
+    $dirty = [bool] (& git -C $RepositoryRoot --no-optional-locks status --porcelain --untracked-files=no -- src 2>$null)
     return [ordered]@{ engine = $Engine; compiler = $Directory; compilerSha256 = $digest; assemblies = @($lines); commit = "$commit".Trim(); sourceChanges = $dirty }
 }
 

@@ -1986,6 +1986,74 @@ type BorrowBaselineLedgerTests() =
         Assert.Contains("census paths must be a JSON array of nonempty strings", log)
         Assert.False(File.Exists output)
 
+    // BP-R9: identity capture never takes the shared worktree index lock, so concurrent captures
+    // (parallel tests, pre-check and S3) cannot fail on index.lock or disagree on the tree.
+    [<Fact>]
+    member _.``concurrent identity captures never contend for the shared index``() =
+        let directory = Helpers.testArtifactRoot "borrow-baseline-concurrent-identity"
+        Directory.CreateDirectory directory |> ignore
+
+        let indexPath =
+            let start =
+                Diagnostics.ProcessStartInfo(
+                    "git",
+                    "-C \""
+                    + BorrowMatrixTools.root
+                    + "\" rev-parse --path-format=absolute --git-path index",
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false
+                )
+
+            use git = Diagnostics.Process.Start start
+            let path = git.StandardOutput.ReadToEnd().Trim()
+            git.WaitForExit()
+            path
+
+        Assert.True(File.Exists indexPath, indexPath)
+        let before = File.GetLastWriteTimeUtc indexPath
+
+        // Hold the shared index lock for the whole run, as a concurrent git user would: a capture
+        // that wrote through the shared index fails deterministically ("index.lock: File exists").
+        let trees =
+            use _held =
+                new FileStream(
+                    indexPath + ".lock",
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    1,
+                    FileOptions.DeleteOnClose
+                )
+
+            [ for round in 1..3 do
+                  yield!
+                      [ for worker in 1..6 ->
+                            async {
+                                let output = Path.Combine(directory, $"projection-{round}-{worker}.json")
+
+                                let exit, log =
+                                    BorrowMatrixTools.pwsh
+                                        (TimeSpan.FromSeconds 120.)
+                                        [ BorrowMatrixTools.script "borrow-matrix.ps1"
+                                          "census"
+                                          "-Path"
+                                          "tools/borrow-matrix.ps1"
+                                          "-CaptureExecutionIdentity"
+                                          "-Output"
+                                          output ]
+
+                                Assert.True((exit = 0), log)
+
+                                return BorrowBaselineLedger.field "sourceTree" (JsonNode.Parse(File.ReadAllText output))
+                            } ]
+                      |> Async.Parallel
+                      |> Async.RunSynchronously ]
+
+        Assert.Equal(18, trees.Length)
+        Assert.Matches("^[0-9a-f]{40}$", trees.Head)
+        Assert.Single(List.distinct trees) |> ignore
+        Assert.Equal(before, File.GetLastWriteTimeUtc indexPath)
+
     [<Fact>]
     member _.``metadata captures source tree and exact current engine bytes``() =
         let directory = Helpers.testArtifactRoot "borrow-baseline-image-metadata"
