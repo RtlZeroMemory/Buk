@@ -1692,24 +1692,58 @@ type BorrowMatrixArtifactEngineTests() =
         if OperatingSystem.IsWindows() then
             let root = LinkReceiptFixture.createPayload ()
             LinkReceiptFixture.addSdkOccurrences root
-            LinkReceiptFixture.write root "app/src/main.buk" "// expect-verdict: accept\n// expect-exit: 42\nmodule Main; export func Main(): i32 { return 42; }"
+
+            LinkReceiptFixture.write
+                root
+                "app/src/main.buk"
+                "// expect-verdict: accept\n// expect-exit: 42\nmodule Main; export func Main(): i32 { return 42; }"
+
             for engine in [ "in-process"; "command-line" ] do
                 let output = Path.Combine(root, engine)
-                let code, text = BorrowMatrixTools.pwsh (TimeSpan.FromMinutes 5.0)
-                                    [ BorrowMatrixTools.script "borrow-matrix.ps1"; "snapshot"; "-Engine"; engine
-                                      "-Jobs"; "1"; "-Path"; Path.Combine(root, "app"); "-Output"; output ]
+
+                let code, text =
+                    BorrowMatrixTools.pwsh
+                        (TimeSpan.FromMinutes 5.0)
+                        [ BorrowMatrixTools.script "borrow-matrix.ps1"
+                          "snapshot"
+                          "-Engine"
+                          engine
+                          "-Jobs"
+                          "1"
+                          "-Path"
+                          Path.Combine(root, "app")
+                          "-Output"
+                          output ]
+
                 File.WriteAllText(Path.Combine(root, engine + "-snapshot.log"), text)
                 Assert.True(code = 0, text)
-                let planPath = Path.Combine(output, if engine = "command-line" then "chunk-0.json" else "plan.json")
+
+                let planPath =
+                    Path.Combine(
+                        output,
+                        if engine = "command-line" then
+                            "chunk-0.json"
+                        else
+                            "plan.json"
+                    )
+
                 use plan = JsonDocument.Parse(File.ReadAllText planPath)
                 let cases = plan.RootElement.GetProperty("cases").EnumerateArray() |> Seq.toList
                 let case = Assert.Single cases
                 let directory = case.GetProperty("directory").GetString()
-                use outcome = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "outcome.json")))
+
+                use outcome =
+                    JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "outcome.json")))
+
                 Assert.Equal("accepted", outcome.RootElement.GetProperty("kind").GetString())
                 Assert.Equal(42, outcome.RootElement.GetProperty("runExit").GetInt32())
+
                 for boundary in [ "before"; "after" ] do
-                    use witness = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "runtime-instrumentation-" + boundary + ".json")))
+                    use witness =
+                        JsonDocument.Parse(
+                            File.ReadAllText(Path.Combine(directory, "runtime-instrumentation-" + boundary + ".json"))
+                        )
+
                     let row = witness.RootElement.GetProperty("nativeLink")
                     Assert.Equal(3, row.GetProperty("SdkLibraries").GetArrayLength())
                     Assert.Equal(1, row.GetProperty("RuntimePayloads").GetArrayLength())
@@ -1717,10 +1751,19 @@ type BorrowMatrixArtifactEngineTests() =
                     let sourcePath = payload.GetProperty("SourcePath").GetString()
                     let deployedPath = payload.GetProperty("DeployedPath").GetString()
                     Assert.Equal<string>(File.ReadAllText sourcePath, File.ReadAllText deployedPath)
-                    let files = witness.RootElement.GetProperty(if engine = "command-line" then "files" else "nativeFiles")
-                    let paths = files.EnumerateArray() |> Seq.map (fun item -> item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString()) |> Seq.toList
+
+                    let files =
+                        witness.RootElement.GetProperty(if engine = "command-line" then "files" else "nativeFiles")
+
+                    let paths =
+                        files.EnumerateArray()
+                        |> Seq.map (fun item ->
+                            item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString())
+                        |> Seq.toList
+
                     Assert.Contains(deployedPath, paths)
                     Assert.Contains(sourcePath, paths)
+
                     for sdk in row.GetProperty("SdkLibraries").EnumerateArray() do
                         let selected = sdk.GetProperty("Path").GetString()
                         Assert.True((paths |> List.filter ((=) selected) |> List.length) >= 3)
@@ -1730,33 +1773,77 @@ type BorrowMatrixArtifactEngineTests() =
         if OperatingSystem.IsWindows() then
             let root = LinkReceiptFixture.createPayload ()
             LinkReceiptFixture.addSdkOccurrences root
-            LinkReceiptFixture.write root "lib/buk.toml" "[package]\nname = \"receipt-lib\"\nkind = \"library\"\nroot = \"src\"\n"
+
+            LinkReceiptFixture.write
+                root
+                "lib/buk.toml"
+                "[package]\nname = \"receipt-lib\"\nkind = \"library\"\nroot = \"src\"\n"
+
             LinkReceiptFixture.write root "lib/src/lib.buk" "module Receipt.Lib; export func Read(): i32 { return 42; }"
             File.AppendAllText(LinkReceiptFixture.manifest root, "\n[dependencies]\nlib = { path = \"../lib\" }\n")
-            LinkReceiptFixture.write root "consumer/main.buk" "module Main; import Receipt.Lib.{Read}; export func Main(): i32 { return Read(); }"
+
+            LinkReceiptFixture.write
+                root
+                "consumer/main.buk"
+                "module Main; import Receipt.Lib.{Read}; export func Main(): i32 { return Read(); }"
+
             let output = Path.Combine(root, "out")
-            let code, stdout, stderr = BorrowMatrixArtifact.build root (LinkReceiptFixture.manifest root) output
+
+            let code, stdout, stderr =
+                BorrowMatrixArtifact.build root (LinkReceiptFixture.manifest root) output
+
             File.WriteAllText(Path.Combine(root, "sourcefree-build.stdout.log"), stdout)
             File.WriteAllText(Path.Combine(root, "sourcefree-build.stderr.log"), stderr)
             Assert.True(code = 0, stderr)
-            for name in [ "lib"; "app" ] do Assert.False(Directory.Exists(Path.Combine(root, name)))
+
+            for name in [ "lib"; "app" ] do
+                Assert.False(Directory.Exists(Path.Combine(root, name)))
+
             let evidence = Path.Combine(root, "consumer-native-link.json")
             let row = NativeSupport.linkedObservation evidence
-            let published = Path.Combine(root, "consumer", "published") + string Path.DirectorySeparatorChar
-            let producer = NativeSupport.linkedObservation (Path.Combine(root, "producer-native-link.json"))
+
+            let published =
+                Path.Combine(root, "consumer", "published") + string Path.DirectorySeparatorChar
+
+            let producer =
+                NativeSupport.linkedObservation (Path.Combine(root, "producer-native-link.json"))
+
             let payload = row.RuntimePayloads.Head
             Assert.Equal<string>(producer.RuntimePayloads.Head.RecordedSha256, payload.RecordedSha256)
-            Assert.Equal<string list>(producer.SdkLibraries |> List.map _.InputId, row.SdkLibraries |> List.map _.InputId)
-            Assert.Equal<string option list>(producer.SdkLibraries |> List.map _.RecordedSha256, row.SdkLibraries |> List.map _.RecordedSha256)
+
+            Assert.Equal<string list>(
+                producer.SdkLibraries |> List.map _.InputId,
+                row.SdkLibraries |> List.map _.InputId
+            )
+
+            Assert.Equal<string option list>(
+                producer.SdkLibraries |> List.map _.RecordedSha256,
+                row.SdkLibraries |> List.map _.RecordedSha256
+            )
+
             Assert.StartsWith(published, payload.SourcePath)
+
             for input in row.NativeInputs do
                 match input.Path with
                 | Some path when input.Kind <> "system" -> Assert.StartsWith(published, path)
                 | _ -> ()
+
             Assert.Equal(3, row.SdkLibraries.Length)
-            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence row.OutputPath output
-            let result = ChildProcess.run (NativeSupport.oracleRequest ()) (ProcessStartInfo(row.OutputPath))
-            File.WriteAllText(Path.Combine(root, "sourcefree-run.json"), JsonSerializer.Serialize {| exitCode = result.ExitCode; stdout = result.StandardOutput; stderr = result.StandardError |})
+
+            let finish =
+                NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence row.OutputPath output
+
+            let result =
+                ChildProcess.run (NativeSupport.oracleRequest ()) (ProcessStartInfo(row.OutputPath))
+
+            File.WriteAllText(
+                Path.Combine(root, "sourcefree-run.json"),
+                JsonSerializer.Serialize
+                    {| exitCode = result.ExitCode
+                       stdout = result.StandardOutput
+                       stderr = result.StandardError |}
+            )
+
             finish ()
             Assert.Equal(42, result.ExitCode)
 

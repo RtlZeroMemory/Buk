@@ -326,10 +326,13 @@ type RuntimeOracleTests() =
             Assert.Equal(artifact.CodegenIdentity, root.GetProperty("CodegenIdentity").GetString())
             Assert.Equal(AbsolutePath.normalize artifact.ExecutablePath, root.GetProperty("OutputPath").GetString())
             Assert.Equal(17, root.EnumerateObject() |> Seq.length)
+
             for library in root.GetProperty("SystemLibraries").EnumerateArray() do
                 Assert.Equal(3, library.EnumerateObject() |> Seq.length)
+
             for library in root.GetProperty("SdkLibraries").EnumerateArray() do
                 Assert.Equal(6, library.EnumerateObject() |> Seq.length)
+
             for payload in root.GetProperty("RuntimePayloads").EnumerateArray() do
                 Assert.Equal(8, payload.EnumerateObject() |> Seq.length)
 

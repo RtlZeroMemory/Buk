@@ -172,10 +172,13 @@ module internal NativeSupport =
 
         let nativeInputs () =
             [ for input in observation.NativeInputs do
-                  for path in input.Path |> Option.toList do yield path, hashFile path
-              for library in observation.SystemLibraries do yield library.Path, hashFile library.Path
+                  for path in input.Path |> Option.toList do
+                      yield path, hashFile path
+              for library in observation.SystemLibraries do
+                  yield library.Path, hashFile library.Path
               for library in observation.SdkLibraries do
-                  for path in library.Path |> Option.toList do yield path, hashFile path
+                  for path in library.Path |> Option.toList do
+                      yield path, hashFile path
               for payload in observation.RuntimePayloads do
                   yield payload.SourcePath, hashFile payload.SourcePath
                   yield payload.DeployedPath, hashFile payload.DeployedPath ]
@@ -214,17 +217,21 @@ module internal NativeSupport =
         for library in observation.SystemLibraries do
             Assert.Equal<string>(library.RecordedSha256, library.CurrentSha256)
             Assert.Equal<string>(library.CurrentSha256, hashFile library.Path)
+
         for occurrence, library in observation.SdkLibraries |> List.indexed do
             Assert.Equal(occurrence, library.Occurrence)
+
             match library.Path with
             | Some path ->
                 Assert.Equal(library.RecordedSha256, library.CurrentSha256)
                 Assert.Equal(Some(hashFile path), library.CurrentSha256)
             | None -> ()
+
         for payload in observation.RuntimePayloads do
             Assert.Equal<string>(payload.RecordedSha256, payload.SourceSha256)
             Assert.Equal<string>(payload.RecordedSha256, hashFile payload.SourcePath)
             Assert.Equal<string>(payload.RecordedSha256, hashFile payload.DeployedPath)
+
             if observation.State = "receipt-reused" then
                 Assert.Equal(Some payload.RecordedSha256, payload.DeployedSha256)
 
