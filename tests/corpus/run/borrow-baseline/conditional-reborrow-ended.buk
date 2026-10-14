@@ -1,18 +1,21 @@
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// C28 safe child ends before the parent write. Exercise both branch conditions.
+// C28 safe child ends before the parent write. Exercise both branch conditions; the child's
+// write is observed on the makeChild path (9 = 2 + 7) and absent on the other (7).
 module Main;
 func Exercise(makeChild: bool): i32
 {
     var slot: [i32; 1] = [1];
     var parent = slot.AsMutableSpan();
+    var observed: i32 = 0;
     if makeChild
     {
         let child = match parent.GetMutChecked(0) { .Some(element) => element, .None => trap, };
         child.Set(2);
+        observed = child.Get();
     }
     parent[0] = 7;
-    return slot[0];
+    return slot[0] + observed;
 }
-export func Main(): i32 { return Exercise(true) + Exercise(false) + 28; }
+export func Main(): i32 { return Exercise(true) + Exercise(false) + 26; }

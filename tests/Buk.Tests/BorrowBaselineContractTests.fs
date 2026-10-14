@@ -1,5 +1,5 @@
 // What this file is:
-// The provisional BORROW-BASELINE-001 diagnostic before-image and C28 probe tests.
+// The BORROW-BASELINE-001 diagnostic before-image and C28 probe tests.
 // What it does:
 // Captures the existing CLI and service routes, checks exact files, and tests regeneration/drift.
 // Why and how:
@@ -208,6 +208,22 @@ type BorrowBaselineContractTests() =
 
         first
 
+    // The checked route: a fresh capture compared byte for byte with the before-images in
+    // `expectedDirectory` (the tracked diagnostics directory, or a drift test's mutated copy).
+    let checkedRoute expectedDirectory id family relative sourceHash =
+        let root = Helpers.testArtifactRoot ("borrow-baseline-compare-" + id)
+
+        let actual =
+            staged root "source" relative sourceHash |> fun staged -> capture staged family
+
+        for name, text in actual do
+            File.WriteAllText(Path.Combine(root, name), text)
+
+            let expected =
+                File.ReadAllText(Path.Combine(expectedDirectory, id + "." + name)) |> lf
+
+            compare (id + "/" + name) expected text
+
     static member Cases = fixtures () :> obj array seq
 
     [<Theory; MemberData(nameof BorrowBaselineContractTests.Cases); Trait("Category", "BorrowBaselineCapture")>]
@@ -220,18 +236,7 @@ type BorrowBaselineContractTests() =
     member _.``checked before-images preserve each complete diagnostic route``
         (id: string, family: string, relative: string, sourceHash: string)
         =
-        let root = Helpers.testArtifactRoot ("borrow-baseline-compare-" + id)
-
-        let actual =
-            staged root "source" relative sourceHash |> fun staged -> capture staged family
-
-        for name, text in actual do
-            File.WriteAllText(Path.Combine(root, name), text)
-
-            let expected =
-                File.ReadAllText(Path.Combine(assessment, "diagnostics", id + "." + name)) |> lf
-
-            compare (id + "/" + name) expected text
+        checkedRoute (Path.Combine(assessment, "diagnostics")) id family relative sourceHash
 
     [<Fact>]
     member _.``diagnostic input identities include every package member``() =
@@ -256,16 +261,35 @@ type BorrowBaselineContractTests() =
       InlineData("order");
       InlineData("label")>]
     member _.``checked comparison rejects deliberate diagnostic drift``(field: string) =
-        let file =
-            if field = "label" then
-                "sem202.cli.json"
-            else
-                "sem354.service.json"
+        // One field of one before-image is mutated in a private copy of the goldens and the
+        // checked route runs against that copy: it must fail on exactly that file.
+        let id = if field = "label" then "sem202" else "sem354"
+        let name = if field = "label" then "cli.json" else "service.json"
 
-        let path = Path.Combine(assessment, "diagnostics", file)
+        let fixture = fixtures () |> Array.find (fun row -> unbox<string> row[0] = id)
+
+        let family, relative, sourceHash =
+            unbox<string> fixture[1], unbox<string> fixture[2], unbox<string> fixture[3]
+
+        let goldens = Path.Combine(assessment, "diagnostics")
+        let mutated = Helpers.testArtifactRoot ("borrow-baseline-drift-" + field)
+        Directory.CreateDirectory mutated |> ignore
+
+        for route in [ "human.txt"; "cli.json"; "service.json" ] do
+            File.Copy(Path.Combine(goldens, id + "." + route), Path.Combine(mutated, id + "." + route))
+
+        let path = Path.Combine(mutated, id + "." + name)
         let original = File.ReadAllText path |> lf
+
+        // The golden's own serialization round-trips exactly, so the mutation is the only change.
+        let serialize (options: JsonSerializerOptions) (node: JsonNode) = node.ToJsonString options + "\n"
+
+        let options =
+            [ JsonSerializerOptions(WriteIndented = true, NewLine = "\n")
+              JsonSerializerOptions(Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping) ]
+            |> List.find (fun options -> serialize options (JsonNode.Parse original) = original)
+
         let changed = JsonNode.Parse original
-        let unmodified = changed.ToJsonString(JsonSerializerOptions(WriteIndented = true))
         let diagnostics = changed["diagnostics"].AsArray()
         let first = diagnostics[0]
 
@@ -288,9 +312,14 @@ type BorrowBaselineContractTests() =
             diagnostics.Add value
         | _ -> invalidOp "unlisted drift field"
 
-        Assert.ThrowsAny<Exception>(fun () ->
-            compare field unmodified (changed.ToJsonString(JsonSerializerOptions(WriteIndented = true))))
-        |> ignore
+        let text = serialize options changed
+        Assert.NotEqual<string>(original, text)
+        File.WriteAllText(path, text)
+
+        let failure =
+            Assert.ThrowsAny<Exception>(fun () -> checkedRoute mutated id family relative sourceHash)
+
+        Assert.Contains(id + "/" + name + ": before-image drift", failure.Message)
 
     [<Theory;
       InlineData("run/borrow-baseline/get-or-insert-found.buk");
@@ -301,7 +330,9 @@ type BorrowBaselineContractTests() =
       InlineData("fail/borrow-baseline/conditional-reborrow-live.buk");
       InlineData("fail/borrow-baseline/conditional-reborrow-loop-carried.buk");
       InlineData("run/borrow-baseline/conditional-reborrow-loop-ended.buk");
-      InlineData("run/borrow-baseline/conditional-reborrow-disjoint.buk")>]
+      InlineData("run/borrow-baseline/conditional-reborrow-disjoint.buk");
+      InlineData("fail/borrow-baseline/conditional-reborrow-backedge-live.buk");
+      InlineData("run/borrow-baseline/conditional-reborrow-backedge-ended.buk")>]
     member _.``C28 source probes retain today's corpus verdict``(path: string) =
         CorpusCase.run path
 

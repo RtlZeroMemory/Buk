@@ -273,8 +273,10 @@ therefore project one relation identity. A slot path without a reading is
 rejected at the declaration (SEM355); conformance members must refine the slot.
 Projected callable types keep their stated facts only: their reading happens at
 use, in the consumer, by the same owner, so a source-free consumer reads them
-exactly as a source consumer does. Callable-type keys stay spelling-based until
-CALLABLE-IDENTITY-EL1-001.
+exactly as a source consumer does. Callable-type keys carry the completed EL1
+reading ([CALLABLE-IDENTITY-EL1-001](../roadmap/slices/CALLABLE-IDENTITY-EL1-001.md),
+[borrowing](../language/borrowing.md)): an implied reading and its equivalent
+annotation project one key; a missing reading keeps spelling-based identity.
 
 Relation rows encode finite source lists in canonical order (`exclusive|o|r,p0`);
 a one-element list keeps the single-source row, so existing identities are

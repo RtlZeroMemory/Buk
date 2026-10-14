@@ -9,7 +9,8 @@
   ],
   "normalization": [
     "CRLF to LF",
-    "CLI JSON path fields beneath the staged package root to ordinal forward-slash package-relative paths"
+    "CLI JSON path fields beneath the staged package root to ordinal forward-slash package-relative paths",
+    "Human route: no path-separator normalization; its goldens carry the Windows separator (src\\main.buk), so the checked human comparison is Windows-only (captured and executed on win-x64)"
   ],
   "cases": [
     {

@@ -1,11 +1,16 @@
-# Borrow baseline contract evidence — provisional
+# Borrow baseline contract evidence
 
 This is the assessment for [BORROW-BASELINE-CONTRACTS-001](../../slices/BORROW-BASELINE-CONTRACTS-001.md),
 member of parent [BORROW-BASELINE-001](../../slices/BORROW-BASELINE-001.md).
 Fetched base commit is `f542889c50698bcf42873b74bb2dd5ba39918eeb`, actual tree
-`c01502c169d941a9742deec307f39015dfa36c8f`. Source changes and observations are
-provisional. PERF-PARALLEL-001 landing and refresh remain prerequisites for any
-final baseline, measurements, ready PR, review clearance or S3.
+`c01502c169d941a9742deec307f39015dfa36c8f`. The member's observations were taken
+before PERF-PARALLEL-001 landed; the Sprint 1 integration re-executed them on the
+merged tree (`roadmap/assessments/borrow-baseline-integration-001/`), which owns
+the final evidence. The human-route goldens are Windows-only (they carry the
+`src\main.buk` separator; see `normalization` in the fixtures). The test name
+"truth repair native shapes execute on this provisional source" keeps its
+original wording because historical TRX bindings (`claims.json`,
+`consumer-records.json` and the census member evidence) name it as executed.
 
 The registered [contract tests](../../../tests/Buk.Tests/BorrowBaselineContractTests.fs)
 reuse Corpus staging/grants, actual CLI diagnostics and the existing service DTO

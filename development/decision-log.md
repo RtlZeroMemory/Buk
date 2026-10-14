@@ -185,6 +185,7 @@ original assertion and failed TRXs94ca3449/01fcfcfe/9bca1e05. The corrected
 delay-unresolved-module row checks exact refusal, callback0, sticky current after
 restoration and fresh ordered bytes. Original14/all69 assertions stay controlling;
 the genuine non-success delay-loader status branch remains open and unexecuted.
+
 ## 2026-10-13: Sprint 1 ownership proposals (BORROW-BASELINE-001)
 
 These are exactly the three proposals required by
