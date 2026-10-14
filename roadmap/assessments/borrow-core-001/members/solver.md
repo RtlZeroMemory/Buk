@@ -4,6 +4,7 @@ Member of [BORROW-CORE-001](../../../slices/BORROW-CORE-001.md) (tasks T2.1–T2
 M1 and M2). Branch `slice/borrow-core-solver-001`, base `ef13ad251`; the Sprint 1 integration tip
 (or landed main) is merged at `GO`. Design: [solver-design.md](solver-design.md).
 Every row is `open` until it has executed evidence (TRX path and counted classes).
+Rulings: BP-R17 (1–5) accepted phase A; metering unit and mirWork value are ruled after measurement.
 
 ## Re-anchoring on `ef13ad251` (census refresh, plan §8)
 
@@ -33,7 +34,7 @@ Every row is `open` until it has executed evidence (TRX path and counted classes
 | T2.2c | T1.8 outcome (c) unresolved: conjunct is defence in depth | corpus, matrix sample and dogfood verdict parity with no flip, or each flip adjudicated | corpus + matrix sample + native execution parity | open |
 | T2.3a | Convention: one point = one instruction, uses before kills | stated in `compiler/borrow-solver.md`; use-at-kill pin passes | C06 pin | open |
 | T2.3b | Convention: reservation used at its kill point is rejected (asymmetry) | stated; reservation-use-at-kill pin passes | C07 pin | open |
-| T2.4a | Reverse point map built once; absent point never throws | absent-point raw test returns a located/unlocated rejection, no exception | raw test through `solveBoundaryLoans` | open |
+| T2.4a | Reverse point map built once; absent point never throws (BP-R17.5) | absent-point test: rejection located at the enclosing function's span, no exception; `None` only on the raw API | raw test through `solveBoundaryLoans` | open |
 | T2.4b | Total tiebreak on equal sort keys | equal-key fixture byte-identical over repeated runs and BUK_JOBS 1/2/8 | fixture + job-count parity | open |
 | T2.5a | Delete `Backings`, `PlaceBackings`, `Invalidations`, `RegionChildren`, `Marks`, `BackingsAfterMarks`, `Rewinds`, `DisjointPlaces` and their sections | fields, sections and error cases gone | build + zero-reference search | open |
 | T2.5b | Delete test-only producers and the `OriginId` wrapper | zero references in `src`/`tests` | zero-reference search recorded | open |

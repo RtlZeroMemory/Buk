@@ -19,8 +19,8 @@ witnesses); `BorrowSolve.solveBoundaryLoans`/`inPointOrder` (tails), `BorrowSolv
 - T2.3: two conventions written in `compiler/borrow-solver.md` "Baseline fixed-point semantics";
   the C06/C07 INT probes become the pins.
 - T2.4: one reverse map (`inPointOrder` already builds it lazily) shared by `location`; an error at a
-  point without a location stays a rejection (problem string; rule with `Location = None`) and builds
-  no located record. Sort key becomes (point key, `RelationError.key`, witness loan, witness use).
+  point without its own location is located at the enclosing function's span (BP-R17.5; `None` only
+  on the raw API). Sort key becomes (point key, `RelationError.key`, witness loan, witness use).
 - T2.5: delete the eight inputs, their sections, the error cases only they produce
   (`DuplicateBacking`, `InvalidMark`, `DuplicateMark`, `CyclicRegion`, `MultipleRegionParents`,
   `InvalidGeneration`, `ContradictoryDisjoint`, `InvalidatedLiveBacking`), the types `Backing`,
