@@ -600,3 +600,12 @@ any of them. Each one is repaired in its own commit:
 
 Proof: all six rows plus their classes and the native consumers of the moved helper pass
 906/906 (TRX `53a9b561`). `check` passes.
+
+## PARTS-INT5 merge (S5-R128, S5-R131, INT-C2)
+
+`e64546217` merged `--no-ff` at `69a9b3334` with no conflicts. It carries the INT-5 fix for
+the gate costs of the reuse path, the R117 finding. It also carries the S5-R131 F1 fix, which
+re-reads the native image tuple on a cached hit. REV-LLVM's recheck4 cleared it.
+
+Build: 0 warnings. NativeImage, ToolchainFileLease, CompilerBuildIdentity,
+LibraryArtifactStore/Cache, NativePartition and `Slice=architecture`: 384/384, TRX `a57aa6ea`.
