@@ -1353,6 +1353,83 @@ type LibraryArtifactCacheTests() =
         Assert.Equal(1L, span "compile-consumer" again)
         Assert.Equal(42, again.ExitCode)
 
+    // CLEANUP-BUDGET-PARTITION1: stored leaves re-enter the global cleanup bound. Two leaves each
+    // within their own bound but together past 16,384 make the root store-rejected, and the
+    // recompile that loads the same leaves through the partition cache refuses with LLVM003.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a root whose stored leaves exceed the cleanup bound is store-rejected and recompiles to LLVM003``() =
+        let functions =
+            [ for index in 0..69 -> $"func F{index:D3}(): i32 {{ return {if index = 69 then 42 else 0}; }}" ]
+            |> String.concat " "
+
+        let calls = [ for index in 0..69 -> $"F{index:D3}()" ] |> String.concat " + "
+
+        let root =
+            rootOnly $"module Main; {functions} export func Main(): i32 {{ return {calls}; }}"
+
+        let environment = environment root
+        let manifest = manifest root
+        let cold = measure environment manifest (Path.Combine(root, "cold"))
+        Assert.Equal(42, cold.ExitCode)
+        let directory = LibraryArtifactStore.entriesDirectory environment.Cache
+
+        let store =
+            LibraryArtifactStore.open'
+                directory
+                (LibraryCacheKey.obtainIn environment.Keys
+                 |> Result.mapError _.Message
+                 |> Helpers.get)
+                LibraryArtifactStore.defaultMaxBytes
+
+        let rootKey =
+            Directory.GetFiles(directory, "executable-*.entry")
+            |> Array.exactlyOne
+            |> Path.GetFileNameWithoutExtension
+            |> _.Substring("executable-".Length)
+            |> ContentHash.tryParse
+            |> Option.get
+
+        let references =
+            match LibraryArtifactStore.lookup store LibraryArtifactStore.Executable rootKey with
+            | LibraryArtifactStore.Hit entry -> entry.Objects
+            | other -> failwithf "expected a complete root receipt: %A" other
+
+        Assert.Equal(3, references.Length)
+        let half = EmissionPlan.CleanupWorkLimit / 2 + 1
+
+        for reference, owner in List.zip (List.take 2 references) [ "inflated-a"; "inflated-b" ] do
+            match LibraryArtifactStore.lookup store LibraryArtifactStore.Partition reference.CodegenIdentity with
+            | LibraryArtifactStore.Hit({ Receipt = LibraryArtifactStore.NativePartition receipt } as leaf) ->
+                let inflated =
+                    { leaf with
+                        Receipt =
+                            LibraryArtifactStore.NativePartition
+                                { receipt with
+                                    CleanupWork =
+                                        [ { Owner = owner
+                                            Operations = List.replicate half { TypeKey = "type:inflated" } } ] } }
+
+                File.Delete(
+                    Path.Combine(directory, "partition-" + ContentHash.value reference.CodegenIdentity + ".entry")
+                )
+
+                LibraryArtifactStore.publish store reference.CodegenIdentity inflated
+                |> Helpers.get
+            | other -> failwithf "expected a stored leaf: %A" other
+
+        let output = Path.Combine(root, "inflated")
+
+        let exitCode, _, error = bukcIn environment [ "build"; manifest; "--out"; output ]
+
+        Assert.NotEqual(0, exitCode)
+        // A failed build reports no telemetry: had the root been admitted from the store (no
+        // re-check of its leaves) or the recompile loaded the leaves without their receipts,
+        // this build would have succeeded.
+        Assert.Contains(EmissionPlan.CleanupWorkFailure, error)
+
+        for executable in [ "cache-app.exe"; "cache-app" ] do
+            Assert.False(File.Exists(Path.Combine(output, executable)))
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
     member _.``bsum reuses its Std graph in a fresh process and behaves like a cold build``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
