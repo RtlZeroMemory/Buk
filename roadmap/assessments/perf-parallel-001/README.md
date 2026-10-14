@@ -17,9 +17,11 @@ Coordination passed from Sol through Muse to Claude (S5-R82, S5-R111).
 > by their owners before the candidate: INT-1 (job-dependent `mir-work` in build-level partition
 > parity; MIR, `9eb9f6cce`), INT-2 (host 50k private-edit MIR regression, 131 s at jobs 1
 > against GT4's 18 s; MIR-INT2, `10615f5a9`), INT-3 (body reuse dependent on job width; the host
-> 50k edit bound 1 body at jobs 1 and 1,035 at jobs 8; FRONT-INT3) and the final-review code
-> findings (FIX-C1, `690b3c665`). The one golden recapture, the post-merge parity proof, the full
-> pre-check, S3 and GT5 follow the last merge. The rows below say `pending GT5` until they are
+> 50k edit bound 1 body at jobs 1 and 1,035 at jobs 8; FRONT-INT3 `12594972d`) and the final-review code
+> findings (FIX-C1, `690b3c665`; PARTS-INT4 `c248795c3`). The full
+> pre-check, S3 and GT5 follow the last merge. All merges are in; the one recapture is
+> [executed](golden-transition/README.md), and the post-merge proof is in the
+> [integration record](integration-record.md). The rows below say `pending GT5` until they are
 > measured. The text "landed through PR #78" elsewhere describes the state after the owner's merge.
 
 - [Integration record](integration-record.md): every merge, conflict decision, the INT-1
@@ -112,7 +114,7 @@ Follow-up slice stubs (one per priced remainder; GT5 misses add rows after the g
 - [PERF-PATH-001](../../slices/PERF-PATH-001.md): O2, PATH.1, PATH.2.
 - [NATIVE-IMAGE-DELAY-STATUS-001](../../slices/NATIVE-IMAGE-DELAY-STATUS-001.md): R81.
 
-## Decided output changes (one recapture, pending)
+## Decided output changes (one recapture, executed at `1c1d79082`)
 
 - **CS-NATIVE2 partition transition (S5-R4).** Object and executable bytes change from the
   historical single object to the ordered partition set. ABI, `.bki`, runtime, cleanup and work
