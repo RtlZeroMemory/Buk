@@ -1,0 +1,2105 @@
+{
+  "status": "control-and-restoration-complete",
+  "accepted": true,
+  "restorationComplete": true,
+  "releasePermitted": true,
+  "startedUtc": "2026-10-13T19:08:46.2412451Z",
+  "completedUtc": "2026-10-13T19:14:58.6336756Z",
+  "projectSha256Before": "0ef34626bf6f1004fec47b55e2ec2af8abe73944330e03f812afeea6cf6d1cf4",
+  "originalFixtureSha256": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+  "generatedMainSha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691",
+  "recipeOwnerSha256": "79834f2153227c3292dccedebe63067ad8e37186f156d904733d417dd9cf1361",
+  "priorNormalRecipeAuditSha256": "1c5d318e2e808e7946dd92a03377d97680d4b070b472f16cad2acf515f5831e7",
+  "observationPolicy": "production",
+  "wrapperPolicy": "Production",
+  "before": {
+    "sourceCommit": "a283c1aeebb469a579d1eb90e35ab583d9e2f9c1",
+    "tree": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+    "worktreeStatus": [],
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+    "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+    "verificationPolicy": "Production",
+    "compilerImage": [
+      {
+        "name": "Buk.Base",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "name": "Buk.SourceSyntax",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "name": "Buk.Project",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "name": "Buk.Semantics",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "name": "Buk.Mir",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "name": "Buk.Codegen",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "name": "Buk.Backend.Llvm",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "name": "bukc-host",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "name": "FSharp.Core",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      }
+    ],
+    "runtimeImages": [
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+        "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+        "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+        "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+        "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+        "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+        "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+        "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+        "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+        "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+        "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+        "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+        "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+        "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+        "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+        "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+        "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+        "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+        "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+        "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+        "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+      }
+    ],
+    "toolchain": [
+      {
+        "path": "C://Program Files//LLVM//bin/clang.exe",
+        "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/lld-link.exe",
+        "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+        "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+      }
+    ],
+    "harness": [
+      {
+        "path": "tools/buk.ps1",
+        "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+      },
+      {
+        "path": "tools/harness-state.ps1",
+        "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+      },
+      {
+        "path": "tests/Buk.Tests/NativeSupport.fs",
+        "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+      }
+    ]
+  },
+  "controlCommit": "32f9f51e090aec560c1cbb24996497803f90f80b",
+  "controlTree": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+  "controlIdentity": {
+    "sourceCommit": "32f9f51e090aec560c1cbb24996497803f90f80b",
+    "tree": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+    "worktreeStatus": [],
+    "compilerSha256": "2cf479b0e46368e30bc1b2d83e7306bf22e11049a5f2954432d7292a54d9575e",
+    "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+    "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+    "verificationPolicy": "Production",
+    "compilerImage": [
+      {
+        "name": "Buk.Base",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "name": "Buk.SourceSyntax",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "name": "Buk.Project",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "name": "Buk.Semantics",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "name": "Buk.Mir",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "e73b7d1354f5ae090d0b3d911e1dbf9a262f08df2a94e42ac3d8661bbb216728"
+      },
+      {
+        "name": "Buk.Codegen",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "name": "Buk.Backend.Llvm",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "name": "bukc-host",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "name": "FSharp.Core",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      }
+    ],
+    "runtimeImages": [
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "e73b7d1354f5ae090d0b3d911e1dbf9a262f08df2a94e42ac3d8661bbb216728"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+        "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+        "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+        "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+        "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+        "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+        "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+        "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+        "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+        "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+        "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+        "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+        "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+        "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+        "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+        "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+        "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+        "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+        "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+        "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+        "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+      }
+    ],
+    "toolchain": [
+      {
+        "path": "C://Program Files//LLVM//bin/clang.exe",
+        "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/lld-link.exe",
+        "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+        "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+      }
+    ],
+    "harness": [
+      {
+        "path": "tools/buk.ps1",
+        "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+      },
+      {
+        "path": "tools/harness-state.ps1",
+        "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+      },
+      {
+        "path": "tests/Buk.Tests/NativeSupport.fs",
+        "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+      }
+    ]
+  },
+  "controlRun": {
+    "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.H08 production sibling rejects and isolated control image exposes stale resize)'",
+    "startedUtc": "2026-10-13T19:10:48.9403572Z",
+    "completedUtc": "2026-10-13T19:11:49.0399005Z",
+    "exitCode": 0,
+    "expectedRows": 1,
+    "selection": [
+      {
+        "method": "H08 production sibling rejects and isolated control image exposes stale resize",
+        "expected": 1,
+        "actual": 1
+      }
+    ],
+    "selectionExact": true,
+    "resultCounts": {
+      "attempted": 1,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    "trx": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-results\\aa4b46352cf24277bd1983c26e786fcf\\k3nig_NULLPTRXDE_2026-10-13_23_11_39_net10.0.trx",
+    "identityStable": true,
+    "identityBefore": {
+      "sourceCommit": "32f9f51e090aec560c1cbb24996497803f90f80b",
+      "tree": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+      "worktreeStatus": [],
+      "compilerSha256": "2cf479b0e46368e30bc1b2d83e7306bf22e11049a5f2954432d7292a54d9575e",
+      "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+      "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+      "verificationPolicy": "Production",
+      "compilerImage": [
+        {
+          "name": "Buk.Base",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+          "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+        },
+        {
+          "name": "Buk.SourceSyntax",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+          "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+        },
+        {
+          "name": "Buk.Project",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+          "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+        },
+        {
+          "name": "Buk.Semantics",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+          "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+        },
+        {
+          "name": "Buk.Mir",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+          "sha256": "e73b7d1354f5ae090d0b3d911e1dbf9a262f08df2a94e42ac3d8661bbb216728"
+        },
+        {
+          "name": "Buk.Codegen",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+          "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+        },
+        {
+          "name": "Buk.Backend.Llvm",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+          "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+        },
+        {
+          "name": "bukc-host",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+          "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+        },
+        {
+          "name": "FSharp.Core",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+          "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+        }
+      ],
+      "runtimeImages": [
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+          "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+          "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+          "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+          "sha256": "e73b7d1354f5ae090d0b3d911e1dbf9a262f08df2a94e42ac3d8661bbb216728"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+          "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+          "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+          "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+          "sha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+          "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+          "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+          "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+          "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+          "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+          "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+          "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+          "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+          "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+          "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+          "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+          "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+          "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+          "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+          "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+          "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+          "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+          "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+          "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+          "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+          "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+          "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+          "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+          "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+        }
+      ],
+      "toolchain": [
+        {
+          "path": "C://Program Files//LLVM//bin/clang.exe",
+          "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+        },
+        {
+          "path": "C://Program Files//LLVM//bin/lld-link.exe",
+          "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+        },
+        {
+          "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+          "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+        }
+      ],
+      "harness": [
+        {
+          "path": "tools/buk.ps1",
+          "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+        },
+        {
+          "path": "tools/harness-state.ps1",
+          "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+        },
+        {
+          "path": "tests/Buk.Tests/NativeSupport.fs",
+          "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+        }
+      ]
+    },
+    "identityAfter": {
+      "sourceCommit": "32f9f51e090aec560c1cbb24996497803f90f80b",
+      "tree": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+      "worktreeStatus": [],
+      "compilerSha256": "2cf479b0e46368e30bc1b2d83e7306bf22e11049a5f2954432d7292a54d9575e",
+      "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+      "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+      "verificationPolicy": "Production",
+      "compilerImage": [
+        {
+          "name": "Buk.Base",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+          "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+        },
+        {
+          "name": "Buk.SourceSyntax",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+          "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+        },
+        {
+          "name": "Buk.Project",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+          "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+        },
+        {
+          "name": "Buk.Semantics",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+          "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+        },
+        {
+          "name": "Buk.Mir",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+          "sha256": "e73b7d1354f5ae090d0b3d911e1dbf9a262f08df2a94e42ac3d8661bbb216728"
+        },
+        {
+          "name": "Buk.Codegen",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+          "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+        },
+        {
+          "name": "Buk.Backend.Llvm",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+          "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+        },
+        {
+          "name": "bukc-host",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+          "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+        },
+        {
+          "name": "FSharp.Core",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+          "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+        }
+      ],
+      "runtimeImages": [
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+          "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+          "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+          "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+          "sha256": "e73b7d1354f5ae090d0b3d911e1dbf9a262f08df2a94e42ac3d8661bbb216728"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+          "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+          "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+          "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+          "sha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+          "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+          "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+          "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+          "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+          "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+          "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+          "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+          "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+          "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+          "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+          "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+          "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+          "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+          "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+          "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+          "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+          "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+          "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+          "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+          "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+          "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+          "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+          "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+          "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+        }
+      ],
+      "toolchain": [
+        {
+          "path": "C://Program Files//LLVM//bin/clang.exe",
+          "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+        },
+        {
+          "path": "C://Program Files//LLVM//bin/lld-link.exe",
+          "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+        },
+        {
+          "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+          "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+        }
+      ],
+      "harness": [
+        {
+          "path": "tools/buk.ps1",
+          "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+        },
+        {
+          "path": "tools/harness-state.ps1",
+          "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+        },
+        {
+          "path": "tests/Buk.Tests/NativeSupport.fs",
+          "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+        }
+      ]
+    }
+  },
+  "controlError": null,
+  "restoredCommit": "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4",
+  "restoredTree": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+  "actualTreeEqualsBefore": true,
+  "restoredSourceBytes": true,
+  "normalBuildCompleted": true,
+  "normalImageMatchesBefore": true,
+  "normalRejectionsCompleted": true,
+  "restoredIdentity": {
+    "sourceCommit": "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4",
+    "tree": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+    "worktreeStatus": [],
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+    "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+    "verificationPolicy": "Production",
+    "compilerImage": [
+      {
+        "name": "Buk.Base",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "name": "Buk.SourceSyntax",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "name": "Buk.Project",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "name": "Buk.Semantics",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "name": "Buk.Mir",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "name": "Buk.Codegen",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "name": "Buk.Backend.Llvm",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "name": "bukc-host",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "name": "FSharp.Core",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      }
+    ],
+    "runtimeImages": [
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+        "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+        "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+        "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+        "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+        "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+        "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+        "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+        "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+        "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+        "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+        "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+        "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+        "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+        "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+        "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+        "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+        "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+        "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+        "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+        "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+      }
+    ],
+    "toolchain": [
+      {
+        "path": "C://Program Files//LLVM//bin/clang.exe",
+        "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/lld-link.exe",
+        "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+        "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+      }
+    ],
+    "harness": [
+      {
+        "path": "tools/buk.ps1",
+        "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+      },
+      {
+        "path": "tools/harness-state.ps1",
+        "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+      },
+      {
+        "path": "tests/Buk.Tests/NativeSupport.fs",
+        "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+      }
+    ]
+  },
+  "restoredRun": {
+    "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.H08 production sibling rejects and isolated control image exposes stale resize)'",
+    "startedUtc": "2026-10-13T19:13:51.4532435Z",
+    "completedUtc": "2026-10-13T19:14:57.731749Z",
+    "exitCode": 0,
+    "expectedRows": 1,
+    "selection": [
+      {
+        "method": "H08 production sibling rejects and isolated control image exposes stale resize",
+        "expected": 1,
+        "actual": 1
+      }
+    ],
+    "selectionExact": true,
+    "resultCounts": {
+      "attempted": 1,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    "trx": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-results\\6b0e0292466f4420bdaacb62f8db120f\\k3nig_NULLPTRXDE_2026-10-13_23_14_44_net10.0.trx",
+    "identityStable": true,
+    "identityBefore": {
+      "sourceCommit": "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4",
+      "tree": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+      "worktreeStatus": [],
+      "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+      "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+      "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+      "verificationPolicy": "Production",
+      "compilerImage": [
+        {
+          "name": "Buk.Base",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+          "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+        },
+        {
+          "name": "Buk.SourceSyntax",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+          "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+        },
+        {
+          "name": "Buk.Project",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+          "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+        },
+        {
+          "name": "Buk.Semantics",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+          "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+        },
+        {
+          "name": "Buk.Mir",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+          "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+        },
+        {
+          "name": "Buk.Codegen",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+          "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+        },
+        {
+          "name": "Buk.Backend.Llvm",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+          "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+        },
+        {
+          "name": "bukc-host",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+          "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+        },
+        {
+          "name": "FSharp.Core",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+          "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+        }
+      ],
+      "runtimeImages": [
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+          "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+          "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+          "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+          "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+          "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+          "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+          "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+          "sha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+          "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+          "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+          "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+          "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+          "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+          "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+          "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+          "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+          "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+          "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+          "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+          "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+          "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+          "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+          "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+          "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+          "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+          "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+          "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+          "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+          "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+          "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+          "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+          "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+        }
+      ],
+      "toolchain": [
+        {
+          "path": "C://Program Files//LLVM//bin/clang.exe",
+          "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+        },
+        {
+          "path": "C://Program Files//LLVM//bin/lld-link.exe",
+          "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+        },
+        {
+          "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+          "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+        }
+      ],
+      "harness": [
+        {
+          "path": "tools/buk.ps1",
+          "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+        },
+        {
+          "path": "tools/harness-state.ps1",
+          "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+        },
+        {
+          "path": "tests/Buk.Tests/NativeSupport.fs",
+          "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+        }
+      ]
+    },
+    "identityAfter": {
+      "sourceCommit": "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4",
+      "tree": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+      "worktreeStatus": [],
+      "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+      "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+      "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+      "verificationPolicy": "Production",
+      "compilerImage": [
+        {
+          "name": "Buk.Base",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+          "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+        },
+        {
+          "name": "Buk.SourceSyntax",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+          "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+        },
+        {
+          "name": "Buk.Project",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+          "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+        },
+        {
+          "name": "Buk.Semantics",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+          "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+        },
+        {
+          "name": "Buk.Mir",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+          "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+        },
+        {
+          "name": "Buk.Codegen",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+          "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+        },
+        {
+          "name": "Buk.Backend.Llvm",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+          "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+        },
+        {
+          "name": "bukc-host",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+          "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+        },
+        {
+          "name": "FSharp.Core",
+          "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+          "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+        }
+      ],
+      "runtimeImages": [
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+          "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+          "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+          "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+          "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+          "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+          "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+          "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+          "sha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+          "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+          "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+          "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+          "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+          "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+          "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+          "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+          "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+          "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+          "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+          "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+          "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+          "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+          "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+          "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+          "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+          "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+          "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+          "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+          "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+          "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+          "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+          "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+        },
+        {
+          "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+          "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+        }
+      ],
+      "toolchain": [
+        {
+          "path": "C://Program Files//LLVM//bin/clang.exe",
+          "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+        },
+        {
+          "path": "C://Program Files//LLVM//bin/lld-link.exe",
+          "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+        },
+        {
+          "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+          "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+        }
+      ],
+      "harness": [
+        {
+          "path": "tools/buk.ps1",
+          "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+        },
+        {
+          "path": "tools/harness-state.ps1",
+          "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+        },
+        {
+          "path": "tests/Buk.Tests/NativeSupport.fs",
+          "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+        }
+      ]
+    }
+  },
+  "restorationErrors": [],
+  "steps": [
+    {
+      "name": "control-build",
+      "executable": "pwsh",
+      "arguments": [
+        "./tools/buk.ps1",
+        "build"
+      ],
+      "sourceCommit": "32f9f51e090aec560c1cbb24996497803f90f80b",
+      "tree": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+      "sourceCommitAfter": "32f9f51e090aec560c1cbb24996497803f90f80b",
+      "treeAfter": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+      "fixtureSha256Before": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+      "fixtureSha256After": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+      "startedUtc": "2026-10-13T19:08:46.7369106Z",
+      "completedUtc": "2026-10-13T19:10:47.4501799Z",
+      "exitCode": 0,
+      "log": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\control-build.log",
+      "logSha256": "bcda9352edffa0fa3545abe3e1efe9762b0b897098401ea8b599a42f45c0a461"
+    },
+    {
+      "name": "control-test",
+      "executable": "pwsh",
+      "arguments": [
+        "-NoProfile",
+        "-File",
+        ".buk/oracle/H08-control-002/run-focus.ps1"
+      ],
+      "sourceCommit": "32f9f51e090aec560c1cbb24996497803f90f80b",
+      "tree": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+      "sourceCommitAfter": "32f9f51e090aec560c1cbb24996497803f90f80b",
+      "treeAfter": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+      "fixtureSha256Before": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+      "fixtureSha256After": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+      "startedUtc": "2026-10-13T19:10:48.1071978Z",
+      "completedUtc": "2026-10-13T19:11:49.1284793Z",
+      "exitCode": 0,
+      "log": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\control-test.log",
+      "logSha256": "a0b1658e265fb8e98e19207e736ba29a09d4215eb3a241f4f7186127a0d52330"
+    },
+    {
+      "name": "normal-restored-build",
+      "executable": "pwsh",
+      "arguments": [
+        "./tools/buk.ps1",
+        "build"
+      ],
+      "sourceCommit": "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4",
+      "tree": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+      "sourceCommitAfter": "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4",
+      "treeAfter": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+      "fixtureSha256Before": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+      "fixtureSha256After": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+      "startedUtc": "2026-10-13T19:11:50.2744847Z",
+      "completedUtc": "2026-10-13T19:13:49.9669486Z",
+      "exitCode": 0,
+      "log": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\normal-restored-build.log",
+      "logSha256": "362767b44353f448d0ffb61b6411fb77c9c34f47e2323fc1c6ab1e3a770b6a48"
+    },
+    {
+      "name": "normal-restored-test",
+      "executable": "pwsh",
+      "arguments": [
+        "-NoProfile",
+        "-File",
+        ".buk/oracle/H08-normal-002/run-focus.ps1"
+      ],
+      "sourceCommit": "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4",
+      "tree": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+      "sourceCommitAfter": "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4",
+      "treeAfter": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+      "fixtureSha256Before": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+      "fixtureSha256After": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+      "startedUtc": "2026-10-13T19:13:50.6185196Z",
+      "completedUtc": "2026-10-13T19:14:57.8252845Z",
+      "exitCode": 0,
+      "log": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\normal-restored-test.log",
+      "logSha256": "66be87ace06211c2b16e126942ebc89b932cec35c1a04d0fd8f47ffcc4fe4ac2"
+    }
+  ],
+  "gitCommands": [
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "diff",
+        "--name-only",
+        "9cc804d57a5fd9f1a3c227c33df5d6f7175df023",
+        "HEAD",
+        "--",
+        "src",
+        "tests",
+        "lib",
+        "tools"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-00.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-00.stderr.log",
+      "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "apply",
+        "--check",
+        ".buk/oracle/call-access-control.patch"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-01.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-01.stderr.log",
+      "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "apply",
+        ".buk/oracle/call-access-control.patch"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-02.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-02.stderr.log",
+      "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "diff",
+        "--name-only"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-03.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-03.stderr.log",
+      "stdoutSha256": "15aa8eed99df06bec91b2084375cdd428f45e6c5d91055250d342aa000ea0913",
+      "stderrSha256": "7182940198f841e2fc413965df101a95746331d38093f055dcb0952389f451ee"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "diff",
+        "--",
+        "src/Buk.Mir/Buk.Mir.fsproj"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-04.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-04.stderr.log",
+      "stdoutSha256": "e1b326a2784acb65807330bb85e6dd4c1e030f5d75421ebe62689927d529bd05",
+      "stderrSha256": "7182940198f841e2fc413965df101a95746331d38093f055dcb0952389f451ee"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "add",
+        "--",
+        "src/Buk.Mir/Buk.Mir.fsproj"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-05.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-05.stderr.log",
+      "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSha256": "7182940198f841e2fc413965df101a95746331d38093f055dcb0952389f451ee"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "commit",
+        "-m",
+        "Build isolated H08 callable-access control image",
+        "--",
+        "src/Buk.Mir/Buk.Mir.fsproj"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-06.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-06.stderr.log",
+      "stdoutSha256": "91dfd9bcd0ccc67d13c3f6e8e8c3094beae50410d2aa839a38e3191a201c4a47",
+      "stderrSha256": "d91a12062f452ed027664b5198e9f2e31bb11b8d95fc14300e74f4d1feef1778"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-07.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-07.stderr.log",
+      "stdoutSha256": "bd3fd3dec31dad54414ff00649e733b330256385f21a8f4d6e0cdbe5e8788ae0",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD^{tree}"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-08.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-08.stderr.log",
+      "stdoutSha256": "f5d44e48058f36dfc84bcf302302bd4844ca2b9bc9efbf426cd768e04684d8df",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-09.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-09.stderr.log",
+      "stdoutSha256": "bd3fd3dec31dad54414ff00649e733b330256385f21a8f4d6e0cdbe5e8788ae0",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD^{tree}"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-10.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-10.stderr.log",
+      "stdoutSha256": "f5d44e48058f36dfc84bcf302302bd4844ca2b9bc9efbf426cd768e04684d8df",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-11.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-11.stderr.log",
+      "stdoutSha256": "bd3fd3dec31dad54414ff00649e733b330256385f21a8f4d6e0cdbe5e8788ae0",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD^{tree}"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-12.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-12.stderr.log",
+      "stdoutSha256": "f5d44e48058f36dfc84bcf302302bd4844ca2b9bc9efbf426cd768e04684d8df",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-13.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-13.stderr.log",
+      "stdoutSha256": "bd3fd3dec31dad54414ff00649e733b330256385f21a8f4d6e0cdbe5e8788ae0",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD^{tree}"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-14.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-14.stderr.log",
+      "stdoutSha256": "f5d44e48058f36dfc84bcf302302bd4844ca2b9bc9efbf426cd768e04684d8df",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-15.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-15.stderr.log",
+      "stdoutSha256": "bd3fd3dec31dad54414ff00649e733b330256385f21a8f4d6e0cdbe5e8788ae0",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD^{tree}"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-16.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-16.stderr.log",
+      "stdoutSha256": "f5d44e48058f36dfc84bcf302302bd4844ca2b9bc9efbf426cd768e04684d8df",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "add",
+        "--",
+        "src/Buk.Mir/Buk.Mir.fsproj"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-17.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-17.stderr.log",
+      "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSha256": "7182940198f841e2fc413965df101a95746331d38093f055dcb0952389f451ee"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "commit",
+        "--allow-empty",
+        "-m",
+        "Restore ordinary Mir project after H08 control",
+        "--",
+        "src/Buk.Mir/Buk.Mir.fsproj"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-18.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-18.stderr.log",
+      "stdoutSha256": "af9f0c56d54e9b5725a40df3b6c0c9d932f07be574432dd2a7f731c95439c43e",
+      "stderrSha256": "7182940198f841e2fc413965df101a95746331d38093f055dcb0952389f451ee"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-19.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-19.stderr.log",
+      "stdoutSha256": "97100a968cb035f88131676269807bd05a21809b508aa8211ad4731ac0dea1af",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD^{tree}"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-20.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-20.stderr.log",
+      "stdoutSha256": "032e5414708fa9ba4917565910b1d488930001b54c1f4175094e77732b66b7e3",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-21.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-21.stderr.log",
+      "stdoutSha256": "97100a968cb035f88131676269807bd05a21809b508aa8211ad4731ac0dea1af",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD^{tree}"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-22.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-22.stderr.log",
+      "stdoutSha256": "032e5414708fa9ba4917565910b1d488930001b54c1f4175094e77732b66b7e3",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-23.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-23.stderr.log",
+      "stdoutSha256": "97100a968cb035f88131676269807bd05a21809b508aa8211ad4731ac0dea1af",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD^{tree}"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-24.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-24.stderr.log",
+      "stdoutSha256": "032e5414708fa9ba4917565910b1d488930001b54c1f4175094e77732b66b7e3",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-25.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-25.stderr.log",
+      "stdoutSha256": "97100a968cb035f88131676269807bd05a21809b508aa8211ad4731ac0dea1af",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD^{tree}"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-26.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-26.stderr.log",
+      "stdoutSha256": "032e5414708fa9ba4917565910b1d488930001b54c1f4175094e77732b66b7e3",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-27.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-27.stderr.log",
+      "stdoutSha256": "97100a968cb035f88131676269807bd05a21809b508aa8211ad4731ac0dea1af",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "tool": {
+        "path": "C:/Program Files/Git/mingw64/bin/git.exe",
+        "sha256": "c115a66a1bede6694b513af420cc90f8775be03666a54d1ecb82d6196b929fe9"
+      },
+      "arguments": [
+        "rev-parse",
+        "HEAD^{tree}"
+      ],
+      "exitCode": 0,
+      "stdoutPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-28.stdout.log",
+      "stderrPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\oracle\\H08-window-002\\git-28.stderr.log",
+      "stdoutSha256": "032e5414708fa9ba4917565910b1d488930001b54c1f4175094e77732b66b7e3",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}

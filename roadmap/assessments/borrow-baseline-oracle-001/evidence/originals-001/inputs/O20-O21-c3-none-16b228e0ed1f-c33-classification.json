@@ -1,0 +1,9 @@
+{
+  "caseId": "c3",
+  "classification": "observed-access-violation",
+  "contractStatus": "C33 remains contract-unsound independently of detection",
+  "exitCode": -1073741819,
+  "instrumentation": "none",
+  "stderr": "",
+  "stdout": ""
+}

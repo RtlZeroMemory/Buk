@@ -1,0 +1,46 @@
+[
+  {
+    "anchorId": "oracle-h08-normal-001",
+    "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+    "caseId": "O01-H08-normal-rejection",
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "diagnosticIds": [
+      "SEM202"
+    ],
+    "diagnostics": [
+      "SEM202 [borrow] file1:675\u002B14: \u0027list\u0027 is changed here while \u0027v\u0027, which borrows from it, is still live\n  related: 648\u002B22: \u0027list\u0027 is borrowed here\n  related: 711\u002B8: \u0027v\u0027 is used later here\n  related: 522\u002B51: \u0027list\u0027 is declared here\n  related: 488\u002B21: \u0027storage\u0027 holds the storage \u0027v\u0027 borrows\n  note: \u0027v\u0027 holds a shared borrow of \u0027list\u0027; end that use of \u0027v\u0027 before \u0027list\u0027 is changed"
+    ],
+    "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+    "failure": null,
+    "inputSha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691",
+    "instrumentation": "none",
+    "nativeExecuted": false,
+    "outcome": "rejected",
+    "route": "source",
+    "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+    "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+    "verificationPolicy": "production"
+  },
+  {
+    "anchorId": "oracle-h08-normal-001",
+    "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+    "caseId": "O01-H08-normal-rejection",
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "diagnosticIds": [
+      "SEM202"
+    ],
+    "diagnostics": [
+      "SEM202 [borrow] file1:675\u002B14: \u0027list\u0027 is changed here while \u0027v\u0027, which borrows from it, is still live\n  related: 648\u002B22: \u0027list\u0027 is borrowed here\n  related: 711\u002B8: \u0027v\u0027 is used later here\n  related: 522\u002B51: \u0027list\u0027 is declared here\n  related: 488\u002B21: \u0027storage\u0027 holds the storage \u0027v\u0027 borrows\n  note: \u0027v\u0027 holds a shared borrow of \u0027list\u0027; end that use of \u0027v\u0027 before \u0027list\u0027 is changed"
+    ],
+    "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+    "failure": null,
+    "inputSha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691",
+    "instrumentation": "poison-quarantine-v1",
+    "nativeExecuted": false,
+    "outcome": "rejected",
+    "route": "source",
+    "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+    "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+    "verificationPolicy": "production"
+  }
+]

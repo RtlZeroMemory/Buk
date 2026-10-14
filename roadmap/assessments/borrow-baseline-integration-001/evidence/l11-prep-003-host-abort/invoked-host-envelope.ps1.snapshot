@@ -1,0 +1,62 @@
+param([Parameter(Mandatory)][string] $RootGo)
+$ErrorActionPreference = 'Stop'
+$coord = $PSScriptRoot
+$assigned = 'C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001'
+$go = Get-Content -Raw -LiteralPath $RootGo | ConvertFrom-Json
+$selfHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $PSCommandPath).Hash.ToLowerInvariant()
+if ($go.phase -ne 'ROOT FORMATTER-ONLY GO' -or -not $go.go -or $go.hostSerializationWrapperSha256 -ne $selfHash -or $go.hostMutex -ne 'Global\BukPerfS4Heavy-1') { throw 'Exact Root host-serialization grant required' }
+$mutex = [Threading.Mutex]::new($false, $go.hostMutex)
+$acquired = $false
+$attempt = [ordered]@{ phase = 'WAITING_HOST_MUTEX'; lease = $go.lease; owner = $go.owner; pid = $PID; creationUtc = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o'); queuedUtc = [DateTime]::UtcNow.ToString('o'); wrapperSha256 = $selfHash; formatterInvocations = 0; foreignProcessesTouched = $false }
+$recordPath = Join-Path $coord 'l11-prep-003-host-slot.json'
+function Save-State { $attempt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $recordPath -Encoding utf8NoBOM }
+Save-State
+try {
+    while (-not $acquired) {
+        try { $acquired = $mutex.WaitOne(30000) }
+        catch [Threading.AbandonedMutexException] { $acquired = $true }
+    }
+    $attempt.acquiredUtc = [DateTime]::UtcNow.ToString('o')
+    $all = @(Get-CimInstance Win32_Process)
+    $ancestors = [Collections.Generic.HashSet[uint32]]::new()
+    $current = $all | Where-Object ProcessId -EQ $PID
+    while ($current -and $ancestors.Add([uint32]$current.ProcessId)) {
+        $parent = $all | Where-Object ProcessId -EQ $current.ParentProcessId
+        if ($parent -and $parent.CreationDate -gt $current.CreationDate) { break }
+        $current = $parent
+    }
+    $foreign = @($all | Where-Object {
+        -not $ancestors.Contains([uint32]$_.ProcessId) -and (
+            ($_.Name -match '^(dotnet|vstest.console|testhost|Bukc|bukc-host|clang|clang-cl|lld|lld-link|link|MSBuild|fsc|fsi)\.exe$' -and $_.CommandLine -notmatch '/nodemode:1') -or
+            ($_.Name -match '^(pwsh|powershell)\.exe$' -and $_.CommandLine -match '(heavy\.ps1|buk\.ps1\s+(build|test|check|format|grants|validate|scale|bench|benchmark))')
+        )
+    })
+    $attempt.hostObservedUtc = [DateTime]::UtcNow.ToString('o')
+    $attempt.foreignActiveHeavy = @($foreign | Select-Object ProcessId, ParentProcessId, Name, CreationDate, CommandLine)
+    if ($foreign.Count) { $attempt.phase = 'ABORTED_FOREIGN_WORK'; Save-State; throw 'Host acquired but other active heavy work remains; formatter did not run' }
+    $lease = Get-Content -Raw -LiteralPath (Join-Path $coord 'lease-state.json') | ConvertFrom-Json
+    if (-not $lease.go -or $lease.activeLease -ne $go.lease -or $lease.owner -ne $go.owner) { throw 'Active Root lease changed while waiting' }
+    Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $coord 'l11-prep-003-used-host-serialization.ps1.snapshot')
+    $attempt.phase = 'ONE_FORMATTER_RUNNING'
+    $attempt.formatterInvocations = 1
+    Save-State
+    Push-Location $assigned
+    try {
+        & python (Join-Path $assigned 'roadmap/assessments/borrow-baseline-integration-001/evidence/br44-pre-execution-001/format-once.py') --root-go $RootGo --output $go.outputDirectory
+        $attempt.formatterWrapperExitCode = $LASTEXITCODE
+        if ($LASTEXITCODE -ne 0) { throw "Formatter wrapper exited $LASTEXITCODE" }
+        $attempt.phase = 'FORMATTER_WRAPPER_COMPLETED'
+    }
+    finally { Pop-Location }
+}
+catch {
+    $attempt.error = $_.Exception.Message
+    if ($attempt.phase -ne 'ABORTED_FOREIGN_WORK') { $attempt.phase = 'FAILED' }
+    throw
+}
+finally {
+    if ($acquired) { $mutex.ReleaseMutex() }
+    $mutex.Dispose()
+    $attempt.hostMutexReleasedUtc = [DateTime]::UtcNow.ToString('o')
+    Save-State
+}

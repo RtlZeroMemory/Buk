@@ -1,0 +1,26 @@
+{
+  "phase": "compiler-build",
+  "status": "failed",
+  "command": "pwsh ./tools/buk.ps1 build",
+  "sourceCommit": "4f6eb8c84290918de2dcf3983efb810fbc77d3a1",
+  "actualTree": "ad83174d1950b0df331d47bb4de4631af0b0b45a",
+  "exitCode": 1,
+  "warnings": 0,
+  "errors": 1,
+  "diagnostic": "FS0041",
+  "file": "tests/Buk.Tests/RuntimeOracleTests.fs",
+  "line": 575,
+  "testAttempted": false,
+  "nativeProgramAttempted": false,
+  "repair": "annotate fixture-specific connected text argument as string",
+  "authenticFiles": [
+    {
+      "path": "build.log",
+      "sha256": "d4924ada98b18b5fe03710b63ab59222fc161b0adc160fc314564d69e5c66f8c"
+    },
+    {
+      "path": "RuntimeOracleTests.failed.fs",
+      "sha256": "dba2040a24ce86b61b7e48b67ca9d13b96727cdb54bb61d8bf74201cddac2be7"
+    }
+  ]
+}

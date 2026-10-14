@@ -1,0 +1,12 @@
+src\main.buk:10:5: SEM202 [borrow] the borrowed place is moved here while 'payload', which borrows from it, is still live
+ 10 |     let payload: Span[u8] = Make(a.AsSpan()).Get(); return i32.From(Read(payload));
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  note: src\main.buk:10:5: the borrowed place is borrowed here
+  note: src\main.buk:10:69: 'payload' is used later here
+  note: 'payload' holds a shared borrow of the borrowed place; end that use of 'payload' before the borrowed place is moved
+src\main.buk:10:5: SEM354 [borrow] a borrowed result in 'Main' outlives its computed argument
+ 10 |     let payload: Span[u8] = Make(a.AsSpan()).Get(); return i32.From(Read(payload));
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  note: src\main.buk:10:69: the borrowed result is used here, after the statement
+  note: src\main.buk:10:5: the computed argument is reclaimed here, at the end of its statement
+  note: bind the argument to a local first, then borrow from that local

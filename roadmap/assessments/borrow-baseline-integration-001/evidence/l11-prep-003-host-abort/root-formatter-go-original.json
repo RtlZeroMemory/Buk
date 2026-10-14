@@ -1,0 +1,28 @@
+{
+  "phase": "ROOT FORMATTER-ONLY GO",
+  "go": true,
+  "owner": "01a13748-509c-7e13-9a48-06b42bb68019",
+  "lease": "L11-PREP-003",
+  "issuedUtc": "2026-10-14T06:59:56.0503328Z",
+  "sourceCommit": "e42ad9c8bbc077240e651011b0f8bd4e9d18b5e0",
+  "sourceTree": "9c9672cfa67f27260cb616c7d69f76adf4135408",
+  "requestSha256": "1efb62f0fba08055216cc450404e073f1ada57edf3c95de3262361104bdf369b",
+  "formatterWrapperSha256": "72dc5f1cd8c7cc46575890a1ec47aec6e29d91d5db2bc04611b2651e94c83b2e",
+  "command": [
+    "pwsh",
+    "-NoProfile",
+    "-File",
+    "./tools/buk.ps1",
+    "format"
+  ],
+  "formatterRuns": 1,
+  "buildTestCheckNativeAllowed": false,
+  "outputDirectory": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\borrow-baseline-integration\\l11-prep-003-format",
+  "hostMutex": "Global\\BukPerfS4Heavy-1",
+  "hostSerializationWrapperSha256": "7b87577c52ed2b57bed7b17bdb66d173cd7df0bedc9079d16fa8925350cbf912",
+  "hostAvailability": "Conditional execution only after shared machine mutex acquisition AND fresh successful CIM zero-foreign-active-heavy observation in the exact Root envelope; waiting is not execution",
+  "requiredHostSerializationScript": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk\\.buk\\orchestration\\2026-10-13\\borrow-baseline-001\\execution\\l11-prep-003-host-serialized-format.ps1",
+  "directFormatterInvocationAllowed": false,
+  "foreignWorkTouched": false,
+  "authoritativeMeasurements": false
+}

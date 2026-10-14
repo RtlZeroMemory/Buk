@@ -1,0 +1,45 @@
+{
+  "Arguments": [
+    "/nologo",
+    "/Brepro",
+    "/nodefaultlib",
+    "/machine:x64",
+    "/subsystem:console",
+    "/entry:mainCRTStartup",
+    "/out:C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-41a3d5e46a7b43a7ade8cfc80150e7ce\\link\\test.exe",
+    "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-41a3d5e46a7b43a7ade8cfc80150e7ce\\link\\test.obj",
+    "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-41a3d5e46a7b43a7ade8cfc80150e7ce\\Buk.Std.Kernel.obj",
+    "C:\\Program Files\\LLVM\\lib\\clang\\21\\lib\\windows\\clang_rt.builtins-x86_64.lib",
+    "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libcmt.lib",
+    "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libvcruntime.lib",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\shell32.lib",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib"
+  ],
+  "CodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "ExecutableSha256": "0c0ff4c29a0f2f356099d905c40d2200ed1c143cac268dcbb69cdc6a52233df5",
+  "ExitCode": 0,
+  "LinkedOutputPath": "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-41a3d5e46a7b43a7ade8cfc80150e7ce\\link\\test.exe",
+  "LinkerPath": "C:\\Program Files\\LLVM\\bin\\lld-link.exe",
+  "LinkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "NativeInputs": [],
+  "NativeOrder": [],
+  "Objects": [
+    {
+      "LinkedPath": "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-41a3d5e46a7b43a7ade8cfc80150e7ce\\link\\test.obj",
+      "LinkedSha256": "669c989f491b3f2678aecb513960d8039a584a1719774c3282bff9c9d7bd2eba",
+      "PublishedPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-dc27df7b994b4d4da192cae9795cc401\\App\\out\\test.obj",
+      "PublishedSha256": "669c989f491b3f2678aecb513960d8039a584a1719774c3282bff9c9d7bd2eba"
+    },
+    {
+      "LinkedPath": "C:\\Users\\k3nig\\AppData\\Local\\Temp\\buk-build-41a3d5e46a7b43a7ade8cfc80150e7ce\\Buk.Std.Kernel.obj",
+      "LinkedSha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+      "PublishedPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-dc27df7b994b4d4da192cae9795cc401\\App\\out\\Buk.Std.Kernel.obj",
+      "PublishedSha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423"
+    }
+  ],
+  "OutputPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-dc27df7b994b4d4da192cae9795cc401\\App\\out\\test.exe",
+  "StandardError": "",
+  "StandardOutput": "",
+  "State": "completed"
+}

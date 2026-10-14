@@ -477,6 +477,7 @@ type CompilationDriverTests() =
     [<InlineData("toolchain")>]
     [<InlineData("aggregate")>]
     [<InlineData("inspect")>]
+    [<InlineData("instrumentation")>]
     member _.``each driver input separates the phase keys on one executor``(input: string) =
         let manifest = DriverFixture.create DriverFixture.valid
 
@@ -526,6 +527,11 @@ type CompilationDriverTests() =
                             inputs.LoaderProfile + "-other"
                         else
                             inputs.LoaderProfile
+                    Instrumentation =
+                        if changes "instrumentation" then
+                            "poison-quarantine-v1"
+                        else
+                            inputs.Instrumentation
                     Target = if changes "target" then other else inputs.Target
                     ToolchainIdentity =
                         if changes "toolchain" then

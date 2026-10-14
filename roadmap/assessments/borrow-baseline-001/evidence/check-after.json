@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "buk.borrow-matrix-census.v1",
+  "libraryInputSha256": "5187444e92a22e70413249413b12aea926e0b05a5afef123329b2ffc5b96af3a",
+  "cases": [
+    {
+      "id": "tools/borrow-matrix.ps1",
+      "kind": "file",
+      "inputSha256": "f630d9e46bad50c416d0163069ab1c3aa5bbdf2342b9da28b293b4ea90d98f58",
+      "sourceSha256": "b4784a0d01e5a1ead63609d172b9228bf1d7ab424acb470263a0034bb73abe3a",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    }
+  ],
+  "executionIdentity": {
+    "compiler": {
+      "engine": "in-process",
+      "compiler": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+      "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+      "assemblies": [
+        "Buk.Backend.Llvm.dll 0762a70bca91a44a0780474c27d58b2a213224234ecb1a8896fea55b072e8564",
+        "Buk.Base.dll 09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e",
+        "Buk.Codegen.dll 8ec961bbc645015776056f6e2df374c1cc07fa8795ac8bcfc3b0cffb8c804b38",
+        "bukc-host.dll f392784d22b908b31d93bd0226feb6ce44324dfffd199c1cc33ca48e5b7c0fa5",
+        "Buk.Mir.dll 846c622286eddd7c272fa0130a253a8aca74848f56754b5f091484fbf77713e8",
+        "Buk.Project.dll 4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba",
+        "Buk.Semantics.dll 2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537",
+        "Buk.SourceSyntax.dll 89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      ],
+      "commit": "057d53d3e201e7b03baa87d4791490c1ddfbc181",
+      "sourceChanges": false
+    },
+    "engineBinary": {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "sha256": "3f8ef58225ec15ad4379efc549da817c594dcb17da1a2f647b8dd0aec7c6e6eb"
+    },
+    "libraryInputSha256": "5187444e92a22e70413249413b12aea926e0b05a5afef123329b2ffc5b96af3a",
+    "driverSources": {
+      "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+      "tests/Buk.Tests/BorrowMatrixToolTests.fs": "e53a04cbc1acd95d5b099fc3dceea9e7ecb4324244423920b0fb8db194d23490"
+    },
+    "runnerRevision": "b4784a0d01e5a1ead63609d172b9228bf1d7ab424acb470263a0034bb73abe3a",
+    "generatorRevision": "421418c4c3bdb977092c8f2f4bccec4a89356472bc7ac5a2e418b154714d8825"
+  },
+  "sourceCommit": "057d53d3e201e7b03baa87d4791490c1ddfbc181",
+  "sourceTree": "581fb7130b7d87d15c59c37fe3675c216cf7ab9c",
+  "verificationSetting": null
+}

@@ -1,0 +1,49 @@
+{
+  "roots": [
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\borrow-baseline-ledger-3b1c89ed94844be999367a2e0a2dfd1c",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\brt-72e8d6eef2d6454f83de40719a71cfa9",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\brt-8280e9a67e8346b1a74efd57ae3c777b",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\brt-e5081042a06b4972bb86f0299c8e7847",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-30d781219f2247f3be59f56a0ccfdbb1",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-e16558505c07486a9309a72e01b9b44a"
+  ],
+  "reports": [
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-30d781219f2247f3be59f56a0ccfdbb1\\summary-requests.json",
+      "root": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-30d781219f2247f3be59f56a0ccfdbb1",
+      "name": "summary-requests.json",
+      "sha256": "106f06d4b85013d9338940b45c7584d838d21b005759b084dc8c179e4237532b",
+      "bytes": 123044
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\summary-generic-construction.json",
+      "root": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970",
+      "name": "summary-generic-construction.json",
+      "sha256": "afab29b9dfc06af59838ea8cecc5c8cb99a8767130a7b92e66bfaed7a201feb5",
+      "bytes": 12186
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\summary-generic-hit-instantiation-compute.json",
+      "root": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970",
+      "name": "summary-generic-hit-instantiation-compute.json",
+      "sha256": "4f985a378a2e2827c2f48775a3cbb607032476b0c3cd32fc2e3735c9d221d5b2",
+      "bytes": 15738
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\summary-instantiation-hit.json",
+      "root": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970",
+      "name": "summary-instantiation-hit.json",
+      "sha256": "54dc1d5c87fd3c8d31697434d04fa06b7755d6b82d5ded2180c746c7ed9a92e0",
+      "bytes": 14900
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-e16558505c07486a9309a72e01b9b44a\\summary-requests.json",
+      "root": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-e16558505c07486a9309a72e01b9b44a",
+      "name": "summary-requests.json",
+      "sha256": "e421218b03b79ccb625783689d1efd358220631d9cac3525602453c93267933d",
+      "bytes": 123353
+    }
+  ],
+  "meaning": "Fresh actual artifact roots from one58-row run, names/bytes directly retained; no invented output or inferred old tuple."
+}

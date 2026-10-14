@@ -1,0 +1,490 @@
+{
+  "phase": "provisional",
+  "implementation": "compiler-free; unexecuted repair",
+  "firstFailedSourceCommit": "09f727df62755db67308bcdec9c70d7324be0737",
+  "firstFailedTree": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281",
+  "firstRunEvidence": "roadmap/assessments/borrow-baseline-integration-001/i3-first-results.json",
+  "mandatoryEvidenceKinds": [
+    "member-evidence",
+    "replay-collection"
+  ],
+  "anchors": [
+    {
+      "id": "solver-focus-l1",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/focus-results.json",
+      "evidenceSha256": "0dd7d0ebd70e164f352b68884523c209d20dee507cdec3c3a4524b2da8a14b4c",
+      "sourceCommit": "c019911a14750484416b92df562d95cf7e0e9693",
+      "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+      "assemblyPathMetadata": null,
+      "originalExecutionUnchanged": true
+    },
+    {
+      "id": "solver-experiments-l1",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+      "evidenceSha256": "0c7a8aa28d46c34141b16bcfe054e93d6149abe55a6d9b5297b672e942f1b1b3",
+      "sourceCommit": "4432c81ef5384dcbf377bd33061b83c3a4ee4aff",
+      "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+      "assemblyPathMetadata": null,
+      "originalExecutionUnchanged": true
+    },
+    {
+      "id": "contracts-l4-cli-source",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "evidenceSha256": "774c1c3bd6fbec24d4838ededca55b8e2422e1bacb3508da81f5dca5d46d84c0",
+      "sourceCommit": "3bfc1db32000b9453225371cc53ba581c7166a95",
+      "tree": "1418ec93c202654fd0dc688338a47370c8d59773",
+      "assemblyPathMetadata": {
+        "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/l4-focus.log",
+        "sha256": "ec3af246e0c1eb198720683d85364c26f9819a321d4dc4ffbf0077cd53ec487f",
+        "originalAssemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "proofScope": "Original path provenance only. The log does not prove old physical image bytes or availability; original hash remains the retained member claim."
+      },
+      "originalExecutionUnchanged": true
+    },
+    {
+      "id": "contracts-l4-service-source",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "evidenceSha256": "774c1c3bd6fbec24d4838ededca55b8e2422e1bacb3508da81f5dca5d46d84c0",
+      "sourceCommit": "3bfc1db32000b9453225371cc53ba581c7166a95",
+      "tree": "1418ec93c202654fd0dc688338a47370c8d59773",
+      "assemblyPathMetadata": {
+        "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/l4-focus.log",
+        "sha256": "ec3af246e0c1eb198720683d85364c26f9819a321d4dc4ffbf0077cd53ec487f",
+        "originalAssemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "proofScope": "Original path provenance only. The log does not prove old physical image bytes or availability; original hash remains the retained member claim."
+      },
+      "originalExecutionUnchanged": true
+    },
+    {
+      "id": "contracts-l4-native",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "evidenceSha256": "774c1c3bd6fbec24d4838ededca55b8e2422e1bacb3508da81f5dca5d46d84c0",
+      "sourceCommit": "3bfc1db32000b9453225371cc53ba581c7166a95",
+      "tree": "1418ec93c202654fd0dc688338a47370c8d59773",
+      "assemblyPathMetadata": {
+        "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/l4-focus.log",
+        "sha256": "ec3af246e0c1eb198720683d85364c26f9819a321d4dc4ffbf0077cd53ec487f",
+        "originalAssemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "proofScope": "Original path provenance only. The log does not prove old physical image bytes or availability; original hash remains the retained member claim."
+      },
+      "originalExecutionUnchanged": true
+    },
+    {
+      "id": "contracts-l4-source-free",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "evidenceSha256": "774c1c3bd6fbec24d4838ededca55b8e2422e1bacb3508da81f5dca5d46d84c0",
+      "sourceCommit": "3bfc1db32000b9453225371cc53ba581c7166a95",
+      "tree": "1418ec93c202654fd0dc688338a47370c8d59773",
+      "assemblyPathMetadata": {
+        "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/l4-focus.log",
+        "sha256": "ec3af246e0c1eb198720683d85364c26f9819a321d4dc4ffbf0077cd53ec487f",
+        "originalAssemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "proofScope": "Original path provenance only. The log does not prove old physical image bytes or availability; original hash remains the retained member claim."
+      },
+      "originalExecutionUnchanged": true
+    },
+    {
+      "id": "contracts-l4-raw-contract",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/focus.trx",
+      "evidenceSha256": "774c1c3bd6fbec24d4838ededca55b8e2422e1bacb3508da81f5dca5d46d84c0",
+      "sourceCommit": "3bfc1db32000b9453225371cc53ba581c7166a95",
+      "tree": "1418ec93c202654fd0dc688338a47370c8d59773",
+      "assemblyPathMetadata": {
+        "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/raw/l4-focus.log",
+        "sha256": "ec3af246e0c1eb198720683d85364c26f9819a321d4dc4ffbf0077cd53ec487f",
+        "originalAssemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "proofScope": "Original path provenance only. The log does not prove old physical image bytes or availability; original hash remains the retained member claim."
+      },
+      "originalExecutionUnchanged": true
+    },
+    {
+      "id": "contracts-l7-cli-source",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+      "evidenceSha256": "9e30a081f6c77ce06c1c1fb2510bff5e4f682f3bfa1e6d8784a6b0f8ca79a367",
+      "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+      "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+      "assemblyPathMetadata": {
+        "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/l7-focus.log",
+        "sha256": "5899c4d6efe7aa06be029276084e871a486667b950ddca1e7baa15344e58e7f1",
+        "originalAssemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "proofScope": "Original path provenance only. The log does not prove old physical image bytes or availability; original hash remains the retained member claim."
+      },
+      "originalExecutionUnchanged": true
+    },
+    {
+      "id": "contracts-l7-service-source",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+      "evidenceSha256": "9e30a081f6c77ce06c1c1fb2510bff5e4f682f3bfa1e6d8784a6b0f8ca79a367",
+      "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+      "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+      "assemblyPathMetadata": {
+        "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/l7-focus.log",
+        "sha256": "5899c4d6efe7aa06be029276084e871a486667b950ddca1e7baa15344e58e7f1",
+        "originalAssemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "proofScope": "Original path provenance only. The log does not prove old physical image bytes or availability; original hash remains the retained member claim."
+      },
+      "originalExecutionUnchanged": true
+    },
+    {
+      "id": "contracts-l7-native",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+      "evidenceSha256": "9e30a081f6c77ce06c1c1fb2510bff5e4f682f3bfa1e6d8784a6b0f8ca79a367",
+      "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+      "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+      "assemblyPathMetadata": {
+        "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/l7-focus.log",
+        "sha256": "5899c4d6efe7aa06be029276084e871a486667b950ddca1e7baa15344e58e7f1",
+        "originalAssemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "proofScope": "Original path provenance only. The log does not prove old physical image bytes or availability; original hash remains the retained member claim."
+      },
+      "originalExecutionUnchanged": true
+    },
+    {
+      "id": "contracts-l7-raw-contract",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/focus.trx",
+      "evidenceSha256": "9e30a081f6c77ce06c1c1fb2510bff5e4f682f3bfa1e6d8784a6b0f8ca79a367",
+      "sourceCommit": "adf014e8fb251ad3aa7e61cb5a1daea33fd31937",
+      "tree": "cb0a1d2a13ffb458b02799feaf8fea69862b06da",
+      "assemblyPathMetadata": {
+        "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/raw/l7-focus.log",
+        "sha256": "5899c4d6efe7aa06be029276084e871a486667b950ddca1e7baa15344e58e7f1",
+        "originalAssemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "proofScope": "Original path provenance only. The log does not prove old physical image bytes or availability; original hash remains the retained member claim."
+      },
+      "originalExecutionUnchanged": true
+    },
+    {
+      "id": "contracts-l7-delta-cli-source",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/focus.trx",
+      "evidenceSha256": "3d778fe87ff915d1252d7d6d7bc8cfbd6f9186bdde943b3db8582eb4900f49cc",
+      "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+      "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+      "assemblyPathMetadata": {
+        "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/l7-delta-focus.log",
+        "sha256": "0e87bb2c95278e9d9c055ec20638e958e5ffbacedf5a13a7dec12e8479808dcb",
+        "originalAssemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "proofScope": "Original path provenance only. The log does not prove old physical image bytes or availability; original hash remains the retained member claim."
+      },
+      "originalExecutionUnchanged": true
+    },
+    {
+      "id": "contracts-l7-delta-service-source",
+      "evidenceKind": "member-evidence",
+      "evidencePath": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/focus.trx",
+      "evidenceSha256": "3d778fe87ff915d1252d7d6d7bc8cfbd6f9186bdde943b3db8582eb4900f49cc",
+      "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+      "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+      "assemblyPathMetadata": {
+        "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/l7-delta-focus.log",
+        "sha256": "0e87bb2c95278e9d9c055ec20638e958e5ffbacedf5a13a7dec12e8479808dcb",
+        "originalAssemblyPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-contracts-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "proofScope": "Original path provenance only. The log does not prove old physical image bytes or availability; original hash remains the retained member claim."
+      },
+      "originalExecutionUnchanged": true
+    }
+  ],
+  "reproductionCommands": [
+    {
+      "caseId": "solver-evidence/production/c05-live-self",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "sourcePath": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\"",
+      "scope": "Exact current theory method, all eight registered variants. This is a reproduction command, not a new or rewritten execution."
+    },
+    {
+      "caseId": "solver-evidence/production/c05-kill-at-write",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "sourcePath": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\"",
+      "scope": "Exact current theory method, all eight registered variants. This is a reproduction command, not a new or rewritten execution."
+    },
+    {
+      "caseId": "solver-evidence/production/c05-divergent-kill",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "sourcePath": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\"",
+      "scope": "Exact current theory method, all eight registered variants. This is a reproduction command, not a new or rewritten execution."
+    },
+    {
+      "caseId": "solver-evidence/production/c05-overlap-control",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "sourcePath": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\"",
+      "scope": "Exact current theory method, all eight registered variants. This is a reproduction command, not a new or rewritten execution."
+    },
+    {
+      "caseId": "solver-evidence/production/c20-static-field",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "sourcePath": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\"",
+      "scope": "Exact current theory method, all eight registered variants. This is a reproduction command, not a new or rewritten execution."
+    },
+    {
+      "caseId": "solver-evidence/production/c20-whole-local",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "sourcePath": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\"",
+      "scope": "Exact current theory method, all eight registered variants. This is a reproduction command, not a new or rewritten execution."
+    },
+    {
+      "caseId": "solver-evidence/production/c20-deferred-thunk",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "sourcePath": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\"",
+      "scope": "Exact current theory method, all eight registered variants. This is a reproduction command, not a new or rewritten execution."
+    },
+    {
+      "caseId": "solver-evidence/production/c20-take-callable-field",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "sourcePath": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\"",
+      "scope": "Exact current theory method, all eight registered variants. This is a reproduction command, not a new or rewritten execution."
+    }
+  ],
+  "retainedRows": 549,
+  "allRowsUnchanged": true,
+  "producers": [
+    "BorrowBaselineLedger.observationFixture",
+    "BorrowBaselineReplay.consumeCollection",
+    "INT combined anchor projection and sole member case join metadata"
+  ],
+  "originalMemberPacketsUnchanged": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/consumer-records.json",
+      "sha256": "175569ef81990c17e404a8ff1c96509a1c3164dcd87744a3d841900c3566c51c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json",
+      "sha256": "d4558f0c381b484af955a786e40569646f650922e5dad756219be119201110d8"
+    }
+  ],
+  "limitations": [
+    "No heavy retry, formatting/check or new member merge executed.",
+    "Every old TRX/consumer/raw source/checked before-image and original execution tuple remains unchanged.",
+    "Original assembly path metadata never proves a present historical executable image; missing physical old-image availability remains a gap.",
+    "Current rows remain open; source inventory counts remain549/279/385/164.",
+    "Required final independent Tier C harness/strict adapter review and post-PERF qualification remain open."
+  ],
+  "selectionRegistrationProof": {
+    "ledger": {
+      "path": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
+      "sha256": "ba5610b88e508091f6d09c280ae6d572b039e70adea088576bc44d1414509dcd",
+      "facts": 5,
+      "inlineData": 66,
+      "expected": 71
+    },
+    "consumer": {
+      "path": "tests/Buk.Tests/BorrowBaselineReplayTests.fs",
+      "sha256": "260bc52586711b245d3fc7596a4e88001158290fd240c406bd68e42e2e603b66",
+      "facts": 3,
+      "inlineData": 17,
+      "expected": 20
+    },
+    "expectedUnion": 91,
+    "countsAre": "Source-derived expected registrations, unexecuted; actual later TRX authoritative."
+  },
+  "firstCurrentC28Facts": "roadmap/assessments/borrow-baseline-integration-001/i3-c28-current-input-facts.json",
+  "genericTrxRouteProvenance": [
+    {
+      "id": "contracts-l4-cli-source",
+      "state": "captured-source",
+      "originalRoute": "source",
+      "originalRouteDetail": "cli-source",
+      "physicalRoute": "cli-source",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
+      "packetSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
+      "identitySource": "captures",
+      "requestIdentityRecords": 9,
+      "compilerField": "cliCompilerSha256",
+      "routeCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "loadedIlSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "selectedCliSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "verificationPolicy": "Production",
+      "authenticSkipped": 0
+    },
+    {
+      "id": "contracts-l4-service-source",
+      "state": "captured-source",
+      "originalRoute": "source",
+      "originalRouteDetail": "service-source",
+      "physicalRoute": "service-source",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
+      "packetSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
+      "identitySource": "captures",
+      "requestIdentityRecords": 9,
+      "compilerField": "compilerSha256",
+      "routeCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "loadedIlSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "selectedCliSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "verificationPolicy": "Production",
+      "authenticSkipped": 0
+    },
+    {
+      "id": "contracts-l4-native",
+      "state": "historical-gap",
+      "originalRoute": "native",
+      "originalRouteDetail": "native",
+      "originalCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "originalVerificationPolicy": "Production",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
+      "packetSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
+      "authenticSkipped": 0,
+      "gap": "The original mixed TRX/global tuple retains native claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture.",
+      "qualification": "Cannot qualify current observations; old claims/tuples stay historical."
+    },
+    {
+      "id": "contracts-l4-source-free",
+      "state": "historical-gap",
+      "originalRoute": "source-free",
+      "originalRouteDetail": "source-free",
+      "originalCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "originalVerificationPolicy": "Production",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
+      "packetSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
+      "authenticSkipped": 0,
+      "gap": "The original mixed TRX/global tuple retains source-free claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture.",
+      "qualification": "Cannot qualify current observations; old claims/tuples stay historical."
+    },
+    {
+      "id": "contracts-l4-raw-contract",
+      "state": "historical-gap",
+      "originalRoute": "raw-contract",
+      "originalRouteDetail": "raw-contract",
+      "originalCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "originalVerificationPolicy": "Production",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l4/capture.json",
+      "packetSha256": "414121a1d4a0904effe02d7e98e5d6299d5fe68d0870fc022afea5dfcdf81df7",
+      "authenticSkipped": 0,
+      "gap": "The original mixed TRX/global tuple retains raw-contract claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture.",
+      "qualification": "Cannot qualify current observations; old claims/tuples stay historical."
+    },
+    {
+      "id": "contracts-l7-cli-source",
+      "state": "captured-source",
+      "originalRoute": "source",
+      "originalRouteDetail": "CLI selected bukc-host.exe / ReadyToRun compiler",
+      "physicalRoute": "cli-source",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
+      "packetSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
+      "identitySource": "comparisons",
+      "requestIdentityRecords": 18,
+      "compilerField": "cliCompilerSha256",
+      "routeCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "loadedIlSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "selectedCliSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "verificationPolicy": "Production",
+      "authenticSkipped": 0
+    },
+    {
+      "id": "contracts-l7-service-source",
+      "state": "captured-source",
+      "originalRoute": "source",
+      "originalRouteDetail": "in-process loaded compiler",
+      "physicalRoute": "service-source",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
+      "packetSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
+      "identitySource": "comparisons",
+      "requestIdentityRecords": 18,
+      "compilerField": "compilerSha256",
+      "routeCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "loadedIlSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "selectedCliSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "verificationPolicy": "Production",
+      "authenticSkipped": 0
+    },
+    {
+      "id": "contracts-l7-native",
+      "state": "historical-gap",
+      "originalRoute": "native",
+      "originalRouteDetail": "in-process loaded compiler",
+      "originalCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "originalVerificationPolicy": "Production",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
+      "packetSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
+      "authenticSkipped": 0,
+      "gap": "The original mixed TRX/global tuple retains native claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture.",
+      "qualification": "Cannot qualify current observations; old claims/tuples stay historical."
+    },
+    {
+      "id": "contracts-l7-raw-contract",
+      "state": "historical-gap",
+      "originalRoute": "raw-contract",
+      "originalRouteDetail": "in-process loaded compiler",
+      "originalCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "originalVerificationPolicy": "Production",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7/comparison.json",
+      "packetSha256": "6580b8a7668f423ce465c87477ffbf262c15c8e764e26e5d2389288e0024f901",
+      "authenticSkipped": 0,
+      "gap": "The original mixed TRX/global tuple retains raw-contract claims, but this packet's diagnostic-source request captures do not prove that route's per-request compiler image and actual policy. Native/C28 source interpretation or a raw/source-free assertion is not such a capture.",
+      "qualification": "Cannot qualify current observations; old claims/tuples stay historical."
+    },
+    {
+      "id": "contracts-l7-delta-cli-source",
+      "state": "captured-source",
+      "originalRoute": "source",
+      "originalRouteDetail": "CLI selected bukc-host.exe / ReadyToRun compiler",
+      "physicalRoute": "cli-source",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/result.json",
+      "packetSha256": "f72bc8f4f23245bc15ce883f80964de14735400e92e07d3da7c412f71265bbea",
+      "identitySource": "request",
+      "requestIdentityRecords": 2,
+      "compilerField": "cliCompilerSha256",
+      "routeCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "loadedIlSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "selectedCliSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "verificationPolicy": "Production",
+      "authenticSkipped": 0
+    },
+    {
+      "id": "contracts-l7-delta-service-source",
+      "state": "captured-source",
+      "originalRoute": "source",
+      "originalRouteDetail": "in-process loaded compiler",
+      "physicalRoute": "service-source",
+      "packet": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/result.json",
+      "packetSha256": "f72bc8f4f23245bc15ce883f80964de14735400e92e07d3da7c412f71265bbea",
+      "identitySource": "request",
+      "requestIdentityRecords": 2,
+      "compilerField": "compilerSha256",
+      "routeCompilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "loadedIlSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+      "selectedCliSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "verificationPolicy": "Production",
+      "authenticSkipped": 0
+    }
+  ],
+  "genericTrxCountContract": {
+    "owner": "Read-TestRunEvidence",
+    "requiredPacketCounts": [
+      "attempted",
+      "passed",
+      "failed",
+      "skipped"
+    ],
+    "projectedOptionalCounts": [
+      "skipped"
+    ],
+    "unsupportedAliases": "Any member resultCounts field outside attempted/passed/failed/skipped is refused, including notExecuted/total. The sole owner validates complete actual TRX outcome/counter agreement.",
+    "allElevenOriginalPacketSkipped": 0
+  }
+}

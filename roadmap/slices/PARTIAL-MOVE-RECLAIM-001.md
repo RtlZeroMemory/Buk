@@ -6,7 +6,7 @@
 | Minimum review tier | C (ownership semantics, cleanup lowering) |
 | Depends on | ERA1-INTEGRATION-001 (the RS A21 spelling and the FR1 S3 limitation) |
 | Unblocks | `node.Next is .Some(take b)` and `let next = take node.Next;` on a node whose other fields own storage |
-| Decisions | the ERA1 final review ruling on FR1 S3 (9 October 2026); a new decision row for the remainder-reclaim rule, proposed and flagged for the owner |
+| Decisions | the ERA1 final review ruling on FR1 S3 (9 October 2026); [BB2](../../development/decision-log.md#2026-10-13-sprint-1-ownership-proposals-borrow-baseline-001), proposed — explicit owner ratification required, never auto-ratifies (remainder-reclaim semantics) |
 | Profile | stdlib-core |
 | Status | queued |
 | Deferral verdict | NEW (partial moves with remainder reclaim); ERA1 final review ruling on FR1 S3 (9 October 2026) |

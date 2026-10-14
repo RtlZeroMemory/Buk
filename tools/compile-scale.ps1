@@ -13,6 +13,9 @@
 # wrong-exit), wall time and exclusive phase spans without failing the run, and,
 # over two or more counts (-PathologyGrowth runs 1000/2000/4000/8000), the
 # least-squares growth exponent of wall time and of each phase per shape.
+# The borrow workload reuses those cold build/run samples for pinned shared-view
+# loan widths and genuine summary rings plus sequential/disjoint and DAG controls.
+# Requested source cardinalities stay distinct from materialized producer facts.
 # Generated programs carry cold/warm/edit cells, plus
 # `cargo build` (cold, no-op, one-module edit) and `cargo check` for Rust. Every
 # built program runs and its exit code and stdout are checked against the
@@ -58,7 +61,9 @@ param(
     [string] $BaselineCompiler,
     [ValidateSet('baseline', 'development', 'o2', 'o3', 'size', 'size-aggressive')] [string] $Optimization = 'baseline',
     [ValidateSet('baseline', 'development', 'o2', 'o3', 'size', 'size-aggressive')] [string] $BaselineOptimization = 'baseline',
-    [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology', 'borrow')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateRange(0, 1024)] [int[]] $LoanCounts = @(8, 32, 64),
+    [ValidateRange(1, 128)] [int[]] $SummaryMembers = @(2, 8, 32),
     [ValidateRange(1, 1000000)] [int[]] $PathologyStatements = @(8000),
     [switch] $PathologyGrowth,
     [ValidateRange(1, 86400)] [int] $PathologyTimeoutSeconds = 900,
@@ -1304,8 +1309,60 @@ function New-PathologyPrograms {
         [IO.File]::WriteAllText((Join-Path $directory 'buk.toml'), "[package]`nname = `"pathology`"`nkind = `"executable`"`nroot = `"src`"`nentry = `"src/main.buk`"`n", $utf8)
         [IO.File]::WriteAllText((Join-Path $directory 'src/main.buk'), $sources[$name], $utf8)
         [pscustomobject]@{
-            name = $name; directory = $directory; shape = $shapes[$name]; statements = $counts[$name]
+            name = $name; directory = $directory; language = 'buk'; shape = $shapes[$name]; statements = $counts[$name]; dimensions = $null
             sourceSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sources[$name]))).ToLowerInvariant()
+        }
+    }
+}
+
+# Requested view results are source dimensions. Only the production input observer
+# can establish materialized loan counts and simultaneous liveness.
+function Get-BorrowWorkloadSource([ValidateSet('loans-live', 'loans-sequential', 'loans-disjoint', 'summary-ring', 'summary-chain')] [string] $Shape, [ValidateRange(0, 1024)] [int] $Count) {
+    $builder = [Text.StringBuilder]::new()
+    $null = $builder.Append("// corpus: check`nmodule Main;`nview struct BorrowScaleView { Value: i32; }`n")
+    if ($Shape.StartsWith('loans-', [StringComparison]::Ordinal)) {
+        $null = $builder.Append("struct Cell { Value: i32; }`nfunc Borrow(source: Cell): BorrowScaleView [borrows(result, source)] { return BorrowScaleView { Value: source.Value }; }`n")
+        $null = $builder.Append("export func Main(): i32`n{`n    var total: i32 = 0;`n")
+        if ($Shape -cne 'loans-disjoint') { $null = $builder.Append("    let cell = Cell { Value: 42 };`n") }
+        for ($index = 0; $index -lt $Count; $index++) {
+            $cell = if ($Shape -ceq 'loans-disjoint') { "cell$index" } else { 'cell' }
+            if ($Shape -ceq 'loans-disjoint') { $null = $builder.Append("    let $cell = Cell { Value: 42 };`n") }
+            $null = $builder.Append("    let view$index = Borrow($cell);`n")
+            if ($Shape -ceq 'loans-sequential') { $null = $builder.Append("    total = total + view$index.Value;`n") }
+        }
+        if ($Shape -cne 'loans-sequential') {
+            for ($index = 0; $index -lt $Count; $index++) { $null = $builder.Append("    total = total + view$index.Value;`n") }
+        }
+        $null = $builder.Append("    return total - $($Count * 42) + 42;`n}`n")
+    }
+    else {
+        if ($Count -lt 1 -or $Count -gt 128) { throw 'summary member count must be 1..128' }
+        for ($index = 0; $index -lt $Count; $index++) {
+            $source = if ($index % 2 -eq 0) { 'left' } else { 'right' }
+            $next = ($index + 1) % $Count
+            $tail = if ($Shape -ceq 'summary-chain' -and $index -eq $Count - 1) { "return $source;" } else { "return Node$next(left, right, n - 1);" }
+            $null = $builder.Append("func Node$index(left: BorrowScaleView, right: BorrowScaleView, n: i32): BorrowScaleView { if n <= 0 { return $source; } $tail }`n")
+        }
+        $null = $builder.Append("export func Main(): i32 { let value = BorrowScaleView { Value: 42 }; return Node0(value, value, $Count).Value; }`n")
+    }
+    return $builder.ToString()
+}
+
+function New-BorrowPrograms {
+    foreach ($shape in @('loans-live', 'loans-sequential', 'loans-disjoint', 'summary-ring', 'summary-chain')) {
+        $sizes = if ($shape.StartsWith('loans-', [StringComparison]::Ordinal)) { $LoanCounts } else { $SummaryMembers }
+        foreach ($count in $sizes | Sort-Object -Unique) {
+            $name = "$shape-$count"
+            $source = Get-BorrowWorkloadSource $shape $count
+            $directory = Join-Path $runDirectory "programs/borrow/$name"
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'src')
+            [IO.File]::WriteAllText((Join-Path $directory 'buk.toml'), "[package]`nname = `"borrow-scale`"`nkind = `"executable`"`nroot = `"src`"`nentry = `"src/main.buk`"`n", $utf8)
+            [IO.File]::WriteAllText((Join-Path $directory 'src/main.buk'), $source, $utf8)
+            [pscustomobject]@{
+                name = $name; directory = $directory; language = 'buk'; shape = $null; statements = $null
+                dimensions = [ordered]@{ shape = $shape; requestedCount = $count; countBasis = if ($shape.StartsWith('loans-', [StringComparison]::Ordinal)) { 'source view results; materialized input counts require production observer' } else { 'source declarations; actual summary SCC histogram in compiler counters' } }
+                sourceSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($source))).ToLowerInvariant()
+            }
         }
     }
 }
@@ -1364,8 +1421,10 @@ function Measure-Pathology($Fixture, [int] $Round) {
     $json = Join-Path $directory "$id.json"
     $out = Join-Path $directory "$id-out"
     $cache = Join-Path $scratch "$id-cache"
-    $sample = [ordered]@{ id = $id; fixture = $Fixture.name; shape = $Fixture.shape; statements = $Fixture.statements; sourceSha256 = $Fixture.sourceSha256; tool = "bukc-$compilerLabel"; profile = $compilerProfile; round = $Round; validity = 'running'; failure = $null; outcome = $null }
+    $sample = [ordered]@{ id = $id; fixture = $Fixture.name; shape = $Fixture.shape; statements = $Fixture.statements; dimensions = $Fixture.dimensions; sourceSha256 = $Fixture.sourceSha256; tool = "bukc-$compilerLabel"; profile = $compilerProfile; round = $Round; validity = 'running'; failure = $null; outcome = $null }
     try {
+        $sample.fixtureHashesBefore = Get-ProgramInputHashes $Fixture
+        Assert-InputHashes $Fixture.frozenInputs $sample.fixtureHashesBefore $id
         $arguments = @('build', (Join-Path $Fixture.directory 'buk.toml'), '--out', $out, '--report', $json, '--profile', $compilerProfile)
         $build = Invoke-Child $Bukc $arguments $Fixture.directory (Get-BukEnvironment $cache) @() $PathologyTimeoutSeconds
         $sample.arguments = $arguments
@@ -1376,6 +1435,12 @@ function Measure-Pathology($Fixture, [int] $Round) {
         $sample.compileExitCode = $build.exitCode
         $sample.timedOut = $build.timedOut
         $sample.stderr = if ($build.stderr.Length -gt 4000) { $build.stderr.Substring(0, 4000) } else { $build.stderr }
+        $sample.rawStreams = [ordered]@{}
+        foreach ($stream in @('stdout', 'stderr')) {
+            $path = Join-Path $directory "$id.$stream.log"
+            [IO.File]::WriteAllText($path, $build.$stream, $utf8)
+            $sample.rawStreams[$stream] = [ordered]@{ path = "measurements/$id.$stream.log"; sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
+        }
         $sample.report = $null
         if (-not $build.timedOut -and (Test-Path -LiteralPath $json -PathType Leaf)) {
             $report = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json
@@ -1383,9 +1448,17 @@ function Measure-Pathology($Fixture, [int] $Round) {
             foreach ($phase in $report.phases) { $phases[$phase.name] = [ordered]@{ inclusive = $phase.inclusiveMilliseconds; exclusive = $phase.exclusiveMilliseconds; calls = $phase.callCount } }
             $sample.report = [ordered]@{
                 outcome = $report.outcome; compilerWallMilliseconds = $report.wallMilliseconds; gcAllocatedBytes = $report.gcAllocatedBytes
+                processCpuMilliseconds = Get-OptionalTelemetry $report 'processCpuMilliseconds'; peakWorkingSetBytes = Get-OptionalTelemetry $report 'peakWorkingSetBytes'
+                estimatedManagedLiveBytes = Get-OptionalTelemetry $report 'estimatedManagedLiveBytes'; workingSetBytes = Get-OptionalTelemetry $report 'workingSetBytes'; privateMemoryBytes = Get-OptionalTelemetry $report 'privateMemoryBytes'
+                counters = Get-OptionalTelemetry $report 'counters'
                 jitCompiledMethods = Get-OptionalTelemetry $report 'jitCompiledMethods'; jitMilliseconds = Get-OptionalTelemetry $report 'jitMilliseconds'
                 gcGen0Collections = Get-OptionalTelemetry $report 'gcGen0Collections'; gcGen1Collections = Get-OptionalTelemetry $report 'gcGen1Collections'; gcGen2Collections = Get-OptionalTelemetry $report 'gcGen2Collections'; gcPauseMilliseconds = Get-OptionalTelemetry $report 'gcPauseMilliseconds'
                 phases = $phases
+            }
+            if ($null -ne $sample.report.processCpuMilliseconds -and $null -ne $sample.report.peakWorkingSetBytes) {
+                $sample.processCpuMilliseconds = $sample.report.processCpuMilliseconds
+                $sample.peakWorkingSetBytes = $sample.report.peakWorkingSetBytes
+                $sample.cpuBasis = 'compiler-reported process CPU delta and process-lifetime peak working set'
             }
         }
         $run = $null
@@ -1394,7 +1467,10 @@ function Measure-Pathology($Fixture, [int] $Round) {
             if ($executable.Count) { $run = Invoke-Child $executable[0].FullName @() $Fixture.directory $null @() 60 }
         }
         $sample.runExitCode = if ($run) { $run.exitCode } else { $null }
+        $sample.runtimeWallMilliseconds = if ($run) { $run.milliseconds } else { $null }
         $sample.outcome = Get-PathologyOutcome $build $run
+        $sample.fixtureHashesAfter = Get-ProgramInputHashes $Fixture
+        Assert-InputHashes $Fixture.frozenInputs $sample.fixtureHashesAfter $id
         $sample.validity = 'valid'
     }
     catch { $sample.validity = 'invalid'; $sample.failure = $_.Exception.Message; throw }
@@ -1435,6 +1511,61 @@ function Get-OptionalTelemetry($Report, [string] $Name) {
     return $null
 }
 
+# A missing observation makes the summary incomplete. It cannot disappear into
+# a median of fewer samples or be converted to a zero-footprint observation.
+function Get-TelemetrySummary([object[]] $Samples, [string] $Name) {
+    $values = @(foreach ($sample in $Samples) { $value = Get-OptionalTelemetry $sample $Name; if ($null -ne $value) { $value } })
+    $complete = $Samples.Count -gt 0 -and $values.Count -eq $Samples.Count
+    return [ordered]@{ samples = $Samples.Count; observed = $values.Count; complete = $complete; median = if ($complete) { Get-Median $values } else { $null }; minimum = if ($complete) { ($values | Measure-Object -Minimum).Minimum } else { $null }; maximum = if ($complete) { ($values | Measure-Object -Maximum).Maximum } else { $null } }
+}
+
+# The actual dogfood/generated cell projection shares the same complete-or-missing
+# telemetry owner as cold borrow/pathology; raw samples and route bases stay intact.
+function Get-ScaleCells([object[]] $Programs, [object[]] $Samples) {
+    foreach ($program in $Programs) {
+      foreach ($tool in @($Samples | Where-Object { $_.program -ceq $program.name } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
+        foreach ($scenario in Get-Scenarios) {
+            $group = @($Samples | Where-Object { $_.program -ceq $program.name -and $_.scenario -ceq $scenario -and $_.tool -ceq $tool })
+            if (-not $group.Count) { continue }
+            $cell = [ordered]@{
+                program = $program.name; language = $program.language; lines = $program.lines; modules = $program.modules; scenario = $scenario; tool = $group[0].tool; samples = $group.Count
+                medianMilliseconds = Get-Median @($group | ForEach-Object { $_.wallMilliseconds })
+                minMilliseconds = (@($group | ForEach-Object { $_.wallMilliseconds }) | Measure-Object -Minimum).Minimum
+                maxMilliseconds = (@($group | ForEach-Object { $_.wallMilliseconds }) | Measure-Object -Maximum).Maximum
+                telemetry = [ordered]@{}
+                profiled = [bool]$group[0].profiled; cpuBasis = $group[0].cpuBasis
+            }
+            foreach ($field in @('processCpuMilliseconds', 'hostProcessCpuMilliseconds', 'peakWorkingSetBytes')) {
+                $summary = Get-TelemetrySummary $group $field
+                $cell.telemetry[$field] = $summary
+                $cell["median$($field.Substring(0, 1).ToUpperInvariant())$($field.Substring(1))"] = $summary.median
+            }
+            if ($program.language -ceq 'buk' -and $scenario -cne 'inspection') {
+                $cell.telemetry.gcAllocatedBytes = Get-TelemetrySummary $group 'gcAllocatedBytes'
+                $cell.medianAllocatedBytes = $cell.telemetry.gcAllocatedBytes.median
+                foreach ($field in @('estimatedManagedLiveBytes', 'workingSetBytes', 'privateMemoryBytes', 'jitCompiledMethods', 'jitMilliseconds', 'gcGen0Collections', 'gcGen1Collections', 'gcGen2Collections', 'gcPauseMilliseconds')) {
+                    $summary = Get-TelemetrySummary $group $field
+                    $cell.telemetry[$field] = $summary
+                    $cell["median$field"] = $summary.median
+                }
+                $cell.medianRootMilliseconds = Get-Median @($group | ForEach-Object { $_.rootMilliseconds })
+                $cell.medianGroups = [ordered]@{}
+                $cell.phaseSplitExact = $false
+                foreach ($name in $group[0].groups.Keys) { $cell.medianGroups[$name] = Get-Median @($group | ForEach-Object { $_.groups[$name] }) }
+            }
+            if ($program.PSObject.Properties['real']) { $cell.stdPackages = $program.stdPackages; $cell.stdLines = $program.stdLines }
+            $cell
+        }
+      }
+    }
+}
+
+function Assert-ColdFixtureRoute([string[]] $Selected, [bool] $Hosted, [bool] $Profiled) {
+    if (@($Selected | Where-Object { $_ -cin @('pathology', 'borrow') }).Count -and ($Hosted -or $Profiled)) {
+        throw 'pathology/borrow fixtures support cold one-shot scale only; use measure -Trace for a separate diagnostic trace'
+    }
+}
+
 function Assert-OrdinaryBuildCompilers($Compilers, [string] $Directory) {
     foreach ($compiler in $Compilers) {
         # A setup probe: one-shot on every route, -ViaHost included.
@@ -1446,6 +1577,41 @@ function Assert-OrdinaryBuildCompilers($Compilers, [string] $Directory) {
 function Get-Scenarios { @('cold', 'warm', 'edit', 'dependency-warm', 'unchanged', 'missing-output', 'private-edit', 'public-dependent', 'std-private-edit', 'prepared', 'inspection', 'check-cold', 'check-edit') }
 
 function Invoke-SelfTest {
+    Assert-ColdFixtureRoute @('borrow', 'pathology') $false $false
+    foreach ($route in @(@($true, $false), @($false, $true))) {
+        $refused = $false
+        try { Assert-ColdFixtureRoute @('borrow') $route[0] $route[1] } catch { $refused = $true }
+        if (-not $refused) { throw 'cold borrow fixtures accepted a hosted or unsupported trace route' }
+    }
+    $missingPeak = Get-TelemetrySummary @(@{ peak = 0 }, @{ peak = $null }, @{}) 'peak'
+    if ($missingPeak.complete -or $missingPeak.observed -ne 1 -or $null -ne $missingPeak.median) { throw 'missing telemetry became a complete or zero-valued memory result' }
+    $realPeak = Get-TelemetrySummary @(@{ peak = 0 }, @{ peak = 10 }) 'peak'
+    if (-not $realPeak.complete -or $realPeak.median -ne 5 -or $realPeak.maximum -ne 10) { throw 'zero-valued real telemetry was dropped' }
+    # Exercise the actual dogfood cell consumer, including route-specific host
+    # absence while ordinary process observations remain present.
+    $fields = @('processCpuMilliseconds', 'hostProcessCpuMilliseconds', 'peakWorkingSetBytes', 'gcAllocatedBytes', 'estimatedManagedLiveBytes', 'workingSetBytes', 'privateMemoryBytes')
+    $fixtureProgram = [pscustomobject]@{ name = 'fixture-bsum'; language = 'buk'; lines = 1; modules = 1 }
+    foreach ($population in @('complete-zero', 'null', 'absent', 'all-missing')) {
+        foreach ($field in $fields) {
+            $fixtureSamples = @(foreach ($index in 0..4) {
+                $sample = [ordered]@{ program = $fixtureProgram.name; tool = 'bukc-fixture'; scenario = 'cold'; wallMilliseconds = 1; profiled = $false; cpuBasis = 'fixture compiler route'; rootMilliseconds = 0; groups = [ordered]@{} }
+                foreach ($name in $fields) { $sample[$name] = $index * 10 }
+                if ($population -ceq 'null' -and $index -eq 4) { $sample[$field] = $null }
+                if (($population -ceq 'absent' -and $index -eq 4) -or $population -ceq 'all-missing') { $sample.Remove($field) }
+                $sample
+            })
+            $cell = @(Get-ScaleCells @($fixtureProgram) $fixtureSamples)
+            if ($cell.Count -ne 1 -or $cell[0].samples -ne 5) { throw 'dogfood projection changed the N5 population' }
+            $summary = $cell[0].telemetry[$field]
+            $expectedObserved = if ($population -ceq 'complete-zero') { 5 } elseif ($population -ceq 'all-missing') { 0 } else { 4 }
+            if ($summary.samples -ne 5 -or $summary.observed -ne $expectedObserved -or $summary.complete -ne ($population -ceq 'complete-zero')) { throw "dogfood telemetry population changed: $population $field" }
+            $medianField = if ($field -ceq 'gcAllocatedBytes') { 'medianAllocatedBytes' } elseif ($field -cin @('processCpuMilliseconds', 'hostProcessCpuMilliseconds', 'peakWorkingSetBytes')) { "median$($field.Substring(0, 1).ToUpperInvariant())$($field.Substring(1))" } else { "median$field" }
+            if ($population -ceq 'complete-zero') {
+                if ($summary.median -ne 20 -or $summary.minimum -ne 0 -or $summary.maximum -ne 40 -or $cell[0][$medianField] -ne 20) { throw 'dogfood measured zero was discarded' }
+            } elseif ($null -ne $summary.median -or $null -ne $summary.minimum -or $null -ne $summary.maximum -or $null -ne $cell[0][$medianField]) { throw "dogfood incomplete telemetry became an aggregate: $population $field" }
+        }
+    }
+    Write-Host "PASS dogfood telemetry: 4 populations x $($fields.Count) actual N5 cell projections"
     if ($Optimization -cne $Optimization.ToLowerInvariant() -or $BaselineOptimization -cne $BaselineOptimization.ToLowerInvariant()) { throw 'admitted profiles were not canonicalized' }
     $manifest = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) 'scale self test/buk.toml'))
     $admitted = ConvertTo-AdmittedGrant ('"' + $manifest + '" Buk.Std.Kernel Buk.Std.Sys.Console') $manifest
@@ -1515,62 +1681,64 @@ function Invoke-SelfTest {
     $null = New-Item -ItemType Directory -Path $scratch
     $samples = [Collections.Generic.List[object]]::new(); $setups = [Collections.Generic.List[object]]::new(); $sessionSamples = [Collections.Generic.List[object]]::new(); $pathologySamples = [Collections.Generic.List[object]]::new()
     $round = 1; $completedRounds = 0; $toolchain = @{}; $compilerLabel = 'candidate'; $compilerProfile = 'baseline'; $compilerRoute = 'client'
-    try {
-        function Get-ProgramInputHashes($Program) { throw 'self-test source admission failure' }
-        $refused = $false
-        try { $null = Measure-Buk ([pscustomobject]@{ name = 'fixture' }) 'cold' $scratch 1 } catch { $refused = $_.Exception.Message -like '*source admission failure*' }
-        if (-not $refused -or $samples.Count -ne 1 -or $samples[0].validity -cne 'invalid' -or $samples[0].invocation -or -not (Test-Path -LiteralPath (Join-Path $runDirectory 'measurements/fixture-candidate-cold-r1.invocation.json'))) { throw 'source admission failure lost its envelope' }
-        $refused = $false
-        try { Measure-SessionEdit ([pscustomobject]@{ name = 'fixture' }) 1 } catch { $refused = $_.Exception.Message -like '*source admission failure*' }
-        if (-not $refused -or $sessionSamples.Count -ne 1 -or $sessionSamples[0].validity -cne 'invalid' -or $sessionSamples[0].invocation -or -not (Test-Path -LiteralPath (Join-Path $runDirectory 'measurements/fixture-candidate-session-edit-r1.invocation.json'))) { throw 'session source admission failure lost its envelope' }
-        $store = Join-Path $scratch 'cache/package-v2'
-        $null = New-Item -ItemType Directory -Force -Path $store
-        [IO.File]::WriteAllText((Join-Path $store 'executable-test.entry'), 'root')
-        [IO.File]::WriteAllText((Join-Path $store 'library-test.entry'), 'dependency')
-        Remove-ExecutableEntries (Split-Path -Parent $store)
-        if ((Test-Path -LiteralPath (Join-Path $store 'executable-test.entry')) -or -not (Test-Path -LiteralPath (Join-Path $store 'library-test.entry'))) { throw 'root-only cache removal failed' }
-        # The current store (partition leaves): exactly the root's referenced leaves go cold.
-        $current = Join-Path $scratch "cache/$(Get-CurrentStoreDirectoryName)"
-        $null = New-Item -ItemType Directory -Force -Path $current
-        $rootLeaves = @(('1' * 64), ('2' * 64)); $dependencyLeaf = '3' * 64
-        $receipt = [IO.MemoryStream]::new(); $writer = [IO.BinaryWriter]::new($receipt, [Text.UTF8Encoding]::new($false, $true))
-        $writer.Write([byte] 1); $writer.Write('c' * 64); $writer.Write([int] $rootLeaves.Count)
-        for ($index = 0; $index -lt $rootLeaves.Count; $index++) { $writer.Write($(if ($index -eq 0) { 'support' } else { 'bucket-000' })); $writer.Write($rootLeaves[$index]); $writer.Write('d' * 64) }
-        $writer.Flush(); $receiptBytes = $receipt.ToArray()
-        $entry = [IO.MemoryStream]::new()
-        $entry.Write([Text.Encoding]::ASCII.GetBytes('BUKPCE04')); $entry.Write([byte[]]::new(32)); $entry.Write([Text.Encoding]::ASCII.GetBytes('e' * 64))
-        foreach ($length in @($receiptBytes.Length, 0, 0)) { $entry.Write([BitConverter]::GetBytes([int] $length)) }
-        $entry.Write($receiptBytes); $entry.Write([byte[]]::new(32))
-        [IO.File]::WriteAllBytes((Join-Path $current 'executable-root.entry'), $entry.ToArray())
-        foreach ($leaf in $rootLeaves + @($dependencyLeaf)) { [IO.File]::WriteAllText((Join-Path $current "partition-$leaf.entry"), 'leaf') }
-        [IO.File]::WriteAllText((Join-Path $current 'link-root.entry'), 'link')
-        [IO.File]::WriteAllText((Join-Path $current 'library-test.entry'), 'dependency')
-        Remove-ExecutableEntries (Split-Path -Parent $current)
-        foreach ($name in @('executable-root.entry', 'link-root.entry') + @($rootLeaves | ForEach-Object { "partition-$_.entry" })) {
-            if (Test-Path -LiteralPath (Join-Path $current $name)) { throw "root entry $name stayed warm" }
-        }
-        foreach ($name in @("partition-$dependencyLeaf.entry", 'library-test.entry')) {
-            if (-not (Test-Path -LiteralPath (Join-Path $current $name))) { throw "dependency entry $name was removed" }
-        }
-        [IO.File]::WriteAllText((Join-Path $current 'executable-torn.entry'), 'torn')
-        [IO.File]::WriteAllText((Join-Path $current "partition-$dependencyLeaf.entry"), 'leaf')
-        $refused = $false
-        try { Remove-ExecutableEntries (Split-Path -Parent $current) } catch { $refused = $_.Exception.Message -like '*unreadable executable entry*' }
-        if (-not $refused -or -not (Test-Path -LiteralPath (Join-Path $current "partition-$dependencyLeaf.entry"))) { throw 'an unreadable root entry beside leaves was accepted' }
-        Remove-Item -LiteralPath (Join-Path $current 'executable-torn.entry')
-        if ($IsWindows) {
-            $outside = Join-Path $runDirectory 'outside'; $null = New-Item -ItemType Directory -Path $outside
-            [IO.File]::WriteAllText((Join-Path $outside 'executable-test.entry'), 'keep')
-            $linkedCache = Join-Path $scratch 'linked'; $null = New-Item -ItemType Directory -Path $linkedCache
-            $null = New-Item -ItemType Junction -Path (Join-Path $linkedCache 'package-v2') -Target $outside
+    & {
+        try {
+            function Get-ProgramInputHashes($Program) { throw 'self-test source admission failure' }
             $refused = $false
-            try { Remove-ExecutableEntries $linkedCache } catch { $refused = $_.Exception.Message -like '*parent is a link*' }
-            if (-not $refused -or -not (Test-Path -LiteralPath (Join-Path $outside 'executable-test.entry'))) { throw 'linked store removal escaped scratch' }
+            try { $null = Measure-Buk ([pscustomobject]@{ name = 'fixture' }) 'cold' $scratch 1 } catch { $refused = $_.Exception.Message -like '*source admission failure*' }
+            if (-not $refused -or $samples.Count -ne 1 -or $samples[0].validity -cne 'invalid' -or $samples[0].invocation -or -not (Test-Path -LiteralPath (Join-Path $runDirectory 'measurements/fixture-candidate-cold-r1.invocation.json'))) { throw 'source admission failure lost its envelope' }
+            $refused = $false
+            try { Measure-SessionEdit ([pscustomobject]@{ name = 'fixture' }) 1 } catch { $refused = $_.Exception.Message -like '*source admission failure*' }
+            if (-not $refused -or $sessionSamples.Count -ne 1 -or $sessionSamples[0].validity -cne 'invalid' -or $sessionSamples[0].invocation -or -not (Test-Path -LiteralPath (Join-Path $runDirectory 'measurements/fixture-candidate-session-edit-r1.invocation.json'))) { throw 'session source admission failure lost its envelope' }
+            $store = Join-Path $scratch 'cache/package-v2'
+            $null = New-Item -ItemType Directory -Force -Path $store
+            [IO.File]::WriteAllText((Join-Path $store 'executable-test.entry'), 'root')
+            [IO.File]::WriteAllText((Join-Path $store 'library-test.entry'), 'dependency')
+            Remove-ExecutableEntries (Split-Path -Parent $store)
+            if ((Test-Path -LiteralPath (Join-Path $store 'executable-test.entry')) -or -not (Test-Path -LiteralPath (Join-Path $store 'library-test.entry'))) { throw 'root-only cache removal failed' }
+            # The current store (partition leaves): exactly the root's referenced leaves go cold.
+            $current = Join-Path $scratch "cache/$(Get-CurrentStoreDirectoryName)"
+            $null = New-Item -ItemType Directory -Force -Path $current
+            $rootLeaves = @(('1' * 64), ('2' * 64)); $dependencyLeaf = '3' * 64
+            $receipt = [IO.MemoryStream]::new(); $writer = [IO.BinaryWriter]::new($receipt, [Text.UTF8Encoding]::new($false, $true))
+            $writer.Write([byte] 1); $writer.Write('c' * 64); $writer.Write([int] $rootLeaves.Count)
+            for ($index = 0; $index -lt $rootLeaves.Count; $index++) { $writer.Write($(if ($index -eq 0) { 'support' } else { 'bucket-000' })); $writer.Write($rootLeaves[$index]); $writer.Write('d' * 64) }
+            $writer.Flush(); $receiptBytes = $receipt.ToArray()
+            $entry = [IO.MemoryStream]::new()
+            $entry.Write([Text.Encoding]::ASCII.GetBytes('BUKPCE04')); $entry.Write([byte[]]::new(32)); $entry.Write([Text.Encoding]::ASCII.GetBytes('e' * 64))
+            foreach ($length in @($receiptBytes.Length, 0, 0)) { $entry.Write([BitConverter]::GetBytes([int] $length)) }
+            $entry.Write($receiptBytes); $entry.Write([byte[]]::new(32))
+            [IO.File]::WriteAllBytes((Join-Path $current 'executable-root.entry'), $entry.ToArray())
+            foreach ($leaf in $rootLeaves + @($dependencyLeaf)) { [IO.File]::WriteAllText((Join-Path $current "partition-$leaf.entry"), 'leaf') }
+            [IO.File]::WriteAllText((Join-Path $current 'link-root.entry'), 'link')
+            [IO.File]::WriteAllText((Join-Path $current 'library-test.entry'), 'dependency')
+            Remove-ExecutableEntries (Split-Path -Parent $current)
+            foreach ($name in @('executable-root.entry', 'link-root.entry') + @($rootLeaves | ForEach-Object { "partition-$_.entry" })) {
+                if (Test-Path -LiteralPath (Join-Path $current $name)) { throw "root entry $name stayed warm" }
+            }
+            foreach ($name in @("partition-$dependencyLeaf.entry", 'library-test.entry')) {
+                if (-not (Test-Path -LiteralPath (Join-Path $current $name))) { throw "dependency entry $name was removed" }
+            }
+            [IO.File]::WriteAllText((Join-Path $current 'executable-torn.entry'), 'torn')
+            [IO.File]::WriteAllText((Join-Path $current "partition-$dependencyLeaf.entry"), 'leaf')
+            $refused = $false
+            try { Remove-ExecutableEntries (Split-Path -Parent $current) } catch { $refused = $_.Exception.Message -like '*unreadable executable entry*' }
+            if (-not $refused -or -not (Test-Path -LiteralPath (Join-Path $current "partition-$dependencyLeaf.entry"))) { throw 'an unreadable root entry beside leaves was accepted' }
+            Remove-Item -LiteralPath (Join-Path $current 'executable-torn.entry')
+            if ($IsWindows) {
+                $outside = Join-Path $runDirectory 'outside'; $null = New-Item -ItemType Directory -Path $outside
+                [IO.File]::WriteAllText((Join-Path $outside 'executable-test.entry'), 'keep')
+                $linkedCache = Join-Path $scratch 'linked'; $null = New-Item -ItemType Directory -Path $linkedCache
+                $null = New-Item -ItemType Junction -Path (Join-Path $linkedCache 'package-v2') -Target $outside
+                $refused = $false
+                try { Remove-ExecutableEntries $linkedCache } catch { $refused = $_.Exception.Message -like '*parent is a link*' }
+                if (-not $refused -or -not (Test-Path -LiteralPath (Join-Path $outside 'executable-test.entry'))) { throw 'linked store removal escaped scratch' }
+            }
+            Remove-ScaleScratch $scratch
+            if (Test-Path -LiteralPath $scratch) { throw 'private scratch cleanup failed' }
         }
-        Remove-ScaleScratch $scratch
-        if (Test-Path -LiteralPath $scratch) { throw 'private scratch cleanup failed' }
+        finally { Remove-TreeWithoutFollowing (Get-Item -LiteralPath $runDirectory) }
     }
-    finally { Remove-TreeWithoutFollowing (Get-Item -LiteralPath $runDirectory) }
     $left = @{ profile = 'baseline'; outputHashes = [ordered]@{ 'a.obj' = 'a'; 'b.exe' = 'b' }; bkiContents = @{} }
     $right = @{ profile = 'baseline'; outputHashes = [ordered]@{ 'b.exe' = 'b'; 'a.obj' = 'a' }; bkiContents = @{} }
     Assert-ArtifactParity $left $right 'self-test'
@@ -1732,6 +1900,27 @@ function Invoke-SelfTest {
             $fixtures = @(New-PathologyPrograms)
             if (($fixtures.name -join ',') -cne 'repeat-4096,chained-2,chained-5,independent-2,independent-5,chained-generic-2,chained-generic-5' -or $fixtures[2].statements -ne 5 -or $fixtures[3].shape -cne 'independent' -or $fixtures[6].shape -cne 'chained-generic' -or $null -ne $fixtures[0].shape) { throw 'pathology fixtures' }
             if (-not [IO.File]::ReadAllText((Join-Path $fixtures[0].directory 'src/main.buk')).Contains('[42; 4096]')) { throw 'repeat fixture lost its repeat' }
+            $LoanCounts = @(0, 1, 8, 32, 64, 8); $SummaryMembers = @(1, 2, 8, 32, 2)
+            $borrow = @(New-BorrowPrograms)
+            if ($borrow.Count -ne 23 -or @($borrow | Where-Object { $_.shape -or $null -ne $_.statements }).Count) { throw 'borrow dimensions were treated as statement-growth inputs' }
+            foreach ($fixture in $borrow) {
+                $pin = Join-Path $root "tests/fixtures/borrow-baseline-measurements/$($fixture.name).buk"
+                $text = [IO.File]::ReadAllText((Join-Path $fixture.directory 'src/main.buk'))
+                if ($text -cne [IO.File]::ReadAllText($pin)) { throw "$($fixture.name): generated workload differs from its production-count pin" }
+                if ($text -cne (Get-BorrowWorkloadSource $fixture.dimensions.shape $fixture.dimensions.requestedCount) -or $text.Contains("`r")) { throw 'borrow source generation is not deterministic LF text' }
+            }
+            $negative = (Get-BorrowWorkloadSource 'loans-live' 1).Replace('let cell =', 'var cell =').Replace('    total = total + view0.Value;', "    cell.Value = 0;`n    total = total + view0.Value;")
+            if ($negative -cne [IO.File]::ReadAllText((Join-Path $root 'tests/fixtures/borrow-baseline-measurements/loans-live-1-write.buk'))) { throw 'borrow negative control differs from its generated live-loan sibling' }
+            foreach ($bad in @(@('summary-ring', 0), @('summary-chain', 129), @('unknown', 8), @('loans-live', -1))) {
+                $refused = $false
+                try { $null = Get-BorrowWorkloadSource $bad[0] $bad[1] } catch { $refused = $true }
+                if (-not $refused) { throw 'invalid borrow generation dimension was accepted' }
+            }
+            $pinned = Get-ProgramInputHashes $borrow[0]
+            [IO.File]::AppendAllText((Join-Path $borrow[0].directory 'src/main.buk'), ' ')
+            $refused = $false
+            try { Assert-InputHashes $pinned (Get-ProgramInputHashes $borrow[0]) 'borrow mutation' } catch { $refused = $true }
+            if (-not $refused) { throw 'mutated borrow fixture was accepted' }
             # Every generated statement shape gets a growth fit (ms = count^1.5).
             $syntheticCells = @(foreach ($fixture in $fixtures) {
                 $milliseconds = if ($fixture.shape) { [Math]::Pow($fixture.statements, 1.5) } else { 7.0 }
@@ -1908,6 +2097,7 @@ $root = [IO.Path]::GetFullPath($RepositoryRoot)
 $requestedWorkloads = @($Workloads)
 $Workloads = @($Workloads | ForEach-Object { $_.ToLowerInvariant() } | Where-Object { -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique)
 if (-not $Workloads.Count) { throw 'no effective workloads selected' }
+Assert-ColdFixtureRoute $Workloads ([bool] $ViaHost) ([bool] $Trace)
 if ($SessionEdits -and $Optimization -cne 'baseline') { throw 'supplemental session measurements currently support only baseline' }
 if ($PathologyGrowth) {
     if ($PSBoundParameters.ContainsKey('PathologyStatements')) { throw '-PathologyGrowth fixes the statement counts; omit -PathologyStatements' }
@@ -1940,7 +2130,7 @@ $keyDirectory = Join-Path $scratch 'key'
 try {
     $rust = if ($hasRust) { Get-RustEnvironment } else { [pscustomobject]@{ environment = @{}; toolset = $null } }
     $programs = [Collections.Generic.List[object]]::new()
-    $dogfood = @($Workloads | Where-Object { $_ -cnotin @('scale', 'pathology') -and -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique)
+    $dogfood = @($Workloads | Where-Object { $_ -cnotin @('scale', 'pathology', 'borrow') -and -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique)
     if ($dogfood.Count -or 'scale' -cin $Workloads) {
         $files = (Invoke-Child 'git' @('-C', $root, 'ls-files', '--', 'lib') $root $null).stdout.Split("`n", [StringSplitOptions]::RemoveEmptyEntries)
         foreach ($relative in $files) {
@@ -1961,7 +2151,8 @@ try {
         $programs.Add((New-GeneratedProgram 'buk' $size))
         if ($hasRust) { $programs.Add((New-GeneratedProgram 'rust' $size)) }
     }
-    $pathologies = @(if ('pathology' -cin $Workloads) { New-PathologyPrograms })
+    $pathologies = @(if ('pathology' -cin $Workloads) { New-PathologyPrograms }; if ('borrow' -cin $Workloads) { New-BorrowPrograms })
+    foreach ($fixture in $pathologies) { $fixture | Add-Member -NotePropertyName frozenInputs -NotePropertyValue (Get-ProgramInputHashes $fixture) }
     if (-not $programs.Count -and -not $pathologies.Count) { throw 'no programs selected' }
     foreach ($program in $programs) { Freeze-ProgramInputs $program }
     # Before any timed work: a recipe repeat would otherwise fail the run only at its end.
@@ -2131,37 +2322,7 @@ try {
             hostCpuSpeedup = Get-Ratio $baseline.hostProcessCpuMilliseconds $candidate.hostProcessCpuMilliseconds
             allocationReduction = if ($null -ne $candidate.gcAllocatedBytes -and $candidate.gcAllocatedBytes -gt 0) { $baseline.gcAllocatedBytes / $candidate.gcAllocatedBytes } else { $null } }
     })
-    $cells = foreach ($program in $programs) {
-      foreach ($tool in @($samples | Where-Object { $_.program -ceq $program.name } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
-        foreach ($scenario in Get-Scenarios) {
-            $group = @($samples | Where-Object { $_.program -ceq $program.name -and $_.scenario -ceq $scenario -and $_.tool -ceq $tool })
-            if (-not $group.Count) { continue }
-            $cell = [ordered]@{
-                program = $program.name; language = $program.language; lines = $program.lines; modules = $program.modules; scenario = $scenario; tool = $group[0].tool; samples = $group.Count
-                medianMilliseconds = Get-Median @($group | ForEach-Object { $_.wallMilliseconds })
-                minMilliseconds = (@($group | ForEach-Object { $_.wallMilliseconds }) | Measure-Object -Minimum).Minimum
-                maxMilliseconds = (@($group | ForEach-Object { $_.wallMilliseconds }) | Measure-Object -Maximum).Maximum
-                medianProcessCpuMilliseconds = Get-Median @($group | ForEach-Object { $_.processCpuMilliseconds } | Where-Object { $null -ne $_ })
-                medianHostProcessCpuMilliseconds = Get-Median @($group | ForEach-Object { $_.hostProcessCpuMilliseconds } | Where-Object { $null -ne $_ })
-                medianPeakWorkingSetBytes = Get-Median @($group | ForEach-Object { $_.peakWorkingSetBytes } | Where-Object { $null -ne $_ })
-                profiled = [bool]$group[0].profiled; cpuBasis = $group[0].cpuBasis
-            }
-            if ($program.language -ceq 'buk' -and $scenario -cne 'inspection') {
-                $cell.medianAllocatedBytes = Get-Median @($group | ForEach-Object { $_.gcAllocatedBytes })
-                foreach ($field in @('estimatedManagedLiveBytes', 'workingSetBytes', 'privateMemoryBytes', 'jitCompiledMethods', 'jitMilliseconds', 'gcGen0Collections', 'gcGen1Collections', 'gcGen2Collections', 'gcPauseMilliseconds')) {
-                    $observations = @($group | ForEach-Object { Get-OptionalTelemetry $_ $field } | Where-Object { $null -ne $_ })
-                    $cell["median$field"] = Get-Median $observations
-                }
-                $cell.medianRootMilliseconds = Get-Median @($group | ForEach-Object { $_.rootMilliseconds })
-                $cell.medianGroups = [ordered]@{}
-                $cell.phaseSplitExact = $false
-                foreach ($name in $group[0].groups.Keys) { $cell.medianGroups[$name] = Get-Median @($group | ForEach-Object { $_.groups[$name] }) }
-            }
-            if ($program.PSObject.Properties['real']) { $cell.stdPackages = $program.stdPackages; $cell.stdLines = $program.stdLines }
-            $cell
-        }
-      }
-    }
+    $cells = @(Get-ScaleCells $programs $samples)
     $workflowScenarios = @('cold', 'unchanged', 'private-edit', 'public-dependent', 'inspection')
     $workflows = @(foreach ($program in $programs | Where-Object { $_.PSObject.Properties['real'] -and $_.name -cne 'std' }) {
         foreach ($compiler in $compilers | Where-Object { -not $_.programs -or $program.name -cin $_.programs }) {
@@ -2189,7 +2350,7 @@ try {
             foreach ($name in @($reported | ForEach-Object { $_.report.phases.Keys } | Sort-Object -Unique)) {
                 $phases[$name] = Get-Median @($reported | ForEach-Object { if ($_.report.phases.Contains($name)) { $_.report.phases[$name].exclusive } else { 0 } })
             }
-            [ordered]@{ fixture = $fixture.name; shape = $fixture.shape; statements = $fixture.statements; tool = $tool; samples = $group.Count; outcomes = @($group | ForEach-Object { $_.outcome }); medianMilliseconds = Get-Median $walls; minMilliseconds = ($walls | Measure-Object -Minimum).Minimum; maxMilliseconds = ($walls | Measure-Object -Maximum).Maximum; medianExclusivePhaseMilliseconds = $phases }
+            [ordered]@{ fixture = $fixture.name; shape = $fixture.shape; statements = $fixture.statements; dimensions = $fixture.dimensions; tool = $tool; samples = $group.Count; outcomes = @($group | ForEach-Object { $_.outcome }); medianMilliseconds = Get-Median $walls; minMilliseconds = ($walls | Measure-Object -Minimum).Minimum; maxMilliseconds = ($walls | Measure-Object -Maximum).Maximum; processCpuMilliseconds = Get-TelemetrySummary $group 'processCpuMilliseconds'; peakWorkingSetBytes = Get-TelemetrySummary $group 'peakWorkingSetBytes'; medianExclusivePhaseMilliseconds = $phases }
         }
     })
     $growthFits = @(Get-PathologyGrowthFits $pathologyCells)
@@ -2233,7 +2394,7 @@ try {
         $row = @($label, $cell.lines, $cell.scenario, ('{0:0.00}' -f $seconds), ('{0:0}' -f ($cell.lines / [Math]::Max($seconds, 0.001))))
         if ($cell.Contains('medianGroups')) {
             $g = $cell.medianGroups
-            $row += @(('{0:0.0}' -f ($cell.medianAllocatedBytes / 1e9)), ('{0:0}' -f ($cell.medianPeakWorkingSetBytes / 1e6)))
+            $row += @($(if ($null -ne $cell.medianAllocatedBytes) { '{0:0.0}' -f ($cell.medianAllocatedBytes / 1e9) } else { '-' }), $(if ($null -ne $cell.medianPeakWorkingSetBytes) { '{0:0}' -f ($cell.medianPeakWorkingSetBytes / 1e6) } else { '-' }))
             $row += @($g.dependencies, $cell.medianRootMilliseconds) | ForEach-Object { '{0:0.0}' -f ($_ / 1000) }
             # Detailed groups can overlap the inclusive dependency/root totals.
             if ($cell.scenario -ceq 'cold') { $row += @('-', '-', '-', '-', '-', ('{0:0.0}' -f ($g.link / 1000)), '-') }

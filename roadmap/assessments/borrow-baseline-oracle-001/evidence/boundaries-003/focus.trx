@@ -1,0 +1,51 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="deecffef-54c2-4be1-8e56-4823f360aa8e" name="k3nig@NULLPTRXDE 2026-10-14 01:26:51" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-14T01:26:51.6525514+04:00" queuing="2026-10-14T01:26:51.6525515+04:00" start="2026-10-14T01:26:35.5900147+04:00" finish="2026-10-14T01:26:57.4241620+04:00" />
+  <TestSettings name="default" id="44347380-df91-456f-89eb-40b58e73777d">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-14_01_26_51" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="04d2af21-1f87-42bf-8f2e-bd95cf38c09f" testId="0a8af8ab-135d-a832-7fd7-54f6eca692e3" testName="Buk.Tests.RuntimeOracleTests.inner scratch lexical retirement precedes the enclosing function exit(boundary: &quot;break&quot;)" computerName="NULLPTRXDE" duration="00:00:02.8143433" startTime="2026-10-14T01:26:51.6427484+04:00" endTime="2026-10-14T01:26:54.4367782+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="04d2af21-1f87-42bf-8f2e-bd95cf38c09f" />
+    <UnitTestResult executionId="04da5df3-31f3-4e26-9321-4e376a26b3ae" testId="f9ae79ca-f432-f086-1410-9fefecb68ed3" testName="Buk.Tests.RuntimeOracleTests.inner scratch lexical retirement precedes the enclosing function exit(boundary: &quot;fallthrough&quot;)" computerName="NULLPTRXDE" duration="00:00:12.5262537" startTime="2026-10-14T01:26:39.1390094+04:00" endTime="2026-10-14T01:26:51.6222782+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="04da5df3-31f3-4e26-9321-4e376a26b3ae" />
+    <UnitTestResult executionId="5b4f5fcd-383b-4e59-a242-a2cd7898ecac" testId="f32cec62-045f-a1a4-c00d-ec78eed1f2d9" testName="Buk.Tests.RuntimeOracleTests.inner scratch lexical retirement precedes the enclosing function exit(boundary: &quot;continue&quot;)" computerName="NULLPTRXDE" duration="00:00:02.8667165" startTime="2026-10-14T01:26:54.4402036+04:00" endTime="2026-10-14T01:26:57.3033634+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5b4f5fcd-383b-4e59-a242-a2cd7898ecac" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.inner scratch lexical retirement precedes the enclosing function exit(boundary: &quot;break&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="0a8af8ab-135d-a832-7fd7-54f6eca692e3">
+      <Execution id="04d2af21-1f87-42bf-8f2e-bd95cf38c09f" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="inner scratch lexical retirement precedes the enclosing function exit" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.inner scratch lexical retirement precedes the enclosing function exit(boundary: &quot;continue&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="f32cec62-045f-a1a4-c00d-ec78eed1f2d9">
+      <Execution id="5b4f5fcd-383b-4e59-a242-a2cd7898ecac" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="inner scratch lexical retirement precedes the enclosing function exit" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.inner scratch lexical retirement precedes the enclosing function exit(boundary: &quot;fallthrough&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="f9ae79ca-f432-f086-1410-9fefecb68ed3">
+      <Execution id="04da5df3-31f3-4e26-9321-4e376a26b3ae" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="inner scratch lexical retirement precedes the enclosing function exit" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="0a8af8ab-135d-a832-7fd7-54f6eca692e3" executionId="04d2af21-1f87-42bf-8f2e-bd95cf38c09f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f9ae79ca-f432-f086-1410-9fefecb68ed3" executionId="04da5df3-31f3-4e26-9321-4e376a26b3ae" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f32cec62-045f-a1a4-c00d-ec78eed1f2d9" executionId="5b4f5fcd-383b-4e59-a242-a2cd7898ecac" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="3" executed="3" passed="3" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
+[xUnit.net 00:00:00.15]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:02.94]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:02.97]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:21.21]   Finished:    Buk.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-14T01:26:57.4001641+04:00">
+        <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

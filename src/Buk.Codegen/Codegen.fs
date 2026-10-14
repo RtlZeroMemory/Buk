@@ -62,15 +62,20 @@ module Abi =
           Instrumentation = "none"
           ToolchainIdentity = toolchainIdentity }
 
-    let private policyForLoaderProfile loaderProfile target toolchainIdentity =
-        if String.IsNullOrWhiteSpace toolchainIdentity then
+    let private policyForLoaderProfile instrumentation loaderProfile target toolchainIdentity =
+        if not (RuntimeInstrumentation.isAdmitted instrumentation) then
+            Error $"CGN004 unsupported native instrumentation '{instrumentation}'"
+        elif String.IsNullOrWhiteSpace toolchainIdentity then
             Error "CGN001 toolchain identity is empty"
         elif loaderProfile = "release" then
-            Ok(baseline target toolchainIdentity)
+            Ok
+                { baseline target toolchainIdentity with
+                    Instrumentation = instrumentation }
         elif loaderProfile = "development" then
             Ok
                 { baseline target toolchainIdentity with
                     Profile = Development
+                    Instrumentation = instrumentation
                     CodegenOptLevel = "none" }
         elif loaderProfile = "o2" then
             Ok
@@ -84,7 +89,7 @@ module Abi =
                   SectionPolicy = "default"
                   CodeModel = "default"
                   DebugInfo = "none"
-                  Instrumentation = "none"
+                  Instrumentation = instrumentation
                   ToolchainIdentity = toolchainIdentity }
         elif loaderProfile = "o3" then
             Ok
@@ -98,7 +103,7 @@ module Abi =
                   SectionPolicy = "default"
                   CodeModel = "default"
                   DebugInfo = "none"
-                  Instrumentation = "none"
+                  Instrumentation = instrumentation
                   ToolchainIdentity = toolchainIdentity }
         elif loaderProfile = "size" then
             Ok
@@ -112,7 +117,7 @@ module Abi =
                   SectionPolicy = "default"
                   CodeModel = "default"
                   DebugInfo = "none"
-                  Instrumentation = "none"
+                  Instrumentation = instrumentation
                   ToolchainIdentity = toolchainIdentity }
         elif loaderProfile = "size-aggressive" then
             Ok
@@ -126,7 +131,7 @@ module Abi =
                   SectionPolicy = "default"
                   CodeModel = "default"
                   DebugInfo = "none"
-                  Instrumentation = "none"
+                  Instrumentation = instrumentation
                   ToolchainIdentity = toolchainIdentity }
         else
             Error $"CGN002 unsupported compiler profile '{loaderProfile}'"
@@ -139,7 +144,7 @@ module Abi =
             && policy.SectionPolicy = "default"
             && policy.CodeModel = "default"
             && policy.DebugInfo = "none"
-            && policy.Instrumentation = "none"
+            && RuntimeInstrumentation.isAdmitted policy.Instrumentation
 
         let pipeline =
             match policy.Profile, policy.PassPipeline, policy.CodegenOptLevel with
@@ -203,28 +208,28 @@ module Abi =
         | "size-aggressive" -> Ok "size-aggressive"
         | value -> Error $"CGN002 unsupported optimization profile '{value}'"
 
-    let planVerifiedForLoaderProfile loaderProfile target observation mir =
+    let planVerifiedForLoaderProfile instrumentation loaderProfile target observation mir =
         let toolchainIdentity = ToolchainObservation.value observation
 
         if not (validToolchainIdentity toolchainIdentity) then
             Error(CodegenRejected "CGN001 toolchain identity is missing or malformed")
         else
-            policyForLoaderProfile loaderProfile target toolchainIdentity
+            policyForLoaderProfile instrumentation loaderProfile target toolchainIdentity
             |> Result.mapError CodegenRejected
             |> Result.bind (fun policy -> planWithObservation (Some observation) policy mir)
 
-    let planForLoaderProfile loaderProfile target observation mir =
-        planVerifiedForLoaderProfile loaderProfile target observation mir
+    let planForLoaderProfile instrumentation loaderProfile target observation mir =
+        planVerifiedForLoaderProfile instrumentation loaderProfile target observation mir
         |> Result.map value
 
     /// Physical policy identity for authenticated artifact lookup, using the planner's policy owner.
-    let identityForLoaderProfile loaderProfile target observation =
+    let identityForLoaderProfile instrumentation loaderProfile target observation =
         let toolchainIdentity = ToolchainObservation.value observation
 
         if not (validToolchainIdentity toolchainIdentity) then
             Error "CGN001 toolchain identity is missing or malformed"
         else
-            policyForLoaderProfile loaderProfile target toolchainIdentity
+            policyForLoaderProfile instrumentation loaderProfile target toolchainIdentity
             |> Result.map CodegenPolicy.identity
 
     let verify unit =

@@ -1,0 +1,25 @@
+{
+  "anchorId": "oracle-l8-acceptance-001",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \u0027Category=RuntimeOracle\u0026(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.null resize allocates through the captured System provider and balances reclaim|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.request mode is snapshotted closed and keyed through normal oracle normal|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.logical outstanding trap remains before oracle sweep|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.callee using caller scratch preserves the callers active reservation|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 safe stable backing neighbour retains exact cleanup|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.Shared Weak and executable closure cleanup retain logical balance|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.abrupt trap preserves fatal exit without promising a canary sweep|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.native link observer restores nested failures and isolates concurrent siblings)\u0027",
+  "instrumentation": "none",
+  "nested": [
+    {},
+    {},
+    {}
+  ],
+  "nestedException": "System.InvalidOperationException: nested scope sentinel\r\n   at \u003CStartupCode$Buk-Tests\u003E.$RuntimeOracleTests.observed@467-3.Invoke(Unit unitVar0) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 469\r\n   at \u003CStartupCode$Buk-Tests\u003E.$RuntimeOracleTests.observed@465-2.Invoke(Unit unitVar0) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 467",
+  "observed": [
+    {},
+    {},
+    {}
+  ],
+  "observerFailures": [
+    "System.InvalidOperationException: observer callback sentinel\r\n   at \u003CStartupCode$Buk-Tests\u003E.$RuntimeOracleTests.observed@457-1.Invoke(NativeLinkObservation observation) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 464\r\n   at Buk.Compiler.NativeBuild.withLinkObserver@197.Invoke(FSharpFunc\u00602 snapshot) in /_//src/Buk.Compiler/NativeBuild.fs:line 199"
+  ],
+  "route": "source",
+  "sourceCommit": "6715cf9ba5f2eb962f90bcec53416223478c92ac",
+  "tree": "8bae83993c4c15fc8590727f373862db089edf5e",
+  "unobservedLaterOutput": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-874d01d1412849adb6af1bb39ae7a4f7\\out",
+  "unobservedSiblingOutput": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-311b46e37a284b50baeef3b3d53252fa\\out",
+  "verificationPolicy": "production"
+}

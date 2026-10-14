@@ -1,0 +1,1702 @@
+{
+  "phase": "provisional",
+  "status": "failed-focus-retained",
+  "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.null resize allocates through the captured System provider and balances reclaim|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.request mode is snapshotted closed and keyed through normal oracle normal|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.logical outstanding trap remains before oracle sweep|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.callee using caller scratch preserves the callers active reservation|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 safe stable backing neighbour retains exact cleanup|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.Shared Weak and executable closure cleanup retain logical balance|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.abrupt trap preserves fatal exit without promising a canary sweep|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.native link observer restores nested failures and isolates concurrent siblings)'",
+  "sourceCommit": "6715cf9ba5f2eb962f90bcec53416223478c92ac",
+  "tree": "8bae83993c4c15fc8590727f373862db089edf5e",
+  "identityBefore": {
+    "sourceCommit": "6715cf9ba5f2eb962f90bcec53416223478c92ac",
+    "tree": "8bae83993c4c15fc8590727f373862db089edf5e",
+    "worktreeStatus": [],
+    "compilerSha256": "8dce4dc625162cf67adf8511221b9db8af24e8a2b3044eaebce0a1471189b902",
+    "assemblySha256": "8e664be4323e9335f086019e3abd4ce0494d2ee8ca3c0422d09079bd412f1c71",
+    "driverSha256": "026a9ed386e174c16fa1ad5207ae4fea61634184344de79e6437e9b62285af3b",
+    "verificationPolicy": "Production",
+    "compilerImage": [
+      {
+        "name": "Buk.Base",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "name": "Buk.SourceSyntax",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "name": "Buk.Project",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "name": "Buk.Semantics",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "name": "Buk.Mir",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "name": "Buk.Codegen",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "name": "Buk.Backend.Llvm",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "name": "bukc-host",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "16248948ffb7c6eb6b8edcdf055b71f25c394d959abc176359adf9f577114d4b"
+      },
+      {
+        "name": "FSharp.Core",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      }
+    ],
+    "runtimeImages": [
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "8e664be4323e9335f086019e3abd4ce0494d2ee8ca3c0422d09079bd412f1c71"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "16248948ffb7c6eb6b8edcdf055b71f25c394d959abc176359adf9f577114d4b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+        "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+        "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+        "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+        "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+        "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+        "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+        "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+        "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+        "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+        "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+        "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+        "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+        "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+        "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+        "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+        "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+        "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+        "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+        "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+        "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+      }
+    ],
+    "toolchain": [
+      {
+        "path": "C://Program Files//LLVM//bin/clang.exe",
+        "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/lld-link.exe",
+        "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+        "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+      }
+    ],
+    "harness": [
+      {
+        "path": "tools/buk.ps1",
+        "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+      },
+      {
+        "path": "tools/harness-state.ps1",
+        "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+      },
+      {
+        "path": "tests/Buk.Tests/NativeSupport.fs",
+        "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+      }
+    ]
+  },
+  "identityAfter": {
+    "sourceCommit": "6715cf9ba5f2eb962f90bcec53416223478c92ac",
+    "tree": "8bae83993c4c15fc8590727f373862db089edf5e",
+    "worktreeStatus": [],
+    "compilerSha256": "8dce4dc625162cf67adf8511221b9db8af24e8a2b3044eaebce0a1471189b902",
+    "assemblySha256": "8e664be4323e9335f086019e3abd4ce0494d2ee8ca3c0422d09079bd412f1c71",
+    "driverSha256": "026a9ed386e174c16fa1ad5207ae4fea61634184344de79e6437e9b62285af3b",
+    "verificationPolicy": "Production",
+    "compilerImage": [
+      {
+        "name": "Buk.Base",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "name": "Buk.SourceSyntax",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "name": "Buk.Project",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "name": "Buk.Semantics",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "name": "Buk.Mir",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "name": "Buk.Codegen",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "name": "Buk.Backend.Llvm",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "name": "bukc-host",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "16248948ffb7c6eb6b8edcdf055b71f25c394d959abc176359adf9f577114d4b"
+      },
+      {
+        "name": "FSharp.Core",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      }
+    ],
+    "runtimeImages": [
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "8e664be4323e9335f086019e3abd4ce0494d2ee8ca3c0422d09079bd412f1c71"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "16248948ffb7c6eb6b8edcdf055b71f25c394d959abc176359adf9f577114d4b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+        "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+        "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+        "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+        "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+        "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+        "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+        "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+        "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+        "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+        "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+        "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+        "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+        "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+        "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+        "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+        "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+        "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+        "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+        "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+        "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+      }
+    ],
+    "toolchain": [
+      {
+        "path": "C://Program Files//LLVM//bin/clang.exe",
+        "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/lld-link.exe",
+        "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+        "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+      }
+    ],
+    "harness": [
+      {
+        "path": "tools/buk.ps1",
+        "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+      },
+      {
+        "path": "tools/harness-state.ps1",
+        "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+      },
+      {
+        "path": "tests/Buk.Tests/NativeSupport.fs",
+        "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+      }
+    ]
+  },
+  "identityStable": true,
+  "selection": [
+    {
+      "method": "captured allocator hostile native words reach existing authentication guards",
+      "expected": 4,
+      "actual": 4
+    },
+    {
+      "method": "C33 read through escaped scratch claim authentic paired control",
+      "expected": 1,
+      "actual": 1
+    },
+    {
+      "method": "null resize allocates through the captured System provider and balances reclaim",
+      "expected": 1,
+      "actual": 1
+    },
+    {
+      "method": "request mode is snapshotted closed and keyed through normal oracle normal",
+      "expected": 1,
+      "actual": 1
+    },
+    {
+      "method": "scratch exits preserve return failure continue and controlled panic",
+      "expected": 9,
+      "actual": 9
+    },
+    {
+      "method": "logical outstanding trap remains before oracle sweep",
+      "expected": 1,
+      "actual": 1
+    },
+    {
+      "method": "callee using caller scratch preserves the callers active reservation",
+      "expected": 1,
+      "actual": 1
+    },
+    {
+      "method": "C33 safe stable backing neighbour retains exact cleanup",
+      "expected": 1,
+      "actual": 1
+    },
+    {
+      "method": "oracle scratch preserves alignment padding and capacity admission",
+      "expected": 2,
+      "actual": 2
+    },
+    {
+      "method": "oracle scratch keeps zero monotonic reclaim and multiple growth boundaries",
+      "expected": 3,
+      "actual": 3
+    },
+    {
+      "method": "Shared Weak and executable closure cleanup retain logical balance",
+      "expected": 1,
+      "actual": 1
+    },
+    {
+      "method": "abrupt trap preserves fatal exit without promising a canary sweep",
+      "expected": 1,
+      "actual": 1
+    },
+    {
+      "method": "native link observer restores nested failures and isolates concurrent siblings",
+      "expected": 1,
+      "actual": 1
+    }
+  ],
+  "selectionExact": true,
+  "resultCounts": {
+    "attempted": 27,
+    "passed": 1,
+    "failed": 26,
+    "skipped": 0
+  },
+  "failedTests": [
+    "Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: \"var total = 0; scratch 4 as temp { let v = try Box\"···, expected: 42)",
+    "Buk.Tests.RuntimeOracleTests.request mode is snapshotted closed and keyed through normal oracle normal",
+    "Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 1)",
+    "Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: \"var total = 0; while true { scratch 4 as temp { le\"···, expected: 42)",
+    "Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: \"scratch 3 as temp { let v = try Box[i32].Create(42\"···, expected: 101)",
+    "Buk.Tests.RuntimeOracleTests.Shared Weak and executable closure cleanup retain logical balance",
+    "Buk.Tests.RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission(capacity: 16, expected: 42)",
+    "Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: \"scratch 4 as temp { let v = try Box[i32].Create(42\"···, expected: 42)",
+    "Buk.Tests.RuntimeOracleTests.abrupt trap preserves fatal exit without promising a canary sweep",
+    "Buk.Tests.RuntimeOracleTests.C33 safe stable backing neighbour retains exact cleanup",
+    "Buk.Tests.RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission(capacity: 15, expected: 101)",
+    "Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control",
+    "Buk.Tests.RuntimeOracleTests.null resize allocates through the captured System provider and balances reclaim",
+    "Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: \"var i = 0; while i < 2 { scratch 4 as temp { let v\"···, expected: 42)",
+    "Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 2)",
+    "Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 3)",
+    "Buk.Tests.RuntimeOracleTests.callee using caller scratch preserves the callers active reservation",
+    "Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: \"scratch 4 as temp { let v = try Box[i32].Create(42\"···, expected: 7)",
+    "Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(body: \"scratch 28 as temp { var values = try List[i32].Cr\"···, expected: 42)",
+    "Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 0)",
+    "Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(body: \"scratch 4 as temp { let first = try Box[i32].Creat\"···, expected: 101)",
+    "Buk.Tests.RuntimeOracleTests.logical outstanding trap remains before oracle sweep",
+    "Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: \"if false { scratch 4 as temp { let v = try Box[i32\"···, expected: 7)",
+    "Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(body: \"scratch 0 as temp { return 42; }\", expected: 42)",
+    "Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: \"scratch 4 as outer { let left = try Box[i32].Creat\"···, expected: 42)",
+    "Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: \"scratch 4 as temp { let v = try Box[i32].Create(42\"···, expected: 101)"
+  ],
+  "observations": [],
+  "retainedOrderedObjects": [],
+  "observerScopeEvidence": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/observer-scope.json",
+      "sha256": "88d736e17d0f70e01ddd6f6321bd2290a60b71c8f1243da5235653be9671e1b8",
+      "nativeProgramsExecutedByThisFact": false
+    }
+  ],
+  "unobservedSourceInputs": [
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-0c0d1c6d162045e5937a4c76540919a2\\App\\src\\main.buk",
+      "sourceSha256": "d325d321eb6a02c5b0a70252023c9a3ecf4f689dd079c4c0f79483c982011f79",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-00",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-0c0d1c6d162045e5937a4c76540919a2\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-0c0d1c6d162045e5937a4c76540919a2\\App\\out\\test.obj",
+          "sha256": "be9e497e78b5929402802a77882ef4ce98794a0b117c063c057dddc718bc29a5",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-0cd9e9c530d04fc4b1039f9d17c68e0b\\App\\src\\main.buk",
+      "sourceSha256": "006ca7095797ca77191a6563422017e2ab06685e5a14ff00aa9b88e39f1ab6ef",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-01",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-0cd9e9c530d04fc4b1039f9d17c68e0b\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-0cd9e9c530d04fc4b1039f9d17c68e0b\\App\\out\\test.obj",
+          "sha256": "c6661d8d77d8b0fee14a282946f9393d40c0d1d479045cfea31fdf72cb4e1aae",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-17c1789b065a455bb865fbcdd4836e9e\\App\\src\\main.buk",
+      "sourceSha256": "27ee00e64642364d06bc288bd4e47aa5845b6dac4293a1b28faf0460e8bb775d",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-02",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-17c1789b065a455bb865fbcdd4836e9e\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-17c1789b065a455bb865fbcdd4836e9e\\App\\out\\test.obj",
+          "sha256": "3cd699844063afc3c3a4f80fcfc5c2add99d7076322abceaa17629c270b7e133",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-1979334799c34ceaad479d13feece590\\App\\src\\main.buk",
+      "sourceSha256": "2a22d725e814481071ded34e1aea0e68c2c9a6d36111d02c40eca60f7632303c",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-03",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-1979334799c34ceaad479d13feece590\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-1979334799c34ceaad479d13feece590\\App\\out\\test.obj",
+          "sha256": "06f4bfe182bef605edcd877032c8ad52d8c640aa72e59e977c7e0c5f5c646165",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-242266f61e0143638bbb80d5b0d172ad\\App\\src\\main.buk",
+      "sourceSha256": "b817cbc71897d66d8a2c2b2829d09088f5cc0d7ed22bf67f22fff48e503d0b79",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-04",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-242266f61e0143638bbb80d5b0d172ad\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-242266f61e0143638bbb80d5b0d172ad\\App\\out\\test.obj",
+          "sha256": "246513660e36dd57af6af4d1d9a13f929abdeb1254df3f86dfc5e8c9727e4921",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-2c3d1a3751604797b8485abea93181b8\\App\\src\\main.buk",
+      "sourceSha256": "2987dcc90543c807f911159c5fe4c6d6a334f4509bfac5b9fec90af35edb6774",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-05",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-2c3d1a3751604797b8485abea93181b8\\App\\probe.obj",
+          "sha256": "0527cd71a0b369c17b3a156c772162c289c21b41005973a0197a294590d6d226",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-2f1380c5be684fa9ab9a8c773979320a\\App\\src\\main.buk",
+      "sourceSha256": "2704e588578907a0dc7c41eae81e49dce8699ce47fc3b99eea8a14a7b2feaa57",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-06",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-2f1380c5be684fa9ab9a8c773979320a\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-2f1380c5be684fa9ab9a8c773979320a\\App\\out\\test.obj",
+          "sha256": "f8e3bef8ec5be6fd8d4c31a5eb1880cca0dd67d008c81d6393ba67365dc583db",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-37b706e972ef4918b2d35c71e099159f\\App\\src\\main.buk",
+      "sourceSha256": "b3e02b7775a412b10135325b7216b51b111867813592bf1d59939335eb3b3e21",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-07",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-37b706e972ef4918b2d35c71e099159f\\App\\probe.obj",
+          "sha256": "4c26ab2c5e1cb67b1ba05588cf1a11436ae2d44c65fef81249a7d10908bc7e8f",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-466eadfb57e546809f22816db395f20b\\App\\src\\main.buk",
+      "sourceSha256": "4c83e6034dde8a3d4223f6cd8891ff06f10aaa55b08964273d18c309d8958461",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-08",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-466eadfb57e546809f22816db395f20b\\App\\probe.obj",
+          "sha256": "1c3036b847f48f4eaa9afb1917b6835920bdc5f8fd56549a4765335df19935fa",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-467406e4144d4934ad31bac6ac14ef93\\App\\src\\main.buk",
+      "sourceSha256": "c6149625d6a7b557a6ffbc0ab05fbae2fc83c878ff3b6032b03371003054f434",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-09",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-467406e4144d4934ad31bac6ac14ef93\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-467406e4144d4934ad31bac6ac14ef93\\App\\out\\test.obj",
+          "sha256": "669c989f491b3f2678aecb513960d8039a584a1719774c3282bff9c9d7bd2eba",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-4a4fb1465f1e496cb1b236f25d60a874\\App\\src\\main.buk",
+      "sourceSha256": "1aaddd0d4712b5761a613f4dc9d8eed350abfd095c876aaee3a0877933c8bb9f",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-10",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-4a4fb1465f1e496cb1b236f25d60a874\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-4a4fb1465f1e496cb1b236f25d60a874\\App\\out\\test.obj",
+          "sha256": "84dccd40c0a6ca301fae3872f699aaf5c292ffb08e1a0909e3e648d8ceac3219",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-4d7d378bd2934d599cf2b956185b4941\\App\\src\\main.buk",
+      "sourceSha256": "53ca3e32341f247e2385f821aab21ba781697673131bb6fefd0ebe299bf349b0",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-11",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-4d7d378bd2934d599cf2b956185b4941\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-4d7d378bd2934d599cf2b956185b4941\\App\\out\\test.obj",
+          "sha256": "73e1c8a9927ee2a2b95dd46c1c650054facc1ac97e1f55b5afcd4a158d75deb4",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-63f6d44680fe452099ef2f886c5db0f6\\App\\src\\main.buk",
+      "sourceSha256": "82060e132a273c11036ec277512c41f645507283e076ed0379f37a048f8a579b",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-12",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-63f6d44680fe452099ef2f886c5db0f6\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-63f6d44680fe452099ef2f886c5db0f6\\App\\out\\test.obj",
+          "sha256": "0ff4bbb58f55d0a398295a4521c9c46125034ce75e7193cf275f04acaf2b2ec0",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-6f93da527f9c48fca21ea31bec77ae51\\App\\src\\main.buk",
+      "sourceSha256": "11b002696ffd18dbb412e4aed1393689fc64cd7206dbee3a92544cc4155e5606",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-13",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-6f93da527f9c48fca21ea31bec77ae51\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-6f93da527f9c48fca21ea31bec77ae51\\App\\out\\test.obj",
+          "sha256": "8745690356e666e5d3f440bc6ad59f245e4eb1b78ee0b74fdca584af055188af",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-a2d876d085a74502abf55d483cbcdc4a\\App\\src\\main.buk",
+      "sourceSha256": "01c7357a7a67d6816c994b067bf738a89c90d9dfcdf243eddd9acfcfb54af7ac",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-14",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-a2d876d085a74502abf55d483cbcdc4a\\App\\probe.obj",
+          "sha256": "752942909861f7b8251aaa466d1daa4bbc19734792187e93974ca37e8b9caa22",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-ab00bae812e44679acec49d71da84c8b\\App\\src\\main.buk",
+      "sourceSha256": "798fcf16aaae488784e8b2322e482c75a77d744a4cda38afbcdb6c265b96f53c",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-15",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-ab00bae812e44679acec49d71da84c8b\\App\\probe.obj",
+          "sha256": "4c26ab2c5e1cb67b1ba05588cf1a11436ae2d44c65fef81249a7d10908bc7e8f",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-b3b03022e8cd4665a7d2f3387c1ea0b1\\App\\src\\main.buk",
+      "sourceSha256": "b70390076c2c9ddded08f812c89ab81340a250954d2638f50de5d4383997f757",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-16",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-b3b03022e8cd4665a7d2f3387c1ea0b1\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-b3b03022e8cd4665a7d2f3387c1ea0b1\\App\\out\\test.obj",
+          "sha256": "9b31a91550bf04ae399bf0ce152dc0741e48f8fc2d79e3f0c0cef68b17b9fc8b",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-bfe0395afa584164b2a45a5317743528\\App\\src\\main.buk",
+      "sourceSha256": "1c398ab386814c6f054ba6a191aeb77bbb78b68578ef5aaef77bce2f072292b3",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-17",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-bfe0395afa584164b2a45a5317743528\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-bfe0395afa584164b2a45a5317743528\\App\\out\\test.obj",
+          "sha256": "3eb44c1fa7a09351ccb2cc2ca14616f590dcfc415bebd28fac1629322d04fe99",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-d07c3119080649f3908a08f63834b2d1\\App\\src\\main.buk",
+      "sourceSha256": "2cf79ffdb38a935818c46e86591dac6ea62d39e85a1a9b5605653476c3c9f023",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-18",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-d07c3119080649f3908a08f63834b2d1\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-d07c3119080649f3908a08f63834b2d1\\App\\out\\test.obj",
+          "sha256": "669c989f491b3f2678aecb513960d8039a584a1719774c3282bff9c9d7bd2eba",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-d54956afedeb4f5585415c0ea6544956\\App\\src\\main.buk",
+      "sourceSha256": "e0743a9b79fc908e35c35fd4b339c943c7d43b995fc254a11281c46ef1f90b3b",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-19",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-d54956afedeb4f5585415c0ea6544956\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-d54956afedeb4f5585415c0ea6544956\\App\\out\\test.obj",
+          "sha256": "15206a087d75e32a5f30dfa62047c81718d84ce6ddac2926d5710cc04b5de150",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-dc0104fa6b894aa49e27b243a724b692\\App\\src\\main.buk",
+      "sourceSha256": "1c6d590ecc1b2757213799f7ccee08f687526ae290856befd7c27fc7d40759f6",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-20",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-dc0104fa6b894aa49e27b243a724b692\\App\\probe.obj",
+          "sha256": "752942909861f7b8251aaa466d1daa4bbc19734792187e93974ca37e8b9caa22",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e191b61c14384d8db7e638d0628f8327\\App\\src\\main.buk",
+      "sourceSha256": "7dc973f3fc8c9b191fbbe9ec15b875784b0948298824a06b8e0543bdea40eb0f",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-21",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e191b61c14384d8db7e638d0628f8327\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e191b61c14384d8db7e638d0628f8327\\App\\out\\test.obj",
+          "sha256": "9a9d41306d1fc626d493c5a0d736d64bbd1cb3339339b125ed6b8efac4dbc999",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e4658568c44642c6940e71a208255f2f\\App\\src\\main.buk",
+      "sourceSha256": "b1a7806e6b6bc91e65bed6c15d51e54545d4c74ea6be0368340a969e6f1fb727",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-22",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e4658568c44642c6940e71a208255f2f\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e4658568c44642c6940e71a208255f2f\\App\\out\\test.obj",
+          "sha256": "dde7990f5b474ce70706543e0e96e39068bc4dbff8e3acee5f4ca309209c87d1",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-ec279567bf554a87bfb974432aa87ccf\\App\\src\\main.buk",
+      "sourceSha256": "a0d28aefa6963d124924d6975d4f36080d2132d31a4ac53ff16e84571e6f9df9",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-23",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-ec279567bf554a87bfb974432aa87ccf\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-ec279567bf554a87bfb974432aa87ccf\\App\\out\\test.obj",
+          "sha256": "56362b6eeaf749e1370bdd0dc857f11103855676355b4190a44392975c9792be",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-f4881b5dcaaf4f8095344d8edadc8129\\App\\src\\main.buk",
+      "sourceSha256": "2ef861a04912f34fc4023ddf444af8e8cbce26344eb80a7033c6d02c9fba3455",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-24",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-f4881b5dcaaf4f8095344d8edadc8129\\App\\out\\Buk.Std.Kernel.obj",
+          "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-f4881b5dcaaf4f8095344d8edadc8129\\App\\out\\test.obj",
+          "sha256": "7b232bff2e29ad01978c38e2f4c2653be9f5e404937d7a66b2d0a9c26fda66c9",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-0a8afb8f3c654c66953b17608051badd\\src\\main.buk",
+      "sourceSha256": "1b244e577d87118d7699ab2b7eaf1c6f64d7dfc77dd8b22e62701fc6d207b798",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-25",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-0a8afb8f3c654c66953b17608051badd\\out\\test.obj",
+          "sha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-311b46e37a284b50baeef3b3d53252fa\\src\\main.buk",
+      "sourceSha256": "1b244e577d87118d7699ab2b7eaf1c6f64d7dfc77dd8b22e62701fc6d207b798",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-26",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-311b46e37a284b50baeef3b3d53252fa\\out\\test.obj",
+          "sha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-3bc3126e3674432289a94553939c013f\\src\\main.buk",
+      "sourceSha256": "1b244e577d87118d7699ab2b7eaf1c6f64d7dfc77dd8b22e62701fc6d207b798",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-27",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-3bc3126e3674432289a94553939c013f\\again\\test.obj",
+          "sha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-3bc3126e3674432289a94553939c013f\\normal\\test.obj",
+          "sha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-3bc3126e3674432289a94553939c013f\\oracle\\test.obj",
+          "sha256": "f714f419d809038d5871aa3a72b5f718b7ba242ffb46377db68699fd6fe20668",
+          "status": "private-current-artifact-only-no-native-observation"
+        },
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-3bc3126e3674432289a94553939c013f\\warm\\test.obj",
+          "sha256": "f714f419d809038d5871aa3a72b5f718b7ba242ffb46377db68699fd6fe20668",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-77ac07705b3148f295188960db481435\\src\\main.buk",
+      "sourceSha256": "1b244e577d87118d7699ab2b7eaf1c6f64d7dfc77dd8b22e62701fc6d207b798",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-28",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-77ac07705b3148f295188960db481435\\out\\test.obj",
+          "sha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    },
+    {
+      "sourcePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-874d01d1412849adb6af1bb39ae7a4f7\\src\\main.buk",
+      "sourceSha256": "1b244e577d87118d7699ab2b7eaf1c6f64d7dfc77dd8b22e62701fc6d207b798",
+      "portableDirectory": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-29",
+      "nativeObservation": null,
+      "disposition": "no-native-observation-recorded; consult authentic TRX/diagnostics or observer scope proof",
+      "currentObjectArtifacts": [
+        {
+          "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\named-pkg-874d01d1412849adb6af1bb39ae7a4f7\\out\\test.obj",
+          "sha256": "17bce8be436cb008e4e420fa83c241602e2a4fbfc20f6c19f1d81074cc13b672",
+          "status": "private-current-artifact-only-no-native-observation"
+        }
+      ]
+    }
+  ],
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/build-02.log",
+      "sha256": "c3a42ef29f5e8f0e4a3d92d44fec072926f05b70bca60dc3fd0ada0e72496322"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/build.log",
+      "sha256": "866332fd30f2da5890ce110cbe5285439e1b17cb112afad039e36c6c6708af9a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/focus.log",
+      "sha256": "cbe416130f0205f8f4900662727c75046fc53cd627c9dc1068aee60bca8889ae"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/focus.trx",
+      "sha256": "877be014345ac352e41d61f06a8074a27956810284b1c630692d5ef14761fb48"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/format-02.log",
+      "sha256": "0d94d6e1c03554f0926f8dc0e8bb1138306eba1525a54f503aef2ed815b3a2bd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/format.log",
+      "sha256": "7187d4c1fd321862329bdb33437fd2342f35987df6c57e631f5ef7e08e37e7bc"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/identity-after.json",
+      "sha256": "a8f834f23e64089d996b33de7eeeed24c74c49e182db91050b81226a1e1dc832"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/identity-before.json",
+      "sha256": "a8f834f23e64089d996b33de7eeeed24c74c49e182db91050b81226a1e1dc832"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/c1-read.buk",
+      "sha256": "88c10a6be46b1961cac3dc22c83a609c7b5b6aa332ac9649e83e142971a58103"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/c1-safe.buk",
+      "sha256": "6fedba4cbf67b3c325ee03f86678fe2a696448c2fb3f44b29309f02ea97a3f42"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/RuntimeOracleTests.executed.fs",
+      "sha256": "026a9ed386e174c16fa1ad5207ae4fea61634184344de79e6437e9b62285af3b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-00/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-00/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-00/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-00/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-00/src-main.buk",
+      "sha256": "d325d321eb6a02c5b0a70252023c9a3ecf4f689dd079c4c0f79483c982011f79"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-01/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-01/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-01/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-01/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-01/src-main.buk",
+      "sha256": "006ca7095797ca77191a6563422017e2ab06685e5a14ff00aa9b88e39f1ab6ef"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-02/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-02/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-02/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-02/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-02/src-main.buk",
+      "sha256": "27ee00e64642364d06bc288bd4e47aa5845b6dac4293a1b28faf0460e8bb775d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-03/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-03/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-03/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-03/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-03/src-main.buk",
+      "sha256": "2a22d725e814481071ded34e1aea0e68c2c9a6d36111d02c40eca60f7632303c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-04/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-04/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-04/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-04/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-04/src-main.buk",
+      "sha256": "b817cbc71897d66d8a2c2b2829d09088f5cc0d7ed22bf67f22fff48e503d0b79"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-05/buk.toml",
+      "sha256": "568d7df82b89719962d052d1ac23b86ac99d6a2b31c2f585761ed6388bf53f4e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-05/native-archive-command.json",
+      "sha256": "fad57aad7cb9afc2f87ec61cbc8c4251431c09dd6dfaf19ddb508332c0c8a03d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-05/native-c-command.json",
+      "sha256": "65a2784105f35dd3062305517cca5896d01325a68ea0d430bad63f21a9c64eaf"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-05/probe.c",
+      "sha256": "b53f3f956aa5be97b63c10232a0144f8c841bdc60b26f3d20cf9d2e9a6ca3455"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-05/src-main.buk",
+      "sha256": "2987dcc90543c807f911159c5fe4c6d6a334f4509bfac5b9fec90af35edb6774"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-06/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-06/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-06/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-06/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-06/src-main.buk",
+      "sha256": "2704e588578907a0dc7c41eae81e49dce8699ce47fc3b99eea8a14a7b2feaa57"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-07/buk.toml",
+      "sha256": "70154e979da26c2ce4bc9829469978b615106a3ccf915f28d08588736557b659"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-07/native-archive-command.json",
+      "sha256": "e95bb67e12ff73310c5ef4cf3de9e8085d009c25b804b5c70ce43259111ac298"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-07/native-c-command.json",
+      "sha256": "5caa7232bb716e18c6142e1c7c96ab29b964f041f75412ae47d3d30f78b2ffdb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-07/probe.c",
+      "sha256": "f6d3036b6b502d5ce4b045f612f1a4b30826a6bb2fe4b9fa6824657de277d1ee"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-07/src-main.buk",
+      "sha256": "b3e02b7775a412b10135325b7216b51b111867813592bf1d59939335eb3b3e21"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-08/buk.toml",
+      "sha256": "ee00dcb2d449b0d56f8d5b5ed74c6c6c788583bd0c7ffb2eb5a1f93d351a709f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-08/native-archive-command.json",
+      "sha256": "9362283b4ae0f473dcdef20e5472a32f38e42ebb067115ed679d6ad94c6de9b6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-08/native-c-command.json",
+      "sha256": "6535616ce8942376a2d9cd169d7a05661fa9f93c5294ad4c250a235d94da87b8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-08/probe.c",
+      "sha256": "29e5ec615389feb484a370f227e5edc46e5fa76debdbfb7f147c8b3833311b03"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-08/src-main.buk",
+      "sha256": "4c83e6034dde8a3d4223f6cd8891ff06f10aaa55b08964273d18c309d8958461"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-09/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-09/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-09/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-09/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-09/src-main.buk",
+      "sha256": "c6149625d6a7b557a6ffbc0ab05fbae2fc83c878ff3b6032b03371003054f434"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-10/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-10/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-10/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-10/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-10/src-main.buk",
+      "sha256": "1aaddd0d4712b5761a613f4dc9d8eed350abfd095c876aaee3a0877933c8bb9f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-11/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-11/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-11/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-11/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-11/src-main.buk",
+      "sha256": "53ca3e32341f247e2385f821aab21ba781697673131bb6fefd0ebe299bf349b0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-12/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-12/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-12/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-12/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-12/src-main.buk",
+      "sha256": "82060e132a273c11036ec277512c41f645507283e076ed0379f37a048f8a579b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-13/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-13/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-13/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-13/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-13/src-main.buk",
+      "sha256": "11b002696ffd18dbb412e4aed1393689fc64cd7206dbee3a92544cc4155e5606"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-14/buk.toml",
+      "sha256": "70154e979da26c2ce4bc9829469978b615106a3ccf915f28d08588736557b659"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-14/native-archive-command.json",
+      "sha256": "89f3673f4d601721981688980c804252e499f2f104c9d9ad9ab89de0621ee30d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-14/native-c-command.json",
+      "sha256": "d35ef367a367f771ea635aca8296b1ecccc8ccf310179e3db6f083cbfd41d583"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-14/probe.c",
+      "sha256": "f6d3036b6b502d5ce4b045f612f1a4b30826a6bb2fe4b9fa6824657de277d1ee"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-14/src-main.buk",
+      "sha256": "01c7357a7a67d6816c994b067bf738a89c90d9dfcdf243eddd9acfcfb54af7ac"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-15/buk.toml",
+      "sha256": "70154e979da26c2ce4bc9829469978b615106a3ccf915f28d08588736557b659"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-15/native-archive-command.json",
+      "sha256": "42d54765155cc3e35494750d5b424554bed3b69a5a04902a25cd188b2a9a54c2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-15/native-c-command.json",
+      "sha256": "bb3137386331486c6834ceaeecc850f14352ec00c6e39e2c1d527c4efcbaa15e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-15/probe.c",
+      "sha256": "f6d3036b6b502d5ce4b045f612f1a4b30826a6bb2fe4b9fa6824657de277d1ee"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-15/src-main.buk",
+      "sha256": "798fcf16aaae488784e8b2322e482c75a77d744a4cda38afbcdb6c265b96f53c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-16/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-16/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-16/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-16/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-16/src-main.buk",
+      "sha256": "b70390076c2c9ddded08f812c89ab81340a250954d2638f50de5d4383997f757"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-17/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-17/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-17/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-17/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-17/src-main.buk",
+      "sha256": "1c398ab386814c6f054ba6a191aeb77bbb78b68578ef5aaef77bce2f072292b3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-18/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-18/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-18/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-18/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-18/src-main.buk",
+      "sha256": "2cf79ffdb38a935818c46e86591dac6ea62d39e85a1a9b5605653476c3c9f023"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-19/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-19/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-19/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-19/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-19/src-main.buk",
+      "sha256": "e0743a9b79fc908e35c35fd4b339c943c7d43b995fc254a11281c46ef1f90b3b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-20/buk.toml",
+      "sha256": "70154e979da26c2ce4bc9829469978b615106a3ccf915f28d08588736557b659"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-20/native-archive-command.json",
+      "sha256": "0c1cd3a91d4b1b3f56f01c6bc1c917de42dabe32c493368cf67e8350da80e9b4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-20/native-c-command.json",
+      "sha256": "108e6b26346dc596d5b420d72ddee8fb713bc0bbe398459c6f6a437e555c2547"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-20/probe.c",
+      "sha256": "f6d3036b6b502d5ce4b045f612f1a4b30826a6bb2fe4b9fa6824657de277d1ee"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-20/src-main.buk",
+      "sha256": "1c6d590ecc1b2757213799f7ccee08f687526ae290856befd7c27fc7d40759f6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-21/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-21/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-21/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-21/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-21/src-main.buk",
+      "sha256": "7dc973f3fc8c9b191fbbe9ec15b875784b0948298824a06b8e0543bdea40eb0f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-22/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-22/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-22/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-22/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-22/src-main.buk",
+      "sha256": "b1a7806e6b6bc91e65bed6c15d51e54545d4c74ea6be0368340a969e6f1fb727"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-23/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-23/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-23/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-23/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-23/src-main.buk",
+      "sha256": "a0d28aefa6963d124924d6975d4f36080d2132d31a4ac53ff16e84571e6f9df9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-24/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-24/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-24/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-24/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-24/src-main.buk",
+      "sha256": "2ef861a04912f34fc4023ddf444af8e8cbce26344eb80a7033c6d02c9fba3455"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-25/buk.toml",
+      "sha256": "0b7d6647dfd7d80d2871d7741fdf75bbc6e3ca436522d7c5c832ba757bced8aa"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-25/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-25/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-25/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-25/src-main.buk",
+      "sha256": "1b244e577d87118d7699ab2b7eaf1c6f64d7dfc77dd8b22e62701fc6d207b798"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-26/buk.toml",
+      "sha256": "0b7d6647dfd7d80d2871d7741fdf75bbc6e3ca436522d7c5c832ba757bced8aa"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-26/src-main.buk",
+      "sha256": "1b244e577d87118d7699ab2b7eaf1c6f64d7dfc77dd8b22e62701fc6d207b798"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-27/buk.toml",
+      "sha256": "0b7d6647dfd7d80d2871d7741fdf75bbc6e3ca436522d7c5c832ba757bced8aa"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-27/src-main.buk",
+      "sha256": "1b244e577d87118d7699ab2b7eaf1c6f64d7dfc77dd8b22e62701fc6d207b798"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-28/buk.toml",
+      "sha256": "0b7d6647dfd7d80d2871d7741fdf75bbc6e3ca436522d7c5c832ba757bced8aa"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-28/out-native-link-completed.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-28/out-native-link-launch.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-28/out-native-link-plan.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-28/src-main.buk",
+      "sha256": "1b244e577d87118d7699ab2b7eaf1c6f64d7dfc77dd8b22e62701fc6d207b798"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-29/buk.toml",
+      "sha256": "0b7d6647dfd7d80d2871d7741fdf75bbc6e3ca436522d7c5c832ba757bced8aa"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/unobserved-29/src-main.buk",
+      "sha256": "1b244e577d87118d7699ab2b7eaf1c6f64d7dfc77dd8b22e62701fc6d207b798"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/observer-scope.json",
+      "sha256": "88d736e17d0f70e01ddd6f6321bd2290a60b71c8f1243da5235653be9671e1b8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/run-focus.ps1",
+      "sha256": "da7c845ff33cb6de2c036a93d16e5b2d303b4a9c3af241aabbe78de0e313505f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/run.json",
+      "sha256": "a8530c7843a2921a00f232c6a0d588beafef51566af231d84113d03812095009"
+    }
+  ],
+  "qualification": "Bounded L8 acceptance repair: approved26 required fixture/identity rows plus one scoped observer regression. Original L2/L5 artifacts keep their original tuples and incomplete historical object provenance. Actual canonical link plan/launch/native order and published/staged object hashes witness fresh identities; receipt reuse is distinct from a new launch. Mandatory c1-read remains an independent caught control. H08 distinct test-only compiler image, normal-image restoration, final checks and INT/post-performance qualification remain open. No READY claim or repinning of L2 observations."
+}

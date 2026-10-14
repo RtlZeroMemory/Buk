@@ -1,0 +1,75 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="d1ecddb3-c19d-41cb-93fd-4e31473ed01c" name="k3nig@NULLPTRXDE 2026-10-13 21:57:02" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-13T21:57:02.9155445+04:00" queuing="2026-10-13T21:57:02.9155447+04:00" start="2026-10-13T21:56:56.0783253+04:00" finish="2026-10-13T21:57:30.2237790+04:00" />
+  <TestSettings name="default" id="2ceb0a94-e3de-456d-81eb-429c0fa88f56">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-13_21_57_02" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="ea1e2117-095e-4e65-9460-e46a2b48d2c0" testId="39c8f866-9f4a-9979-d5ca-05208f6ca59d" testName="Buk.Tests.RuntimeOracleTests.null resize allocates through the captured System provider and balances reclaim" computerName="NULLPTRXDE" duration="00:00:02.9149455" startTime="2026-10-13T21:57:24.0774836+04:00" endTime="2026-10-13T21:57:26.9842631+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ea1e2117-095e-4e65-9460-e46a2b48d2c0" />
+    <UnitTestResult executionId="4cd94e42-f49a-4d96-a011-83400e766fcb" testId="a5b8009d-1ee4-9328-7ef3-63bf8fd2870c" testName="Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 1)" computerName="NULLPTRXDE" duration="00:00:03.0155047" startTime="2026-10-13T21:57:15.4048008+04:00" endTime="2026-10-13T21:57:18.4157878+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4cd94e42-f49a-4d96-a011-83400e766fcb" />
+    <UnitTestResult executionId="ee426cd0-7ab1-457b-b163-8fe9c3aca585" testId="c453ed90-20c7-d5d0-9126-12e7b47bdc05" testName="Buk.Tests.RuntimeOracleTests.native link observer restores nested failures and isolates concurrent siblings" computerName="NULLPTRXDE" duration="00:00:02.8397515" startTime="2026-10-13T21:57:00.0838700+04:00" endTime="2026-10-13T21:57:02.8805226+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ee426cd0-7ab1-457b-b163-8fe9c3aca585" />
+    <UnitTestResult executionId="edf34b16-72aa-4623-bc64-e9bbc1d81369" testId="1d20cb3d-7b44-d965-b1cf-31f15479565e" testName="Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 2)" computerName="NULLPTRXDE" duration="00:00:02.8351216" startTime="2026-10-13T21:57:18.4179390+04:00" endTime="2026-10-13T21:57:21.2509398+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="edf34b16-72aa-4623-bc64-e9bbc1d81369" />
+    <UnitTestResult executionId="0fde990b-c52d-43f0-a1da-4dbb119220a8" testId="c7528aac-f843-740f-a5ab-6534c182a902" testName="Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control" computerName="NULLPTRXDE" duration="00:00:03.1124957" startTime="2026-10-13T21:57:26.9860047+04:00" endTime="2026-10-13T21:57:30.0968071+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0fde990b-c52d-43f0-a1da-4dbb119220a8" />
+    <UnitTestResult executionId="a71583b5-a833-4a77-8276-8840624e3dd3" testId="9ba4c142-413a-46d6-db69-cc3e94b0c692" testName="Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 0)" computerName="NULLPTRXDE" duration="00:00:02.8182896" startTime="2026-10-13T21:57:21.2588258+04:00" endTime="2026-10-13T21:57:24.0692708+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a71583b5-a833-4a77-8276-8840624e3dd3" />
+    <UnitTestResult executionId="82f64900-72c9-4fc2-93ba-9c64d1ee70b2" testId="a6843373-f777-9fe0-0cf0-ff151f333783" testName="Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 3)" computerName="NULLPTRXDE" duration="00:00:12.5199078" startTime="2026-10-13T21:57:02.9044884+04:00" endTime="2026-10-13T21:57:15.4003496+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="82f64900-72c9-4fc2-93ba-9c64d1ee70b2" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 0)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="9ba4c142-413a-46d6-db69-cc3e94b0c692">
+      <Execution id="a71583b5-a833-4a77-8276-8840624e3dd3" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="captured allocator hostile native words reach existing authentication guards" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 3)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a6843373-f777-9fe0-0cf0-ff151f333783">
+      <Execution id="82f64900-72c9-4fc2-93ba-9c64d1ee70b2" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="captured allocator hostile native words reach existing authentication guards" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.null resize allocates through the captured System provider and balances reclaim" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="39c8f866-9f4a-9979-d5ca-05208f6ca59d">
+      <Execution id="ea1e2117-095e-4e65-9460-e46a2b48d2c0" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="null resize allocates through the captured System provider and balances reclaim" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="c7528aac-f843-740f-a5ab-6534c182a902">
+      <Execution id="0fde990b-c52d-43f0-a1da-4dbb119220a8" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="C33 read through escaped scratch claim authentic paired control" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 1)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="a5b8009d-1ee4-9328-7ef3-63bf8fd2870c">
+      <Execution id="4cd94e42-f49a-4d96-a011-83400e766fcb" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="captured allocator hostile native words reach existing authentication guards" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.native link observer restores nested failures and isolates concurrent siblings" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="c453ed90-20c7-d5d0-9126-12e7b47bdc05">
+      <Execution id="ee426cd0-7ab1-457b-b163-8fe9c3aca585" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="native link observer restores nested failures and isolates concurrent siblings" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 2)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="1d20cb3d-7b44-d965-b1cf-31f15479565e">
+      <Execution id="edf34b16-72aa-4623-bc64-e9bbc1d81369" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="captured allocator hostile native words reach existing authentication guards" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="39c8f866-9f4a-9979-d5ca-05208f6ca59d" executionId="ea1e2117-095e-4e65-9460-e46a2b48d2c0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a5b8009d-1ee4-9328-7ef3-63bf8fd2870c" executionId="4cd94e42-f49a-4d96-a011-83400e766fcb" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c453ed90-20c7-d5d0-9126-12e7b47bdc05" executionId="ee426cd0-7ab1-457b-b163-8fe9c3aca585" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1d20cb3d-7b44-d965-b1cf-31f15479565e" executionId="edf34b16-72aa-4623-bc64-e9bbc1d81369" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c7528aac-f843-740f-a5ab-6534c182a902" executionId="0fde990b-c52d-43f0-a1da-4dbb119220a8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9ba4c142-413a-46d6-db69-cc3e94b0c692" executionId="a71583b5-a833-4a77-8276-8840624e3dd3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a6843373-f777-9fe0-0cf0-ff151f333783" executionId="82f64900-72c9-4fc2-93ba-9c64d1ee70b2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="7" executed="7" passed="7" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
+[xUnit.net 00:00:00.17]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:03.38]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:03.43]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:33.51]   Finished:    Buk.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-13T21:57:30.1972122+04:00">
+        <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

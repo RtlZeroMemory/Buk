@@ -1,0 +1,788 @@
+{
+  "schemaVersion": "buk.borrow-verdict-snapshot.v2",
+  "sources": [
+    "roadmap/assessments/borrow-baseline-001/fallible-probes",
+    "roadmap/assessments/borrow-baseline-001/internal-probes"
+  ],
+  "cases": [
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk",
+      "inputSha256": "5ec0e39af5d38ef4779920c52fc0c502fa80e248d61ed83841c88c4f0dc93b6d",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "wrong-code",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk",
+      "inputSha256": "fb925c614d4870443258cdf2373acab4c4d2581ce1fc5a129ee64a5de04e41f7",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM149",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 10,
+            "column": 121
+          },
+          "message": "binding a 'List[i32]' from a local would make a second owner of its storage: keep using the original local, or pass it on with `take` as a call argument",
+          "related": [],
+          "notes": []
+        },
+        {
+          "id": "SEM174",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 10,
+            "column": 146
+          },
+          "message": "fallible Take owner 'l' has no Returned, Transferred, Discharged, or Committed disposition on this failure edge",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null,
+      "class": "wrong-diagnostic",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-letty.buk",
+      "inputSha256": "1beb5ac179075486fad5fb51fc5a45d22bb64f0439597cbeb165236bcde8b46b",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "wrong-code",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-match.buk",
+      "inputSha256": "bf7c1aab6b26b3380f817321b8fec37f5308c2b6b1264244bb8b3de8ee3337b0",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "wrong-code",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-nested.buk",
+      "inputSha256": "01b087d26f0636fc2531982b9eabee0cad97a23c3b7f8ee9add8783bd728318f",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "wrong-code",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk",
+      "inputSha256": "1d9164c64c16797fe2745bdf44122fd437c1bab090475a35640b97548fc76d14",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "wrong-code",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk",
+      "inputSha256": "44b3fb74731ac2fd5f240b34632610917c898d4806f2c247b5413382e954e478",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "wrong-code",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-var.buk",
+      "inputSha256": "681d605c47f4d088c42373ea9711894a1c51a14ca7fb3d4c6d103135e4d9af71",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "wrong-code",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk2.buk",
+      "inputSha256": "657e7a7de4a06e35d9420952092655c8377ec33759f26081acd99456ca9fb262",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM174",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 9,
+            "column": 22
+          },
+          "message": "fallible Take owner 'p' has no verified Returned, Transferred, Discharged, or Committed disposition",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk3.buk",
+      "inputSha256": "3716f0df0c197e8f3d489a7c5ad36c57d0e0bd5ffd7e4f0e0290445bd17752fa",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM174",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 9,
+            "column": 22
+          },
+          "message": "fallible Take owner 'p' has no verified Returned, Transferred, Discharged, or Committed disposition",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk5.buk",
+      "inputSha256": "cdde12dfafc00f3f8fe6cef75477d91871525a3be1c796c143d12ac7704397ce",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM174",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 9,
+            "column": 22
+          },
+          "message": "fallible Take owner 'p' has no verified Returned, Transferred, Discharged, or Committed disposition",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk6.buk",
+      "inputSha256": "85587d941385da8a87ca58e0cb36c540c857681f2163669e653f3b38aae9e998",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM174",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 9,
+            "column": 22
+          },
+          "message": "fallible Take owner 'p' has no verified Returned, Transferred, Discharged, or Committed disposition",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk7.buk",
+      "inputSha256": "72f505af841f61dc7f798bfc3f495242681780141a00114559cdb795cfd0f83e",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM174",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 9,
+            "column": 22
+          },
+          "message": "fallible Take owner 'p' has no verified Returned, Transferred, Discharged, or Committed disposition",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk8.buk",
+      "inputSha256": "0246898bc07b5b33a0e32628a75df39615a905ad362473dadb7f3b504231ce9b",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM174",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 9,
+            "column": 22
+          },
+          "message": "fallible Take owner 'p' has no verified Returned, Transferred, Discharged, or Committed disposition",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM174"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-c-r4.buk",
+      "inputSha256": "fd8bf00c0f4bf4e793552dbb71f7f2e25be5123446cf0d3d0528033a95c4204d",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM174",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 10,
+            "column": 19
+          },
+          "message": "fallible Take owner 'l' has no verified Returned, Transferred, Discharged, or Committed disposition",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null,
+      "class": "false-rejection",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-d-r6.buk",
+      "inputSha256": "3dec2d0d332074bdb6951ce33a2be687c71de11eab832b82e16b942ecd5144d7",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR057 invalid fallible Take disposition",
+      "diagnostics": [],
+      "explain": null,
+      "class": "internal-error",
+      "knownFailure": null,
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "historical Join reconstruction awaiting baseline adjudication"
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/async-two-closures.buk",
+      "inputSha256": "6804cbe9e9e5290ee2c2b09dc480b3d92af4bbd4ee74b834029ae3906451a829",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: CGN004 verified frame closure site names no closure",
+      "diagnostics": [],
+      "explain": null,
+      "class": "internal-error",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 28,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-opposite-order.buk",
+      "inputSha256": "8edecee88c854ecd3c66372c65c90c06793abe517fe10246eac1a92ad12fd505",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR049 cleanup run exceeds active stack in bb3: requested [CleanupId 4; CleanupId 3], active []",
+      "diagnostics": [],
+      "explain": null,
+      "class": "internal-error",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-same-order.buk",
+      "inputSha256": "13956f5b6a7bbca4994124ee30dfe2c7e9d4e0f68e58e47cf8c034f6e78d0d56",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR049 cleanup run exceeds active stack in bb3: requested [CleanupId 4; CleanupId 3], active []",
+      "diagnostics": [],
+      "explain": null,
+      "class": "internal-error",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-single-branch.buk",
+      "inputSha256": "764e0745297922b3754aabb389666c8b6bdf4ef827f6e1df8ebff31dc9dfc345",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-live-after-write.buk",
+      "inputSha256": "bd788436b474d1db97549ca27a95cb9694676394c7543aa517604147c3c10f5e",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 21,
+            "column": 5
+          },
+          "message": "'h' is changed here while 's', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 20,
+                "column": 5
+              },
+              "label": "'h' is borrowed here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 22,
+                "column": 12
+              },
+              "label": "'s' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 19,
+                "column": 5
+              },
+              "label": "'h' is declared here"
+            }
+          ],
+          "notes": [
+            "'s' holds a shared borrow of 'h'; end that use of 's' before 'h' is changed"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1.buk",
+      "inputSha256": "8230eb0f52ce9a68a0b33179c5260ffe69fb56a2f0958d37d72758f750587a91",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR062 invalid inferred relation summary in function#282: inference failed",
+      "diagnostics": [],
+      "explain": null,
+      "class": "internal-error",
+      "knownFailure": null,
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "retained internal/stage obligation awaiting current replay"
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1d.buk",
+      "inputSha256": "bd94b628ffe510371e637e4d7b4611d2462856f79f230dfd650c5b23ad72facf",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR062 invalid inferred relation summary in function#282: inference failed",
+      "diagnostics": [],
+      "explain": null,
+      "class": "internal-error",
+      "knownFailure": null,
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "retained internal/stage obligation awaiting current replay"
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/returned-match-take.buk",
+      "inputSha256": "b905e8627e6d042e69ba17c5c94772159aafe52415dd6cc57b72209b1659cc61",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/span-index-shared-field.buk",
+      "inputSha256": "1bbcae5b268f425e05b64655154019ceeaa60cdf3473ba39367308077b0e15ac",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR054 invalid Copy read through View\"",
+      "diagnostics": [],
+      "explain": null,
+      "class": "internal-error",
+      "knownFailure": null,
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "reconstructed indexed span Shared field read awaiting current replay"
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    }
+  ],
+  "compiler": {
+    "engine": "in-process",
+    "compiler": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "c8e09af20074c48403f8ba3714eae141e3396532f999ccd49772e5ad991a257c",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll 0762a70bca91a44a0780474c27d58b2a213224234ecb1a8896fea55b072e8564",
+      "Buk.Base.dll 09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e",
+      "Buk.Codegen.dll 8ec961bbc645015776056f6e2df374c1cc07fa8795ac8bcfc3b0cffb8c804b38",
+      "bukc-host.dll f392784d22b908b31d93bd0226feb6ce44324dfffd199c1cc33ca48e5b7c0fa5",
+      "Buk.Mir.dll 846c622286eddd7c272fa0130a253a8aca74848f56754b5f091484fbf77713e8",
+      "Buk.Project.dll 4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba",
+      "Buk.Semantics.dll 2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537",
+      "Buk.SourceSyntax.dll 89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+    ],
+    "commit": "3373f8b61e7397c69838cee9927aba09964622ab",
+    "sourceChanges": false
+  },
+  "engineBinary": {
+    "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-census-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+    "sha256": "2b7a3efe870cba94d52799d6d5fa93ac585a67018bcdd9a4cee74039c0fd671a"
+  },
+  "libraryInputSha256": "5187444e92a22e70413249413b12aea926e0b05a5afef123329b2ffc5b96af3a",
+  "driverSources": {
+    "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+    "tests/Buk.Tests/BorrowMatrixToolTests.fs": "e53a04cbc1acd95d5b099fc3dceea9e7ecb4324244423920b0fb8db194d23490"
+  },
+  "runnerRevision": "b4784a0d01e5a1ead63609d172b9228bf1d7ab424acb470263a0034bb73abe3a",
+  "generatorRevision": "421418c4c3bdb977092c8f2f4bccec4a89356472bc7ac5a2e418b154714d8825"
+}

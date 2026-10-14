@@ -1,0 +1,2260 @@
+{
+  "phase": "L11-PREP-002 supported formatter PASS; current-only source metadata, no build/test/native",
+  "lease": "L11-PREP-002",
+  "sourceBefore": "ee81cb5a1b6fd8400c4337eec2db16871992a432",
+  "treeBefore": "ddf6237ffb8c06d67d68d15af016f37a12a03789",
+  "formatterRuns": 1,
+  "formatterExit": 0,
+  "stdoutSha256": "caae88175e6d93616f18611b5211c8e6b329ae9cf38e953e86c1a1e4c7bd769d",
+  "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "stageMeaning": "tool restore0; Fantomas src0:1 formatted240 unchanged0 errors; Fantomas tests0:5 formatted157 unchanged0 errors",
+  "changedSourceFiles": [
+    "src/Buk.Compiler/NativeBuild.fs",
+    "tests/Buk.Tests/BorrowMatrixArtifact.fs",
+    "tests/Buk.Tests/BorrowMatrixToolTests.fs",
+    "tests/Buk.Tests/LinkReceiptTests.fs",
+    "tests/Buk.Tests/NativeSupport.fs",
+    "tests/Buk.Tests/RuntimeOracleTests.fs"
+  ],
+  "rawTrackedFSharpBeforeFiles": 422,
+  "retainedArtifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/after-format/src/Buk.Compiler/NativeBuild.fs",
+      "bytes": 85434,
+      "sha256": "b3afe7595fca1c0e1c95905744d3babc097ab9bc91fce929667f55fdabef259a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/after-format/tests/Buk.Tests/BorrowMatrixArtifact.fs",
+      "bytes": 12438,
+      "sha256": "8594836e31d9b2a03a3a3194919104b2de05505875e9df79d3492bc679868d72"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/after-format/tests/Buk.Tests/BorrowMatrixToolTests.fs",
+      "bytes": 104832,
+      "sha256": "0116fe92aeb3b5d25d9705f80c2fc61833e84db154bde719ba039aac74187246"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/after-format/tests/Buk.Tests/LinkReceiptTests.fs",
+      "bytes": 55039,
+      "sha256": "3671ad69d621a57acd30ddcb3cc194fbdb7742561f5db1d67e845ae969a4d6c0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/after-format/tests/Buk.Tests/NativeSupport.fs",
+      "bytes": 19505,
+      "sha256": "62d904be379a9154e34666bcc62180db21fd264c7ce2693fcfc5409af728abad"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/after-format/tests/Buk.Tests/RuntimeOracleTests.fs",
+      "bytes": 95669,
+      "sha256": "f36e2dc47b6bb2a4c59fa595224cb3f2727fdc97e852afec55738814f42995bf"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-001/inputs/RuntimeOracleTests.executed.fs",
+      "bytes": 94018,
+      "sha256": "0d85fac86053bddf016c8b05a27f18fe847083c723bd3571d7e6aec02073894a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-002/inputs/RuntimeOracleTests.executed.fs",
+      "bytes": 94403,
+      "sha256": "843def6350cabd2603797ff3b41fe571cf043ddc5a308bd48b006be98cdae47d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-003/inputs/RuntimeOracleTests.executed.fs",
+      "bytes": 95626,
+      "sha256": "e22a7741c1586ded12e9c0038ae385a56117495c226c46019fd67cbc74e923b0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-build-003-001/RuntimeOracleTests.executed.fs",
+      "bytes": 95460,
+      "sha256": "b84bd81aa49474f654ce08912c1d71028958e721c348031db6a3420236047ad7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-rendering-preparation-002/RuntimeOracleTests.prepared.fs",
+      "bytes": 94403,
+      "sha256": "843def6350cabd2603797ff3b41fe571cf043ddc5a308bd48b006be98cdae47d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-rendering-preparation-003/RuntimeOracleTests.prepared.fs",
+      "bytes": 95413,
+      "sha256": "36bce2bee1b574dbde964054d38189554ec623fe8f228eb36df570958c61cc70"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/image-bytes/2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df/RuntimeOracleTests.fs",
+      "bytes": 77417,
+      "sha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/image-bytes/2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df/RuntimeOracleTests.fs",
+      "bytes": 77417,
+      "sha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-002/TestHelpers.recipe-owner.fs",
+      "bytes": 25394,
+      "sha256": "79834f2153227c3292dccedebe63067ad8e37186f156d904733d417dd9cf1361"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/L2-001/inputs/RuntimeOracleTests.executed.fs",
+      "bytes": 45062,
+      "sha256": "9eb702fd9b55aa61f12946554cdb4b66a86fd648078893e3cbec5083f07ff1e2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-001/inputs/RuntimeOracleTests.executed.fs",
+      "bytes": 48583,
+      "sha256": "76ff6d61df92b04e2d333090c4626330b4965b7049bea4bb0ee2abf9551b3643"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/RuntimeOracleTests.executed.fs",
+      "bytes": 48794,
+      "sha256": "f9794065ed05e4761a9bdce8763c09dfed3bcede2da73a14af2f7e168ba080d7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-001/inputs/RuntimeOracleTests.executed.fs",
+      "bytes": 63445,
+      "sha256": "026a9ed386e174c16fa1ad5207ae4fea61634184344de79e6437e9b62285af3b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-002/inputs/RuntimeOracleTests.executed.fs",
+      "bytes": 74285,
+      "sha256": "8d1625321149a173d5979b7e50dc065000b4cf43292c2b1d6d3b580448ed93b9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-003/inputs/RuntimeOracleTests.executed.fs",
+      "bytes": 75225,
+      "sha256": "0870d2ffb0e4de8ebf44b3fc5c5b2438ae12c7c83320c42f87357bbfddbd733b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-004/inputs/RuntimeOracleTests.executed.fs",
+      "bytes": 77417,
+      "sha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-build-001/NativeBuild.failed.fs",
+      "bytes": 76430,
+      "sha256": "ac4a881dff4fcb14686af0ad076e59cdefe3642688209faf2b31a0810dffd575"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/L8-build-002/RuntimeOracleTests.failed.fs",
+      "bytes": 75215,
+      "sha256": "dba2040a24ce86b61b7e48b67ca9d13b96727cdb54bb61d8bf74201cddac2be7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-001/inputs/RuntimeOracleTests.executed.fs",
+      "bytes": 76962,
+      "sha256": "ef548f07d6fc52dc4267f54c6de7faa67ac990acbeb0e518698dfcdf21d8598c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/BackendApi.fs",
+      "bytes": 3363,
+      "sha256": "0f072fe3347e4034a03ce55a2c7b5354dc121543130236dcfbe35808bfb5d43e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/BackendModel.fs",
+      "bytes": 949,
+      "sha256": "757badb2fce2164af2598772d9bf41066f7aabcdff70376ecf58fd0a6c1f17dc"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmAsyncFunctions.fs",
+      "bytes": 42457,
+      "sha256": "edbb38063abf0d62c1a5bbbc89023539e6bef2af6d0feed2c1b5cf898b54c7e9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmAsyncTypes.fs",
+      "bytes": 8799,
+      "sha256": "c6ffc7cf6fbd0bd0f1ffa78860bdd2e86ae8e15cecd7bb9a7f5919fa2f0db745"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmAtomics.fs",
+      "bytes": 8627,
+      "sha256": "a1f0757273b334b6848f6cdfd17aa48f3572682d0a9b2bcb875b168f6e86a21b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmCallables.fs",
+      "bytes": 50338,
+      "sha256": "999037836909a35bff3a9d5b461b55f751cf52427c66e8bff5e70578893e72a8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmCleanup.fs",
+      "bytes": 54625,
+      "sha256": "243e18521890f30aebadd3cde3325ff907ce9ea1905eb1e39ce7acb6c326e735"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmConcurrency.fs",
+      "bytes": 67799,
+      "sha256": "43529b2fb23d9737bc4bf93bffff198c1738ce8a683d7582218b905e4662171c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmDeclarations.fs",
+      "bytes": 20869,
+      "sha256": "d7e10c8237849e6be1cc7bbcf62bb06a3c9afe07e513a60f5b5d832e2b7686a3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmFunctions.fs",
+      "bytes": 31639,
+      "sha256": "eb9b7cd4e138bcf9991f2cf3e096c84aded2d396193c2c8a4cdafb45c73e9c7a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmLowering.fs",
+      "bytes": 21046,
+      "sha256": "2b3eef506185b490e698e77e6ecb5004917797df4a79c3db8ccd34ad6b986836"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmModule.fs",
+      "bytes": 17837,
+      "sha256": "0a941f446d3ab7d4897cfa1854a62fa0d69c05f0bc584408c85e59026d6d2699"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmPrimitives.fs",
+      "bytes": 105705,
+      "sha256": "89a525c391a6095fe96526ccac49be84934d5a3ff46dc98f3e58a5eb3a13b932"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmRuntimePrograms.fs",
+      "bytes": 32853,
+      "sha256": "75d77ae17c41a93f8e7939c0f623f4254f0f863d3ed837446f3d6024cce56f27"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmStartup.fs",
+      "bytes": 17190,
+      "sha256": "01e35d478cc80a28d97d6ad8328e566f55839bf9da4162cb834f7c86526379bd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmState.fs",
+      "bytes": 9405,
+      "sha256": "6d2bfa68b1162358ba077a9b5519a78875bd211dad126c1da8d3d386a76b4121"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmStorage.fs",
+      "bytes": 72058,
+      "sha256": "6610e7346dece09da65f87fca6676f038a540fb3f2d1954a4ab049cdf18f3f85"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmTerminators.fs",
+      "bytes": 92989,
+      "sha256": "a62075656094019f7baca1880e512e5150cbd6ba1da96a2fd8ddd6d5c5fbecb4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmTypes.fs",
+      "bytes": 20906,
+      "sha256": "72cda4532aa621bb7f6f57a8f4a1265ae3ac69397bf6a33bc6fbe0af614d8eb2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Backend.Llvm/LlvmValues.fs",
+      "bytes": 39589,
+      "sha256": "8015f43921b9b251851d7e44431ecff0d34d613f81f6e1ad04c7f38757acbed4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Base/ArgumentAuthority.fs",
+      "bytes": 5312,
+      "sha256": "74641502adb495c0aa4579864d62434602efcf9de934d3e905504e3a9072a87c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Base/BoundaryRelations.fs",
+      "bytes": 81598,
+      "sha256": "4d1d66d2579cc3d9846854a817b487a4ef08ca4b05dbf3438365633c0446b6da"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Base/GraphComponents.fs",
+      "bytes": 4652,
+      "sha256": "c63bf695dc97897cfc2a88b05343514fe2a099088eeffb29b5756bdb30483e1f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Base/Primitives.fs",
+      "bytes": 9116,
+      "sha256": "8c84811ba2f7185398970a11dce6a8ba76e24cf944961ed45aa60045696fb290"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Base/StructuralFingerprint.fs",
+      "bytes": 18950,
+      "sha256": "1590e4314c005dd420c8b3d2e1cb569c201a49cc1a5460ac7d95a984afc7f88b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Base/TokenReach.fs",
+      "bytes": 15698,
+      "sha256": "933c08e66eb75c356dd2d7d5cc5efdc8115d791e463f13873220fcca8cd86289"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Base/VerificationPolicy.fs",
+      "bytes": 2536,
+      "sha256": "b363aa5260ba834ee36a6ea0cfe932c3c3a031666d023c5d62104779e6150299"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Client/ClientRoute.fs",
+      "bytes": 18218,
+      "sha256": "9cddac8010b69ae613d5d985290223f8a46c33077ec48f46a5deea3bf23d5fae"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Client/HostLaunch.fs",
+      "bytes": 9167,
+      "sha256": "cb803ed276f25e5563306ad5c411ef8103862848ae5f03e53575ce02825cca0f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Client/HostProtocol.fs",
+      "bytes": 6909,
+      "sha256": "43db4a628502f21d1b771780cca77ef2cb4a273a554dc56ff9b3cc0212abac06"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Client/PipeIdentity.fs",
+      "bytes": 3692,
+      "sha256": "e1cfdadaf0692d34baf6d43263086e33d8c1934b53dd8c583e461cd8ed244924"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Client/Program.fs",
+      "bytes": 1593,
+      "sha256": "fb5dde847b1d5072edd4f4bfe0f24194bd27c011157b360af091f76abf4ab5d5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/AbiPlan.fs",
+      "bytes": 37651,
+      "sha256": "ec6db614d933a2e6471fc2d913658e11d274aec9eeebf68cfb80b81799579698"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/Codegen.fs",
+      "bytes": 10078,
+      "sha256": "7e848e655d304e2dda4c81da4808d81d2b6a604841088911796769e97477a28f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/Codegen.fsi",
+      "bytes": 1546,
+      "sha256": "a381d489898c33c4572f69959c514940e6d9f6b7c5c5162d136e1d4b966641f4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/CodegenModel.fs",
+      "bytes": 15929,
+      "sha256": "7ef7578aeddfddfd11b9c55df737e26d1d5a375c98b74d3ccccb8f6afbb30be5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/LayoutPlan.fs",
+      "bytes": 43593,
+      "sha256": "bc5f8b6fbaa1e109720773a0850b3c8474fd60421cdfc864e999fda1a5872397"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/LinkPlan.fs",
+      "bytes": 18583,
+      "sha256": "a2dfd9cf02f36ce7278417ed07c852c20bca6acbbaeec7728b2280af16f7c75b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/LinkPlan.fsi",
+      "bytes": 2764,
+      "sha256": "986c9d4ac7e140e2a5f8024fb14da1dac1dc0360d1a4ba908ac058067c844cc8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/LinkPlanModel.fs",
+      "bytes": 1410,
+      "sha256": "7d9b4dfa0917b82c98531eef2a68510db5888df61f58b00b321dea73b7b6a63a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/NativeSymbols.fs",
+      "bytes": 4939,
+      "sha256": "96747ad734dbac73169b71c0790af1ca38862ec8bf3c959926abb9bc0a656c8a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/NativeThreadPlan.fs",
+      "bytes": 41667,
+      "sha256": "a0ace5ad3d0236473dbc4b7c049a87f12e217c8c6ce75b451c7db602683d41cb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/RuntimePlan.fs",
+      "bytes": 80041,
+      "sha256": "482600cbb100bfc9f1a0295e3ca783fe32a80f88ca186acb55f7c62a706b7740"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/RuntimePlanModel.fs",
+      "bytes": 14925,
+      "sha256": "8a4ffcc350581e373dd89b19415d9501c7b5320f9691fb5e83449ff891267d94"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/RuntimePrograms.fs",
+      "bytes": 27247,
+      "sha256": "147c9553bd1222f41c6b4de8842f7b01fa2d0b617dec73204c268b67ff021aee"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Codegen/RuntimeProgramVerify.fs",
+      "bytes": 18856,
+      "sha256": "faa1f710782affa5cbd96688120024f6b4424cce625b3ca83aa4dca78eebdbc6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/BuildRequest.fs",
+      "bytes": 11205,
+      "sha256": "0b613e7fd1e20d5a6be1557485137de27f6accdadb6f4b81842a7679bf2302c5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/CanonicalFixes.fs",
+      "bytes": 35425,
+      "sha256": "a9f002e9e652b5942be110cd8572ea539d2ddc2efccd22a8da98f1f3675c9f65"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/ChildProcess.fs",
+      "bytes": 11622,
+      "sha256": "1195d7037684cbb1d3dd1f1c1e8aa46aedf6183790723073a84e528b4b32fb92"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/CommandLine.fs",
+      "bytes": 17676,
+      "sha256": "4dfc9d2581516d39445c6dbb743b27bb2671fc4aefcee2909c977bbed506e6f8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/CompilationDriver.fs",
+      "bytes": 45924,
+      "sha256": "6ed77ab52ef86cdac8329f7c6f3ab38b7da1ef1334de6f956cc103e8c398fcd9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/CompilationHost.fs",
+      "bytes": 34791,
+      "sha256": "aabcdcc14afaa498af1725c531c8b5518514a0874010f31fa7100f2f803c50a6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/CompileHost.fs",
+      "bytes": 13899,
+      "sha256": "17ea4e71f718fe1919d14a6fda32f2c3846dab1e876385b84d5316bc0736a5e8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/CompileHostProtocol.fs",
+      "bytes": 14143,
+      "sha256": "5af0d45b5a8e5283db386dd221ca44a2702ea4daf1580ab6b91f0a8202c9f0d2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/CompilerBuildIdentity.fs",
+      "bytes": 5181,
+      "sha256": "4e2b7933082ee6c67a8c36eb34bbe376971803e8860143073bec67d7f345cf9d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/CompilerSession.fs",
+      "bytes": 34585,
+      "sha256": "84d6c64ab85ab9f748c4ce426addf73ce28167c027b006f72341eed20d5be542"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/DependencyImports.fs",
+      "bytes": 15105,
+      "sha256": "6cc373670eeb5ec3456caaf8b44bfeb25935bddc36fcea557aaf10f920441cc5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/FfiBindgen.fs",
+      "bytes": 65546,
+      "sha256": "1362dd9bd77b2942bceacdd1ee0308181b718cca8d6cd0ec4934fcaf0a9b1a07"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/ImportAdmission.fs",
+      "bytes": 8947,
+      "sha256": "809a49a948cc594809a5d0a83c81a902ff77cf56cf4b9357ad3dcbfeaaf735ca"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/LibraryArtifactStore.fs",
+      "bytes": 61987,
+      "sha256": "cd9e48fe48b21dcc88ad201e4d76a3786f3e9b90beafab4f04b919d646c50eb7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/LibraryCacheKey.fs",
+      "bytes": 17013,
+      "sha256": "4b4c18d1ec02e1fd22f603ffb378e62743ccec0481e169f159c84c320ecbb4f6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/LibraryCompilationMemo.fs",
+      "bytes": 33455,
+      "sha256": "ae474d3803bfeec2cf0f77acbb34da96f6a54651a1bd108f5efd1fcc38d87bdc"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/MirSourceDiagnostics.fs",
+      "bytes": 33075,
+      "sha256": "2b671ac71650a02091a9ebd3be8b02513ae59d9b69b08451011b412fa8df89d3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/NativeBuild.fs",
+      "bytes": 84761,
+      "sha256": "b24996a249f53b39dccfbb2908827533e365608a2bfadb0c8b083593ffaf67e7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/NumericPolicy.fs",
+      "bytes": 4701,
+      "sha256": "52e5631ef64a1bc4be6b620239e324e731e1fc6ef1529dbefab01980ba69476f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/NumericPolicyService.fs",
+      "bytes": 38736,
+      "sha256": "3bb294b07c940f0eefe28c3f9e39bc4d65e7f0a0216106936c541eef62054cc3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/PackageCompilation.fs",
+      "bytes": 66217,
+      "sha256": "4d120e53132805c126d843082e19e32923262d48408a9189354c8471c124517b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/Program.fs",
+      "bytes": 27375,
+      "sha256": "ece9da658ef16f97d2d23ea9e7c609fb7bd6a3e760c2b89571a6dcf4e9992620"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/SemanticExplanations.fs",
+      "bytes": 42403,
+      "sha256": "8919664f69f775d59446911a567e12c87d8c8d26b8ece7fc9f6073cc15d6961e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/SemanticOperations.fs",
+      "bytes": 71806,
+      "sha256": "e66582e8ef49fa46df8c503956e2886dffe7bdefc26ee478481466a73e48ad55"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/SemanticServices.fs",
+      "bytes": 2560,
+      "sha256": "d5681ae1182edb8fa581ceb0b232273b448a01762d23af4b88d4b2e9b6a8384f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/Service.fs",
+      "bytes": 10613,
+      "sha256": "3d4c0bf2d8d4f91ce8dd2e44ccd07367e9067ef0aadbfec45528179213198504"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/ServiceModel.fs",
+      "bytes": 13172,
+      "sha256": "4a074eccf7c86d2304aad60c2c85d6b182e2ae830da7c54195c7ffa506456cd1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/SingleFlightLru.fs",
+      "bytes": 5614,
+      "sha256": "a94307abf2b9c8f5749d6f750e24ba17d8d8a7e7b7a690e2a850e43e53ea7519"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/SourceFreeCompilation.fs",
+      "bytes": 32443,
+      "sha256": "9acfd91fdf2c1bbd2b67fa7f9088b155f41b67e6b19fc48502febfed1b157dae"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/SourceFreeDependencies.fs",
+      "bytes": 116292,
+      "sha256": "3f84be357c6a6791d77896bda6d6381170561949991df31ff39f719bd2b625ba"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/ToolchainFileLease.fs",
+      "bytes": 14966,
+      "sha256": "123a2378ccc33d90941dad4ba18c3659e2216a49cae972c41221a9b3ff39aa81"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/UserDataProtection.fs",
+      "bytes": 3571,
+      "sha256": "13897b465f75c06d0067c842c711ffeb7ffe545accb50c37e9e3f7756109a98a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Compiler/VerificationShadow.fs",
+      "bytes": 13901,
+      "sha256": "e2633a1cfc658d722f715ff7a358ceb149daa1b32b13e296ee3667510b4c2821"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowAccesses.fs",
+      "bytes": 120447,
+      "sha256": "c097d11d2538848b3f075e1f2060e2b7d2c59ec76a27a6134eb1ff10cc856e0a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowAffine.fs",
+      "bytes": 26414,
+      "sha256": "8f684042608980a4cb5b5d7f84018c8ceecf59598492a197a2836e2d282e371d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowArguments.fs",
+      "bytes": 38877,
+      "sha256": "28fe8bfdb4e454c635cc2c8579db239af595fa38f9e2c4d736cbe8f326428b51"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowCalls.fs",
+      "bytes": 51628,
+      "sha256": "e4f9297a9a0416838458cdf237dcd9590a2fa252da65d1fcb2e34db41bf2a391"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowDiagnostics.fs",
+      "bytes": 14674,
+      "sha256": "baf57c69f95c750b669b3364c6e96f72d9707ce287a677d3548efed3a4beff46"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowExports.fs",
+      "bytes": 49261,
+      "sha256": "dedafe2ca3c03967f02ac5951286752c7d7631918bcb6405b14c4c55be934693"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowForms.fs",
+      "bytes": 6979,
+      "sha256": "552be8faa7e555ef6e1de9a1ab1808c362da04183e661d78f5e16e3fa7716408"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowForwarding.fs",
+      "bytes": 97765,
+      "sha256": "c67e5ab00f44b4ed71b176e67ad9fb3c379a36513c8900bd3fdadbdab77ccc00"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowIssue.fs",
+      "bytes": 144174,
+      "sha256": "5c4515a2e39203c60e81842ca3ea6beb7e4794f3406572b4e98fac3e8195ecb4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowModel.fs",
+      "bytes": 30425,
+      "sha256": "54e961e18ba2ee2e56d49525b82785343d965ab1dee144b0a8cbbac8577d6002"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowPlaces.fs",
+      "bytes": 25478,
+      "sha256": "e865b81c8d73d32bc3ef75cec4d3c26c0ac90ab5a126c4e62686def9e19f4112"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowRecovery.fs",
+      "bytes": 138297,
+      "sha256": "cf5f3f2492924e08d751fd460b1f0d34b0a615abbe99303fab2cbf638485b6dc"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowSolve.fs",
+      "bytes": 20141,
+      "sha256": "7b522b00b29600b45137341701ddb13d77483e0f8a12958c1d37f477b9b54821"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/BorrowTokenReach.fs",
+      "bytes": 23253,
+      "sha256": "66bad614f068ce78b42d11f6da3cd8dc007e664f8c1753617a7d939caf1874b5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/DenseAnalysis.fs",
+      "bytes": 9181,
+      "sha256": "0d1b0ea4ea3100660f90306981bc853a1d3027f58a1de15b6d5c81ff08ca9748"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirAdmission.fs",
+      "bytes": 37648,
+      "sha256": "8af2ae14e7ef499e08dfb7ad0c779e1f79fdc9dff4b1a5e3d977a1a6181defbd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirAdmission.fsi",
+      "bytes": 6813,
+      "sha256": "9af876dcb7294dcc7ba9a8978d573b77c63f412a0f86a9b241cf684d56383f0f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirAsync.fs",
+      "bytes": 98035,
+      "sha256": "284b05aa82e3ddfe2beeca6e258e9d27c06337e172bc1355cc7d84beecf9e374"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirAuthority.fs",
+      "bytes": 64620,
+      "sha256": "d854459cd52cce513e42c64a54029b2a3dd5d6d7bc11f5e47e41c7a6d0501c4d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirBorrow.fs",
+      "bytes": 23048,
+      "sha256": "b77b5ce303e00457a2db7999328012627f8927aeade7fec01942cf93aac5f4e4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirCallContracts.fs",
+      "bytes": 82083,
+      "sha256": "30915965c140e4b5644f5f9a627dbbb3de187dd90daeec8be9eac7fc2b065882"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirCleanupVerification.fs",
+      "bytes": 80046,
+      "sha256": "b331fdd7d518e6f32f5ee8e3a6875dfb32b58cd4feb227339685a205959bb121"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirClosureEnvironments.fs",
+      "bytes": 32924,
+      "sha256": "9a0a75b72d30d6a0100c56c181190f8fe58aa519a9b6b97c20b9889890f64019"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirContracts.fs",
+      "bytes": 217992,
+      "sha256": "cf1b083cf9d392533a58dbba304547f8e38886dadc33a23301808e7e737585ef"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirDeferPlan.fs",
+      "bytes": 41413,
+      "sha256": "27d1d1921024cead14e835f3b9d3c30dc33b46dd4fb6fab78cd203ce327ae22f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirDiagnosticOrder.fs",
+      "bytes": 8487,
+      "sha256": "edccded1733d508cbdca6921af60a61542d809dc17ff2b4c54a738f9f2616b67"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirDisjointness.fs",
+      "bytes": 7168,
+      "sha256": "08315ddd7cb78ed7c43421e9cb7b64abbd756e2cbcd28d19edc4641f58c08a22"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirFacts.fs",
+      "bytes": 149081,
+      "sha256": "135eb0d0d891ae621f1888836e476a61f8224deca2b516401f0bf8bfd5092c1f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirFlowVerification.fs",
+      "bytes": 223322,
+      "sha256": "fd9681f38cb3a2fd794feafbffde7d3711f68f5827ea88c3abfd99f461224810"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirLocals.fs",
+      "bytes": 13843,
+      "sha256": "60daa2f3561a641320b6579c59e58290f46a022ef54027cda54c16c6d6cdbd40"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirLowering.fs",
+      "bytes": 319220,
+      "sha256": "11809904360a7857dfc11c7ab665b5fc17721b1b486b3faee125992afbd7193d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirMaterialization.fs",
+      "bytes": 202493,
+      "sha256": "4d0415362b5f3c47493fa2daad0773a42f2febe9c6c6aefbff1aabf98d35e45b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirModel.fs",
+      "bytes": 84204,
+      "sha256": "a027b96d784599f324e0f12ff959df2eeb72c7988336d66c2e97c12970937a4e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirParameterPassing.fs",
+      "bytes": 9512,
+      "sha256": "d2288733645d3131d881271dab3eab4b6fc3b178c114b6e2f87f8a4facc189b7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirPhaseChain.fs",
+      "bytes": 8711,
+      "sha256": "10e8d6ba38609df40cd97e505ed1824f01a5ef728f43cea00bd027e8d5692d8d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirReclaimPlan.fs",
+      "bytes": 40619,
+      "sha256": "ccdf51265a14dcf823de7d43cc8588f45635ee15089680e7550bbf3634a6e470"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirRelationCatalog.fs",
+      "bytes": 7219,
+      "sha256": "923c70bda5a919e02b4e876abaf8d2a8cb3d5bfea980833acd881a7fe2cedce5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirRelationInference.fs",
+      "bytes": 128855,
+      "sha256": "9597dd0361a2670ae3a78aabc6aab7f8a5923b88f24a1c560f3a742ac794f7e5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirStoreRecovery.fs",
+      "bytes": 8853,
+      "sha256": "643c8bda24d8f1d0931c0c39158712b8ea21ed4e7269c5d63def44cb501c41c2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirSummaryScheduler.fs",
+      "bytes": 118990,
+      "sha256": "ab90dd57006bdd4d19f4e2a0643ef4266827b3ccbcc4e15f42b74bf5e668511d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirTransforms.fs",
+      "bytes": 161883,
+      "sha256": "2ed07ee146d971513536cac179bf69610afd8a39b31cded4c8ea0e0296d8c001"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirTypeKeys.fs",
+      "bytes": 2041,
+      "sha256": "dc8dba936065606e2beec392ef0d506fd377dea392212af0355a24ca3d564d4d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirValueVerification.fs",
+      "bytes": 160458,
+      "sha256": "3e27ce5090a02f2845c11554b7c371be016a25fe8a53fcb95c816649550ed5c8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirVerification.fs",
+      "bytes": 63285,
+      "sha256": "f24bbeda41eabf46882ed35bbdacf3f386dd6bc494a9309a857687f61ae58748"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/MirWork.fs",
+      "bytes": 8747,
+      "sha256": "b444cf994de9970d2db30689bf7795e8f9460879d028cdff7b1f1bf8ea58e57f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/Pipeline.fs",
+      "bytes": 8570,
+      "sha256": "0f70ad4b6139ec7551f63549185bad8c6e1596e73f50270b26934e9066fe6546"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/Provenance.fs",
+      "bytes": 30091,
+      "sha256": "3a256cb2ab0f931df01bf650dc0d37d10955e17b9c4e73b83380ba715f99c7eb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Mir/Relations.fs",
+      "bytes": 62983,
+      "sha256": "6f37312d48e2c5a307eef9d5e68a00d7c5bc98ac710499b2abccf0b59a0cf026"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Project/Project.fs",
+      "bytes": 116079,
+      "sha256": "ba8cf860b9dce53963275dd5b1b3305bea25ca68988262417479540c006cebf0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/AtomicSemantics.fs",
+      "bytes": 4130,
+      "sha256": "d17e35542093b8e489901564adb33bb0a90c3e7879a713846b71925cb14a3201"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/ArgumentBinding.fs",
+      "bytes": 17728,
+      "sha256": "0d846e72cdccb9363f440b98db09175c939882572b860eda72ff5542a606ca65"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/AtomicBinding.fs",
+      "bytes": 8655,
+      "sha256": "f05cfeedb9e857e9f9df9f5b3832b8ea026ce0f3e05e81038e5931e62815402c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/BinderNodes.fs",
+      "bytes": 63461,
+      "sha256": "060a401295497ff37fd6c267fcb9789eb1a281753b5f6ca3c336a88cbe56ed60"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/Binding.fs",
+      "bytes": 113512,
+      "sha256": "137df4500a8d497dec10dd750c3e842375c0c313cf882708134f1f94f6160367"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/BindingModel.fs",
+      "bytes": 23730,
+      "sha256": "0e65ce0326dd12853fdd67fe6a373fa852015079766a3fcf2764f47f24adff22"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/BodyBinding.fs",
+      "bytes": 750928,
+      "sha256": "27acab5196ce7c560e195767a2bbef9ba6fcc78387310a07113c61f64a94e05e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/BodyReuse.fs",
+      "bytes": 10399,
+      "sha256": "e77efc54eac917914b309eb7bb34802963c4fa6e66d1cdc73bb1363e3b6fc55d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/BodyState.fs",
+      "bytes": 48181,
+      "sha256": "2802e5a496720360b1e499f0b6284f435bbefb91d2a66f87714a57cc81d76603"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/BoundFlow.fs",
+      "bytes": 49119,
+      "sha256": "fb3e3704b61dab2d65e1bd971370d1cdd5d17559f581295226872074a1073aec"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/ClosureBinding.fs",
+      "bytes": 68017,
+      "sha256": "7c70b29bc961cd1ffc9581652b9d3657ea4473472fecba34f2c525f183654b66"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/CompilerDerivation.fs",
+      "bytes": 28676,
+      "sha256": "cb113989f8e2350fb6c574331315b67592134f5e6e6a419b81f038d10c236ca7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/ConcurrencyBinding.fs",
+      "bytes": 15367,
+      "sha256": "6fed21ee613850b39177f74f25a96ca22f12a7841f80c863ce5e52fac349413a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/ConformanceBinding.fs",
+      "bytes": 35464,
+      "sha256": "c94bb6133c2f60da95b5546030f387d1ed0098830fdb00256cc58e20b86a5779"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/ConformanceDeclarations.fs",
+      "bytes": 26624,
+      "sha256": "77e6981b4bc8d9c134e88cba366965a8094172e3c8b37351d411ca9abde3cb19"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/ConstantBinding.fs",
+      "bytes": 16110,
+      "sha256": "2da40d3e5bd23bd174827f0ceee879c10dd6f39b4987616c588cc45dd1603301"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/ConstructionBinding.fs",
+      "bytes": 20922,
+      "sha256": "9c671f57144d7b24d39bbd6eb6ad14d97c5e203320c60a3d3efdf8722d8d3799"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/DeclarationCompletion.fs",
+      "bytes": 406207,
+      "sha256": "29482c172064aa1ba89a39b37eb18f533196ceea0e9c426c9d531f69a14fe7ec"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/DeclarationContracts.fs",
+      "bytes": 37708,
+      "sha256": "064ccfda44fc085400e15e2a50400b115cc3aa366762e19a23320a367f0b1f0c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/DeclarationIndex.fs",
+      "bytes": 50633,
+      "sha256": "28d9c35f90067ec5b71ee2211cf9970045b0f174e42e838b669ce0f2ff8ae179"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/EntryFailureBinding.fs",
+      "bytes": 17236,
+      "sha256": "d5898851866aebf958a4226105fbb4231e2df176b8513d0acafca2b24bcf15ab"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/ExecutionBinding.fs",
+      "bytes": 24763,
+      "sha256": "c6eb727ffabd840ba550a1dd11b12d2c70afe2d4f0c49fc0e03ad604cf256793"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/ExpressionInference.fs",
+      "bytes": 77010,
+      "sha256": "64714e8ad414da75998ea9b2ebceef439fcba890ec9884537b13abb0e421c930"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/FailureBinding.fs",
+      "bytes": 13990,
+      "sha256": "d699730f8d4a96856e2954f0733c951fde30a127e993b9c5fb5ff8f3ac7f577e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/FiniteScalarBinding.fs",
+      "bytes": 19207,
+      "sha256": "6f730449633528ee2c632201910cbeec337232d62ba9823c8ceddecab8d8516d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/ForeignExpressionBinding.fs",
+      "bytes": 13660,
+      "sha256": "d93624fadd2889f151f0b66777aafdc549cecbbc0df68824b7c8937da638a52c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/FunctionApplications.fs",
+      "bytes": 19695,
+      "sha256": "a1edca0f8096a805be16e4d33339b7178858d79cb57aba19a08540e1a0ee47d6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/FunctionSignatures.fs",
+      "bytes": 33109,
+      "sha256": "e9ecc25cd6ddef0bae8e0a6f0cf8e58e3d2bcb1071d3cc008810514a1c4d6d0f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/FunctionSummaries.fs",
+      "bytes": 92535,
+      "sha256": "c17bb2dc2660268214aaaec96825d303a8285bdd32c9db63bce1ab8625fbb010"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/GeneratedNames.fs",
+      "bytes": 5344,
+      "sha256": "9b62b90fd852ebb7fd44ff063adc8448980be0768f480c2f6457c4b68095d978"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/InterfaceBinding.fs",
+      "bytes": 46989,
+      "sha256": "ef6a4c03e8b7de04229e627dee34319e015ed71f55f3bfca558b10846d4659b4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/MemberBinding.fs",
+      "bytes": 30965,
+      "sha256": "6d89189e16791c9c36bb85659e062cd8133781ef2435b63e8d837f56d95fae6c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/ModuleScope.fs",
+      "bytes": 34857,
+      "sha256": "0dca5c4d2f8129cffa291913ef9c640e92b3480ccf072ca7ebe700bf256b63ed"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/NumericBinding.fs",
+      "bytes": 28064,
+      "sha256": "9f5c00cfbd302b3b7ef8a14ae6cea88d0d5217e6b61d09f41380d481b2f9a0da"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/PatternBinding.fs",
+      "bytes": 36141,
+      "sha256": "3ce1d8d3f6ec6120901a7b18d0e3ff007639c5e96e98542ffeb220f7ce8c177f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/PlaceBinding.fs",
+      "bytes": 16254,
+      "sha256": "ad0b6fec44598690055b129e474306940268b8ffc2e813769c35b6b1c4c53758"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/RangeBinding.fs",
+      "bytes": 9045,
+      "sha256": "c42f8f88206909ec4a53d3874c093010ccb2724afea30038d9053cdf9ae670d4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/RangeIdentity.fs",
+      "bytes": 4574,
+      "sha256": "5170fd211a14a9bdd4b334881d43d04cf9b8bd8728efcf575f8d4b800791625e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/StorageBinding.fs",
+      "bytes": 39067,
+      "sha256": "a86c7fd8cc7ef68755adce196e088c78a4fd910ecc4ac380fa3935202f263900"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/TypeDefinitions.fs",
+      "bytes": 87722,
+      "sha256": "962c71afbd665abac8f9401867a1a4fdf79009d6cc8a5679a2390b5af4dc00d9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/TypeDisplay.fs",
+      "bytes": 11504,
+      "sha256": "7a8db335b4c7ea61ec27d39bf91a203bd2bd3a76bfdb7c69c3be93727d86bd25"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Binding/TypeSyntaxBinding.fs",
+      "bytes": 43713,
+      "sha256": "5aa0b611a3ada7e98804c41ee139a0e1b91d754680781c28611ad749030e7c86"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/BoundRewrite.fs",
+      "bytes": 23944,
+      "sha256": "0bb978d993d5f01af7c82eb7b6daa00f8c798f5f3655a1809706fea7dee2fcbe"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Builtins.fs",
+      "bytes": 26660,
+      "sha256": "083661a800b5cb533f727e681b384cf14cf041e6bad172e4e83ad72ddc047cbc"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Concurrency.fs",
+      "bytes": 36380,
+      "sha256": "5120e71288f43dad46f70c6b667a8ec729803af3793bc11c7b84e7e74736303e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Diagnostics.fs",
+      "bytes": 10222,
+      "sha256": "2f2ae9ba464c509ed81f675f7efae37ffa9e221f798bdb2c3136661b8a1822f1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Effects.fs",
+      "bytes": 6375,
+      "sha256": "3d9f36dc918f9a1c68c70aee5b4d9e2429b0b8fb80ee37186792d5d2d7215927"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/EntryPoint.fs",
+      "bytes": 6530,
+      "sha256": "1b1646518729bb7dc93f05882ef5c470177394c66fe0741e2523d5149ab2d9f9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Execution.fs",
+      "bytes": 8328,
+      "sha256": "912815ebc77ed4eacb57a09677f34dc56396bfbcea12a3f7b6a7d09d7f8ebbc6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Ffi.fs",
+      "bytes": 31398,
+      "sha256": "c51e0479a15ab3b566e23112bd8d0e10ae5a55f0395d580b2cbf207ed341a5a1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/FfiBinding.fs",
+      "bytes": 7491,
+      "sha256": "8db9ba824142d5e58dc2756773487ed24b2d67f9ba3ed07b48c1f055b82c189c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/FfiHeader.fs",
+      "bytes": 7934,
+      "sha256": "2d1218e8ae50542cad14c38d983dda1d8d762fcdd320b66b8ab22eef115914f9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/FfiTreaty.fs",
+      "bytes": 29549,
+      "sha256": "07d9f196ab1edb866e7a4dd46fc76becc26731c3cb6c658987ea66e4f4fb38c8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/FunctionKeys.fs",
+      "bytes": 21029,
+      "sha256": "f88f0dff9c8a51ea1e8a840097a97fc477451c1d6173baf6b88fc55a1094dc5e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/Hir.fs",
+      "bytes": 13144,
+      "sha256": "f04b1b81239de2197a22b1ab61e6290eecca22e0d6b86f1b9a212601b8eb4129"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirAuthority.fs",
+      "bytes": 52552,
+      "sha256": "0e5150b9290e8fa0ac6988d81eddf70fd1b22e2129872e5a227adf435b07b176"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirBorrowedFacts.fs",
+      "bytes": 12706,
+      "sha256": "256e4c326e4f4809929aeb8411507773ea235e2892b20a2e52183ba89a2b8b4f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirCallContracts.fs",
+      "bytes": 182742,
+      "sha256": "46a7b06398651a8ce73860c83265c4db988b4bc6be88ff5a6bb8edb5351b146a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirCallSummaries.fs",
+      "bytes": 49685,
+      "sha256": "676b03d9aad71b6e4a70bbfc98bc0a2b3f37cf0dd983b4a1b2e545c51f0bca04"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirExpressionVerification.fs",
+      "bytes": 240033,
+      "sha256": "515b2ac8a4364fe82fe2481f1ae508109b5ab4a4f1659ae56cc2baf50aa8a0cd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirFacts.fs",
+      "bytes": 37575,
+      "sha256": "da74679d527644d77296b61f3a60befc1e1eb0787120b4944b6c632752fcc5a4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirLowering.fs",
+      "bytes": 45874,
+      "sha256": "866ec97b10987ba8a1b658e063e6ee223121db305b4d3d44d1f8ce05587e8853"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirModel.fs",
+      "bytes": 50513,
+      "sha256": "500d189a7c69366c45d11ecb9c1e4171040142934c0c58a35cc3f11afcd42aa7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
+      "bytes": 118351,
+      "sha256": "edd6bd99be044c395a4f00d9d650fa958b3a367143b43f94bcbcbafaa3bf14b6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirRelations.fs",
+      "bytes": 3995,
+      "sha256": "1202ec04d5b6c463008dba00d41852f5f6b61c0d3191b290391b1f3b81f50fea"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirTokenReach.fs",
+      "bytes": 21939,
+      "sha256": "f8334c1080be35c7fc6c523db02cf168db859c6dc30489f1d6fc815948fa2f5f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirTypes.fs",
+      "bytes": 189950,
+      "sha256": "df74e3a8ec3835c250ca1434ed99407f2a2e138d1a17778679b0f888cfc152b9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirVerification.fs",
+      "bytes": 34159,
+      "sha256": "dc796ed9d735f3b8804d034ed11f5074c768c1233841a1c7a3d2eb7038f7949b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hir/HirVerification.fsi",
+      "bytes": 1195,
+      "sha256": "9918cf2f2abaa75f2aeea4d8d1f2faf92fd3b9b7edad10880789a12c9b33e1fe"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Hkt.fs",
+      "bytes": 1861,
+      "sha256": "eb2e35f1825601757a46428638182fb9d2835951cddf51746ef1cdd6f614afdd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Imports/ImportedDeclarations.fs",
+      "bytes": 71237,
+      "sha256": "9c71e79abe5223d298d8c28c440eaf78d6a6d75c3a398f42322584aeb500f107"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Imports/ImportedGenericHir.fs",
+      "bytes": 65044,
+      "sha256": "87fadaa7ab14f127fdefafab42f96dc5ff605d7c9556b49bbb585409cc89755d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Imports/ImportedTypeCatalog.fs",
+      "bytes": 93889,
+      "sha256": "63d9524ba3724cddc00a526a2d99c165baa2d52a0f0c1db49917c65d350404ec"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/InstantiationGrowth.fs",
+      "bytes": 5879,
+      "sha256": "17ae4352872f25c2ffb8b72c95104ad69a55c213125265419cc716f44dd36808"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Meta.fs",
+      "bytes": 50881,
+      "sha256": "c25707f1dee369753b9e938be54d23b2482de71cc3b50c853883b92b2992f19d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/OwnershipObligations.fs",
+      "bytes": 47085,
+      "sha256": "1062e2cdf251e27e5f26a6fb2b24de65ee6c20b216c23472926fe024043d71db"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/PatternCoverage.fs",
+      "bytes": 16282,
+      "sha256": "85955b5e3e486697e535999465c567b288eb46cfbb115cfbe2860e497999fbd3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/Projection.fs",
+      "bytes": 16271,
+      "sha256": "7e1b2016dfd724d5f233cb23f9016d6d551f903b110f350223f8e84d1f3de172"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionApiDiff.fs",
+      "bytes": 8570,
+      "sha256": "851700ad871d4f8200cbfa1d9ab3c26989d885e08ff6abc22b7ac63b782e625a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionBundle.fs",
+      "bytes": 70203,
+      "sha256": "e7f89e4cf50369cd088aa41816091e6248a5b2c902d16f71e9dc90b9db61d064"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionBundle.fsi",
+      "bytes": 4753,
+      "sha256": "11e1dd47e5b052033c70f21397890ffac712214e03397a5bbaa78d1e4947d6fe"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionClosure.fs",
+      "bytes": 134601,
+      "sha256": "776d3d7f597748593f71518718994cb282e3d18e7e51aff23b492af810135506"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionCompanions.fs",
+      "bytes": 6413,
+      "sha256": "a3e0e2fed49c58efaf00de4c1b54fcbfe2ed007d36af8c36b8850128b9e77893"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionConformanceIndex.fs",
+      "bytes": 6258,
+      "sha256": "b2d5f4e897994b04ab2080b4a5771b513d0adbf78e1ff099e42e93415dc9998e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionConformanceVerify.fs",
+      "bytes": 75263,
+      "sha256": "daa903ce1a412ccd3ed33d8e2c68422861ba009913476d50b523d3deb11c83ad"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionContracts.fs",
+      "bytes": 15606,
+      "sha256": "8cba16a1c5111599b9bd452360cdbf8ce43067c49e3ddbb64b3d564a6e113d05"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionDeclarations.fs",
+      "bytes": 76139,
+      "sha256": "3d03618762cbf14a9c085718e76c97733203237a8141e39796bca692000178cb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionEncoding.fs",
+      "bytes": 183635,
+      "sha256": "4d4a1a3e9a71eb85ff3313fbc15f1082e6f25c899db954a8ab55b057803b339e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionGenericBody.fs",
+      "bytes": 58992,
+      "sha256": "1d49e493c30d2901c6481161f427c858d56de553e8edc723d131c704a59ef126"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionGenericVerify.fs",
+      "bytes": 86464,
+      "sha256": "3f146c544414a19dc14a49d2d255c468eef89ea5249480e1ed525c1074fa29a9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionIdentity.fs",
+      "bytes": 18765,
+      "sha256": "faf0b0e902b8932e861791591e84539fd94f594a68e35cf745e1afe9cd4e9ab1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionIndexVerify.fs",
+      "bytes": 186876,
+      "sha256": "82b3541badef3a2f624ebc730e304c1fb71f037257f1fb48d2e15382451baf01"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionIndexVerify.fsi",
+      "bytes": 5824,
+      "sha256": "4bb1b0aab351b015f96a5b6ea2bdc952d7df7640e656f6e46ff0ed7e4c56cb43"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionPresentation.fs",
+      "bytes": 12911,
+      "sha256": "df93ccb0b914e64cb49739fd8ace61e1e20cdbf9781ac62beaaa5d8db0d729d5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionRehydration.fs",
+      "bytes": 70188,
+      "sha256": "250341276e0b65b04f147806b260c612fe71f45eafb1b41385f3e654e0a1d16f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionSourceIndex.fs",
+      "bytes": 72281,
+      "sha256": "890b31d35ceafca3a817171493b6f108c8db281d0a44ef887f753bfa9c13dac3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Projection/ProjectionTypeIndex.fs",
+      "bytes": 36499,
+      "sha256": "7f24558773a922a68aeadc3e934d75afb30dd5e257a5d5cb89e45a9b7ce5c732"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Query.fs",
+      "bytes": 70745,
+      "sha256": "7d7777d2da3ec3fd3422a467c033441677535b11d1656b8890783d687df70489"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/ScopedRuntimeDomain.fs",
+      "bytes": 1484,
+      "sha256": "92e77235bfb0b9da7e8c98c2b0c639f5eb45f4c4181937351c7e872e4216a206"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/SemanticContext.fs",
+      "bytes": 16526,
+      "sha256": "b7d33acbf00a3318a1d17d720d38c086a06ff0828f0f438c3e0a44073d33bfd8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/SemanticIdentity.fs",
+      "bytes": 13882,
+      "sha256": "83799405ffa07ba32a2af13fba8823fd3fda736bad0cd6a5eb8381d1613656c8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/SemanticModel.fs",
+      "bytes": 126953,
+      "sha256": "c23acfccc5459ce0cd5175d3f1a956c676f138d7162b2f39388e62cd60a4ab0b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/SemanticTypeGraph.fs",
+      "bytes": 10788,
+      "sha256": "a72c054e97f2acb1ded664f2f05c8e0e56835a0f28fbd6d2fefdc202f644c8bc"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/SignatureBinding.fs",
+      "bytes": 27784,
+      "sha256": "d8c31986e05a2fd76680f4914293ee6eaecbd2204baa88926d7e236d97c2f4c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Specialization.fs",
+      "bytes": 4613,
+      "sha256": "a651d7161ea99b9cdf3eb2b42edf8c3c45902d21df3e84d45c1ac592a245d8a5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/StableIdentity.fs",
+      "bytes": 22480,
+      "sha256": "e85cb5c8a7828f49cea17b42554f49212ab273b729873d4e76c927fd8a3b0f04"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Types/LayerTable.fs",
+      "bytes": 30233,
+      "sha256": "012a4e305c3f7b5c17aace0156f2fae19be2a1d2713bec893d0c5ae34e496116"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Types/SemanticTypeCatalog.fs",
+      "bytes": 73700,
+      "sha256": "e2e80df22f44f829d0231045be78a0ba41fb9a3e9025191291c4ad45e8b52f08"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/Types/TypeNormalization.fs",
+      "bytes": 75602,
+      "sha256": "c907de8a9d896e817eb26e03f860cb5a42519771d12c8904362c8bc9fa4e1d11"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.Semantics/ValueRewrite.fs",
+      "bytes": 23363,
+      "sha256": "2c008c17784576413b58b597f58ad34999da0c529742fabefa4cb95163703879"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.SourceSyntax/PackageSource.fs",
+      "bytes": 7958,
+      "sha256": "fff5c9822342b8b1f2e705d48aa184bea6a33d2b1f38810d6945f9222184ee19"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.SourceSyntax/Syntax.fs",
+      "bytes": 217545,
+      "sha256": "5454495fa2bf65cd238b36a588a2fc1377b381ff10602b7eaf62a41354a1edb5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/src/Buk.SourceSyntax/Text.fs",
+      "bytes": 2326,
+      "sha256": "d86e006849720a92da76e3bfa9ef084945384c28d311a5cbdbc7fb5f7a871c3c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ApplicationLocalsTests.fs",
+      "bytes": 16504,
+      "sha256": "4677f90d57437c14a5aeaa4d936c0381697bf97fc2b7f918ce28ecd5bc8969b0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ArgumentAuthorityTests.fs",
+      "bytes": 13876,
+      "sha256": "0c6c60d21303432c9c80a2e7fbcfa470366a128cce7f81dac8027ed93757865b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ArtifactStoreIndexTests.fs",
+      "bytes": 17043,
+      "sha256": "814797267e73a170ed2746cf4d298a6dcebaf98284f4ccc98ba6bf29ebba4242"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/AsyncExecutionTests.fs",
+      "bytes": 68190,
+      "sha256": "d458e14b47940fa44ccb6e4b509704dbdeaa5e63781249b4aa9bb7e254ba1f07"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/AwaitFactTests.fs",
+      "bytes": 43764,
+      "sha256": "fe37297d5ea8483c1e22381d0bbdebda76c9a58047015b578c4e88478838fbb3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BackendTests.fs",
+      "bytes": 63117,
+      "sha256": "1c80424fd825878004cfddb203e7e5a03e1da7fddc53ec178b4fd13b540e97cd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BinderNodeTests.fs",
+      "bytes": 23810,
+      "sha256": "372daae3f349d9da9564aa0f3a72f72f26ef2d41f7db666c25ae013e848b5e0d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BindingHirTests.fs",
+      "bytes": 97093,
+      "sha256": "a53816e06a0d152bd5ea5455148ec2bd9b35dec36be4352d390c294cb897716f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BlockClosureTests.fs",
+      "bytes": 15993,
+      "sha256": "9085e51306159e1b029d4e7ebb9cfec7a342fc72bd7b31e2f2789e2a1f4ea1f1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BodyReplayTests.fs",
+      "bytes": 32374,
+      "sha256": "5fe628a9e4b49a00664aa7f3a15812443e4b9d40b5489ac33437bc1cc45fac4d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BodyReuseParityTests.fs",
+      "bytes": 27965,
+      "sha256": "a0b008fee214b44cd7421771f5133ef5fd5152ec0e24d2384d6dfbf557a4e283"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BooleanTests.fs",
+      "bytes": 65146,
+      "sha256": "85f2993eda0b587f78bc02a97a9e3da47677296e96ca1c9b69aa32fd7f47ac44"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BorrowBaselineContractTests.fs",
+      "bytes": 18488,
+      "sha256": "d44ec52fba2254d6fcc53971f42d4265cba2ec180b917cccdef1f9f6ebf530c1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
+      "bytes": 95227,
+      "sha256": "716541e2b35017d00c0983977470025a6a2d92f78b45a5a0b61460a0df0d1402"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "bytes": 28703,
+      "sha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BorrowBaselineReplayTests.fs",
+      "bytes": 41534,
+      "sha256": "8becab4593b0c4d48689cc63bc559dcd11798c412a9b641b2a835ca752f5f716"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BorrowDiagnosticTests.fs",
+      "bytes": 23105,
+      "sha256": "da75e4033d4eec1573d56b70f5bb14f356608ee625d5e1b51c2b79a13da43997"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BorrowMatrixArtifact.fs",
+      "bytes": 11019,
+      "sha256": "47117bd760d092c54c8f9cd6aaf5e7a4d658bc83699d8225b06cf281c65585f4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BorrowMatrixToolTests.fs",
+      "bytes": 103744,
+      "sha256": "35fe4098fbfcf6daceb60d209191ac83d1d3e01bbb301cbb170a7384c597fa2a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BorrowRelationNativeTests.fs",
+      "bytes": 246439,
+      "sha256": "ed4d42d5e8cf7ea9303e6031041b38dc209471da4133a557721994379c0831f7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BorrowRelationTests.fs",
+      "bytes": 279534,
+      "sha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BorrowStructureTests.fs",
+      "bytes": 25702,
+      "sha256": "db0216c1d2fef8cb8679a4b76f7c905fe9124eaad9e271db3299cd14f08b348f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/BoxParameterTests.fs",
+      "bytes": 2166,
+      "sha256": "9647adf9d65585b3254b7851d31576d8e106167995caebc36596fc8682b6e747"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/CallableIdentityTests.fs",
+      "bytes": 12278,
+      "sha256": "571d9e461a6353f87d5e6a12e35bea45b37d098a2a106980aa1b54f9c3b50255"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/CapsuleDispatchTests.fs",
+      "bytes": 80767,
+      "sha256": "a4ef371c6cb23b4619a0ac8bddd8c640b95e1fd18e9ce3e54c072d3a71628c99"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/CheckedArithmeticNativeTests.fs",
+      "bytes": 36199,
+      "sha256": "75e4b25a14e1fdff8e5f123e6c48202b91fcd9a7359e540abd89d8813907ef9f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/CheckedArithmeticSemanticTests.fs",
+      "bytes": 133847,
+      "sha256": "c172e2c22c508772fd89a138799519de99e1440ac860f8d3b33ddfbfffc65919"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ClientHostEndToEndTests.fs",
+      "bytes": 22917,
+      "sha256": "764861358e9b1013055f552a5621c98e610eb9a24ec4f7c8260216ce8a5ef18f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ClosureContextTests.fs",
+      "bytes": 29910,
+      "sha256": "5dcb0d343aad6776a973d68bac272317ee4e130bb26469cd93df509f02df5e3f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ComparisonTests.fs",
+      "bytes": 40678,
+      "sha256": "bbad8278eae2257e966320abb45634c442439f50ed313edbdddf6b6ef8ec9680"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/CompilationDriverTests.fs",
+      "bytes": 28430,
+      "sha256": "2adf18ae36c8d418982c7f6daf0274c48678c48acee02a5fcb8f193ac04deee1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/CompileHostTests.fs",
+      "bytes": 40890,
+      "sha256": "c54bf759f5f8d6816d5b3b3ed6b0a89bb8d66c6387cff9b674a5f23249bb1324"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/CompilerClientTests.fs",
+      "bytes": 43515,
+      "sha256": "190d5f8232d8df65d37e6bf411ef2be22dc2c57cb72134955b7d7d5f807f3ec8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/CompilerCliTests.fs",
+      "bytes": 82683,
+      "sha256": "2354ceb287bf66156fe1f827648b33f5867c62c0e6df05c82c06be9905862844"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/CompilerPrimitiveInventoryTests.fs",
+      "bytes": 38713,
+      "sha256": "4de614cb56f0e1412618e9940a365a909da1bf7a8472dce14ce1a7f8934b69b6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ConstantParameterHeaderTests.fs",
+      "bytes": 4597,
+      "sha256": "603dca03ce7312adf6d6ba28cadaf554d4820db0300b00416b50acd66de53586"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ContractScheduleTests.fs",
+      "bytes": 15184,
+      "sha256": "144a8c367c0f6f0d66482169d463f762b311f6506881986bd3adeadbd420b230"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/CorpusTests.fs",
+      "bytes": 57125,
+      "sha256": "958e76adccc57ca4678409066f16b62107e93c2945d97d2c96a97bcd99525cda"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/DenseAnalysisTests.fs",
+      "bytes": 18011,
+      "sha256": "5e6e1d2c6031b35af290bc5a1ffca7fdde4935496e6b1399cf7f3d5f572ece80"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/DenseParityTests.fs",
+      "bytes": 34979,
+      "sha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/DiagnosticSelectionTests.fs",
+      "bytes": 20019,
+      "sha256": "46b139c385c470d6ad057a8e0a84d8e67510dc989f9844348fdda83c9999250c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/EarlyCutoffTests.fs",
+      "bytes": 16188,
+      "sha256": "3d28274f881406e05361f8c4a28d428cfb55d438be6503bfbb341004b13e2a53"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ExecutionErgonomicsTests.fs",
+      "bytes": 9712,
+      "sha256": "2994fdb8a3cb365dd5b28f37ae52a7389f53a64691fb9e44f3a4d1bff41bd956"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ExpressionInferenceTests.fs",
+      "bytes": 37710,
+      "sha256": "58851a1c6ed6fd3639a11686ed29478cd0f716205b939fdab2917625eb50aa49"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/FactPlanTests.fs",
+      "bytes": 55420,
+      "sha256": "83f3b68e0f6e335c1d6a201a13fa61dd787cc83cd836c57bd454dbe2f90fc224"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/FactProducerGateAllowlist.fs",
+      "bytes": 49857,
+      "sha256": "91796888c6d543f0e5cb16fbf5977e56c44903e87e8fcfd5601ab3f267b2cbf2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/FactProducerGateTests.fs",
+      "bytes": 27766,
+      "sha256": "ce862a35e454d467fa12705bcd5d3f358f5ba266e6908e5e8f985709dccbd7ad"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/FailureSetTests.fs",
+      "bytes": 34410,
+      "sha256": "7909a73fe4be0d1e9847e0404a3f690235dec56366dee6fdd73a8d5995cc2c76"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/FfiTests.fs",
+      "bytes": 258572,
+      "sha256": "f90388285780636fa42225fd54b6ed3572b5d46a3724295afc266026b428670e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/FiniteScalarNativeTests.fs",
+      "bytes": 36277,
+      "sha256": "349e69301045f06a60d98f3ad3086f84dbff044cf82630f5ff5dbda42b49d525"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/FiniteScalarSemanticTests.fs",
+      "bytes": 26513,
+      "sha256": "12a704dda26ff57b620f405c7e3fb04bea49ecebe83c347b0aca01fbc5fb3bc7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/FormatFixture.fs",
+      "bytes": 426,
+      "sha256": "52bc06bcc79b91d44490ffb07154f29cb8b79f0314a0dd628d7006709a4083e1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/GeneratedNameTests.fs",
+      "bytes": 24262,
+      "sha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/GenericCallbackContextTests.fs",
+      "bytes": 4144,
+      "sha256": "1d14df6d5d6a7f3d06fcba69034bd527026d387dcd47abb623ccb47327e1a804"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/GenericCopyBoundTests.fs",
+      "bytes": 50534,
+      "sha256": "800387f26aa65c0eed3a67350d1825d3187277e2acedcb7350f7e85783dbd3b5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/HirCallSummaryTests.fs",
+      "bytes": 11469,
+      "sha256": "7a0ff1342a8a8fa5a8dd951879ff8ef7e90bc19e8cdcf90818aa991559097f23"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/HirVerifierTests.fs",
+      "bytes": 14735,
+      "sha256": "ada8d9fb6bcc7357a5b6ec6e7fa2152d9c99f0e34c9b8640c997564e397c5b02"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/HktTests.fs",
+      "bytes": 19565,
+      "sha256": "83042f8b5b05c15b3c4c07aaa474c738577d3d909de672c58fe005a8966ce8e9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/HostTests.fs",
+      "bytes": 8747,
+      "sha256": "2457d358d58a3f1e2e3b2d6501b74bc3f25f32b4db922643fdc35095b5519ba2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ImportAdmissionTests.fs",
+      "bytes": 83305,
+      "sha256": "176cc225c0c032e7f87e46177ae53ef1e825629c0095393fb98f9c0a06743506"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ImportedCleanupNativeTests.fs",
+      "bytes": 9736,
+      "sha256": "85e41232dc1126ccac4d490be9c11d04116d24fdd6dd5da1b9f9d1bff3b4ebca"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ImportFactsTests.fs",
+      "bytes": 32360,
+      "sha256": "7a924d5fdfacfd91eccb649a221c5e529621d34dfcaab5dc6403b455186f6a75"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/IncrementalParity.fs",
+      "bytes": 21318,
+      "sha256": "21043112fc242a313418e427da243e4e9b48b024b84436f9946827cc2b6ba252"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/IncrementalParityTests.fs",
+      "bytes": 36882,
+      "sha256": "e60baf4fe1734cd5b5dc339b51c8e7b9bf20e3723b892c0a47310271b5fdb936"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/InterfaceRequestTests.fs",
+      "bytes": 11855,
+      "sha256": "14c2f9da3ccca041020912f4e9ca65d0b55ef46db7ad31fac2e12441f1b110e7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/IteratorTests.fs",
+      "bytes": 27069,
+      "sha256": "3199f69645bb245298aa7704f678a1b7978918c15f7d96f9e7f86b08fea56391"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/LibraryArtifactCacheTests.fs",
+      "bytes": 120644,
+      "sha256": "e54992535676818606a7fb66ea41909c391a80e1bfc4b486cae62107a5675522"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/LibraryCompilationMemoTests.fs",
+      "bytes": 34216,
+      "sha256": "58760921bdfdb140ec15988339a6a191c7d39d63606d614b2c69fe694a47becd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/LinkReceiptTests.fs",
+      "bytes": 53302,
+      "sha256": "40b5c7416e6e8ce90ad5faea760eaa2d89056040a8f67bead52537034010c7c0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/MaterializationParityTests.fs",
+      "bytes": 10518,
+      "sha256": "cf2ccb064631933fe9c8f9e33dd274eed1a5577c14e7088c91d7a77c74ac35e0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/MemberResolutionTests.fs",
+      "bytes": 48089,
+      "sha256": "ebec2cdce5fdac8f645d5913cd0e7d3b369125c0b078679991fcf371cbcafa98"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/MirAsyncTests.fs",
+      "bytes": 95194,
+      "sha256": "18565fd0935cbf08ba2e9e2dd39e3531b2d484b05445e0842c71128e03232dc5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/MirBorrowTests.fs",
+      "bytes": 95804,
+      "sha256": "5c404fe79b104bbc5b9f2501281315e5231802549a5f9580d0428cf35ccba838"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/MirLocalNumberingTests.fs",
+      "bytes": 12488,
+      "sha256": "98fd1508ecde70e13b0a5a562838cb8ce836d0aaebdd1a021262f0bb7e23d857"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/MirQueryFamilyTests.fs",
+      "bytes": 35949,
+      "sha256": "99f1625bda71ccf87baec1a43585a9ab63469562bfa7043ad706283f1fa69693"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/MirRenumberingParityTests.fs",
+      "bytes": 18549,
+      "sha256": "c53ef79d98ce96e15f93e55f0192c01960a3ee07ae44aba8362ef798b7f125a9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/MirVerifierTests.fs",
+      "bytes": 392874,
+      "sha256": "b53659f8edd103817e0de4e55fde76caa70229fc09ef1667e62419ce22ec363e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/MirWorkTests.fs",
+      "bytes": 17706,
+      "sha256": "caeae6c011ad05e95a143f25603ade33efb82115f6f9b323848c03d1aa10bc94"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ModeParityTests.fs",
+      "bytes": 15758,
+      "sha256": "77acef4ace4c6a82cc6e5ed5849da36f0f360f12d4e65fa5b503318ef3e3ce41"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ModuleNamespaceTests.fs",
+      "bytes": 48740,
+      "sha256": "c1980a228c76ce731e7becf7bd3e34b29f016192379efc06e152a205e0e08a65"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ModulePackageTests.fs",
+      "bytes": 70871,
+      "sha256": "026457553779df740b6b322c9ef88939b86ce69ac2bf6237bc070cd1504b34ed"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/MustDropUseTests.fs",
+      "bytes": 101139,
+      "sha256": "160e7eda69d65e534b93fc4b0af4749361c36e42fba9e18afbc45810a20e2a8b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeAdmissionTests.fs",
+      "bytes": 5369,
+      "sha256": "26c3d25cc5e8910c413a9b5fcdf763f57d59812777f7a7009412495078e54f57"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeCallableTests.fs",
+      "bytes": 81031,
+      "sha256": "e72e93bc35a8b582f85ff78b09035ea6f53ba9aaddb21b8f89d75504e5ed0a8e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeCollectionTests.fs",
+      "bytes": 71702,
+      "sha256": "b5061a17c78998544a71c57c4c4da17343ac6351b4e7c1ac7057766b87d49d25"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeConcurrencyTests.fs",
+      "bytes": 29531,
+      "sha256": "03ad35414ff5549e0bc7a4399855d7bff41251a36448e0c1a182eb81d66c2259"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeDogfoodTests.fs",
+      "bytes": 48246,
+      "sha256": "e6a1a9184e7c322fe1a3e787a47289c463a96e0862c220ee7b9fd3750a8abb20"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeExecutionTests.fs",
+      "bytes": 47440,
+      "sha256": "8f91832287d526666d74c22c400a228f29da657e14af1085f18bcc3e65eb9c50"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeGenericTests.fs",
+      "bytes": 99121,
+      "sha256": "962b31f6fa02d6e3c20e9826056668457b6e340002a63119eee7fd2b69b5ae74"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeIoCopyTests.fs",
+      "bytes": 23500,
+      "sha256": "a3bee9193a9a504c672cef7a131efc8608ddc3ff38b58bd5fe2ddd112148dee6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeIoReadExactTests.fs",
+      "bytes": 2089,
+      "sha256": "92450fe9bdfafb9c91a45930d3c7db583af4650d7a6eacf63400d9177be1e450"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeIoReadUpToTests.fs",
+      "bytes": 10226,
+      "sha256": "4f710f24e731a91d481086b80242ba39d5cbc7c08a68f8689c31131cd3c18299"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeIoTests.fs",
+      "bytes": 37771,
+      "sha256": "00f21a8d860189b7a04908d7b745ca139f416bfccdd89046f7a12c2bc1b1c0c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeOutputParityTests.fs",
+      "bytes": 18108,
+      "sha256": "a163e03c6c3554664b607fe9aa810007410f47051798e8d0973f4c1b0941d0a9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativePublishedReaderTests.fs",
+      "bytes": 29140,
+      "sha256": "32907ec6bb232a43807abcc13ed6fe15bc640601652e66084f60cb07f2fb8508"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeResidualPayloadTests.fs",
+      "bytes": 58481,
+      "sha256": "eef6e8b14572891d035dec1d3cf2306ee493a94788aff987063d83d028df5122"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeStartupTests.fs",
+      "bytes": 21979,
+      "sha256": "e537a66f750938cf539fb638d1935e1d735ed53070248ef1b94f47d0370c2056"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeStdTests.fs",
+      "bytes": 23093,
+      "sha256": "2cb95b64bad0a45612a20ecd257bf4efab2494b355e26b044359ae1f78b3cad9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeSupport.fs",
+      "bytes": 19439,
+      "sha256": "9d85b80f8aa44579f5b1783d172d119f40e7e0569c43602526715ed3aabc7d4a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeSymbolTests.fs",
+      "bytes": 23063,
+      "sha256": "61ed50a5eca2deef8224ef21f6464b5b32c1689032a46d2d76ff89a159dacd39"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NativeWriteFailureTests.fs",
+      "bytes": 29523,
+      "sha256": "c04faea10612931fc85065e9ba73530fbe9b7dca603e01bca3c64cd6206c4ae2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/NumericPolicyTests.fs",
+      "bytes": 61382,
+      "sha256": "372aab7fb00e27a86d19daca4579af5030fdb76139aad9d001a01a4e8ae47ad0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/OptimizationConsumerTests.fs",
+      "bytes": 5582,
+      "sha256": "a2bea7f089d6d12f5a315e8ab25dee1bca69f438b1557a1764aefa2cdb8a9091"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/OptimizationTests.fs",
+      "bytes": 35077,
+      "sha256": "3fe04a6fd3aab3539d51564beb18122b16b5c59bfa5bea89d30a1f1111d38aa0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/OwnershipAgreementTests.fs",
+      "bytes": 51088,
+      "sha256": "4b5a1b2b68c2bfa93296118d02a64489d1c117f4bc825f1bd72eb7e749758d40"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/OwnershipDefinitionGateTests.fs",
+      "bytes": 7034,
+      "sha256": "d87658a45304fece14251a0c7b77d73cdb2b5e06b940232c0071c31d559e9769"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/PackageTests.fs",
+      "bytes": 21738,
+      "sha256": "600ea7d4a9e1ab5e37cd19b09822b7cdea073132385578a87a8b065d077e2bae"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/PathologyAnalysisTests.fs",
+      "bytes": 23254,
+      "sha256": "e980741ef79431918d2c308b3c06552dc6bf38c851dd63d45ce9a09e6b115b86"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/PathologyParityTests.fs",
+      "bytes": 13140,
+      "sha256": "856f3c8f749746511b3163429a7d1c96f163a75c2076a5186f8b2d3da4dadee3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/PatternCoverageTests.fs",
+      "bytes": 26425,
+      "sha256": "481509d8d85a2f4daf7c24c55a91809770bc0bcf8c3cc4e19410ce4858e87ca8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/PreparedStdTests.fs",
+      "bytes": 11145,
+      "sha256": "66ade97de87cf9dd368e208bf49eb2ebb05da0cac29d08b8a60551b51f9601bd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/PrimitiveMemoryTests.fs",
+      "bytes": 17128,
+      "sha256": "e89a98cea697531ff45080d4b776b59a1eae02fee9617db13b9b94b49e77e309"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/PrimitiveParityTests.fs",
+      "bytes": 5245,
+      "sha256": "6a4bfa7fe5452159ffa19d2078c2059681e3dbc8b69043d28370eb864438ef5d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ProjectionConcurrencyTests.fs",
+      "bytes": 75257,
+      "sha256": "07bd098b59903be4f3f68db4b08bc9ce16db5c3bf6b20761c9d43ac6547e9832"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ProjectionExecutionTests.fs",
+      "bytes": 184263,
+      "sha256": "87858af87a949332c0f6bd1bf048f2d832f3d7fe04a6dd0206a0585a2de5b307"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ProjectionFormatTests.fs",
+      "bytes": 176488,
+      "sha256": "097fd9d34d2a393a239e7d36c91d71fe99295753933e858e9c625528cb089efe"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ProjectionHostileTests.fs",
+      "bytes": 164151,
+      "sha256": "05c447dea7d3a2e1b92bffda155d9f7a1b23f1058dad93c54f4ecdc81fbd742b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ProjectionSupport.fs",
+      "bytes": 16484,
+      "sha256": "7594a6c720d38eb039bba8bfde8b21e7ffbb31a8ee28ebb5b078f210c0f718e5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/PublishedExitNativeTests.fs",
+      "bytes": 8625,
+      "sha256": "669fa0544eaa7fc054e65f24b74c17c4b3c5362f7a55bf3194ecad4fca960569"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/QueryTests.fs",
+      "bytes": 160294,
+      "sha256": "335934cdb67f9b8fcec01cbb17a27df0793af85f469a78549a5858475b4acc1f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/RangeTests.fs",
+      "bytes": 53107,
+      "sha256": "5c1b141fcbc86fa819df6c3bc5840bcd4468428558a63ff27035895add7fffa4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/RequestInputTests.fs",
+      "bytes": 26518,
+      "sha256": "e0046d738f2a79b2953ccd565fc5ebbf3779461e179d50e7e6038bb3d2185389"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ResourceConstructionTests.fs",
+      "bytes": 62749,
+      "sha256": "ed6e8b552a46f1a0f819d749a753492db9da88456a8f6b41e369c11a7edeaf8d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/RuntimeCancellationTests.fs",
+      "bytes": 152020,
+      "sha256": "8cea693ff0d88c6be256a1c10128d90efbbc20122a498ba5115df9487fe9849f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/RuntimeConfigTests.fs",
+      "bytes": 15693,
+      "sha256": "e83e9f9a34b9138ec4385b02927295d41247cca1af30ddd45ead8ae45e13a16b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/RuntimeOperationTests.fs",
+      "bytes": 9014,
+      "sha256": "cafd87368b4f9c87e708a43a1dad3f032b86a3fa4216f7aff22691f796a1f412"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/RuntimeOracleTests.fs",
+      "bytes": 95666,
+      "sha256": "1b008b6a130e2895881dfa92d6608bfcdcc11e367db4be350bd5e9e0dcff54e4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/RuntimeScopeDirectNativeTests.fs",
+      "bytes": 5272,
+      "sha256": "cebc7bebc9a940bfff5b0d41ca7d55b371a8d12c95c2a976465c1cb932899dcd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/RuntimeScopeNativeTests.fs",
+      "bytes": 4309,
+      "sha256": "4204bde2bd5676a389ddca2931b3f361931f3f78ba06d78c738887fdefa8a5f9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/RuntimeScopeTests.fs",
+      "bytes": 4933,
+      "sha256": "14b49785af3508a62b9de63458d52b18b0f2875fe79fc07814274cf0f1f03802"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/RuntimeSupport.fs",
+      "bytes": 14627,
+      "sha256": "7eda376a8b26f3de241193a7775a878b6a2af130d32dba252370d59e544fa749"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ScalarsGeneratorTests.fs",
+      "bytes": 2525,
+      "sha256": "bac6a29d2f641895003cedd7f815f7c41f0b56a170d1701a7fb1d8fd78fe3d5d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ScratchStorageTests.fs",
+      "bytes": 13226,
+      "sha256": "2681c623cf0e205dd9bae02a1157f11f9f78e561ecd495eee2769ad52f48cb8e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SemanticClosureTests.fs",
+      "bytes": 68766,
+      "sha256": "d040c630cbafdf5757165ca77792837f21d8302ebcb236b66c604b7052dc5d1c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SemanticExplanationTests.fs",
+      "bytes": 80925,
+      "sha256": "260e5e85c53eaab68c8f750a5b8b9d6fe4b9c5df38afb40d8a3eaf38e1d9cf38"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SemanticFoundationGenericTests.fs",
+      "bytes": 40911,
+      "sha256": "82f4bde78a19c5839aca8460fe26d817ee8dd2a028b4d2ab50af2100b5957cf5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SemanticFoundationNativeTests.fs",
+      "bytes": 30401,
+      "sha256": "59eaa3b6d11ca2acbdb1e24bf6c30667750068f1baf35afd8e802ea449483fb5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SemanticFoundationOwnershipTests.fs",
+      "bytes": 28988,
+      "sha256": "0e1c1f671865a8aa7e6cd045e40ee10152c4f49588c08e8c9a9c717a4088b59e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SemanticFoundationTests.fs",
+      "bytes": 90292,
+      "sha256": "f496a66c2738804c661f3a9ca47dac35ce6f3130d7b4fa5576c04ffee3172ab8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SharedDowngradeTests.fs",
+      "bytes": 30554,
+      "sha256": "2f956e3e52ebeee974eb425426997d8d0ae962c5b3146a15c436d0d78b819c06"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SharedWeakTests.fs",
+      "bytes": 44771,
+      "sha256": "d53d4b6ffaab964c86e1d027094d6df61d9766ab25773cab34b93bcee53a2bb1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SourceErgonomicsPolicyTests.fs",
+      "bytes": 10274,
+      "sha256": "3554a4481e237b2e13d9c3126f65db0a9500fcf0c3dec582ffc4c55f975cc3da"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SourceParseTests.fs",
+      "bytes": 12648,
+      "sha256": "0aa51f20391e145645f92a23adca6edd39dc63200365f189125673f257c9bdbf"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SourceSyntaxTests.fs",
+      "bytes": 24768,
+      "sha256": "475414d1bbfb5b8abd6d2457303b8ee4b730526561038ae941572b8a18862e08"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SpecializationResidualTests.fs",
+      "bytes": 13139,
+      "sha256": "bd566ea326daf45fc2066d114c9b71543075b8ae7deb68c00b5cb6aa7caed75b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SpecializationTests.fs",
+      "bytes": 22336,
+      "sha256": "01b9509eadf5bbed957e244e9bf652f6a9692bf4b54842c7a8a40b17a472f163"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/StructuralFingerprintTests.fs",
+      "bytes": 20345,
+      "sha256": "55a8cfa270e412f61b16571a9ec199d651a9d8475740d94cb8adfab04ef0f4f3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/SummaryProductionTests.fs",
+      "bytes": 70938,
+      "sha256": "dd0372f7da61f1ad6effe1ff762f5e000187cddc9731ee3da7fc582189e427bc"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/TestArtifactTests.fs",
+      "bytes": 8794,
+      "sha256": "1b692bfd8dd575333dc101c4af1d5d72fc91e0c360d0cd527d5d2e8e207882a3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/TestHelpers.fs",
+      "bytes": 25394,
+      "sha256": "79834f2153227c3292dccedebe63067ad8e37186f156d904733d417dd9cf1361"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ThreadBoundaryTests.fs",
+      "bytes": 16593,
+      "sha256": "727a0b9f1b942b55d9b45ab44fdd7b156ffeb88f78aa8e1f72e690f36cb985c1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ThreadCaptureCleanupNativeTests.fs",
+      "bytes": 7435,
+      "sha256": "f94990e513a313f52db99c90a6d6b52e8bdbb54bc1cd6a7d223b1e4a4ed265ba"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ThreadCrossingTests.fs",
+      "bytes": 13405,
+      "sha256": "47ac50496cf4697a45ec0d4cb101165bb6f560e0c723d91e5f4856a0f122bf10"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ThreadNativeFixtureTests.fs",
+      "bytes": 21808,
+      "sha256": "dd3de5ad265bfd47c0e63d16c8ae5ccada1cdd2db4d24961575b9e9d9f8f3522"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ThreadResultNativeTests.fs",
+      "bytes": 11735,
+      "sha256": "8aaadeb9a5ea0e8f09b0f259ab2afca36e0bc78bc0b2125fb03d6182db8bd78b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ThreadScopeCaptureNativeTests.fs",
+      "bytes": 5571,
+      "sha256": "f8a36a19f8a53378bcbe3cd6ba7788a8d6601c4930aa9c619b3b3b05ffb23ad9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ThreadScopeNativeTests.fs",
+      "bytes": 9712,
+      "sha256": "fbe6acb030a99def7faa784572589976cea5e5aef4edc6e8d5d5769b72930c9c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ThreadSpawnNativeTests.fs",
+      "bytes": 7279,
+      "sha256": "ca4cdfd299388510007a3ccb31207d13ec7a71cf88fd667211464102a0b56c57"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/ToolchainFileLeaseTests.fs",
+      "bytes": 17654,
+      "sha256": "4c0c8b3b265f1fea7568871a5d671dfd898ace054a1ecf9b2ea3fd91da96ffe6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/TryMarkerTests.fs",
+      "bytes": 23148,
+      "sha256": "4c65ccd2d9def6cfb4639072e717eab8595809bdc52ea3fe5f3c209853a06ae1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/VerificationPolicyTests.fs",
+      "bytes": 40641,
+      "sha256": "4f7aaa85d342ade2ca1634f6c667710671e426ba897093797868a1b4c54919b9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format/tests/Buk.Tests/WireClosureParityTests.fs",
+      "bytes": 18223,
+      "sha256": "7e7295cb18b027f34f696d8fefc27e50ca88c4a86e8b7edd1c138f71f8ec7cb8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/before-format.json",
+      "bytes": 94797,
+      "sha256": "0a9a9d27d2e622f4809fe824c085007ca40f0eced3d6df1ecac3d68047e5de71"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/canonical-projection-command.json",
+      "bytes": 667,
+      "sha256": "f94b16f3de6e6800214fd6c1c2a142fd3e928262b7d2eef47d2acaeb710482ff"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/canonical-projection.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/canonical-projection.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/canonical-source-projection.json",
+      "bytes": 2342956,
+      "sha256": "b90695122a7d8289a057a9f675d170e915b633ff44bd5447c88ac339c1c1cf1d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/census-paths.json",
+      "bytes": 19167,
+      "sha256": "e908ca9f097a60ef4e656b5d3070dca844407878c035a1b409dc337b68f90573"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/format-result.json",
+      "bytes": 164261,
+      "sha256": "b9dcbf7587d2c22098497e17be67371acb94ba40b03dca30e6a7ac938696275c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/format.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/format.stdout.log",
+      "bytes": 680,
+      "sha256": "caae88175e6d93616f18611b5211c8e6b329ae9cf38e953e86c1a1e4c7bd769d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/formatter-working-delta.diff.log",
+      "bytes": 51592,
+      "sha256": "4f8640ddbe27912e1aa907023332a56f590787b9e141d69a67f2b9b9bc4d6e9c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/lease-state-before-original.json",
+      "bytes": 1731,
+      "sha256": "a068c44320907d27de67aa0a98e1ce51f1593c4a56052aaeac435c84bd0c4169"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/source-delta-before-format.diff.log",
+      "bytes": 4264666,
+      "sha256": "1463d39ba4bd197fdbd80baf4a792b08efff9f267cbdb824e87ce262c13280b2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/used-format-wrapper.py.snapshot",
+      "bytes": 4393,
+      "sha256": "d9ad5547cb6759a022d5b5a96e799ac495946f8da170d7f0fe650f7ab008db9a"
+    }
+  ],
+  "currentPinChanges": [],
+  "census": {
+    "beforeSha256": "b08c806d04f2c7a1fec8c98a5a51519003a76a6d693797d812d96612d1d35698",
+    "currentSha256": "b08c806d04f2c7a1fec8c98a5a51519003a76a6d693797d812d96612d1d35698",
+    "historicalRows": 549,
+    "currentCases": 279,
+    "sourceRecordsEqual": true,
+    "evidenceAnchorsEqual": true
+  },
+  "canonicalPinOwner": "borrow-matrix.ps1 census without CaptureExecutionIdentity; ledger method/source-file hash rules",
+  "originalRequest": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/consumer-repairs-001-request-4aad-original.snapshot",
+    "sha256": "4aad8a89fd6dc48882a9be1278904a7ca7bf3831b4d398c6be95aced24084bb9",
+    "rows": 95,
+    "source": "8fb123b38cd98defbea31c937a36d58f76042247",
+    "unexecuted": true
+  },
+  "oldFailedPacketSha256": "402c86b083b73b5fa034ffe529cea8c30664ba38dc3da65cc22afcb068388e04",
+  "buildTestCheckNativeExecuted": false,
+  "qualifyingReceipt": false,
+  "rawDiffCustody": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/formatter-working-delta.diff.log",
+    "sha256": "4f8640ddbe27912e1aa907023332a56f590787b9e141d69a67f2b9b9bc4d6e9c",
+    "bytes": 51592,
+    "metadataInspectionExit": 2,
+    "diagnosticPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-format/retention-whitespace-original.log",
+    "diagnosticSha256": "4b9e59e0f9218104d6fbf527da871d96f48a9680ed2ae52296d950f31b0b8962",
+    "literalRule": "l11-prep-002-format/formatter-working-delta.diff.log whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof",
+    "meaning": "authentic unified-diff blank context lines and separately observed final blank line; inherited -text/reviewable diff kept; no source/schema/docs waiver or normalization",
+    "formatterExit": 0,
+    "formatterRerun": false,
+    "sourceModifiedAfterFormatter": false
+  }
+}
