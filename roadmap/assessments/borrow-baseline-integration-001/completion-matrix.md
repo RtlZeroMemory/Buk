@@ -186,7 +186,7 @@ or S3), **open** (a programme row owned by a named later task; never a deferral 
 | T1.6 | done for counts: re-expressed through `SolveEnv.CountPass`, job-independent at BUK_JOBS 1/2/8 (M2); numbers pending-D | M2 regression in 608/608 |
 | T1.7 | done (unchanged): C28 nine rows, diagnostic families | BorrowBaselineContract in focused-3 |
 | T1.8 | done (unchanged): raw C04/C05/C06/C07/C09 assertions | BorrowBaselineExperiment/Production in focused-3 |
-| T1.9 | F (next): truth repairs from executed merged-tree evidence only | — |
+| T1.9 | done: every repair re-executed on the merged tree; no capability state moved | [truth reconciliation](truth-reconciliation.md#post-performance-execution-of-the-t19-repairs-claude-int-b2), TRX `225af755`, corpus `5f6d9713` |
 | T1.10 | done: BB1–BB3 stay exactly three proposed rows, owner ratification required | decision log |
 | CP01 | pending-final: base is the merged PERF main; BUILD-RUNTIME-PATCH-001 re-merge (C) still due | merge `a50af0923` |
 | CP02 | done: all 513 original source records, 36 member rows and 3 BP-R22 rows | Ledger 75/75 |
@@ -217,10 +217,10 @@ or S3), **open** (a programme row owned by a named later task; never a deferral 
 | CM05 | pending-D: the ~92 s refusal is a known exceedance owned by T2.6 (BP-R10(a)) | — |
 | CM06 | done (unchanged) | focused-3 |
 | CM07 | done (unchanged) | focused-3 |
-| CM08 | F | — |
-| CM09 | F | — |
-| CM10 | F | — |
-| CM11 | F | — |
+| CM08 | done (F): BA13 rows passed on the merged tree | truth reconciliation, post-performance section |
+| CM09 | done (F): aggregate evidence IDs passed on the merged tree | truth reconciliation, post-performance section |
+| CM10 | done (F): receipt ancestry documentary, unchanged on the merged tree | truth reconciliation, post-performance section |
+| CM11 | done (F): EL1/point-liveness cases passed on the merged tree | truth reconciliation, post-performance section |
 | CM12 | done: BB1 proposed, owner-only | decision log |
 | CM13 | done: BB2 proposed, owner-only | decision log |
 | CM14 | done: BB3 proposed, owner-only | decision log |
