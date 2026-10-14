@@ -716,7 +716,10 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
   INT-1 facts 2/2 TRXda3dac31; MirWork+MirQueryFamily 46/46 TRXa5dc2e6c;
   corpus shard0 300/300 TRX6da5ba93; fresh private grants + strict
   Production numeric compliant, 39 sources/0 violations, mirWork5344379
-  exact (.buk/perf/int1-production-numeric.json); check PASS
+  exact (corrected citation, REVMIR-r3 F1: the cited int1-production-numeric.json was never
+  persisted; the controlling evidence is REVMIR-r3's independent strict jobs8 run, mirWork
+  5,344,379, report mir-claude-r3.md, plus INT's combined-tree Step 3.6 numeric run recorded in
+  the integration record); check PASS
   (architecture34 TRX5d76ee26). The 10 LibraryCompilationMemoTests and 2
   CompilationDriverTests failures under R75's unconditional native-authority
   refusal are base-identical at c2087fac (TRX676eb5ca, TRXb8ff6001 in a

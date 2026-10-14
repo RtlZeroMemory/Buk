@@ -125,8 +125,9 @@ type internal CompilerSession
         queries.CheckWork(cancellation, "verify-work", queries.Limits.MaxMirWork)
 
     // The MIR work capability of this session's requests (ruling R52).
+    // Its checks always charge the request counters (QueryExecutor.CheckWork).
     let mirWork =
-        { MirWork.ofExecutor queries cancellation snapshot.Target.Triple checkMirWork checkVerifyWork with
+        { MirWork.ofExecutor queries cancellation snapshot.Target.Triple true checkMirWork checkVerifyWork with
             Workers = request.Workers
             Jobs = jobs }
 

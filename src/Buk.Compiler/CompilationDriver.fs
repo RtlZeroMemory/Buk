@@ -261,13 +261,13 @@ module internal DriverWork =
                   work.Queries
                   work.Cancellation
                   target
+                  // checkMirWork/checkVerifyWork charge only in an aggregate session; workers
+                  // record exactly what the serial checks charge (INT-1).
+                  work.BoundAggregateWork
                   (CompilationHost.checkMirWork work)
                   (CompilationHost.checkVerifyWork work) with
                 Workers = work.Workers
-                Jobs = work.Jobs
-                // checkMirWork/checkVerifyWork charge only in an aggregate session; workers
-                // record exactly what the serial checks charge (INT-1).
-                ChargesWork = work.BoundAggregateWork } }
+                Jobs = work.Jobs } }
 
 [<RequireQualifiedAccess>]
 module internal DriverInputs =

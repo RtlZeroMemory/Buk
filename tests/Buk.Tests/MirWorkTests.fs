@@ -96,6 +96,7 @@ module internal MirWorkCheck =
                             queries
                             CancellationToken.None
                             "test"
+                            true
                             (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
                             ignore
                         |> wrap
@@ -381,7 +382,8 @@ type MirWorkTests() =
             QueryKey.create<int> "nested",
             CancellationToken.None,
             (fun () ->
-                let work = MirWork.ofExecutor queries CancellationToken.None "test" check ignore
+                let work =
+                    MirWork.ofExecutor queries CancellationToken.None "test" true check ignore
 
                 let (), phase =
                     MirWork.phase work (fun recorder ->
@@ -436,6 +438,7 @@ type MirWorkTests() =
                               queries
                               CancellationToken.None
                               "test"
+                              true
                               (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
                               ignore with
                             Jobs = jobs }
@@ -493,9 +496,8 @@ type MirWorkTests() =
                     CancellationToken.None,
                     (fun () ->
                         let work =
-                            { MirWork.ofExecutor queries CancellationToken.None "test" ignore ignore with
-                                Jobs = jobs
-                                ChargesWork = false }
+                            { MirWork.ofExecutor queries CancellationToken.None "test" false ignore ignore with
+                                Jobs = jobs }
 
                         let batched, _ =
                             MirWork.phase work (fun _ ->
@@ -568,6 +570,7 @@ type MirWorkTests() =
                               queries
                               CancellationToken.None
                               "test"
+                              true
                               (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
                               ignore with
                             Jobs = jobs }
@@ -664,6 +667,7 @@ type MirWorkTests() =
                                   queries
                                   CancellationToken.None
                                   "test"
+                                  true
                                   (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", 1000))
                                   ignore with
                                 Jobs = jobs }

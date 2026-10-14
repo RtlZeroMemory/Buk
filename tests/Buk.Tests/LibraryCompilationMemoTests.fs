@@ -157,6 +157,73 @@ module private LibraryMemoFixture =
 
         Path.Combine(root, name, "buk.toml")
 
+    /// The INT-1 lib+app fixture (S5-R109): 70 library functions, so the root's MIR runs
+    /// dispatched batches at width; `build jobs cache output` compiles it fresh into a private
+    /// store and returns the artifact and its request executor.
+    let int1Fixture (name: string) (measure: WorkMeasure) =
+        let root = Helpers.testArtifactRoot name
+
+        let write (relative: string) (text: string) =
+            // The module's own `write`; this binding shadows it only after definition.
+            write root relative text
+
+        let declarations =
+            [ for index in 0..69 -> $"func F{index:D3}(): i32 {{ return {index}; }}" ]
+            |> String.concat " "
+
+        let calls = [ for index in 0..69 -> $"F{index:D3}()" ] |> String.concat " + "
+
+        write "lib/buk.toml" "[package]\nname = \"int1-lib\"\nkind = \"library\"\nroot = \"src\"\n"
+
+        write "lib/src/lib.buk" $"module Int1.Lib; {declarations} export func Total(): i32 {{ return {calls}; }}"
+
+        write
+            "buk.toml"
+            "[package]\nname = \"int1-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib = { path = \"lib\" }\n"
+
+        write
+            "src/main.buk"
+            "module Main; import Int1.Lib.{Total}; export func Main(): i32 { if Total() == 2415 { return 42; } return 7; }"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let request jobs cacheName =
+            let baseRequest = BuildRequest.ofProcess ()
+
+            let variables =
+                System.Collections.Generic.Dictionary<string, string>(
+                    baseRequest.Environment,
+                    BuildRequest.environmentComparer
+                )
+
+            variables["BUK_CACHE_DIR"] <- Path.Combine(root, cacheName)
+            variables["BUK_CACHE_KEY_DIR"] <- Path.Combine(root, cacheName + "-keys")
+
+            { baseRequest with
+                UserStore = true
+                JobsOverride = Some(string jobs)
+                Environment =
+                    variables
+                    |> Seq.map (fun pair -> pair.Key, pair.Value)
+                    |> BuildRequest.environment
+                    |> Helpers.get }
+
+        let build jobs cacheName output =
+            NativeBuild.buildWithSessionMeasured
+                (LibraryCompilationMemo.create 32)
+                { Inspect = false }
+                (PackageCompilation.createSessionWithPolicyMeasured
+                    (request jobs cacheName)
+                    QueryLimits.defaults
+                    manifest
+                    true)
+                true
+                (Path.Combine(root, output))
+                measure
+            |> Helpers.get
+
+        build
+
 [<Trait("Slice", "native")>]
 type LibraryCompilationMemoTests() =
 
@@ -246,65 +313,7 @@ type LibraryCompilationMemoTests() =
         // lib+app package charged mir-work into Statistics().RequestWork at jobs8
         // but none at jobs1 on the combined tree. Serial execution defines truth:
         // the whole RequestWork map must be job-identical.
-        let root = Helpers.testArtifactRoot "int1-work-parity"
-
-        let write (relative: string) (text: string) =
-            LibraryMemoFixture.write root relative text
-
-        let declarations =
-            [ for index in 0..69 -> $"func F{index:D3}(): i32 {{ return {index}; }}" ]
-            |> String.concat " "
-
-        let calls = [ for index in 0..69 -> $"F{index:D3}()" ] |> String.concat " + "
-
-        write "lib/buk.toml" "[package]\nname = \"int1-lib\"\nkind = \"library\"\nroot = \"src\"\n"
-
-        write "lib/src/lib.buk" $"module Int1.Lib; {declarations} export func Total(): i32 {{ return {calls}; }}"
-
-        write
-            "buk.toml"
-            "[package]\nname = \"int1-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib = { path = \"lib\" }\n"
-
-        write
-            "src/main.buk"
-            "module Main; import Int1.Lib.{Total}; export func Main(): i32 { if Total() == 2415 { return 42; } return 7; }"
-
-        let manifest = Path.Combine(root, "buk.toml")
-
-        let request jobs cacheName =
-            let baseRequest = BuildRequest.ofProcess ()
-
-            let variables =
-                System.Collections.Generic.Dictionary<string, string>(
-                    baseRequest.Environment,
-                    BuildRequest.environmentComparer
-                )
-
-            variables["BUK_CACHE_DIR"] <- Path.Combine(root, cacheName)
-            variables["BUK_CACHE_KEY_DIR"] <- Path.Combine(root, cacheName + "-keys")
-
-            { baseRequest with
-                UserStore = true
-                JobsOverride = Some(string jobs)
-                Environment =
-                    variables
-                    |> Seq.map (fun pair -> pair.Key, pair.Value)
-                    |> BuildRequest.environment
-                    |> Helpers.get }
-
-        let build jobs cacheName output =
-            NativeBuild.buildWithSessionMeasured
-                (LibraryCompilationMemo.create 32)
-                { Inspect = false }
-                (PackageCompilation.createSessionWithPolicyMeasured
-                    (request jobs cacheName)
-                    QueryLimits.defaults
-                    manifest
-                    true)
-                true
-                (Path.Combine(root, output))
-                WorkMeasure.Measured
-            |> Helpers.get
+        let build = LibraryMemoFixture.int1Fixture "int1-work-parity" WorkMeasure.Measured
 
         let work (queries: QueryExecutor) = queries.Statistics().RequestWork
 
@@ -313,6 +322,29 @@ type LibraryCompilationMemoTests() =
 
         let fresh8, fresh8Queries = build 8 "store8" "fresh8"
         Assert.Equal(42, Helpers.run fresh8.ExecutablePath)
+        Assert.Equal<Map<string, int64>>(work fresh1Queries, work fresh8Queries)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Query")>]
+    member _.``INT-1 aggregate session build charges equal non-empty mir-work at jobs 1 and 8``() =
+        // The second direction of INT-1 exactness (REVMIR-r3 F2): inside an aggregate
+        // session the serial checks charge, so dispatched workers must keep charging. The
+        // same fixture under WorkMeasure.Aggregate must report equal, non-empty mir-work.
+        let build =
+            LibraryMemoFixture.int1Fixture "int1-aggregate-work" WorkMeasure.Aggregate
+
+        let work (queries: QueryExecutor) = queries.Statistics().RequestWork
+
+        let fresh1, fresh1Queries = build 1 "store" "fresh1"
+        Assert.Equal(42, Helpers.run fresh1.ExecutablePath)
+
+        let fresh8, fresh8Queries = build 8 "store8" "fresh8"
+        Assert.Equal(42, Helpers.run fresh8.ExecutablePath)
+
+        let mirWork (queries: QueryExecutor) =
+            work queries |> Map.tryFind "mir-work" |> Option.defaultValue 0L
+
+        Assert.True(mirWork fresh1Queries > 0L, "aggregate jobs1 build charged no mir-work")
+        Assert.Equal(mirWork fresh1Queries, mirWork fresh8Queries)
         Assert.Equal<Map<string, int64>>(work fresh1Queries, work fresh8Queries)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Query")>]

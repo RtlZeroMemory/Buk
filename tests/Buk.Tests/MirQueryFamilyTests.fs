@@ -77,6 +77,7 @@ module internal MirFamilyRun =
                 queries
                 CancellationToken.None
                 "test"
+                true
                 (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
                 (fun () -> queries.CheckWork(CancellationToken.None, "verify-work", maximum))
 
@@ -141,6 +142,7 @@ module internal MirFamilyRun =
                 queries
                 CancellationToken.None
                 "test"
+                true
                 (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
                 (fun () -> queries.CheckWork(CancellationToken.None, "verify-work", maximum))
 
@@ -203,6 +205,7 @@ module internal MirFamilyRun =
                   queries
                   CancellationToken.None
                   "test"
+                  true
                   (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximumValue))
                   (fun () -> queries.CheckWork(CancellationToken.None, "verify-work", maximumValue)) with
                 Jobs = jobs }
@@ -244,6 +247,7 @@ module internal MirFamilyRun =
                 queries
                 cancellation.Token
                 "test"
+                true
                 (fun () -> queries.CheckWork(cancellation.Token, "mir-work", maximum))
                 (fun () -> queries.CheckWork(cancellation.Token, "verify-work", maximum))
 
@@ -1073,6 +1077,7 @@ entry = \"src/main.buk\"
                                   queries
                                   System.Threading.CancellationToken.None
                                   "test"
+                                  true
                                   (fun () ->
                                       queries.CheckWork(
                                           System.Threading.CancellationToken.None,
@@ -1630,7 +1635,7 @@ entry = \"src/main.buk\"
             let retained = QueryExecutor(measure = true, retained = true)
 
             let familiesOf queries =
-                (MirWork.ofExecutor queries CancellationToken.None "test" ignore ignore).Families
+                (MirWork.ofExecutor queries CancellationToken.None "test" true ignore ignore).Families
 
             Assert.False((familiesOf oneShot).Retained)
             Assert.True((familiesOf retained).Retained)
@@ -1741,6 +1746,7 @@ type MirFamilyValidityTests() =
             queries
             cancellation
             "test"
+            true
             (fun () -> queries.CheckWork(cancellation, "mir-work", maximum))
             ignore
 

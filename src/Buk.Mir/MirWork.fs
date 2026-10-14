@@ -134,15 +134,24 @@ module MirWork =
     /// The work of a request served by `queries`: the given charges, captured and replayed by the
     /// executor (a replay that crosses capacity raises exactly as the recomputation's charge). The
     /// families keep products only when `queries` is retained across requests; a request executor
-    /// computes them in place, charging exactly the same work.
-    let ofExecutor (queries: QueryExecutor) (cancellation: CancellationToken) unit check checkVerify =
+    /// computes them in place, charging exactly the same work. `chargesWork` states whether
+    /// `check`/`checkVerify` charge the request's work counters; the caller that supplies the
+    /// checks is the one owner of that fact, so workers record exactly what they charge (INT-1).
+    let ofExecutor
+        (queries: QueryExecutor)
+        (cancellation: CancellationToken)
+        unit
+        (chargesWork: bool)
+        check
+        checkVerify
+        =
         { Unit = unit
           Workers = WorkerBudget.shared
           Jobs = 1
           Cancellation = cancellation
           MirLimit = "mir-work", queries.Limits.MaxMirWork
           VerifyLimit = "verify-work", queries.Limits.MaxMirWork
-          ChargesWork = true
+          ChargesWork = chargesWork
           Check = check
           CheckVerify = checkVerify
           Traces =

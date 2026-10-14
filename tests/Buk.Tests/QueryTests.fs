@@ -41,7 +41,9 @@ module internal QueryLowering =
     let lowerOn (queries: QueryExecutor) builtins hir =
         let mutable lowered = 0L
         queries.BeginRequest()
-        let work = MirWork.ofExecutor queries CancellationToken.None "test" ignore ignore
+
+        let work =
+            MirWork.ofExecutor queries CancellationToken.None "test" true ignore ignore
 
         let counted =
             { work with
