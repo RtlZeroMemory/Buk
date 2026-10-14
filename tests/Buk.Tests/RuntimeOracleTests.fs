@@ -1982,3 +1982,34 @@ type RuntimeOracleTests() =
 
             Assert.Equal(125, exit)
             Assert.True(NativeSupport.hasRuntimeOracleViolation stderr)
+
+    // BP-R20: deep recursive teardown under the oracle stays linear in depth. Before the
+    // address index every retirement scanned the whole quarantine, so doubling the depth
+    // quadrupled the oracle time; the bound below leaves margin for timing noise only.
+    [<Fact>]
+    member _.``oracle deep cons list teardown grows linearly with depth``() =
+        let source (depth: int) =
+            "module Main; union Chain { Nil, Cons(i32, Box[Chain]) } export func Main(in storage: Allocator): i32 { var chain: Chain = .Nil; var i = 0; while i < "
+            + string depth
+            + " { let tail = Box[Chain].Create(take chain) catch { _ => panic, }; chain = .Cons(i, take tail); i = i + 1; } return 42; }"
+
+        let timed depth =
+            let artifact = build "poison-quarantine-v1" (source depth)
+            assertMode "poison-quarantine-v1" artifact
+
+            [ for _ in 1..3 do
+                  let watch = Stopwatch.StartNew()
+                  let exit, _, stderr = nativeToolResult artifact.ExecutablePath []
+                  watch.Stop()
+                  Assert.Equal(42, exit)
+                  Assert.False(NativeSupport.hasRuntimeOracleViolation stderr, stderr)
+                  yield watch.Elapsed.TotalMilliseconds ]
+            |> List.min
+
+        let single = timed 200000
+        let double = timed 400000
+
+        Assert.True(
+            (double < 3.0 * single),
+            $"oracle teardown is not linear: depth 200000 took %.0f{single} ms, depth 400000 took %.0f{double} ms"
+        )

@@ -789,3 +789,29 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
   deep-right-chain-drop, deep-last-child-drop, deep-left-chain-drop, deep-cons-list-drop,
   deep-linked-list-drop). Not yet triaged: likely the oracle's linear quarantine lookup
   (`buk_oracle_find_v1`) on deep recursive drops; owner T1.4 (oracle cost), open.
+
+## Claude INT-B2 (successor of INT-B1)
+
+- BP-R20 (oracle deep-teardown cost, owner T1.4): diagnosed as the hypothesis said. Every
+  `buk_oracle_retire_v1`, `region_child`, `resize` and `region_end` resolved its pointer through
+  `buk_oracle_find_v1`, a linear scan of the whole quarantine list. Quarantined records never leave the
+  list, so a depth-n teardown scanned O(n) records per retirement: quadratic, beyond the two-minute
+  run limit at depth 1,000,000. Fix at the owner (`LlvmStorage.declareOracle`): every record is now also
+  pushed (lock-free CAS, like the quarantine list) onto one bucket chain of a fixed internal index
+  `buk_oracle_index_v1` (2^20 buckets, Fibonacci hash of the usable address, defined only in the
+  executable that defines the oracle; library objects are unchanged), linked through a sixth record
+  field that fits before the front guards. `find` scans one bucket. Poisoning, the quarantine (no reuse;
+  sweeps and region ends still walk the full list), the guards/canary sweep and the unknown/duplicate
+  reclamation refusals are unchanged. Lookup stays constant per record up to ~10^6 reservations and
+  degrades as n/2^20 beyond that, within the quarantine's own O(total bytes) memory bound.
+  Residual cost observation (not a failure): `region_end` still sweeps the full quarantine per scratch
+  exit, so many scratch exits over a large quarantine stay quadratic; recorded for the T1.4 ceiling row.
+  Evidence: `Category=RuntimeOracle` 60/60 (TRX `.buk/test-results/2a99b484…`) including the new
+  regression "oracle deep cons list teardown grows linearly with depth" (min of 3 runs, depth 400,000
+  must take < 3x depth 200,000), and all three oracle controls (retired payload, both guards,
+  duplicate/unknown reclamation); `Category=Corpus&DisplayName~recursive-storage` 126/126 (TRX
+  `.buk/test-results/7468a700…`), the seven deep cases included. Paired normal/oracle execution time of
+  the seven cases (bukc-host build, min of 5 runs, ms, indicative: machine not quiet, other writers
+  active; the D row re-measures under BP-R10): deep-chain-empty-kids 578/1303, deep-inactive-case
+  381/623, deep-right-chain-drop 366/545, deep-last-child-drop 371/365, deep-left-chain-drop 385/576,
+  deep-cons-list-drop 383/470, deep-linked-list-drop 369/454 (script `.buk/int-b2/oracle-pair.ps1`).
