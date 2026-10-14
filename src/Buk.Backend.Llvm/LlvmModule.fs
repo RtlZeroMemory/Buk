@@ -118,6 +118,9 @@ module internal LlvmModule =
         uint32 size
     )
 
+    [<DllImport("kernel32.dll", EntryPoint = "GetCurrentProcess")>]
+    extern nativeint private currentProcessHandle()
+
     [<DllImport("kernel32.dll", CharSet = CharSet.Unicode)>]
     extern uint32 private GetSystemDirectoryW(StringBuilder path, uint32 capacity)
 
@@ -137,9 +140,17 @@ module internal LlvmModule =
     [<DllImport("kernel32.dll")>]
     extern unativeint private VirtualQuery(nativeint address, MemoryInformation& information, unativeint length)
 
+    // An ordinary-length path is read into a small buffer first; only a path that fills it
+    // is read again at the full long-path capacity, whose truncation still refuses.
     let private loadedPath image =
-        let path = StringBuilder(32768)
-        let length = GetModuleFileNameW(image, path, uint32 path.Capacity)
+        let read capacity =
+            let path = StringBuilder(capacity: int)
+            GetModuleFileNameW(image, path, uint32 path.Capacity), path
+
+        let length, path =
+            match read 520 with
+            | length, _ when length >= 520u -> read 32768
+            | short -> short
 
         if length = 0u || length >= uint32 path.Capacity then
             Error "loaded image path is unavailable or truncated"
@@ -174,14 +185,21 @@ module internal LlvmModule =
     // Read the actual mapped PE import table and resolved IAT, never an on-disk
     // replacement or a basename-selected module. The OS-loaded image supplies the
     // bound, and every offset/table termination is checked before dereferencing it.
+    // How many committed-memory region queries import-table walks made on this thread: the
+    // observable cost of one native observation (INT-4), read by tests only.
+    let private regionQueries = new ThreadLocal<int64>()
+
+    let regionQueryCount () = regionQueries.Value
+
+    // The current-process pseudo handle (GetCurrentProcess) names this process without
+    // opening a Process object per query; the observation itself is unchanged.
     let private imageExtent image =
-        use currentProcess = Process.GetCurrentProcess()
         let mutable information = Unchecked.defaultof<ModuleInformation>
 
         if
             not (
                 K32GetModuleInformation(
-                    currentProcess.Handle,
+                    currentProcessHandle (),
                     image,
                     &information,
                     uint32 (Marshal.SizeOf<ModuleInformation>())
@@ -202,6 +220,22 @@ module internal LlvmModule =
         |> Result.bind (fun information ->
             let size = int64 information.Size
             let mutable refusal = None
+            // The last region this walk found committed, readable and owned by the image.
+            // A read inside it needs no second query: the walk reads the table bytes one
+            // name character or slot at a time, and each query returns the whole region.
+            let mutable readableStart = 0L
+            let mutable readableFinish = 0L
+            // Many slots resolve to one provider; this walk reads its path and extent once.
+            let providers =
+                Dictionary<nativeint, Result<string, string> * Result<ModuleInformation, string>>()
+
+            let providerImage provider =
+                match providers.TryGetValue provider with
+                | true, observed -> observed
+                | false, _ ->
+                    let observed = loadedPath provider, imageExtent provider
+                    providers[provider] <- observed
+                    observed
 
             let require offset count =
                 if
@@ -216,8 +250,13 @@ module internal LlvmModule =
                     let mutable cursor = int64 image + offset
                     let finish = cursor + count
 
+                    if cursor >= readableStart && finish <= readableFinish then
+                        cursor <- finish
+
                     while cursor < finish && refusal.IsNone do
                         let mutable page = Unchecked.defaultof<MemoryInformation>
+
+                        regionQueries.Value <- regionQueries.Value + 1L
 
                         if
                             VirtualQuery(nativeint cursor, &page, unativeint (Marshal.SizeOf<MemoryInformation>())) = 0un
@@ -229,7 +268,9 @@ module internal LlvmModule =
                         then
                             refusal <- Some "loaded image import table is not readable mapped memory"
                         else
-                            cursor <- min finish (int64 page.Base + int64 page.RegionSize)
+                            readableStart <- int64 page.Base
+                            readableFinish <- int64 page.Base + int64 page.RegionSize
+                            cursor <- min finish readableFinish
 
                     refusal.IsNone
 
@@ -333,7 +374,7 @@ module internal LlvmModule =
                                 then
                                     refusal <- Some "loaded native import is unresolved or has no actual provider"
                                 else
-                                    match loadedPath provider, imageExtent provider with
+                                    match providerImage provider with
                                     | Ok providerPath, Ok extent ->
                                         let target = int64 address - int64 provider
 

@@ -470,12 +470,17 @@ module internal LibraryCompilationMemo =
                       Object = object.Image.ToArray()
                       Work = [] }
 
-                match
-                    nativeCheck "memo-publish-leaf" work
-                    |> Result.bind (fun () -> LibraryArtifactStore.publish store object.CodegenIdentity entry)
-                with
-                | Ok() -> ()
-                | Error reason -> failure <- Some reason
+                // A leaf is content-addressed: an entry this process already authenticated
+                // (its lookup served this emission) or wrote is not rewritten (INT-4).
+                if LibraryArtifactStore.isCurrent store LibraryArtifactStore.Partition object.CodegenIdentity then
+                    work.Queries.Count "partition-store-current"
+                else
+                    match
+                        nativeCheck "memo-publish-leaf" work
+                        |> Result.bind (fun () -> LibraryArtifactStore.publish store object.CodegenIdentity entry)
+                    with
+                    | Ok() -> work.Queries.Count "partition-store-published"
+                    | Error reason -> failure <- Some reason
 
         match failure with
         | Some reason -> Error reason

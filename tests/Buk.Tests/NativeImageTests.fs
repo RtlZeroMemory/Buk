@@ -2251,6 +2251,24 @@ type NativeImageTests() =
     member _.``actual native session gates refuse retention after a latched mapped mutation``(mode: string) =
         NativeImageTests.RunIsolated("SessionProbe", mode)
 
+    // INT-4 (S5-R124): every native gate rechecks the observation, so one check must stay
+    // cheap. The import-table walk validates readable memory per region, not per table byte
+    // (it queried before every name character: ~54 ms per check, seconds per warm build).
+    [<Fact>]
+    member _.``one native observation check queries readable regions not every import table byte``() =
+        Backend.withNativeImageObservation (fun observation ->
+            let before = Backend.nativeRegionQueryCount ()
+            Assert.Equal(Ok(), observation.IsCurrent())
+            let queries = Backend.nativeRegionQueryCount () - before
+            Assert.True(queries > 0L)
+            Assert.True(observation.Bindings.Length > 100)
+
+            Assert.True(
+                queries < int64 observation.Bindings.Length,
+                $"{queries} region queries for {observation.Bindings.Length} bindings"
+            ))
+        |> Helpers.get
+
     [<Fact>]
     member _.``native image scope check latch and closure are linearizable``() =
         NativeImageTests.RunIsolated("ConcurrentProbe", "concurrent")

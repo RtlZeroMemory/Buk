@@ -16,6 +16,9 @@ module Backend =
     let withNativeImageObservation bind =
         LlvmModule.withNativeImageObservation bind
 
+    /// Committed-memory region queries native import-table walks made on this thread.
+    let nativeRegionQueryCount () = LlvmModule.regionQueryCount ()
+
     /// Actual loaded toolchain images, available only for Buk's fixed resolver cohort.
     let nativeImageFiles () = LlvmModule.nativeImageFiles ()
 

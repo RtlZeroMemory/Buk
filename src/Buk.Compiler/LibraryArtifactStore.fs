@@ -28,6 +28,8 @@
 // consumer inputs before physical reuse (LibraryCompilationMemo, PackageCompilation, NativeBuild).
 // Store settings come from the request's environment: BUK_CACHE_DIR (location), BUK_CACHE_MAX_BYTES
 // (size cap; 0 or an invalid value disables the store).
+// The process remembers entry files it authenticated or wrote (length and last write time) only
+// so that an unchanged content-addressed partition leaf is not rewritten (INT-4).
 namespace Buk.Compiler
 
 open System
@@ -1371,6 +1373,43 @@ module internal LibraryArtifactStore =
     /// entry is authenticated only when it is looked up).
     let contains store role (key: ContentHash) = File.Exists(entryPath store role key)
 
+    // Entry files this process authenticated (a lookup hit) or wrote (a publication), with the
+    // length and last write time they had then. Only `publishAbsent` reads it, to skip rewriting
+    // an identical content-addressed entry; it never serves or admits anything. Any other lookup
+    // outcome forgets the path, so a damaged entry is rewritten by its next publication.
+    let private current =
+        Collections.Concurrent.ConcurrentDictionary<string, struct (int64 * DateTime)>(StringComparer.Ordinal)
+
+    let private currentBound = 65536
+
+    let private stamp (path: string) =
+        let file = FileInfo path
+
+        if file.Exists then
+            ValueSome(struct (file.Length, file.LastWriteTimeUtc))
+        else
+            ValueNone
+
+    let private remember (path: string) =
+        match stamp path with
+        | ValueSome value ->
+            if current.Count >= currentBound then
+                current.Clear()
+
+            current[path] <- value
+        | ValueNone -> current.TryRemove path |> ignore
+
+    let private forgetCurrent (path: string) = current.TryRemove path |> ignore
+
+    /// True when `key` names an entry file this process authenticated or wrote and that file
+    /// still has the same length and last write time.
+    let isCurrent store role (key: ContentHash) =
+        let path = entryPath store role key
+
+        match current.TryGetValue path, stamp path with
+        | (true, recorded), ValueSome observed -> recorded = observed
+        | _ -> false
+
     let private keyBytes (key: ContentHash) =
         Convert.FromHexString(libraryKeyText key)
 
@@ -1429,6 +1468,7 @@ module internal LibraryArtifactStore =
 
         try
             if not (File.Exists path) then
+                forgetCurrent path
                 Miss
             else
                 match readBounded path with
@@ -1437,6 +1477,8 @@ module internal LibraryArtifactStore =
                     match decode store key bytes with
                     | Hit entry when role entry.Receipt <> expectedRole -> Rejected "role"
                     | Hit _ as hit ->
+                        remember path
+
                         try
                             withIndex store (fun index ->
                                 // Under the lock no eviction runs: an entry still present is live.
@@ -1457,13 +1499,19 @@ module internal LibraryArtifactStore =
                         | :? UnauthorizedAccessException -> ()
 
                         hit
-                    | other -> other
+                    | other ->
+                        forgetCurrent path
+                        other
         with
         | :? FileNotFoundException
-        | :? DirectoryNotFoundException -> Miss
+        | :? DirectoryNotFoundException ->
+            forgetCurrent path
+            Miss
         | :? IOException
         | :? UnauthorizedAccessException
-        | :? NotSupportedException -> Rejected "unreadable"
+        | :? NotSupportedException ->
+            forgetCurrent path
+            Rejected "unreadable"
 
     // ---- Clean ------------------------------------------------------------------------------
 
@@ -1602,7 +1650,9 @@ module internal LibraryArtifactStore =
                             maintain index (Path.GetFileName path))
 
                     match recorded with
-                    | Some() -> Ok()
+                    | Some() ->
+                        remember path
+                        Ok()
                     | None -> Error "index-busy"
                 with
                 | :? IOException

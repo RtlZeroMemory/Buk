@@ -5,9 +5,14 @@
 // raw values through the phase's existing IdentityMapping walker in both directions.
 // Why and how:
 // Caller preparation uses the semantic catalog's speculative key snapshot. Workers read only
-// immutable maps. Each product ranks its own observed references and retains their complete
-// meaning, including BodyReuse endpoint pairs. Missing or ambiguous owners refuse reuse;
-// this module never constructs admission, decides query validity or records work.
+// immutable maps. Each product ranks its own observed references (`capture`) and retains their
+// complete meaning, including BodyReuse endpoint pairs. A body-independent read set shared by
+// many bodies (MIR lowering's environment) is captured once (`captureShared`); `captureWithin`
+// then gives each body exactly the ranks `capture` would give body and shared reads together
+// when every catalog-domain reference of the body is a shared one (or the shared set names none
+// in that domain), binding the shared part by fingerprint; otherwise it declines and the caller
+// captures body and shared reads jointly. Missing or ambiguous owners refuse reuse; this module
+// never constructs admission, decides query validity or records work.
 namespace Buk.Semantics
 
 open System.Collections.Generic

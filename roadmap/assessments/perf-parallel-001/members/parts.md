@@ -921,3 +921,75 @@ Open items unchanged for the landing record: P5.16 unmeasured; genuine
 non-success `ResolveDelayLoadsFromDll` status and unavailable delay-API
 branches OPEN/unexecuted (R81); INT-owned R4 golden consolidation (E3) and
 final affected/READY gates (E10/E11) remain with the coordinator.
+
+## INT-4: host-route publish and dependency-route regressions (S5-R124)
+
+Writer MIR-INT2-C1 (reassigned), branch `slice/perf-parallel-001-parts-int4` from `10615f5a9`.
+
+- **Attribution.** A temporary, uncommitted probe timed every `CompilerBuildIdentity.nativeCurrent`
+  gate on host 1k/bsum rows: each check cost ~54 ms (650 checks, 24 sites), ~35 ms of it in the
+  import-table walk (`nativeClosure`, 14 files, 547 bindings). Per library in-memory hit four
+  gates run (`memo-key`, `memo-serve`, `memo-replay`, `memo-publish-served`): 9 libraries x 4 x
+  54 ms = the 50k `library-cache-hit` 1,434 + `library-cache-key` 495 ms. Executable publication
+  ran `memo-publish-leaf` plus an fsync'd write for each of the 128 unchanged leaves (128 x 54 ms
+  = the 6,966 ms `executable-store-publish`), and each `partition-load` gate sat inside
+  `llvm-emit`.
+- **Root cause 1 (check cost, owner `LlvmModule.importedImages`).** The walk queried committed
+  memory (`VirtualQuery`) before every import-name byte and table slot: 13,476 queries per check.
+  It also re-read the provider path (a 64 KB buffer) and extent (a `Process` object) for every slot.
+  Fix: a read inside the region the walk last validated (committed, readable, owned by the
+  image) needs no second query; a provider's path and extent are read once per walk; ordinary
+  paths use a small buffer first (long-path capacity and truncation refusal unchanged); the
+  extent uses the current-process pseudo handle. Same observation, bindings and refusals; every
+  gate still runs at its site (R79/R80 sites unchanged). Check ~54 -> ~3.5 ms (closure ~1.4 ms).
+- **Root cause 2 (leaf republication, owner `LibraryCompilationMemo.publishObjects` /
+  `LibraryArtifactStore`).** Every leaf was republished although the store had just served it.
+  `LibraryArtifactStore` now remembers entry files this process authenticated (lookup hit) or wrote
+  (publication), with length and last-write time; any other lookup outcome forgets the path.
+  `publishObjects` skips a content-addressed leaf that `isCurrent` (counter
+  `partition-store-current`) and counts real writes (`partition-store-published`). It serves
+  and admits nothing from this table; a damaged entry is rejected by its next lookup, forgotten,
+  re-emitted and rewritten.
+- **Regressions** (both failed on the base code with only the counters added, TRX
+  `.buk/test-results/155b35e66ccd4b0cb1188fc42774979a`: "13476 region queries for 547
+  bindings"; "no unchanged leaf was recognized as current"; both pass on 33f290e2c, TRX
+  `75a8771b7b5543b5878e5ea9ef575879`): NativeImageTests `one native observation check queries
+  readable regions not every import table byte`; NativePartitionTests `build level jobs and cache
+  states ... bounded edit publication` (one-body edit: current >= 1, published <= 2).
+- **S5-R125 add-ons:** HirIdentityCatalog header describes captureShared/captureWithin/fallback;
+  the INT-2 fact asserts the recommitted retained lowering equals a fresh lowering
+  (`Pipeline.fingerprint`).
+- **Focused proof** 447/447 (LibraryCompilationMemo, LibraryArtifactCache/Store, NativePartition,
+  NativeImage, CompilerBuildIdentity, LinkReceipt, MirQueryFamily, MirLoweredIdentityProduct,
+  HirIdentityCatalog, `Slice=architecture`; TRX `.buk/test-results/2934b36344df4ed29b91bd4249017b6e`).
+- **Host jobs1 row** (`scale -Workloads scale,bsum -Sizes 50000 -Repeat 1 -SkipRust -ViaHost
+  -OrdinaryBuilds`, heavy wrapper, indicative N=2 edits; `.buk/int4/fix-host-jobs1`), exclusive ms
+  vs INT-2 (`fix-host-jobs1` of mir-int2) and GT4 (g6-viahost medians N=5):
+
+  | Phase | INT-2 | INT-4 | GT4 |
+  | --- | ---: | ---: | ---: |
+  | 50k edit wall | 29,819 | 13,686 / 13,407 | 20,239 (gate 18,145) |
+  | executable-store-publish | 6,966 | 20 | 7 |
+  | compile-dependencies (incl.) | 2,663 | 183 / 198 | 10 |
+  | library-cache-hit / key | 1,434 / 495 | 83-114 / 28-30 | 2 / 0 |
+  | llvm-emit | 8,048 | 1,546 / 1,504 | 9,754 |
+  | five MIR spans | 6,390 | 7,073 / 6,735 | 6,200 |
+  | front end (parse, bind, HIR lower/verify) | 2,957 | 2,902 / 2,841 | 2,364 |
+  | bsum unchanged wall | 3,410 | 270 / 255 | 125 |
+
+  Outputs, hashes, checks and cache events equal INT-2's run; only the two new counters differ
+  (50k edit: 128 current, 1 published). Remaining dependency-route gap (~0.17 s vs 0.01 s) is
+  four ~3.5 ms gates per library hit plus keys; reducing the gate count is a trust-design
+  question (R79/R80 sites), not attempted.
+- **HirLowered refusals (report only).** Probe on a host 1k row: all are preparation refusals
+  in `HirLowering` (`boundScope`/`capture` of the bound function): `MissingOwner` for the
+  generated `Largest####`/`Sum####` functions (two per module, `for value in values` over
+  `Span[i64]`; 2 x 199 = 398 at 50k) and Std bodies (Next, Display, Get, ...), `InvalidSource`
+  for imported Std bodies without source coordinates (Write/WriteFormat/Equals/Compare, ...).
+  The `MissingOwner` class is a catalog coverage gap for span iteration (a referenced owner absent
+  from `HirIdentityCatalog.prepareBound`), not the InvalidSource class of the 35 MIR refusals;
+  each costs one fresh HIR lowering per edit (`sf-hir-lower` 786-931 vs GT4 332 ms). FRONT/HIR
+  catalog owner; not changed here.
+- **PerfParity** at 33f290e2c: 21/448, 427 fail (TRX `.buk/test-results/7111c286ad69495498cec063b128afcc`),
+  failed-name multiset and every message identical to INT-2's `6d2effef` (run time 3 m 12 s vs
+  24 m 18 s there). Strict numeric, `check` and corpus skipped under S5-R119.
