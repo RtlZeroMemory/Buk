@@ -1,0 +1,24 @@
+{
+  "phase": "L10 format before",
+  "sourceCommit": "b87a9d70590c57f3e24987467174daf3a3e49596",
+  "tree": "5e9f454f42cf0c592445bf75600e5421d14a855b",
+  "utc": "2026-10-13T22:28:49.4710882+00:00",
+  "source": [
+    {
+      "path": "tests/Buk.Tests/DenseParityTests.fs",
+      "sha256": "75f35d0f7d6e5ff24fbb603c7d4a62cd3c547fa6d53d1035b10d424223271031",
+      "snapshot": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/DenseParityTests.fs.before-format.snapshot"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
+      "snapshot": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/BorrowBaselineProductionTests.fs.before-format.snapshot"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
+      "sha256": "84c6514611a38a6cc81504f0802afe5069f36585ae925846b0193cf1ba1bdf2f",
+      "snapshot": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/BorrowBaselineLedgerTests.fs.before-format.snapshot"
+    }
+  ],
+  "captureWrapperSha256": "daed8914e1368cd0b924f7ceb9eafa6d135992512f52b544d76ae19628a2ed59"
+}

@@ -1,0 +1,17 @@
+{
+  "arguments": [
+    "pwsh",
+    "./tools/borrow-matrix.ps1",
+    "census",
+    "-Path",
+    "tests/borrow-matrix",
+    "-CensusPaths",
+    "C:\\Users\\k3nig\\.codex\\visualizations\\2026\\10\\13\\01a13748-509c-7e13-9a48-06b42bb68019\\oracle-adoption-preparation-001\\l11-prep-004-format\\census-paths.json",
+    "-Output",
+    "C:\\Users\\k3nig\\.codex\\visualizations\\2026\\10\\13\\01a13748-509c-7e13-9a48-06b42bb68019\\oracle-adoption-preparation-001\\l11-prep-004-format\\canonical-source-projection.json"
+  ],
+  "exitCode": 0,
+  "captureExecutionIdentity": false,
+  "compiler": false,
+  "harness": false
+}

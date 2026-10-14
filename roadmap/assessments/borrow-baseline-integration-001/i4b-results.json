@@ -1,0 +1,263 @@
+{
+  "phase": "provisional",
+  "lease": "I4b",
+  "result": "PASS",
+  "sourceCommit": "04a69c42989b53fb5f4c82f5e723fa85f53bba7f",
+  "tree": "0bf75f6a7eb55440f4032a3e2e75614d356cf6cf",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=BorrowBaselineMeasurement|FullyQualifiedName~SummaryProductionTests|FullyQualifiedName~an equal-contract body edit infers one component and a contract edit reaches its callers|FullyQualifiedName~BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile\"",
+  "formatCommand": "pwsh ./tools/buk.ps1 format",
+  "buildCommand": "pwsh ./tools/buk.ps1 build",
+  "harnessCommand": "pwsh ./tools/buk.ps1 harness-test",
+  "checkCommand": "pwsh ./tools/buk.ps1 check",
+  "formatExitCode": 0,
+  "formatSourceBytesChanged": false,
+  "buildExitCode": 0,
+  "buildWarnings": 0,
+  "buildErrors": 0,
+  "buildInitialization": "Ordinary supported build selected required automatic full initialization after previous failed stamp; no explicit Full.",
+  "resultCounts": {
+    "attempted": 58,
+    "passed": 58,
+    "failed": 0,
+    "skipped": 0
+  },
+  "actualPopulations": {
+    "summary": 40,
+    "otherMeasurement": 16,
+    "mirFamily": 1,
+    "ledger": 1
+  },
+  "countOwner": "tools/harness-state.ps1 Read-TestRunEvidence",
+  "evidenceKind": "member-evidence",
+  "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/focus.trx",
+  "evidenceSha256": "3dfacde2360a60a436ee926f228b1a7e71c0390dcc0c42577b5889de483d9a03",
+  "compilerPath": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+  "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+  "assemblyPath": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+  "assemblySha256": "bdf46e6ea948f6cc4d62ca76aea45f3861e6431b14b05915292b25ee810c30e6",
+  "driverPath": "tools/buk.ps1",
+  "driverSha256": "f90c7d49d3d44a9367447e6371e39488d125444cc5c2583b356c63a4cbba2602",
+  "harnessStateSha256": "a8895195d7308040292b57ab8cf764078afdbf11392c495cfebfb46197a2bc86",
+  "matrixDriverSha256": "b4784a0d01e5a1ead63609d172b9228bf1d7ab424acb470263a0034bb73abe3a",
+  "scaleDriverSha256": "f4e1e5f8555485ec44e65d8f67ea33306a77ccfe5e03b1fbdd147ba93eb81a9d",
+  "verificationPolicy": "Production",
+  "routes": [
+    "in-process Service.measureSessionRequests",
+    "in-process CompilerSession generic/instantiation",
+    "real measurement source observers",
+    "component-family retention",
+    "current-ledger source/pins",
+    "compiler-free harness",
+    "check"
+  ],
+  "powerShell": {
+    "actualProcessPath": "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+    "actualProcessSha256": "bfb46af89433268872ddb43d1ca7a3f433452ee91ed356a9786940f90118e285",
+    "resolvedCommandPath": "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+    "resolvedCommandSha256": "bfb46af89433268872ddb43d1ca7a3f433452ee91ed356a9786940f90118e285",
+    "parserAssemblyPath": "C:\\Program Files\\PowerShell\\7\\System.Management.Automation.dll",
+    "parserAssemblySha256": "ed8d39663e05435aab59f1c7fb0ad20292e22b0cb12cf47aad4b62b31e4d4126",
+    "version": "7.6.6"
+  },
+  "sourcePinEnvironment": {
+    "sourceCommit": "04a69c42989b53fb5f4c82f5e723fa85f53bba7f",
+    "tree": "0bf75f6a7eb55440f4032a3e2e75614d356cf6cf"
+  },
+  "captureEnvironment": [
+    {
+      "name": "BUK_PERF_PARITY_CAPTURE",
+      "value": null,
+      "isUnset": true
+    },
+    {
+      "name": "BUK_BORROW_BASELINE_PARITY_CAPTURE",
+      "value": null,
+      "isUnset": true
+    }
+  ],
+  "loadedImageFileCount": 131,
+  "currentInputFileCount": 431,
+  "canonicalInputProjection": {
+    "caseInputs": 3249,
+    "libraryInputSha256": "5187444e92a22e70413249413b12aea926e0b05a5afef123329b2ffc5b96af3a",
+    "beforePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/inputs-before.json",
+    "afterFocusPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/inputs-after-focus.json",
+    "afterCheckPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/inputs-after-check.json",
+    "meaning": "Current sole discovery/header/library-input projection; prior3225 canonical cases retained plus24 genuine MEAS source fixtures. Not a new census row or native replay count."
+  },
+  "initialCliPreparation": {
+    "scope": "Actual existing test setup before dotnet test; no explicit UserCompiler",
+    "wholeLogPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/focus.log",
+    "oldCapturePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/before.json",
+    "newCapturePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/after-focus.json",
+    "stabilityPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/focus-stability.json",
+    "oldInputIdentity": "d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15",
+    "newInputIdentity": "6cc39b0567a5cf00a7bbb92670b67403ded917553a7a6ad30c7932d358df3376",
+    "oldManifestSha256": "514f8f1dcfb4c98faf94859ad7acf2aafb4e1cc7f4e1a77442ee53b30496c550",
+    "newManifestSha256": "bd4535a4d158352d569197793a39ce37f819673429173449952625859b016be5",
+    "oldDirectory": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec",
+    "newDirectory": ".buk/compiler/6cc39b0567a5cf00a7bbb92670b67403ded917553a7a6ad30c7932d358df3376-4eb2bf9a2f7d41538c2fbd679cbb50da",
+    "wholeOldCliStable": false,
+    "compilerPrincipalHashEqual": true,
+    "hostPrincipalHashEqual": true,
+    "newReportRoute": "Current in-process IL Service/CompilerSession, not new CLI telemetry",
+    "rootRuling": "Actual58 in-process regression evidence may qualify with stable source/IL/test/input/PowerShell/canonical boundaries; initial CLI preparation transition remains separate. Guarded check requires post-preparation actual CLI stability."
+  },
+  "postPreparationSelectedCli": {
+    "inputIdentity": "6cc39b0567a5cf00a7bbb92670b67403ded917553a7a6ad30c7932d358df3376",
+    "manifestSha256": "bd4535a4d158352d569197793a39ce37f819673429173449952625859b016be5",
+    "directory": ".buk/compiler/6cc39b0567a5cf00a7bbb92670b67403ded917553a7a6ad30c7932d358df3376-4eb2bf9a2f7d41538c2fbd679cbb50da",
+    "compilerPath": ".buk/compiler/6cc39b0567a5cf00a7bbb92670b67403ded917553a7a6ad30c7932d358df3376-4eb2bf9a2f7d41538c2fbd679cbb50da/bukc-host.dll",
+    "compilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+    "hostPath": ".buk/compiler/6cc39b0567a5cf00a7bbb92670b67403ded917553a7a6ad30c7932d358df3376-4eb2bf9a2f7d41538c2fbd679cbb50da/bukc-host.exe",
+    "hostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+    "fileCount": 38,
+    "wholeCataloguePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/selected-cli-catalogue-after.json",
+    "harnessStable": true,
+    "checkStable": true,
+    "meaning": "Actual whole post-preparation inventory/catalogue stable; principal hash equality never substitutes for whole tuple."
+  },
+  "harness": {
+    "exitCode": 0,
+    "withoutWithCompiler": true,
+    "newActualWrapperSelections": 5,
+    "newActualN5CellProjections": 28,
+    "actualArchitectureRejectionCases": 71,
+    "administratorSymlinkFixtureSkip": 1,
+    "wholeLogPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/harness.log",
+    "beforePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/before-harness.json",
+    "afterPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/after-harness.json",
+    "stabilityPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/harness-stability.json",
+    "fixtureReceiptLandTrainMessages": "Private harness fixtures only; no real S3, main merge or publication."
+  },
+  "check": {
+    "exitCode": 0,
+    "resultCounts": {
+      "attempted": 33,
+      "passed": 33,
+      "failed": 0,
+      "skipped": 0
+    },
+    "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/check.trx",
+    "evidenceSha256": "95ea1b84e7126927571b14ee0cf2e8cafc8576f68f9001c1dd53cde84ab7eee5",
+    "actualTrackedLocksCurrent": 10,
+    "wholeLogPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/check.log",
+    "beforePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/before-check.json",
+    "afterPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/after-check.json",
+    "stabilityPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/check-stability.json",
+    "notFinalAffectedPrecheck": true
+  },
+  "actualReportsAndSnapshots": [
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-30d781219f2247f3be59f56a0ccfdbb1\\summary-requests.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-30d781219f2247f3be59f56a0ccfdbb1/summary-requests.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "106f06d4b85013d9338940b45c7584d838d21b005759b084dc8c179e4237532b",
+      "bytes": 123044,
+      "rawBlob": "0de9a79456bf926065df009cd94a749077afc092"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\summary-generic-construction.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/summary-generic-construction.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "afab29b9dfc06af59838ea8cecc5c8cb99a8767130a7b92e66bfaed7a201feb5",
+      "bytes": 12186,
+      "rawBlob": "e22afed4d2bacb90344a559e50a2973cf070db41"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\summary-generic-hit-instantiation-compute.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/summary-generic-hit-instantiation-compute.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "4f985a378a2e2827c2f48775a3cbb607032476b0c3cd32fc2e3735c9d221d5b2",
+      "bytes": 15738,
+      "rawBlob": "38337f3589dc067fee6537f59001af96331e553a"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-80484dab10704d31bf6ba45639ebb970\\summary-instantiation-hit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-80484dab10704d31bf6ba45639ebb970/summary-instantiation-hit.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "54dc1d5c87fd3c8d31697434d04fa06b7755d6b82d5ded2180c746c7ed9a92e0",
+      "bytes": 14900,
+      "rawBlob": "eaad195b4cfc6be03480de8be0de5e53dd0b2ac2"
+    },
+    {
+      "originalPath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\.buk\\test-artifacts\\named-pkg-e16558505c07486a9309a72e01b9b44a\\summary-requests.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/reports/named-pkg-e16558505c07486a9309a72e01b9b44a/summary-requests.json",
+      "kind": "whole genuine session report/snapshot and retained source input",
+      "sha256": "e421218b03b79ccb625783689d1efd358220631d9cac3525602453c93267933d",
+      "bytes": 123353,
+      "rawBlob": "51fa533f5eef4489cb0dc6fef00ee03ed77e505a"
+    }
+  ],
+  "authenticArtifactManifest": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/i4b-artifact-manifest.json",
+    "sha256": "5099ebdb6e872fb50b47f6e7697b8eabb120ce7597e875fd9f2e5ff907ba423e",
+    "rawBlob": "46b35dc9a09fbe9257a670eaffd4312208e09637",
+    "fileCount": 53
+  },
+  "sourceOnlyConsultations": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-source-741c7733-consultation-original.md",
+      "sha256": "495b6eda9a9548c1129ea36e36274a37fa56a827dd08cb16984de6795b4fe58a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-counter-provenance-741c7733-supplement-original.md",
+      "sha256": "13d75209dc584b07b0b375841f991097f44083563da242e4fb7b59cff6561e9c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4/measurements-source-eac47946-delta-consultation-original.md",
+      "sha256": "1da66cff561220f04109b473fad07eaf7ccd14152192288b5ac89513e3f53fd8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i4b/measurements-source-04a69c42-delta-consultation-original.md",
+      "sha256": "652b4ac93998b525ecc6d37e78f21ce72b137469cadc4172caeb00942399a824"
+    }
+  ],
+  "release": {
+    "lease": "I4b",
+    "releasedUtc": "2026-10-13T21:16:42.154153Z",
+    "sourceCommit": "04a69c42989b53fb5f4c82f5e723fa85f53bba7f",
+    "tree": "0bf75f6a7eb55440f4032a3e2e75614d356cf6cf",
+    "formatExit": 0,
+    "buildExit": 0,
+    "focus": {
+      "executed": 58,
+      "passed": 58,
+      "failed": 0,
+      "skipped": 0,
+      "trxSha256": "3dfacde2360a60a436ee926f228b1a7e71c0390dcc0c42577b5889de483d9a03"
+    },
+    "harnessExit": 0,
+    "harnessArchitectureRejectionCases": 71,
+    "newWrapperSelections": 5,
+    "newN5TelemetryProjections": 28,
+    "harnessAdministratorSymlinkFixtureSkip": 1,
+    "checkExit": 0,
+    "check": {
+      "executed": 33,
+      "passed": 33,
+      "failed": 0,
+      "skipped": 0,
+      "trxSha256": "95ea1b84e7126927571b14ee0cf2e8cafc8576f68f9001c1dd53cde84ab7eee5",
+      "trackedLocksCurrent": 10
+    },
+    "finalBoundaries": "Actual source/131 output images/431 input hashes/PowerShell+parser/canonical3249 cases and post-preparation selectedCLI38 files stable. Initial CLI preparation transition separately retained, not global-oldCLI stability.",
+    "ownedProcessCount": 0,
+    "notFinalClearance": true
+  },
+  "unchangedCatalogueCounts": {
+    "sourceRows": 549,
+    "cases": 279,
+    "openLinks": 385,
+    "nonCensusRows": 164,
+    "historicalObservations": 38,
+    "currentLedgerObservations": 0
+  },
+  "limitations": [
+    "Bounded initial integrated MEAS and changed-owner regression qualification only; same independent source reviewer actual-result reconciliation still required. Four original source-only reports never become final execution/review attestations.",
+    "Initial CLI setup is a preparatory transition, not global-oldCLI stability or fresh currentCLI report telemetry. No benchmark/numeric price or gate inferred from test/log timing fields.",
+    "All old member artifacts, source/time/failure tuples, first failed I4 nineteen artifacts and exact generated packet copy remain unchanged.",
+    "Failed native25 replay, C33,Join(a),SEM174/p-let,MIR051,C05/C20,source safety/twin/pin obligations remain open.",
+    "Actual PERF landing/impact, final resource/effort budgets/native42/C11/affected evidence/independent TierC review/S3/readyPR/lane/nextGoal/Sprint2 remain pending. No further heavy/member merge authorized."
+  ]
+}

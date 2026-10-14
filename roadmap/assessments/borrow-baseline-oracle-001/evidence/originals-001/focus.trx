@@ -1,0 +1,45 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="b90a1350-3819-4f8e-98ab-0f35778e0323" name="k3nig@NULLPTRXDE 2026-10-13 23:42:44" runUser="nullptrxde\k3nig" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-10-13T23:42:44.5683190+04:00" queuing="2026-10-13T23:42:44.5683191+04:00" start="2026-10-13T23:42:25.2666232+04:00" finish="2026-10-13T23:42:47.6443124+04:00" />
+  <TestSettings name="default" id="0f62b63a-9a5d-480d-a220-e0d31895d38e">
+    <Deployment runDeploymentRoot="k3nig_NULLPTRXDE_2026-10-13_23_42_44" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="77372bd8-d0ce-4846-9817-d8d555f1bfa5" testId="c2866ae2-8395-8fa4-8d83-b87547e8a7d7" testName="Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection(case: &quot;c3&quot;)" computerName="NULLPTRXDE" duration="00:00:15.1478038" startTime="2026-10-13T23:42:29.4246868+04:00" endTime="2026-10-13T23:42:44.5286432+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="77372bd8-d0ce-4846-9817-d8d555f1bfa5" />
+    <UnitTestResult executionId="62003312-6554-44cf-b2fb-a314ef636e1e" testId="882a41fe-269e-6453-34d7-8eb60ac42844" testName="Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection(case: &quot;c1&quot;)" computerName="NULLPTRXDE" duration="00:00:02.9905130" startTime="2026-10-13T23:42:44.5570846+04:00" endTime="2026-10-13T23:42:47.5192004+04:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="62003312-6554-44cf-b2fb-a314ef636e1e" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection(case: &quot;c3&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="c2866ae2-8395-8fa4-8d83-b87547e8a7d7">
+      <Execution id="77372bd8-d0ce-4846-9817-d8d555f1bfa5" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="C33 original probes retain contract unsoundness independently of detection" />
+    </UnitTest>
+    <UnitTest name="Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection(case: &quot;c1&quot;)" storage="c:\users\k3nig\.codex\worktrees\ae84\buk-worktrees\borrow-baseline-oracle-001\tests\buk.tests\bin\release\net10.0\win-x64\buk.tests.dll" id="882a41fe-269e-6453-34d7-8eb60ac42844">
+      <Execution id="62003312-6554-44cf-b2fb-a314ef636e1e" />
+      <TestMethod codeBase="C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Buk.Tests.RuntimeOracleTests" name="C33 original probes retain contract unsoundness independently of detection" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="c2866ae2-8395-8fa4-8d83-b87547e8a7d7" executionId="77372bd8-d0ce-4846-9817-d8d555f1bfa5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="882a41fe-269e-6453-34d7-8eb60ac42844" executionId="62003312-6554-44cf-b2fb-a314ef636e1e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="2" executed="2" passed="2" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.12)&#xD;
+[xUnit.net 00:00:00.18]   Discovering: Buk.Tests&#xD;
+[xUnit.net 00:00:03.50]   Discovered:  Buk.Tests&#xD;
+[xUnit.net 00:00:03.53]   Starting:    Buk.Tests&#xD;
+[xUnit.net 00:00:21.70]   Finished:    Buk.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="NULLPTRXDE" outcome="Warning" timestamp="2026-10-13T23:42:47.6126109+04:00">
+        <Text>Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

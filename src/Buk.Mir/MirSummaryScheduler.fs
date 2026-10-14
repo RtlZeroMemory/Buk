@@ -449,17 +449,24 @@ module internal MirSummaryScheduler =
         (reads: Dictionary<FunctionId, ContractReads>)
         inferred
         =
-        inferred
-        |> List.choose (fun id ->
-            match reads.TryGetValue id with
-            | true, read when readsHold read slots conformances functions -> None
-            | _ ->
-                let result, read =
-                    inferRecorded checkWork program slots functions conformances (Map.find id originals)
+        let mutable evaluations = 0L
 
-                latest[id] <- result
-                reads[id] <- read
-                result |> Option.map (fun relations -> id, relations))
+        let updates =
+            inferred
+            |> List.choose (fun id ->
+                match reads.TryGetValue id with
+                | true, read when readsHold read slots conformances functions -> None
+                | _ ->
+                    evaluations <- evaluations + 1L
+
+                    let result, read =
+                        inferRecorded checkWork program slots functions conformances (Map.find id originals)
+
+                    latest[id] <- result
+                    reads[id] <- read
+                    result |> Option.map (fun relations -> id, relations))
+
+        updates, evaluations
 
     // The contract a member has before its component iterates: no facts (an owned
     // result when its result needs a contract), so no call reads a borrow from it.
@@ -1379,7 +1386,9 @@ module internal MirSummaryScheduler =
           SetState: FunctionId -> ContractState -> unit
           FunctionsNow: unit -> Map<FunctionId, MirFunction>
           SlotsNow: unit -> Map<FunctionId, bool * RelationDescriptor>
-          ConformancesNow: unit -> MirConformance list }
+          ConformancesNow: unit -> MirConformance list
+          // One inference pass with its member evaluations (measurement counts only).
+          CountPass: int64 -> unit }
 
     // A speculative component solve's result, consumed by `contractsProduct` on the caller
     // after its reads validate: the inferred members' final rows and states, every read its
@@ -1390,7 +1399,11 @@ module internal MirSummaryScheduler =
           States: Map<FunctionId, ContractState>
           Reads: ResizeArray<ContractReads>
           Passes: int
-          Charges: WorkCharge list }
+          Charges: WorkCharge list
+          // The solve's measurement counts, added to the production's only on acceptance.
+          InferencePasses: int64
+          InferenceEvaluations: int64
+          InferenceWork: int64 }
 
     let private header (function': MirFunction) = { function' with Blocks = [] }
 
@@ -1503,7 +1516,12 @@ module internal MirSummaryScheduler =
     // `checkWork` charges the owner's MIR work budget for every recursive point read of
     // contract inference; exhaustion fails the request closed (never an empty fact).
     let internal produceWithBudgetAndWork (work: MirWork) passBudget builtins (body: UncheckedMir) : ProducedContracts =
-        let checkWork = work.Check
+        let mutable inferenceWork = 0L
+
+        let checkWork () =
+            work.Check()
+            inferenceWork <- inferenceWork + 1L
+
         let families = work.Families
         let program = relationProgram builtins body
 
@@ -1613,6 +1631,11 @@ module internal MirSummaryScheduler =
 
         let mutable applicationEvaluations = 0L
         let mutable applicationElisions = 0L
+        let mutable inferencePasses = 0L
+        let mutable inferenceEvaluations = 0L
+        let mutable reusedComponents = 0L
+        let componentSizes = Dictionary<int, int64>()
+        let recursiveSizes = Dictionary<int, int64>()
 
         let applicationContract (application: MirFunctionApplication) =
             applicationEvaluations <- applicationEvaluations + 1L
@@ -1857,7 +1880,7 @@ module internal MirSummaryScheduler =
                 let functions = env.FunctionsNow()
                 let slots = env.SlotsNow()
 
-                for id, relations in
+                let updates, evaluations =
                     componentPass
                         env.Check
                         env.Program
@@ -1867,7 +1890,11 @@ module internal MirSummaryScheduler =
                         originals
                         latest
                         reads
-                        inferred do
+                        inferred
+
+                env.CountPass evaluations
+
+                for id, relations in updates do
                     let function' = env.Current id
 
                     if relations <> function'.Relations then
@@ -1888,7 +1915,11 @@ module internal MirSummaryScheduler =
               SetState = fun id state -> states[id] <- state
               FunctionsNow = functionsNow
               SlotsNow = slotsNow
-              ConformancesNow = fun () -> conformances }
+              ConformancesNow = fun () -> conformances
+              CountPass =
+                fun evaluations ->
+                    inferencePasses <- inferencePasses + 1L
+                    inferenceEvaluations <- inferenceEvaluations + evaluations }
 
         // The caller-frozen state a speculative batch reads (T5.3): the flushed function
         // snapshot, slot map and conformance list at the batch's start. Set on the caller
@@ -1911,6 +1942,9 @@ module internal MirSummaryScheduler =
             let localChanged = HashSet<FunctionId>()
             let mutable passes = 0
             let localStates = Dictionary<FunctionId, ContractState>()
+            let mutable localPasses = 0L
+            let mutable localEvaluations = 0L
+            let mutable localWork = 0L
 
             let taskProgram =
                 { program with
@@ -1921,7 +1955,10 @@ module internal MirSummaryScheduler =
                     SubstitutionConstantRequests = fun () -> 0L }
 
             let env: SolveEnv =
-                { Check = worker.Check
+                { Check =
+                    fun () ->
+                        worker.Check()
+                        localWork <- localWork + 1L
                   Program = taskProgram
                   Current = fun id -> Map.find id localCurrent
                   SetCurrent =
@@ -1939,7 +1976,11 @@ module internal MirSummaryScheduler =
                         localChanged.Clear()
                         localSnapshot
                   SlotsNow = fun () -> batchSlots
-                  ConformancesNow = fun () -> batchConformances }
+                  ConformancesNow = fun () -> batchConformances
+                  CountPass =
+                    fun evaluations ->
+                        localPasses <- localPasses + 1L
+                        localEvaluations <- localEvaluations + evaluations }
 
             let reads = solve env inferred budget
 
@@ -1947,7 +1988,10 @@ module internal MirSummaryScheduler =
               States = localStates |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
               Reads = reads
               Passes = passes
-              Charges = [] }
+              Charges = []
+              InferencePasses = localPasses
+              InferenceEvaluations = localEvaluations
+              InferenceWork = localWork }
 
         let unit = body.IdentityPackage + "@" + work.Unit
         let program' = lazy (programDigest body)
@@ -1994,6 +2038,9 @@ module internal MirSummaryScheduler =
                 states[id] <- Map.find id pre.States
 
             applicationElisions <- applicationElisions + int64 (pre.Passes * applications.Length)
+            inferencePasses <- inferencePasses + pre.InferencePasses
+            inferenceEvaluations <- inferenceEvaluations + pre.InferenceEvaluations
+            inferenceWork <- inferenceWork + pre.InferenceWork
             pre.Reads
 
         let contractsProduct
@@ -2041,6 +2088,8 @@ module internal MirSummaryScheduler =
                 )
 
             if not computed then
+                reusedComponents <- reusedComponents + 1L
+
                 for id, relations, state in product.Contracts do
                     setCurrent
                         id
@@ -2054,6 +2103,25 @@ module internal MirSummaryScheduler =
         let components: FunctionId list array =
             GraphComponents.components (owned |> List.map _.FunctionId) (fun id -> Map.find id successors)
             |> List.toArray
+
+        // Count the scheduler's actual components, including singleton self cycles. A call
+        // chain contributes singletons; it never contributes one large SCC. The component
+        // list is the schedule's own, independent of batching and job count.
+        for members in components do
+            let size = members.Length
+
+            let increment (counts: Dictionary<int, int64>) =
+                let previous =
+                    match counts.TryGetValue size with
+                    | true, value -> value
+                    | _ -> 0L
+
+                counts[size] <- previous + 1L
+
+            increment componentSizes
+
+            if size > 1 || (members |> List.exists (fun id -> List.contains id successors[id])) then
+                increment recursiveSizes
 
         let componentPlan (members: FunctionId list) =
             let inferred = members |> List.filter (stated.Contains >> not)
@@ -2221,7 +2289,15 @@ module internal MirSummaryScheduler =
             |> Map.ofSeq
           Counts =
             [ "summary-application-calls", applicationEvaluations
-              "summary-application-elisions", applicationElisions ] }
+              "summary-application-elisions", applicationElisions
+              "summary-inference-passes", inferencePasses
+              "summary-inference-evaluations", inferenceEvaluations
+              "summary-inference-work", inferenceWork
+              "summary-inference-reused-components", reusedComponents
+              for KeyValue(size, count) in componentSizes |> Seq.sortBy _.Key do
+                  "summary-component-size-" + string size, count
+              for KeyValue(size, count) in recursiveSizes |> Seq.sortBy _.Key do
+                  "summary-recursive-component-size-" + string size, count ] }
 
     /// P3, P3b and P3c with the schedule's pass budget: a component whose members name
     /// `places` boundary places in all (latticePaths) may iterate places x places + 1

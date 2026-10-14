@@ -166,7 +166,8 @@ module internal BorrowMatrixEngine =
     /// <packages>`, `build <manifest> --out <out> --diagnostics json` and `explain borrow
     /// <manifest>`.
     type Compiler =
-        { Grant: string -> string -> string list -> Invocation
+        { RequireNativeEvidence: bool
+          Grant: string -> string -> string list -> Invocation
           Build: string -> string -> string -> Invocation
           ExplainBorrow: string -> string -> Invocation }
 
@@ -211,7 +212,8 @@ module internal BorrowMatrixEngine =
     /// them to and with Program's rendering of their output. The command line's persistent
     /// library cache is not attached: the engine reuses libraries through the in-memory memo.
     let inProcess: Compiler =
-        { Grant =
+        { RequireNativeEvidence = true
+          Grant =
             fun directory manifest packages ->
                 command (fun value -> lines [ value ]) (humanFailure directory manifest) (fun () ->
                     Service.grantResolvedAuthority manifest packages)
@@ -220,7 +222,17 @@ module internal BorrowMatrixEngine =
                 command
                     (fun (artifact: BuildArtifact) -> lines [ artifact.ExecutablePath ])
                     (fun failure -> (buildFailure manifest failure).Stderr)
-                    (fun () -> Service.build manifest out)
+                    (fun () ->
+                        Service.withNativeLinkEvidence
+                            out
+                            (Path.Combine(Path.GetDirectoryName out, "native-link-evidence.json"))
+                            (fun () ->
+                                Service.buildWithOptionsFor
+                                    (NativeSupport.oracleRequest ())
+                                    { Inspect = false }
+                                    "baseline"
+                                    manifest
+                                    out))
           ExplainBorrow =
             fun directory manifest ->
                 command id (humanFailure directory manifest) (fun () ->
@@ -516,13 +528,11 @@ module internal BorrowMatrixEngine =
 
         if child.WaitForExit(TimeSpan.FromSeconds 60.0) then
             child.WaitForExit()
-            stderr.Result |> ignore
-            number child.ExitCode, stdout.Result
+            number child.ExitCode, stdout.Result, stderr.Result
         else
             child.Kill true
             child.WaitForExit()
-            stderr.Result |> ignore
-            text "timeout", stdout.Result
+            text "timeout", stdout.Result, stderr.Result
 
     // The explanation of an accepted case, with the case directory written as <case> so
     // snapshots of two runs compare, or the first line of the command's failure.
@@ -561,7 +571,26 @@ module internal BorrowMatrixEngine =
                 | [| executable |] ->
                     clock.Stop()
 
-                    let runExit, stdout =
+                    let stable =
+                        if compiler.RequireNativeEvidence then
+                            let path =
+                                Path.Combine(
+                                    case.Directory,
+                                    if case.Kind = "published-artifact" then
+                                        "consumer-native-link.json"
+                                    else
+                                        "native-link-evidence.json"
+                                )
+
+                            NativeSupport.recordRuntimeInstrumentation
+                                "poison-quarantine-v1"
+                                path
+                                executable
+                                case.Directory
+                        else
+                            fun () -> ()
+
+                    let runExit, stdout, stderr =
                         runExecutable
                             executable
                             (if case.Kind = "published-artifact" then
@@ -569,10 +598,18 @@ module internal BorrowMatrixEngine =
                              else
                                  Path.GetDirectoryName manifest)
 
+                    stable ()
+                    File.WriteAllText(Path.Combine(case.Directory, "runtime-stderr.txt"), stderr)
                     clock.Start()
 
+                    let failure =
+                        if NativeSupport.hasRuntimeOracleViolation stderr then
+                            Some Buk.Codegen.RuntimeInstrumentation.violationMarker
+                        else
+                            None
+
                     let node =
-                        outcome "accepted" (Some built.ExitCode) runExit diagnostics None (Some stdout)
+                        outcome "accepted" (Some built.ExitCode) runExit diagnostics failure (Some stdout)
 
                     if case.Explain then
                         match
@@ -623,6 +660,7 @@ module internal BorrowMatrixEngine =
             writeOutcome case node
 
             match node["kind"].GetValue<string>() with
+            | "accepted" when node["failure"] <> null -> ()
             | "accepted"
             | "rejected" ->
                 for directory in Directory.GetDirectories case.Directory do
@@ -803,7 +841,8 @@ module internal BorrowMatrixEngineParity =
               Stdout = stdout.Result
               Stderr = stderr.Result }
 
-        { Grant = fun directory manifest packages -> invoke directory ([ "authority"; "grant"; manifest ] @ packages)
+        { RequireNativeEvidence = false
+          Grant = fun directory manifest packages -> invoke directory ([ "authority"; "grant"; manifest ] @ packages)
           Build =
             fun directory manifest out -> invoke directory [ "build"; manifest; "--out"; out; "--diagnostics"; "json" ]
           ExplainBorrow = fun directory manifest -> invoke directory [ "explain"; "borrow"; manifest ] }
@@ -1125,7 +1164,8 @@ type BorrowMatrixToolTests() =
                 let granted = ResizeArray<string list>()
 
                 let compiler: BorrowMatrixEngine.Compiler =
-                    { Grant =
+                    { RequireNativeEvidence = false
+                      Grant =
                         fun _ _ packages ->
                             granted.Add packages
 
@@ -1180,7 +1220,8 @@ type BorrowMatrixToolTests() =
                                 Notes = [] } ])
 
                 let compiler: BorrowMatrixEngine.Compiler =
-                    { Grant =
+                    { RequireNativeEvidence = false
+                      Grant =
                         fun _ manifest packages ->
                             let expected = [ Path.GetFileName(Path.GetDirectoryName manifest) ]
                             requests.Add(manifest, packages)
@@ -1285,7 +1326,8 @@ type BorrowMatrixToolTests() =
                 JsonNode.Parse(File.ReadAllText(Path.Combine(case.Directory, "outcome.json")))
 
             let compiler build : BorrowMatrixEngine.Compiler =
-                { Grant = fun _ _ _ -> failwith "no grant is asked"
+                { RequireNativeEvidence = false
+                  Grant = fun _ _ _ -> failwith "no grant is asked"
                   Build = build
                   ExplainBorrow = fun _ _ -> failwith "no explanation is asked" }
 
@@ -1367,7 +1409,8 @@ type BorrowMatrixToolTests() =
                             Notes = [] } ]
 
             let compiler: BorrowMatrixEngine.Compiler =
-                { Grant = fun _ _ _ -> failwith "no grant is asked"
+                { RequireNativeEvidence = false
+                  Grant = fun _ _ _ -> failwith "no grant is asked"
                   Build = fun _ manifest _ -> BorrowMatrixEngine.buildFailure manifest (answer manifest)
                   ExplainBorrow = fun _ _ -> failwith "no explanation is asked" }
 
@@ -1454,7 +1497,8 @@ type BorrowMatrixToolTests() =
                             Notes = [] } ])
 
             let compiler build : BorrowMatrixEngine.Compiler =
-                { Grant = fun _ _ _ -> failwith "no grant is asked"
+                { RequireNativeEvidence = false
+                  Grant = fun _ _ _ -> failwith "no grant is asked"
                   Build = build
                   ExplainBorrow = fun _ _ -> failwith "no explanation is asked" }
 
@@ -1643,6 +1687,173 @@ type BorrowMatrixSnapshotEngineTests() =
 
 [<Trait("Category", "BorrowMatrix")>]
 type BorrowMatrixArtifactEngineTests() =
+    [<Fact; Trait("Category", "Native")>]
+    member _.``both real engines retain payload deployment and selected SDK occurrence witnesses``() =
+        if OperatingSystem.IsWindows() then
+            let root = LinkReceiptFixture.createPayload ()
+            LinkReceiptFixture.addSdkOccurrences root
+
+            LinkReceiptFixture.write
+                root
+                "app/src/main.buk"
+                "// expect-verdict: accept 42\nmodule Main; export func Main(): i32 { return 42; }"
+
+            for engine, selector in [ "in-process", []; "command-line", [ "-Bukc"; Helpers.compilerPath () ] ] do
+                let output = Path.Combine(root, engine)
+
+                let code, text =
+                    BorrowMatrixTools.pwsh
+                        (TimeSpan.FromMinutes 5.0)
+                        ([ BorrowMatrixTools.script "borrow-matrix.ps1"; "snapshot" ]
+                         @ selector
+                         @ [ "-Jobs"; "1"; "-Path"; Path.Combine(root, "app"); "-Output"; output ])
+
+                File.WriteAllText(Path.Combine(root, engine + "-snapshot.log"), text)
+                Assert.True((code = 0), text)
+
+                let planPath =
+                    Path.Combine(
+                        output,
+                        if engine = "command-line" then
+                            "chunk-0.json"
+                        else
+                            "plan.json"
+                    )
+
+                use plan = JsonDocument.Parse(File.ReadAllText planPath)
+                let cases = plan.RootElement.GetProperty("cases").EnumerateArray() |> Seq.toList
+                let case = Assert.Single cases
+                let directory = case.GetProperty("directory").GetString()
+
+                use outcome =
+                    JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "outcome.json")))
+
+                Assert.Equal("accepted", outcome.RootElement.GetProperty("kind").GetString())
+                Assert.Equal(42, outcome.RootElement.GetProperty("runExit").GetInt32())
+                Assert.False(Directory.Exists(Path.Combine(directory, "pkg")))
+                Assert.False(Directory.Exists(Path.Combine(directory, "out")))
+
+                for boundary in [ "before"; "after" ] do
+                    use witness =
+                        JsonDocument.Parse(
+                            File.ReadAllText(Path.Combine(directory, "runtime-instrumentation-" + boundary + ".json"))
+                        )
+
+                    let row = witness.RootElement.GetProperty("nativeLink")
+                    Assert.Equal(3, row.GetProperty("SdkLibraries").GetArrayLength())
+                    Assert.Equal(1, row.GetProperty("RuntimePayloads").GetArrayLength())
+                    let payload = row.GetProperty("RuntimePayloads")[0]
+                    let sourcePath = payload.GetProperty("SourcePath").GetString()
+                    let deployedPath = payload.GetProperty("DeployedPath").GetString()
+                    let recordedHash = payload.GetProperty("RecordedSha256").GetString()
+                    Assert.Equal(recordedHash, payload.GetProperty("SourceSha256").GetString())
+                    Assert.False(File.Exists deployedPath)
+
+                    let files =
+                        witness.RootElement.GetProperty(if engine = "command-line" then "files" else "nativeFiles")
+
+                    let paths =
+                        files.EnumerateArray()
+                        |> Seq.map (fun item ->
+                            item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString())
+                        |> Seq.toList
+
+                    for path in [ sourcePath; deployedPath ] do
+                        let retainedFile =
+                            Assert.Single<JsonElement>(
+                                files.EnumerateArray()
+                                |> Seq.filter (fun item ->
+                                    item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString() = path)
+                            )
+
+                        let hash =
+                            retainedFile.GetProperty(if engine = "command-line" then "sha256" else "Item2").GetString()
+
+                        Assert.Equal(recordedHash, hash)
+
+                    for sdk in row.GetProperty("SdkLibraries").EnumerateArray() do
+                        let selected = sdk.GetProperty("Path").GetString()
+                        Assert.True((paths |> List.filter ((=) selected) |> List.length) >= 3)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``source-free evidence retains producer-private native and runtime payload bytes``() =
+        if OperatingSystem.IsWindows() then
+            let root = LinkReceiptFixture.createPayload ()
+            LinkReceiptFixture.addSdkOccurrences root
+
+            LinkReceiptFixture.write
+                root
+                "lib/buk.toml"
+                "[package]\nname = \"receipt-lib\"\nkind = \"library\"\nroot = \"src\"\n"
+
+            LinkReceiptFixture.write root "lib/src/lib.buk" "module Receipt.Lib; export func Read(): i32 { return 42; }"
+            File.AppendAllText(LinkReceiptFixture.manifest root, "\n[dependencies]\nlib = { path = \"../lib\" }\n")
+
+            LinkReceiptFixture.write
+                root
+                "consumer/main.buk"
+                "module Main; import Receipt.Lib.{Read}; export func Main(): i32 { return Read(); }"
+
+            let output = Path.Combine(root, "out")
+
+            let code, stdout, stderr =
+                BorrowMatrixArtifact.build root (LinkReceiptFixture.manifest root) output
+
+            File.WriteAllText(Path.Combine(root, "sourcefree-build.stdout.log"), stdout)
+            File.WriteAllText(Path.Combine(root, "sourcefree-build.stderr.log"), stderr)
+            Assert.True((code = 0), stderr)
+
+            for name in [ "lib"; "app" ] do
+                Assert.False(Directory.Exists(Path.Combine(root, name)))
+
+            let evidence = Path.Combine(root, "consumer-native-link.json")
+            let row = NativeSupport.linkedObservation evidence
+
+            let published =
+                Path.Combine(root, "consumer", "published") + string Path.DirectorySeparatorChar
+
+            let producer =
+                NativeSupport.linkedObservation (Path.Combine(root, "producer-native-link.json"))
+
+            let payload = row.RuntimePayloads.Head
+            Assert.Equal<string>(producer.RuntimePayloads.Head.RecordedSha256, payload.RecordedSha256)
+
+            Assert.Equal<string list>(
+                producer.SdkLibraries |> List.map _.InputId,
+                row.SdkLibraries |> List.map _.InputId
+            )
+
+            Assert.Equal<string option list>(
+                producer.SdkLibraries |> List.map _.RecordedSha256,
+                row.SdkLibraries |> List.map _.RecordedSha256
+            )
+
+            Assert.StartsWith(published, payload.SourcePath)
+
+            for input in row.NativeInputs do
+                match input.Path with
+                | Some path when input.Kind <> "system" -> Assert.StartsWith(published, path)
+                | _ -> ()
+
+            Assert.Equal(3, row.SdkLibraries.Length)
+
+            let finish =
+                NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence row.OutputPath output
+
+            let result =
+                ChildProcess.run (NativeSupport.oracleRequest ()) (ProcessStartInfo(row.OutputPath))
+
+            File.WriteAllText(
+                Path.Combine(root, "sourcefree-run.json"),
+                JsonSerializer.Serialize
+                    {| exitCode = result.ExitCode
+                       stdout = result.StandardOutput
+                       stderr = result.StandardError |}
+            )
+
+            finish ()
+            Assert.Equal(42, result.ExitCode)
+
     [<Fact>]
     member _.``published artifact engines agree after scratch producer removal and preserve stages``() =
         Helpers.withArtifactRoot "borrow-matrix-artifact-engines" (fun directory ->

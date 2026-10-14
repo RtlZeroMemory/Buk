@@ -1,0 +1,366 @@
+{
+  "phase": "provisional",
+  "sourceCommit": "09f727df62755db67308bcdec9c70d7324be0737",
+  "tree": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281",
+  "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+  "assemblySha256": "e222e0d9d73ca0041005dd51c403a6ed77fd6b7a721297b71467bcdaad9b0550",
+  "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=BorrowBaselineLedger|FullyQualifiedName~BorrowBaselineReplayConsumerTests|FullyQualifiedName~BorrowMatrixToolTests|FullyQualifiedName~C28 source probes\"",
+  "overallRunResult": "FAILED",
+  "overallRunCounts": {
+    "attempted": 97,
+    "passed": 69,
+    "failed": 28,
+    "skipped": 0
+  },
+  "methodSource": {
+    "path": "tests/Buk.Tests/BorrowBaselineContractTests.fs",
+    "sha256": "d44ec52fba2254d6fcc53971f42d4265cba2ec180b917cccdef1f9f6ebf530c1"
+  },
+  "canonicalMetadataOwner": "tools/borrow-matrix.ps1 census",
+  "libraryInputSha256": "5187444e92a22e70413249413b12aea926e0b05a5afef123329b2ffc5b96af3a",
+  "canonicalBefore": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3-first/inputs-before.json",
+  "canonicalAfter": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3-first/inputs-after.json",
+  "authenticTrx": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3-first/focus.trx",
+  "authenticTrxSha256": "798014bc28e0609b4080798d6a71811f1ff44683f5a34cf5c26fcbfe466710f8",
+  "testNameProof": "Exact names read by the sole existing harness TRX reader match the retained member method registrations; xUnit display truncation is preserved verbatim.",
+  "cases": [
+    {
+      "caseId": "tests/corpus/run/borrow-baseline/conditional-reborrow-disjoint.buk",
+      "currentInputSha256": "c98095888a58b4ab51802ddb51d1834ff667e5cca368e8b76cef2ad9609b749c",
+      "sourceSha256": "ca443f0a5199e475d0436c8f76ff070e1d7f0978c22cb71f812764fa8c905eaf",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "inputBeforeAfterStable": true,
+      "actualPassedTestName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-disjoint.\"···)",
+      "result": "passed",
+      "route": "native",
+      "nativeExit": 42,
+      "nativeExitProof": "Passing exact source-pinned CorpusCase.run assertion checks the current corpus expect-exit:42; whole authentic TRX is retained.",
+      "negativeCapture": null,
+      "ownerClaimBoundary": "Bounded exact case on original I3 execution; source interpretation/unsafe backedge/final post-PERF obligations remain open."
+    },
+    {
+      "caseId": "tests/corpus/run/borrow-baseline/conditional-reborrow-ended.buk",
+      "currentInputSha256": "b83ee7cbb245854504fba987897e70fbb83bd9de7344e821d043772d0d412b66",
+      "sourceSha256": "d85b4ce5a95d96701f6de0f5a63b66376a27adc8d633dd319f3f1e9a9cd8094f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "inputBeforeAfterStable": true,
+      "actualPassedTestName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-ended.buk\")",
+      "result": "passed",
+      "route": "native",
+      "nativeExit": 42,
+      "nativeExitProof": "Passing exact source-pinned CorpusCase.run assertion checks the current corpus expect-exit:42; whole authentic TRX is retained.",
+      "negativeCapture": null,
+      "ownerClaimBoundary": "Bounded exact case on original I3 execution; source interpretation/unsafe backedge/final post-PERF obligations remain open."
+    },
+    {
+      "caseId": "tests/corpus/fail/borrow-baseline/conditional-reborrow-live.buk",
+      "currentInputSha256": "675c3a8fd7b50b17ce730ed85a4fb7f8afd0c615612ecd9426d71e887eacac96",
+      "sourceSha256": "0af7aedba0cbff6ed19ca70f99979cc7a63cf1457211141a07ca039f07f3ba0a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "inputBeforeAfterStable": true,
+      "actualPassedTestName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/conditional-reborrow-live.buk\")",
+      "result": "passed",
+      "route": "source plus complete CLI/service negative capture",
+      "nativeExit": null,
+      "nativeExitProof": null,
+      "negativeCapture": {
+        "fullRawCapture": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3-first/c28/conditional-reborrow-live",
+        "identityBefore": {
+          "assemblySha256": "e222e0d9d73ca0041005dd51c403a6ed77fd6b7a721297b71467bcdaad9b0550",
+          "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+          "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+          "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "qualifyingSourcePin": true,
+          "sourceCommit": "09f727df62755db67308bcdec9c70d7324be0737",
+          "tree": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281",
+          "verificationPolicy": "Production"
+        },
+        "identityAfter": {
+          "assemblySha256": "e222e0d9d73ca0041005dd51c403a6ed77fd6b7a721297b71467bcdaad9b0550",
+          "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+          "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+          "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "qualifyingSourcePin": true,
+          "sourceCommit": "09f727df62755db67308bcdec9c70d7324be0737",
+          "tree": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281",
+          "verificationPolicy": "Production"
+        },
+        "cliDiagnosticIds": [
+          "SEM202"
+        ],
+        "serviceDiagnosticIds": [
+          "SEM202"
+        ],
+        "humanExit": 1,
+        "jsonExit": 1
+      },
+      "ownerClaimBoundary": "Bounded exact case on original I3 execution; source interpretation/unsafe backedge/final post-PERF obligations remain open."
+    },
+    {
+      "caseId": "tests/corpus/fail/borrow-baseline/conditional-reborrow-loop-carried.buk",
+      "currentInputSha256": "4bb0cfd529caa95af7344bfd069f450ba4b6ee0036e9b1f753eaa22e608107cd",
+      "sourceSha256": "ace2f05d25a7203e191debabd5de2ad04c7058846ca9ee8a4d75635fde5c4cf9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "inputBeforeAfterStable": true,
+      "actualPassedTestName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/conditional-reborrow-loop-car\"···)",
+      "result": "passed",
+      "route": "source plus complete CLI/service negative capture",
+      "nativeExit": null,
+      "nativeExitProof": null,
+      "negativeCapture": {
+        "fullRawCapture": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3-first/c28/conditional-reborrow-loop-carried",
+        "identityBefore": {
+          "assemblySha256": "e222e0d9d73ca0041005dd51c403a6ed77fd6b7a721297b71467bcdaad9b0550",
+          "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+          "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+          "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "qualifyingSourcePin": true,
+          "sourceCommit": "09f727df62755db67308bcdec9c70d7324be0737",
+          "tree": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281",
+          "verificationPolicy": "Production"
+        },
+        "identityAfter": {
+          "assemblySha256": "e222e0d9d73ca0041005dd51c403a6ed77fd6b7a721297b71467bcdaad9b0550",
+          "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+          "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+          "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "qualifyingSourcePin": true,
+          "sourceCommit": "09f727df62755db67308bcdec9c70d7324be0737",
+          "tree": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281",
+          "verificationPolicy": "Production"
+        },
+        "cliDiagnosticIds": [
+          "SEM123"
+        ],
+        "serviceDiagnosticIds": [
+          "SEM123"
+        ],
+        "humanExit": 1,
+        "jsonExit": 1
+      },
+      "ownerClaimBoundary": "Bounded exact case on original I3 execution; source interpretation/unsafe backedge/final post-PERF obligations remain open."
+    },
+    {
+      "caseId": "tests/corpus/run/borrow-baseline/conditional-reborrow-loop-ended.buk",
+      "currentInputSha256": "b255a9bd7d004e4504e5f53fde9bf6198e246dd75344a6367e1b8c33e14db761",
+      "sourceSha256": "d4f230884821994c88425de8ed4838c7ecafdb34f967ac8b57e479bdce599adf",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "inputBeforeAfterStable": true,
+      "actualPassedTestName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-loop-ende\"···)",
+      "result": "passed",
+      "route": "native",
+      "nativeExit": 42,
+      "nativeExitProof": "Passing exact source-pinned CorpusCase.run assertion checks the current corpus expect-exit:42; whole authentic TRX is retained.",
+      "negativeCapture": null,
+      "ownerClaimBoundary": "Bounded exact case on original I3 execution; source interpretation/unsafe backedge/final post-PERF obligations remain open."
+    },
+    {
+      "caseId": "tests/corpus/run/borrow-baseline/get-or-insert-found.buk",
+      "currentInputSha256": "fbee6c5c04a6820671b130a8c74d8391df1c56e3f38fcca474863b50e91a0859",
+      "sourceSha256": "79c2fc7035beb0225054da4c885e2f69da686a833cacb67339182c6419a20418",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "inputBeforeAfterStable": true,
+      "actualPassedTestName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-found.buk\")",
+      "result": "passed",
+      "route": "native",
+      "nativeExit": 42,
+      "nativeExitProof": "Passing exact source-pinned CorpusCase.run assertion checks the current corpus expect-exit:42; whole authentic TRX is retained.",
+      "negativeCapture": null,
+      "ownerClaimBoundary": "Bounded exact case on original I3 execution; source interpretation/unsafe backedge/final post-PERF obligations remain open."
+    },
+    {
+      "caseId": "tests/corpus/fail/borrow-baseline/get-or-insert-live-view-write.buk",
+      "currentInputSha256": "9b12319bcde8e6e41b61edfbf885ab83413c898adc2414e1064510122ac633a3",
+      "sourceSha256": "34401bffe8ace916d920c8719bddb0f56634ab5ad9aa083b1df20a2b53abf3be",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "inputBeforeAfterStable": true,
+      "actualPassedTestName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/get-or-insert-live-view-write\"···)",
+      "result": "passed",
+      "route": "source plus complete CLI/service negative capture",
+      "nativeExit": null,
+      "nativeExitProof": null,
+      "negativeCapture": {
+        "fullRawCapture": "roadmap/assessments/borrow-baseline-integration-001/evidence/i3-first/c28/get-or-insert-live-view-write",
+        "identityBefore": {
+          "assemblySha256": "e222e0d9d73ca0041005dd51c403a6ed77fd6b7a721297b71467bcdaad9b0550",
+          "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+          "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+          "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "qualifyingSourcePin": true,
+          "sourceCommit": "09f727df62755db67308bcdec9c70d7324be0737",
+          "tree": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281",
+          "verificationPolicy": "Production"
+        },
+        "identityAfter": {
+          "assemblySha256": "e222e0d9d73ca0041005dd51c403a6ed77fd6b7a721297b71467bcdaad9b0550",
+          "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+          "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+          "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+          "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+          "qualifyingSourcePin": true,
+          "sourceCommit": "09f727df62755db67308bcdec9c70d7324be0737",
+          "tree": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281",
+          "verificationPolicy": "Production"
+        },
+        "cliDiagnosticIds": [
+          "SEM202"
+        ],
+        "serviceDiagnosticIds": [
+          "SEM202"
+        ],
+        "humanExit": 1,
+        "jsonExit": 1
+      },
+      "ownerClaimBoundary": "Bounded exact case on original I3 execution; source interpretation/unsafe backedge/final post-PERF obligations remain open."
+    },
+    {
+      "caseId": "tests/corpus/run/borrow-baseline/get-or-insert-missing.buk",
+      "currentInputSha256": "8c1c0bcd2879915f5e58f82620df3126fd71343626d75dd75037fab4f647aab7",
+      "sourceSha256": "103b9e86e248785eb941ac9804c7e331a694d85af8309e859e9fe7813cee13b8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "inputBeforeAfterStable": true,
+      "actualPassedTestName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-missing.buk\")",
+      "result": "passed",
+      "route": "native",
+      "nativeExit": 42,
+      "nativeExitProof": "Passing exact source-pinned CorpusCase.run assertion checks the current corpus expect-exit:42; whole authentic TRX is retained.",
+      "negativeCapture": null,
+      "ownerClaimBoundary": "Bounded exact case on original I3 execution; source interpretation/unsafe backedge/final post-PERF obligations remain open."
+    },
+    {
+      "caseId": "tests/corpus/run/borrow-baseline/get-or-insert-option-join.buk",
+      "currentInputSha256": "bc137300aaccaf6a522c51ee8b22968bdc4d86374843e61823150e3e6ff8797e",
+      "sourceSha256": "a882418bb06c0045a3c515e50a99cbe45d0c3e955f8374c91fd1abdc7f814f5c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "inputBeforeAfterStable": true,
+      "actualPassedTestName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-option-join.buk\")",
+      "result": "passed",
+      "route": "native",
+      "nativeExit": 42,
+      "nativeExitProof": "Passing exact source-pinned CorpusCase.run assertion checks the current corpus expect-exit:42; whole authentic TRX is retained.",
+      "negativeCapture": null,
+      "ownerClaimBoundary": "Bounded exact case on original I3 execution; source interpretation/unsafe backedge/final post-PERF obligations remain open."
+    }
+  ],
+  "limitations": [
+    "Nine passing assertions do not change97/69/28FAILED into overall clearance.",
+    "No historical observation is repinned; ledger current observations and all rows remain unchanged by this metadata projection.",
+    "C28 unsafe loop-carried reaches earlier SEM123, leaving its borrow backedge unresolved.",
+    "Selected CLI/compiler/loaded IL/policy/source evidence remains on original09f727df/treeaf4afb; no current repair image is inferred.",
+    "Final independent review and actual post-PERF qualification remain pending."
+  ]
+}

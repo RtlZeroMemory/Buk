@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "operation": "check",
+  "sourceFingerprint": "5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabbcd483c45a29b91",
+  "diagnostics": [
+    {
+      "id": "SEM356",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 697,
+        "length": 219
+      },
+      "message": "\u0027Next\u0027 does not refine its contract: its associated relation cannot be derived from the interface members",
+      "related": [
+        {
+          "start": 697,
+          "length": 219
+        }
+      ],
+      "notes": [
+        "state an exact associated relation that all members refine"
+      ]
+    }
+  ],
+  "facts": [],
+  "fixes": [],
+  "tests": []
+}

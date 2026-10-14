@@ -1,0 +1,469 @@
+// What this file is:
+// Contract tests for the binder's query nodes (PERF-IDENTITY-001 T4.7).
+// What it does:
+// Pins today's cross-body fact behavior as edit scripts (a before and an after program,
+// each bound clean), body-overlay isolation and the defects the overlay removes.
+// Why and how:
+// A small authenticated Kernel fixture uses the ordinary binder in process. Each fact
+// script states which other function's diagnostic or contract an edit must change, so
+// FRONT2's incremental comparator can replay the same pair through reuse.
+namespace Buk.Tests
+
+open System
+open System.Collections.Generic
+open System.IO
+open Buk.Base
+open Buk.Semantics
+open Xunit
+
+[<Trait("Slice", "semantics"); Trait("Category", "BinderNodes")>]
+type BinderNodeTests() =
+    let prefix =
+        "module Main; export union Never {} export union Result[T,E] { Ok(T), Err(E) } enum ReadError { Missing } "
+
+    let bind source =
+        Helpers.bindKernelFixture (Helpers.semanticContext ()) (prefix + source)
+
+    let accepted source =
+        match bind source with
+        | Ok program -> program
+        | Error problems ->
+            problems
+            |> List.map (fun problem -> $"{problem.Id} {problem.Message}")
+            |> String.concat "; "
+            |> failwithf "expected an admitted program: %s"
+
+    let problems source =
+        match bind source with
+        | Ok _ -> []
+        | Error problems -> problems |> List.map (fun problem -> problem.Id, problem.Message)
+
+    let readA =
+        "func ReadA(code: i32): i32 fails ReadError { if code < 0 { fail ReadError.Missing; } return code; } "
+
+    let failureMembers (program: ExecutableProgram) name =
+        let function' =
+            program.Module.Functions
+            |> List.append (program.Module.FunctionTemplates |> List.map _.Function)
+            |> List.find (fun function' -> function'.Name = name)
+
+        function'.FailureType
+
+    // The products of one package binding of a Kernel-renamed program, in commit order, with
+    // the catalog and frontier that spell their keys (R67 iii).
+    let tryObserve (text: string) =
+        let products = ResizeArray<BinderNodes.BodyProduct>()
+        let mutable spelling = None
+        let tree = text.Replace("module Main;", "module Std.Kernel;") |> Helpers.parse
+
+        Binding.bindPackageModuleObserving
+            (fun state product ->
+                products.Add product
+                spelling <- Some(state.TypeCatalog, state.Layers.Frontier.Value))
+            None
+            "Buk.Std.Kernel"
+            (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+            (Helpers.semanticContext ())
+            tree
+        |> Result.map (fun _ ->
+            spelling
+            |> Option.map (fun (catalog, frontier) -> List.ofSeq products, catalog, frontier))
+
+    let observe source =
+        match tryObserve (prefix + source) with
+        | Ok(Some observed) -> observed
+        | Ok None -> failwith "expected a program with bodies"
+        | Error problems ->
+            problems
+            |> List.map (fun problem -> $"{problem.Id} {problem.Message}")
+            |> String.concat "; "
+            |> failwithf "expected an admitted program: %s"
+
+    let spell (products, catalog, frontier) =
+        products
+        |> List.map (fun product -> product, BinderNodes.spellEntries catalog frontier product)
+
+    // Every identity a bound function names, through the one rewriter.
+    let identities (function': BoundFunction) =
+        let seen = ResizeArray<IdentityClaim>()
+
+        let record claim value =
+            seen.Add claim
+            value
+
+        BoundRewrite.function'
+            { Type = fun value -> record (IdentityClaim.ofType value) value
+              Field = fun value -> record (IdentityClaim.ofField value) value
+              Case = fun value -> record (IdentityClaim.ofCase value) value
+              Function = fun value -> record (IdentityClaim.ofFunction value) value
+              Body = fun value -> record (IdentityClaim.ofBody value) value
+              Local = fun value -> record (IdentityClaim.ofLocal value) value
+              Cleanup = fun value -> record (IdentityClaim.ofCleanup value) value
+              Interface = fun value -> record (IdentityClaim.ofInterface value) value
+              Conformance = fun value -> record (IdentityClaim.ofConformance value) value
+              Range = id }
+            function'
+        |> ignore
+
+        List.ofSeq seen
+
+    // The rewrite through a commit map: declaration-layer identities stay, overlay ones must be
+    // mapped (fail closed).
+    let through (frontier: SemanticContext) (map: Dictionary<IdentityClaim, IdentityClaim>) =
+        let translate claim =
+            if claim.Value < SemanticContext.next claim.Domain frontier then
+                claim.Value
+            else
+                match map.TryGetValue claim with
+                | true, target -> target.Value
+                | _ -> failwithf "unmapped overlay identity %s %d" (IdentityClaim.domainName claim.Domain) claim.Value
+
+        { Type = fun value -> TypeId.create (translate (IdentityClaim.ofType value))
+          Field = fun value -> FieldId.create (translate (IdentityClaim.ofField value))
+          Case = fun value -> CaseId.create (translate (IdentityClaim.ofCase value))
+          Function = fun value -> FunctionId.create (translate (IdentityClaim.ofFunction value))
+          Body = fun value -> BodyId.create (translate (IdentityClaim.ofBody value))
+          Local = fun value -> LocalId.create (translate (IdentityClaim.ofLocal value))
+          Cleanup = fun value -> CleanupId.create (translate (IdentityClaim.ofCleanup value))
+          Interface = fun value -> InterfaceId.create (translate (IdentityClaim.ofInterface value))
+          Conformance = fun value -> ConformanceId.create (translate (IdentityClaim.ofConformance value))
+          Range = id }
+
+    // R67 (iii)(a), R83: re-committing every product of a bind, in commit order, into a target
+    // whose frontier is shifted maps every identity by exactly the shift (shift-exactness), and
+    // every overlay identity a bound function names is claimed by its product's touch closure
+    // (claim completeness). Returns the violations.
+    let recommitViolations (products: BinderNodes.BodyProduct list, catalog, frontier) =
+        let shift = 1000
+        let target = BinderNodes.commitTarget (SemanticContext.shifted shift frontier)
+        let violations = ResizeArray<string>()
+
+        for product, spelling in spell (products, catalog, frontier) do
+            let map = BinderNodes.replayCommit target spelling product
+            let name = product.Header.Name
+
+            for KeyValue(source, mapped) in map do
+                if source.Domain <> mapped.Domain || source.Value + shift <> mapped.Value then
+                    violations.Add
+                        $"{name}: {IdentityClaim.domainName source.Domain} {source.Value} -> {IdentityClaim.domainName mapped.Domain} {mapped.Value}"
+
+            for function' in product.Function :: (product.Thunks |> List.map (fun (thunk, _, _) -> thunk)) do
+                for claim in identities function' |> List.distinct do
+                    if
+                        claim.Value >= SemanticContext.next claim.Domain frontier
+                        && not (map.ContainsKey claim)
+                    then
+                        violations.Add $"{name}: unclaimed {IdentityClaim.domainName claim.Domain} {claim.Value}"
+
+        List.ofSeq violations
+
+    let overlay =
+        readA
+        + "func Pair(code: i32): (i64, bool) { return (1, code < 0); } "
+        + "func Apply[T](value: T, take callback: (func (T): i32 fails ReadError)): i32 fails ReadError { return try callback(value); } "
+        + "func H(code: i32): i32 fails ReadError { let pair: (i64, bool) = Pair(code); return try Apply(code, |item| try ReadA(item + code)); } "
+        + "func K(code: i32): i32 fails ReadError { let first: (i64, bool) = Pair(code); return try Apply(first.1, |flag| try ReadA(code)); } "
+        + "export func Main(): i32 { return H(-1) catch { error: ReadError => K(1) catch { again: ReadError => 42, }, }; }"
+
+
+    // Regression (GENERIC-FAILS-HEADER-ORDER-001, PERF-IDENTITY-001 FRONT §6.2, R63): a generic
+    // bare-`fails` template applied by an earlier inferred body kept the applied header of its
+    // first, speculative request (SEM129 at 68061041); speculative frames are discarded now.
+    [<Fact>]
+    member _.``a generic bare-fails template applied before its inference completes is admitted``() =
+        let program =
+            accepted (
+                readA
+                + "func F(code: i32): i32 fails { return try G(1, code); } "
+                + "func G[T](value: T, code: i32): i32 fails { return try ReadA(code); } "
+                + "export func Main(): i32 { return F(-1) catch { error: ReadError => 42, }; }"
+            )
+
+        Assert.True((failureMembers program "F").IsSome)
+
+    // Control for §6.2: the same program with the template declared before its caller.
+    [<Fact>]
+    member _.``a generic bare-fails template declared before its caller is admitted``() =
+        let program =
+            accepted (
+                readA
+                + "func G[T](value: T, code: i32): i32 fails { return try ReadA(code); } "
+                + "func F(code: i32): i32 fails { return try G(1, code); } "
+                + "export func Main(): i32 { return F(-1) catch { error: ReadError => 42, }; }"
+            )
+
+        Assert.True((failureMembers program "F").IsSome)
+
+    // Regression (PERF-IDENTITY-001 FRONT §6.1, R63): every inference round binds a bare-`fails`
+    // body again; each round's closure environment type stayed published (3 for 1 closure at
+    // 68061041) until speculative frames were discarded.
+    [<Fact>]
+    member _.``inference rounds publish one closure environment per closure``() =
+        let program =
+            accepted (
+                readA
+                + "func Apply(take callback: (func (i32): i32 fails ReadError), value: i32): i32 fails ReadError { return try callback(value); } "
+                + "func H(code: i32): i32 fails { return try Apply(|item| try ReadA(item + code), code); } "
+                + "export func Main(): i32 { return H(-1) catch { error: ReadError => 42, }; }"
+            )
+
+        let environments =
+            program.Module.Types
+            |> List.filter (fun definition -> program.Module.Modules.ClosureEnvironments.ContainsKey definition.TypeId)
+
+        Assert.Single environments |> ignore
+
+    // Regression (R81): a non-generic closure in a bare-`fails` body. Each round's environment
+    // type entered the synthetic types (published into the module's types) until speculative
+    // frames were discarded; with ID1 names the copies collide (HIR011).
+    [<Fact>]
+    member _.``inference rounds publish one synthetic environment for a capturing closure``() =
+        let program =
+            accepted (
+                readA
+                + "func Apply(func action(): i32): i32 { return action(); } "
+                + "func First(code: i32): i32 fails { let seed = code; let value = Apply(|| seed + 1); return try ReadA(value); } "
+                + "export func Main(): i32 { return First(41) catch { error: ReadError => 0, }; }"
+            )
+
+        let environments =
+            program.Module.Types
+            |> List.filter (fun definition -> program.Module.Modules.ClosureEnvironments.ContainsKey definition.TypeId)
+
+        Assert.Single environments |> ignore
+
+    // Defect (PERF-IDENTITY-001 FRONT §6.1): inference rounds rebind a generic closure and
+    // leave type applications of templates the rounds dropped.
+    [<Fact>]
+    member _.``inference rounds leave no type application of a dropped closure template``() =
+        let program =
+            accepted (
+                readA
+                + "func Apply[T](value: T, take callback: (func (T): i32 fails ReadError)): i32 fails ReadError { return try callback(value); } "
+                + "func H[T](value: T, code: i32): i32 fails { return try Apply(value, |item| try ReadA(code)); } "
+                + "export func Main(): i32 { return H(1, -1) catch { error: ReadError => 42, }; }"
+            )
+
+        let known =
+            Seq.append
+                (program.Module.TypeTemplates |> Seq.map _.Definition.TypeId)
+                (program.Module.Types |> Seq.map _.TypeId)
+            |> Set.ofSeq
+
+        let dangling =
+            program.Module.TypeApplications
+            |> List.filter (fun application -> not (known.Contains application.TemplateTypeId))
+
+        Assert.Empty dangling
+
+    // Regression (R83 F3): the module-state lists (synthetic type templates, pattern call
+    // checks, fixes, inference and authority facts, unsafe operations, suspension holds,
+    // cancellation edges) roll back through the one journal: a speculative frame leaves no entry.
+    [<Fact>]
+    member _.``a speculative frame leaves no module-state list entry``() =
+        let scope = LayerScope()
+        let templates = LayerList<string>(scope)
+        let checks = LayerList<int>(scope)
+        templates.Add "declared"
+
+        let speculated =
+            scope.Speculate(fun () ->
+                templates.Add "round"
+                checks.AddRange [ 1; 2 ]
+                templates.Count + checks.Count)
+
+        Assert.Equal(4, speculated)
+        Assert.Equal<string>([ "declared" ], List.ofSeq templates)
+        Assert.Empty checks
+
+    // Regression (R83 F3): a generic closure in a bare-`fails` body. Each inference round
+    // allocated an environment template into the synthetic type templates; the speculative frame
+    // discards them, so exactly the final binding's template is published.
+    [<Fact>]
+    member _.``inference rounds publish one closure environment template for a generic capture``() =
+        let program =
+            accepted (
+                readA
+                + "func Apply(take callback: (func (i32): i32 fails ReadError), value: i32): i32 fails ReadError { return try callback(value); } "
+                + "func Use[T](value: T, code: i32): i32 fails ReadError { return try ReadA(code); } "
+                + "func H[T](value: T, code: i32): i32 fails { return try Apply(|item| try Use(value, item + code), code); } "
+                + "export func Main(): i32 { return H(true, -1) catch { error: ReadError => 42, }; }"
+            )
+
+        let environments =
+            program.Module.TypeTemplates
+            |> List.filter (fun template ->
+                program.Module.Modules.ClosureEnvironments.ContainsKey template.Definition.TypeId)
+
+        Assert.Single environments |> ignore
+
+    // R83 (F1): an earlier body is the only creator of a generic application whose fields a
+    // later body reads (through a generic function's applied result). After the earlier body
+    // stops interning that application, the later body's replayed product reproduces exactly
+    // the fresh bind's later body.
+    [<Fact>]
+    member _.``a replayed body reproduces fresh identities after an earlier body stops creating an application it reads``
+        ()
+        =
+        let program element =
+            "struct Crate[T] { B: i32; V: T; } "
+            + "func Wrap[T](take value: T, b: i32): Crate[T] { return Crate { B: b, V: value }; } "
+            + $"func A(value: {element}): i32 {{ let first = Crate {{ B: 1, V: value }}; return first.B; }} "
+            + "func B(): i32 { let number = Wrap(19, 1); return number.V + number.B; } "
+            + "export func Main(): i32 { return A(1) + B() + 22; }"
+
+        let before, beforeCatalog, beforeFrontier = observe (program "i32")
+        let after, afterCatalog, afterFrontier = observe (program "i64")
+
+        let named name (products: BinderNodes.BodyProduct list) =
+            products |> List.find (fun product -> product.Header.Name = name)
+
+        let target = BinderNodes.commitTarget afterFrontier
+
+        for fresh in after |> List.takeWhile (fun product -> product.Header.Name <> "B") do
+            BinderNodes.replayCommit target (BinderNodes.spellEntries afterCatalog afterFrontier fresh) fresh
+            |> ignore
+
+        let reusedB = named "B" before
+
+        let map =
+            BinderNodes.replayCommit target (BinderNodes.spellEntries beforeCatalog beforeFrontier reusedB) reusedB
+
+        let replayed = BoundRewrite.function' (through beforeFrontier map) reusedB.Function
+        Assert.Equal((named "B" after).Function, replayed)
+
+    // R83 (F2, probe p3; listed defect fix): a bare-`fails` requester must not change a
+    // diagnostic. The speculative inference rounds requested the polymorphic recursion first and
+    // changed the single SEM385's message at 68061041; the discarded rounds request nothing, so
+    // the message equals the one the same program reports with an explicit failure set.
+    [<Fact>]
+    member _.``a bare-fails requester reports the same polymorphic recursion as an explicit one``() =
+        let program failures =
+            "enum Cx { Three } struct Holder[T] { V: T; } "
+            + "func Deep[T](take value: T, n: i32): i32 { if n == 0 { return 0; } let next = n - 1; return Deep(Holder { V: value }, next); } "
+            + "func G(): i32 { return Deep(1, 3); } "
+            + $"func F(code: i32): i32 {failures} {{ if code < 0 {{ fail Cx.Three; }} return Deep(true, 3); }} "
+            + "export func Main(): i32 { return G() + (F(1) catch { error: Cx => 0, }) + 42; }"
+
+        let bare = problems (program "fails")
+        Assert.Equal<(string * string) list>(problems (program "fails Cx"), bare)
+        Assert.Equal<string list>([ "SEM385" ], bare |> List.map fst)
+
+    // R83 (F2, probe p1; listed defect fix): two SEM415 reports at one arm, from an ordinary
+    // requester declared first and a bare-`fails` one. The final binding's declaration order
+    // reports the ordinary requester's instantiation first (R34 as amended by R83); at
+    // 68061041 the speculative rounds put the bare-`fails` requester's first.
+    [<Fact>]
+    member _.``duplicate-arm reports follow the final binding's declaration order``() =
+        let program failures =
+            "enum A { One } enum B { Two } enum Cx { Three } "
+            + "func Read[E, X](): i32 fails E | X | A { fail A.One; } "
+            + "func Handle[E, X](): i32 { return Read[E, X]() catch { error: E => 1, error: X => 2, error: A => 3, }; } "
+            + "func G(): i32 { return Handle[B, A](); } "
+            + $"func F(code: i32): i32 {failures} {{ if code < 0 {{ fail Cx.Three; }} return Handle[A, Cx](); }} "
+            + "export func Main(): i32 { return G() + (F(1) catch { error: Cx => 0, }) + 42; }"
+
+        let bare = problems (program "fails")
+        Assert.Equal<(string * string) list>(problems (program "fails Cx"), bare)
+        Assert.Equal<string list>([ "SEM415"; "SEM415" ], bare |> List.map fst)
+        Assert.Contains("[B, A]", snd bare.Head)
+
+    // R67 (iii)(a): the shifted re-commit oracle on a program whose bodies share shapes,
+    // applications and closures.
+    [<Fact>]
+    member _.``a shifted re-commit of every body product shifts every identity exactly``() =
+        let products, catalog, frontier = observe overlay
+        Assert.Empty(recommitViolations (products, catalog, frontier))
+
+        let target = BinderNodes.commitTarget (SemanticContext.shifted 1000 frontier)
+
+        for product, spelling in spell (products, catalog, frontier) do
+            let map = BinderNodes.replayCommit target spelling product
+            let shifted = BoundRewrite.function' (through frontier map) product.Function
+            Assert.NotEqual(product.Function, shifted)
+
+        Assert.True(products |> List.exists (fun product -> not (Array.isEmpty product.Touches)))
+
+    // R83 (F1): the same oracle over every bindable no-dependency check and run corpus program
+    // (Kernel-renamed, as `observe`). At 682793bc three programs named identities that earlier
+    // bodies created through reads no touch recorded (run/generics/move-into-literal,
+    // recursion-bounded-argument, move-return-from-loop).
+    [<Fact>]
+    member _.``a shifted re-commit is exact and complete over every bindable corpus program``() =
+        let root =
+            Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "tests", "corpus")
+
+        let mutable bound = 0
+        let violations = ResizeArray<string>()
+
+        for kind in [ "check"; "run" ] do
+            for file in
+                Directory.EnumerateFiles(Path.Combine(root, kind), "*.buk", SearchOption.AllDirectories)
+                |> Seq.sort do
+                let text = File.ReadAllText file
+
+                let name =
+                    Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/')
+
+                if not (text.Contains "import ") then
+                    try
+                        match tryObserve text with
+                        | Ok(Some observed) ->
+                            bound <- bound + 1
+
+                            for violation in recommitViolations observed do
+                                violations.Add $"{name}: {violation}"
+                        | Ok None
+                        | Error _ -> ()
+                    with error ->
+                        violations.Add $"{name}: {error.Message}"
+
+        Assert.True(bound > 400, $"only {bound} corpus programs bound")
+        Assert.Empty violations
+
+    // R67 (i), (iii)(b): an earlier body stops interning a shape a later body uses. Replaying the
+    // later body's product from the first bind after the earlier body's fresh product of the
+    // second bind yields exactly the later body the second bind produces fresh.
+    [<Fact>]
+    member _.``a replayed body reproduces fresh identities after an earlier body stops interning a shape``() =
+        let program first =
+            readA
+            + $"func A(code: i32): bool {{ let pair: ({first}, bool) = (1, code < 0); return pair.1; }} "
+            + "func B(code: i32): i64 { let pair: (i64, bool) = (2, code > 0); return pair.0; } "
+            + "export func Main(): i32 { if A(1) and B(1) > 0 { return 42; } return 0; }"
+
+        let before, beforeCatalog, beforeFrontier = observe (program "i64")
+        let after, afterCatalog, afterFrontier = observe (program "u64")
+
+        for domain in [ TypeDomain; FunctionDomain; LocalDomain; FieldDomain ] do
+            Assert.Equal(SemanticContext.next domain beforeFrontier, SemanticContext.next domain afterFrontier)
+
+        let named name (products: BinderNodes.BodyProduct list) =
+            products |> List.find (fun product -> product.Header.Name = name)
+
+        // Every body before B commits fresh from the second bind, then B's product from the first.
+        let target = BinderNodes.commitTarget afterFrontier
+
+        for fresh in after |> List.takeWhile (fun product -> product.Header.Name <> "B") do
+            BinderNodes.replayCommit target (BinderNodes.spellEntries afterCatalog afterFrontier fresh) fresh
+            |> ignore
+
+        let reusedB = named "B" before
+
+        let map =
+            BinderNodes.replayCommit target (BinderNodes.spellEntries beforeCatalog beforeFrontier reusedB) reusedB
+
+        let replayed = BoundRewrite.function' (through beforeFrontier map) reusedB.Function
+
+        // The earlier body interned the shape in the first bind only: the later body read it.
+        Assert.Contains(
+            reusedB.Touches,
+            fun event ->
+                match event with
+                | Referenced _ -> true
+                | Created _
+                | Claimed _
+                | Wrote _ -> false
+        )
+
+        Assert.Equal((named "B" after).Function, replayed)

@@ -1,0 +1,631 @@
+{
+  "schemaVersion": "buk.borrow-matrix-census.v1",
+  "libraryInputSha256": "5187444e92a22e70413249413b12aea926e0b05a5afef123329b2ffc5b96af3a",
+  "cases": [
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk",
+      "kind": "file",
+      "inputSha256": "5ec0e39af5d38ef4779920c52fc0c502fa80e248d61ed83841c88c4f0dc93b6d",
+      "sourceSha256": "259a6be26e0606b914b94fdfb839d300d0055f8aa1951c6640f75687dfd33827",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk",
+      "kind": "file",
+      "inputSha256": "fb925c614d4870443258cdf2373acab4c4d2581ce1fc5a129ee64a5de04e41f7",
+      "sourceSha256": "023e4eefa3b336a13edfc1552269377aae0599bab1783eae4a37205eff7242b3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-letty.buk",
+      "kind": "file",
+      "inputSha256": "1beb5ac179075486fad5fb51fc5a45d22bb64f0439597cbeb165236bcde8b46b",
+      "sourceSha256": "647d1f2ea9b6c69ab238e47ffa11fe29c8be1477b6066f3d4c25f5f0839e3fa5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-match.buk",
+      "kind": "file",
+      "inputSha256": "bf7c1aab6b26b3380f817321b8fec37f5308c2b6b1264244bb8b3de8ee3337b0",
+      "sourceSha256": "5f298bdfe6ec534efe0d324c0d3b36cf8e08a7b5fd1818d8397a3687a7b77e15",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-nested.buk",
+      "kind": "file",
+      "inputSha256": "01b087d26f0636fc2531982b9eabee0cad97a23c3b7f8ee9add8783bd728318f",
+      "sourceSha256": "54fa8336d215ab21f347211392406aa3ca3fd791d1c9b60df162bbe8f52b2d5a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk",
+      "kind": "file",
+      "inputSha256": "1d9164c64c16797fe2745bdf44122fd437c1bab090475a35640b97548fc76d14",
+      "sourceSha256": "420a7b56f90e4e11e415be5947734c21debadf5ea05b5150355bae77b9c8a269",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk",
+      "kind": "file",
+      "inputSha256": "44b3fb74731ac2fd5f240b34632610917c898d4806f2c247b5413382e954e478",
+      "sourceSha256": "95eefa39c1e5c309f0c56c257c3756d14241335461d9ae81d63b50420f84022b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-var.buk",
+      "kind": "file",
+      "inputSha256": "681d605c47f4d088c42373ea9711894a1c51a14ca7fb3d4c6d103135e4d9af71",
+      "sourceSha256": "a617f7491ab8d36b02c7293ea492bc131d2760536db5a35eabfa410d2852ee2c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk2.buk",
+      "kind": "file",
+      "inputSha256": "657e7a7de4a06e35d9420952092655c8377ec33759f26081acd99456ca9fb262",
+      "sourceSha256": "f1e79a19eabc363172699141d0ebc802101bb33a8206e6eaa2ee37490f30f8ce",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk3.buk",
+      "kind": "file",
+      "inputSha256": "3716f0df0c197e8f3d489a7c5ad36c57d0e0bd5ffd7e4f0e0290445bd17752fa",
+      "sourceSha256": "bcd54de524500c852f15a520b5de5d7615a7e331eb877e6e9ba01ae4f109e9eb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk5.buk",
+      "kind": "file",
+      "inputSha256": "cdde12dfafc00f3f8fe6cef75477d91871525a3be1c796c143d12ac7704397ce",
+      "sourceSha256": "1072b205ea60d1266c2e6c5f9b421179326a5cc8e0f7f80ebb77278119665988",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk6.buk",
+      "kind": "file",
+      "inputSha256": "85587d941385da8a87ca58e0cb36c540c857681f2163669e653f3b38aae9e998",
+      "sourceSha256": "1c1f6194bf0da4ba6f00fad204ef3c2b83f8c9d020a8ed75c676af0c86e46882",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk7.buk",
+      "kind": "file",
+      "inputSha256": "72f505af841f61dc7f798bfc3f495242681780141a00114559cdb795cfd0f83e",
+      "sourceSha256": "69d33dc4df0a4c0787b916a6a7b29e3f6772be452d5e4c4e903b1af3181c3b6a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk8.buk",
+      "kind": "file",
+      "inputSha256": "0246898bc07b5b33a0e32628a75df39615a905ad362473dadb7f3b504231ce9b",
+      "sourceSha256": "b06e713e23c34aa28778c6868e843098e90fb94130e7dcf7493677f0820ec9e3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM174"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-c-r4.buk",
+      "kind": "file",
+      "inputSha256": "fd8bf00c0f4bf4e793552dbb71f7f2e25be5123446cf0d3d0528033a95c4204d",
+      "sourceSha256": "ca8a9a6d82fe113d51e42c11e5d10e62522bf91649ec0cf693fddd155a60fb02",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-d-r6.buk",
+      "kind": "file",
+      "inputSha256": "3dec2d0d332074bdb6951ce33a2be687c71de11eab832b82e16b942ecd5144d7",
+      "sourceSha256": "18ae39db8192eca9feec2af0dd7e4a5766c03b8a8acf5a9c0c25122692cab291",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "historical Join reconstruction awaiting baseline adjudication"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/async-two-closures.buk",
+      "kind": "file",
+      "inputSha256": "6804cbe9e9e5290ee2c2b09dc480b3d92af4bbd4ee74b834029ae3906451a829",
+      "sourceSha256": "16ec452a50e92078f1516131fc3199f07e22a454c8c91b1d60c1ac439e6431de",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 28,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-opposite-order.buk",
+      "kind": "file",
+      "inputSha256": "8edecee88c854ecd3c66372c65c90c06793abe517fe10246eac1a92ad12fd505",
+      "sourceSha256": "46171c7bcfb242e0c95846ba9c298227b713c3e4462e8bc64d5c10851ad2cfb3",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-same-order.buk",
+      "kind": "file",
+      "inputSha256": "13956f5b6a7bbca4994124ee30dfe2c7e9d4e0f68e58e47cf8c034f6e78d0d56",
+      "sourceSha256": "eaddc3e0cacde610e3012e513221e8a2c002f9abe0451cf6bbf3cb26606c7b78",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-single-branch.buk",
+      "kind": "file",
+      "inputSha256": "764e0745297922b3754aabb389666c8b6bdf4ef827f6e1df8ebff31dc9dfc345",
+      "sourceSha256": "559e903750ebb093e392fa469a32435b1cfaa57e60a4a7471829af56468f8d6a",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-live-after-write.buk",
+      "kind": "file",
+      "inputSha256": "bd788436b474d1db97549ca27a95cb9694676394c7543aa517604147c3c10f5e",
+      "sourceSha256": "05b32a9953bb8c2e666c2c9d510610558edbdc12b81de200cae5b7d44676f746",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1.buk",
+      "kind": "file",
+      "inputSha256": "8230eb0f52ce9a68a0b33179c5260ffe69fb56a2f0958d37d72758f750587a91",
+      "sourceSha256": "2834d157f963ad713534526aad880d4eaaeba33e225ea538a0f17c4926df0a57",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "retained internal/stage obligation awaiting current replay"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1d.buk",
+      "kind": "file",
+      "inputSha256": "bd94b628ffe510371e637e4d7b4611d2462856f79f230dfd650c5b23ad72facf",
+      "sourceSha256": "26858a222d1d6413c22d01ccb69ce4fb4a824dd294268c4c8a8026d37f0dd21f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "retained internal/stage obligation awaiting current replay"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/returned-match-take.buk",
+      "kind": "file",
+      "inputSha256": "b905e8627e6d042e69ba17c5c94772159aafe52415dd6cc57b72209b1659cc61",
+      "sourceSha256": "dee2e3158266701c74de7b33e3dd5d5d06c335b145390f6c960b144827800130",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/span-index-shared-field.buk",
+      "kind": "file",
+      "inputSha256": "1bbcae5b268f425e05b64655154019ceeaa60cdf3473ba39367308077b0e15ac",
+      "sourceSha256": "87dcd03ea7d30fea11d402dd2e133c55fea1bae461b8036d9f2d6415831a21e2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "reconstructed indexed span Shared field read awaiting current replay"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      }
+    }
+  ]
+}

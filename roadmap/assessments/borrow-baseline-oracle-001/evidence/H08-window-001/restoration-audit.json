@@ -1,0 +1,91 @@
+{
+  "phase": "provisional",
+  "originalWindowStatus": "restoration-incomplete-hold-host-lease",
+  "originalWindowSha256": "539ceebaaac942903b8f1f30499ffdd61669cc94bd15a256881a82f968431e15",
+  "controlDisposition": "FAILED; no control commit/build/native observation",
+  "ordinaryRestorationEstablished": true,
+  "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+  "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+  "actualTreeEqualsBefore": true,
+  "projectSha256": "0ef34626bf6f1004fec47b55e2ec2af8abe73944330e03f812afeea6cf6d1cf4",
+  "originalFixtureSha256": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+  "generatedMainSha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691",
+  "recipeLinkedByExactSingleImportInsertion": true,
+  "recipeOwner": {
+    "path": "tests/Buk.Tests/TestHelpers.fs",
+    "line": 506,
+    "sha256": "79834f2153227c3292dccedebe63067ad8e37186f156d904733d417dd9cf1361",
+    "behavior": "tempKernelSourcePackage imports only missing Std.Kernel names; actual H08 main differs solely by CapacityError, DisjointIndexError, Never import after module Main"
+  },
+  "policyOwner": {
+    "path": "src/Buk.Base/VerificationPolicy.fs",
+    "line": 42,
+    "sha256": "b363aa5260ba834ee36a6ea0cfe932c3c3a031666d023c5d62104779e6150299",
+    "canonical": "production",
+    "wrapperRepresentation": "Production"
+  },
+  "observedInputMeaning": {
+    "nativeControl": "observeSource passes original source to observe.inputSha256; actual generated main is separately copied",
+    "normalRejection": "h08-rejections.inputSha256 hashes actual generated src/main.buk",
+    "anchor": "observe appends -source to control BUK_ORACLE_ANCHOR; normal rejection uses unsuffixed anchor"
+  },
+  "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+  "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+  "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+  "resultCounts": {
+    "attempted": 1,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0
+  },
+  "identityStable": true,
+  "selectionExact": true,
+  "actualTwoModeRejections": [
+    {
+      "anchorId": "oracle-h08-normal-001",
+      "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+      "caseId": "O01-H08-normal-rejection",
+      "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+      "diagnosticIds": [
+        "SEM202"
+      ],
+      "diagnostics": [
+        "SEM202 [borrow] file1:675+14: 'list' is changed here while 'v', which borrows from it, is still live\n  related: 648+22: 'list' is borrowed here\n  related: 711+8: 'v' is used later here\n  related: 522+51: 'list' is declared here\n  related: 488+21: 'storage' holds the storage 'v' borrows\n  note: 'v' holds a shared borrow of 'list'; end that use of 'v' before 'list' is changed"
+      ],
+      "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+      "failure": null,
+      "inputSha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691",
+      "instrumentation": "none",
+      "nativeExecuted": false,
+      "outcome": "rejected",
+      "route": "source",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "verificationPolicy": "production"
+    },
+    {
+      "anchorId": "oracle-h08-normal-001",
+      "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+      "caseId": "O01-H08-normal-rejection",
+      "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+      "diagnosticIds": [
+        "SEM202"
+      ],
+      "diagnostics": [
+        "SEM202 [borrow] file1:675+14: 'list' is changed here while 'v', which borrows from it, is still live\n  related: 648+22: 'list' is borrowed here\n  related: 711+8: 'v' is used later here\n  related: 522+51: 'list' is declared here\n  related: 488+21: 'storage' holds the storage 'v' borrows\n  note: 'v' holds a shared borrow of 'list'; end that use of 'v' before 'list' is changed"
+      ],
+      "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+      "failure": null,
+      "inputSha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691",
+      "instrumentation": "poison-quarantine-v1",
+      "nativeExecuted": false,
+      "outcome": "rejected",
+      "route": "source",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "verificationPolicy": "production"
+    }
+  ],
+  "remainingGap": "H08 distinct control image and paired native42/221 unexecuted; old validation failure retained, never rewritten",
+  "firstControlGuard": "Invoke-H08Git merged stdout and stderr via2>&1; warnings were printed in authentic tool output, and no changed-path list was retained before the guard. Fresh helper must separate and retain both streams and refuse genuine extra paths."
+}

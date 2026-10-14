@@ -1,0 +1,11 @@
+// corpus: check
+module Main;
+view struct BorrowScaleView { Value: i32; }
+struct Cell { Value: i32; }
+func Borrow(source: Cell): BorrowScaleView [borrows(result, source)] { return BorrowScaleView { Value: source.Value }; }
+export func Main(): i32
+{
+    var total: i32 = 0;
+    let cell = Cell { Value: 42 };
+    return total - 0 + 42;
+}

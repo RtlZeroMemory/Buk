@@ -1,0 +1,38 @@
+"""BR38 one authorized formatter with authentic working-byte pre/post custody."""
+from pathlib import Path
+import hashlib,json,os,subprocess
+from datetime import datetime,timezone
+ROOT=Path("C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001")
+OUT=Path(__file__).resolve().parent/"l11-preparation-001"
+OUT.mkdir(exist_ok=True)
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS="0")
+for name in ("GIT_DIR","GIT_WORK_TREE","GIT_INDEX_FILE"):ENV.pop(name,None)
+def git(*args):
+    result=subprocess.run(["git","-C",str(ROOT),*args],capture_output=True,env=ENV)
+    if result.returncode:raise RuntimeError(result.stderr.decode())
+    return result.stdout
+def sha(data):return hashlib.sha256(data).hexdigest()
+def save(name,record):(OUT/name).write_text(json.dumps(record,indent=2)+"\n",encoding="utf-8",newline="\n")
+head=git("rev-parse","HEAD").decode().strip()
+if head!="b2fc35e8c37516433f5f85d2f1317a6a1e16086b" or git("status","--porcelain"):raise RuntimeError("expected actual clean BR38 start")
+lease=json.loads(Path("C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/lease-state.json").read_text(encoding="utf-8-sig"))
+if lease["activeLease"]!="L11-PREP-001" or not lease["go"]:raise RuntimeError("active BR38 preparation lease required")
+files=[p.decode() for p in git("ls-files","-z").split(b"\0") if p and p.decode().endswith((".fs",".fsi"))]
+before={}
+for path in files:
+    raw=(ROOT/path).read_bytes()
+    before[path]=dict(sha256=sha(raw),bytes=len(raw))
+    target=OUT/"before-format"/path
+    target.parent.mkdir(parents=True,exist_ok=True)
+    target.write_bytes(raw)
+(OUT/"source-delta-before-format.diff").write_bytes(git("diff","--no-ext-diff","--no-textconv","aced68769fe86f691b3291ccb679b3b08f1253bb",head))
+save("before-format.json",dict(sourceCommit=head,tree=git("rev-parse","HEAD^{tree}").decode().strip(),files=before,command="pwsh ./tools/buk.ps1 format",lease="L11-PREP-001",buildOrTestExecuted=False))
+started=datetime.now(timezone.utc).isoformat()
+with (OUT/"format.log").open("wb") as output:
+    result=subprocess.run(["pwsh","-NoProfile","-File","./tools/buk.ps1","format"],cwd=ROOT,stdout=output,stderr=subprocess.STDOUT,env=ENV)
+after={path:dict(sha256=sha((ROOT/path).read_bytes()),bytes=(ROOT/path).stat().st_size) for path in files}
+changed=[path for path in files if before[path]!=after[path]]
+(OUT/"formatter-working-delta.diff").write_bytes(git("diff","--no-ext-diff","--no-textconv",head))
+save("format-result.json",dict(exitCode=result.returncode,startedUtc=started,completedUtc=datetime.now(timezone.utc).isoformat(),sourceBefore=head,treeBefore=git("rev-parse",head+"^{tree}").decode().strip(),headAfter=git("rev-parse","HEAD").decode().strip(),changedFiles=changed,before=before,after=after,formatterRuns=1,buildTestCheckNativeExecuted=False))
+print(json.dumps(dict(phase="FORMAT PASS" if result.returncode==0 else "FORMAT FAILED STOP",exit=result.returncode,changedFiles=changed,originalSource=head,formatterRuns=1)))
+if result.returncode:raise SystemExit(result.returncode)

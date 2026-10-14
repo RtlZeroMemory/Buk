@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "operation": "check",
+  "sourceFingerprint": "34401bffe8ace916d920c8719bddb0f56634ab5ad9aa083b1df20a2b53abf3be",
+  "diagnostics": [
+    {
+      "id": "SEM202",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 399,
+        "length": 12
+      },
+      "message": "\u0027slot\u0027 is changed here while \u0027found\u0027, which borrows from it, is still live",
+      "related": [
+        {
+          "start": 358,
+          "length": 36
+        },
+        {
+          "start": 423,
+          "length": 60
+        },
+        {
+          "start": 328,
+          "length": 25
+        }
+      ],
+      "notes": [
+        "\u0027found\u0027 holds an exclusive borrow of \u0027slot\u0027; end that use of \u0027found\u0027 before \u0027slot\u0027 is changed"
+      ]
+    }
+  ],
+  "facts": [],
+  "fixes": [],
+  "tests": []
+}

@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C28 safe backedge sibling: observe the carried child before the final parent write.
+module Main;
+export func Main(): i32
+{
+    var slot: [i32; 1] = [1];
+    var parent = slot.AsMutableSpan();
+    var held: Option[MutView[i32]] = .None;
+    var round: i32 = 0;
+    while round < 2
+    {
+        if round == 1
+        {
+            let seen = match held { .Some(element) => element.Get(), .None => 0, };
+            parent[0] = 7;
+            return seen + slot[0] + 34;
+        }
+        held = parent.GetMutChecked(0);
+        round = round + 1;
+    }
+    return 0;
+}

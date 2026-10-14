@@ -8,6 +8,8 @@
 // Shadow compares every reused product with its recomputation, Paranoid reuses nothing, a one-shot
 // request executor keys and records no family product yet matches the retained route, and a long
 // call chain verifies without nesting family demands (R79).
+// The component-edit seam also separates a new product's graph/construction snapshot from
+// physical component computes, while retained admission fingerprints and charged work agree.
 // Why and how:
 // Each compilation runs lowering and instantiation inside one query that declares the transient
 // scope, as the driver's `InstantiateMir` phase does, on an executor kept across requests as a
@@ -851,6 +853,18 @@ entry = \"src/main.buk\"
         let clean = MirFamilyRun.compile (QueryExecutor()) Production bodyEdit
         Assert.Equal<Map<string, int64>>(clean.Work, body.Work)
         Assert.Equal(Pipeline.fingerprint (Helpers.get clean.Body), Pipeline.fingerprint (Helpers.get body.Body))
+        let bodyCounts = Pipeline.reuseCounts (Helpers.get body.Body) |> Map.ofList
+        let cleanCounts = Pipeline.reuseCounts (Helpers.get clean.Body) |> Map.ofList
+        Assert.True(bodyCounts["summary-inference-reused-components"] > 0L)
+        Assert.Equal(0L, cleanCounts["summary-inference-reused-components"])
+        Assert.True(bodyCounts["summary-inference-passes"] < cleanCounts["summary-inference-passes"])
+
+        let histogram =
+            Map.filter (fun (name: string) _ ->
+                name.StartsWith("summary-component-size-")
+                || name.StartsWith("summary-recursive-component-size-"))
+
+        Assert.Equal<Map<string, int64>>(histogram cleanCounts, histogram bodyCounts)
         let contract = MirFamilyRun.compile retained Production contractEdit
         // The leaf's contract changed: its caller infers again, and so does Main, which reads the
         // caller's changed contract; Other's component is reused.

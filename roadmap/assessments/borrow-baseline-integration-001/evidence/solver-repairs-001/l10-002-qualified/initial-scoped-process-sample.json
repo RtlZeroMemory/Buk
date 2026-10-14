@@ -1,0 +1,14 @@
+{
+  "utc": "2026-10-13T23:10:05.3672104+00:00",
+  "scope": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001",
+  "excludeMetadataProcess": 56136,
+  "count": 1,
+  "processes": [
+    {
+      "ProcessId": 38676,
+      "ParentProcessId": 10524,
+      "Name": "pwsh.exe",
+      "CommandLine": "\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -Command \"try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\n@'\nimport subprocess,json,hashlib\nr='C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001'\nc='e1885a6fb2cd98452d498a9584b1e01bd38412e9'\ndef blob(p,rev=c): return subprocess.check_output(['git','-C',r,'show',rev+':'+p])\npaths=['development/fsharp-code-standards.md','development/buk-code-standards.md','development/buk-stdlib-code-standards.md','development/review-language-policy.md','development/slice-review-policy.md','development/agent-workflow.md','development/greenfield-rules.md','development/orchestration.md','tests/Buk.Tests/DenseParityTests.fs','tests/Buk.Tests/BorrowBaselineProductionTests.fs','tests/Buk.Tests/BorrowBaselineLedgerTests.fs','tests/Buk.Tests/BorrowRelationTests.fs','src/Buk.Mir/BorrowSolve.fs']\nfor p in paths:\n b=blob(p)\n print(json.dumps({'path':p,'sha256':hashlib.sha256(b).hexdigest(),'blob':hashlib.sha1(('blob '+str(len(b))+'\\0').encode()+b).hexdigest(),'bytes':len(b),'lines':len(b.splitlines())}))\np='tests/Buk.Tests/BorrowBaselineLedgerTests.fs'\nfor n,l in enumerate(blob(p).decode().splitlines(),1):\n if 'let overlapProjectionProblems' in l or 'let validate' in l or 'overlap projections keep' in l: print(str(n)+': '+l)\n\n'@ | python -\""
+    }
+  ]
+}

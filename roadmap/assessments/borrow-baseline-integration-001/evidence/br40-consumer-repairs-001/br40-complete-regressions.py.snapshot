@@ -1,0 +1,74 @@
+from pathlib import Path
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'br40-consumer-repairs-001'
+def edit(path,changes):
+    target=ROOT/path
+    raw=target.read_bytes()
+    (OUT/(target.name+'.before-complete.snapshot')).write_bytes(raw)
+    source=raw.decode('utf-8-sig')
+    for old,new in changes:
+        if source.count(old)!=1: raise RuntimeError('anchor changed: '+old[:140])
+        source=source.replace(old,new,1)
+    target.write_text(source,encoding='utf-8',newline='\n')
+edit('tests/Buk.Tests/LinkReceiptTests.fs',[
+('    // The existing receipt payload fixture is also used by its evidence consumers.\n',''),
+('JsonSerializer.Serialize outcome)','JsonSerializer.Serialize outcome)') if False else ('File.WriteAllText(Path.Combine(output, "cold-run.json"), JsonSerializer.Serialize outcome)','File.WriteAllText(Path.Combine(output, "cold-run.json"), JsonSerializer.Serialize {| exitCode = outcome.ExitCode; stdout = outcome.StandardOutput; stderr = outcome.StandardError |})'),
+('File.WriteAllText(Path.Combine(output, "reuse-run.json"), JsonSerializer.Serialize outcome)','File.WriteAllText(Path.Combine(output, "reuse-run.json"), JsonSerializer.Serialize {| exitCode = outcome.ExitCode; stdout = outcome.StandardOutput; stderr = outcome.StandardError |})'),
+('''            File.Copy(payload.SourcePath, payload.DeployedPath, true)
+
+    [<Theory; Trait("Category", "Native")>]''','''            File.Copy(payload.SourcePath, payload.DeployedPath, true)
+            let finish = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output
+            File.AppendAllText(payload.SourcePath, "changed authenticated payload source")
+            Assert.ThrowsAny<Exception>(fun () -> finish ()) |> ignore
+            Assert.ThrowsAny<Exception>(fun () -> NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" evidence warm.ExecutablePath output |> ignore) |> ignore
+
+    [<Theory; Trait("Category", "Native")>]'''),
+('''            | other -> failwithf "relative Service path escaped validation: %A" other
+
+    [<Fact; Trait("Category", "Native")>]''','''            | other -> failwithf "relative Service path escaped validation: %A" other
+            // An admitted opaque object with this real producer's strong Main symbol makes
+            // the canonical linker fail; no fake process or weakened verifier is used.
+            let duplicate = Path.Combine(root, "app", "vendor", "duplicate.obj")
+            File.Copy(artifact.ObjectPath, duplicate)
+            File.AppendAllText(manifest root,
+                $"\\n[native.duplicate.targets.\\"{Helpers.target.Triple}\\"]\\norder = [{{ input = \\"duplicate\\" }}]\\n[native.duplicate.targets.\\"{Helpers.target.Triple}\\".inputs.duplicate]\\nkind = \\"object-file\\"\\npath = \\"vendor/duplicate.obj\\"\\n")
+            for path in [ artifact.ExecutablePath; blocked ] do
+                match Service.withNativeLinkEvidence output path action with
+                | Error(InfrastructureFailure message) -> Assert.Contains("LNK006 linker failed", message)
+                | other -> failwithf "evidence replaced the actual linker failure: %A" other
+            Assert.Equal<byte array>(bytes, File.ReadAllBytes artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]'''),
+('''            File.Copy(selected, privateCopy)
+            // Structural''','''            let originalSelected = File.ReadAllBytes selected
+            File.Copy(selected, privateCopy)
+            // Structural'''),
+('''            Assert.ThrowsAny<Exception>(fun () -> NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" negative artifact.ExecutablePath output |> ignore) |> ignore
+
+    [<Theory; Trait("Category", "Native")>]''','''            Assert.ThrowsAny<Exception>(fun () -> NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" negative artifact.ExecutablePath output |> ignore) |> ignore
+            Assert.Equal<byte array>(originalSelected, File.ReadAllBytes selected)
+
+    [<Theory; Trait("Category", "Native")>]'''),
+('''            let settings = { environment root with WorkingDirectory = root }
+            let output = Path.Combine(root, "out")''','''            let settings = { environment root with WorkingDirectory = root }'''),
+('''                | "directory" -> let directory = Path.Combine(root, "blocked") in Directory.CreateDirectory directory |> ignore; directory''','''                | "directory" ->
+                    let directory = Path.Combine(root, "blocked")
+                    Directory.CreateDirectory directory |> ignore
+                    directory'''),
+('''                Assert.Contains(rows, fun row -> row.State = "receipt-reused")''','''                Assert.True(rows |> Array.exists (fun row -> row.State = "receipt-reused"))''')])
+edit('tests/Buk.Tests/BorrowMatrixToolTests.fs',[
+('''            let payload = row.RuntimePayloads.Head
+            Assert.StartsWith''','''            let producer = NativeSupport.linkedObservation (Path.Combine(root, "producer-native-link.json"))
+            let payload = row.RuntimePayloads.Head
+            Assert.Equal<string>(producer.RuntimePayloads.Head.RecordedSha256, payload.RecordedSha256)
+            Assert.Equal<string list>(producer.SdkLibraries |> List.map _.InputId, row.SdkLibraries |> List.map _.InputId)
+            Assert.Equal<string option list>(producer.SdkLibraries |> List.map _.RecordedSha256, row.SdkLibraries |> List.map _.RecordedSha256)
+            Assert.StartsWith'''),
+('File.WriteAllText(Path.Combine(root, "sourcefree-run.json"), JsonSerializer.Serialize result)','File.WriteAllText(Path.Combine(root, "sourcefree-run.json"), JsonSerializer.Serialize {| exitCode = result.ExitCode; stdout = result.StandardOutput; stderr = result.StandardError |})')])
+edit('tests/Buk.Tests/NativeSupport.fs',[
+('''                  [ "tests/Buk.Tests/NativeSupport.fs"
+                    "tests/Buk.Tests/CorpusTests.fs"''','''                  [ "tests/Buk.Tests/NativeSupport.fs"
+                    "tests/Buk.Tests/LinkReceiptTests.fs"
+                    "tests/Buk.Tests/RuntimeOracleTests.fs"
+                    "tests/Buk.Tests/CorpusTests.fs"''')])
+print('BR40 real failed-link/IO precedence and immutable fixture/outcome coverage authored; UNEXECUTED')

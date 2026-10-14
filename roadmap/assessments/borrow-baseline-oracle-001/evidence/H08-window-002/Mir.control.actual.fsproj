@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);BUK_ORACLE_CALL_ACCESS_CONTROL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Buk.Semantics\Buk.Semantics.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Buk.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="DenseAnalysis.fs" />
+    <Compile Include="MirDisjointness.fs" />
+    <Compile Include="Relations.fs" />
+    <Compile Include="MirWork.fs" />
+    <Compile Include="MirModel.fs" />
+    <Compile Include="MirDiagnosticOrder.fs" />
+    <Compile Include="MirLocals.fs" />
+    <Compile Include="MirParameterPassing.fs" />
+    <Compile Include="MirFacts.fs" />
+    <Compile Include="BorrowForms.fs" />
+    <Compile Include="Provenance.fs" />
+    <Compile Include="MirClosureEnvironments.fs" />
+    <Compile Include="MirAsync.fs" />
+    <Compile Include="MirDeferPlan.fs" />
+    <Compile Include="MirReclaimPlan.fs" />
+    <Compile Include="MirAuthority.fs" />
+    <Compile Include="BorrowPlaces.fs" />
+    <Compile Include="MirStoreRecovery.fs" />
+    <Compile Include="MirRelationCatalog.fs" />
+    <Compile Include="MirMaterialization.fs" />
+    <Compile Include="MirTypeKeys.fs" />
+    <Compile Include="BorrowModel.fs" />
+    <Compile Include="BorrowTokenReach.fs" />
+    <Compile Include="BorrowCalls.fs" />
+    <Compile Include="BorrowAffine.fs" />
+    <Compile Include="BorrowRecovery.fs" />
+    <Compile Include="MirRelationInference.fs" />
+    <Compile Include="BorrowIssue.fs" />
+    <Compile Include="BorrowArguments.fs" />
+    <Compile Include="BorrowForwarding.fs" />
+    <Compile Include="BorrowExports.fs" />
+    <Compile Include="BorrowAccesses.fs" />
+    <Compile Include="BorrowSolve.fs" />
+    <Compile Include="BorrowDiagnostics.fs" />
+    <Compile Include="MirBorrow.fs" />
+    <Compile Include="MirContracts.fs" />
+    <Compile Include="MirCallContracts.fs" />
+    <Compile Include="MirCleanupVerification.fs" />
+    <Compile Include="MirValueVerification.fs" />
+    <Compile Include="MirFlowVerification.fs" />
+    <Compile Include="MirVerification.fs" />
+    <Compile Include="MirLowering.fs" />
+    <Compile Include="MirTransforms.fs" />
+    <Compile Include="MirSummaryScheduler.fs" />
+    <Compile Include="MirPhaseChain.fs" />
+    <Compile Include="MirAdmission.fsi" />
+    <Compile Include="MirAdmission.fs" />
+    <Compile Include="Pipeline.fs" />
+  </ItemGroup>
+</Project>

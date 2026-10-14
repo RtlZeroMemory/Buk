@@ -1,0 +1,11 @@
+{
+  "assemblySha256": "e222e0d9d73ca0041005dd51c403a6ed77fd6b7a721297b71467bcdaad9b0550",
+  "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+  "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+  "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+  "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+  "qualifyingSourcePin": true,
+  "sourceCommit": "09f727df62755db67308bcdec9c70d7324be0737",
+  "tree": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281",
+  "verificationPolicy": "Production"
+}

@@ -1,0 +1,28 @@
+{
+  "phase": "L10 format passed; source-only pin refresh",
+  "baseCommit": "b87a9d70590c57f3e24987467174daf3a3e49596",
+  "baseTree": "5e9f454f42cf0c592445bf75600e5421d14a855b",
+  "utc": "2026-10-13T22:29:58.0112306+00:00",
+  "sources": [
+    {
+      "path": "tests/Buk.Tests/DenseParityTests.fs",
+      "oldSha256": "75f35d0f7d6e5ff24fbb603c7d4a62cd3c547fa6d53d1035b10d424223271031",
+      "currentSha256": "2222bc35d039fc758a77567ccc0bc360b67826b9bc240abb66c0bc5c64d9dc30",
+      "snapshot": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/DenseParityTests.fs.after-format.snapshot"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
+      "currentSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
+      "snapshot": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/BorrowBaselineProductionTests.fs.after-format.snapshot"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
+      "oldSha256": "84c6514611a38a6cc81504f0802afe5069f36585ae925846b0193cf1ba1bdf2f",
+      "currentSha256": "3863fd4fed22f2289f5ca8d14e43e0cfc1e5db25df9183a127c6608df5ccf5cf",
+      "snapshot": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/BorrowBaselineLedgerTests.fs.after-format.snapshot"
+    }
+  ],
+  "formatExit": 0,
+  "newSelectionOrContract": false
+}

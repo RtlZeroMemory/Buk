@@ -1,0 +1,244 @@
+{
+  "phase": "provisional",
+  "commit": "c019911a14750484416b92df562d95cf7e0e9693",
+  "tree": "4af6fda2ba279050f2bd61710d1dd2b9e71a6562",
+  "sourceChanges": false,
+  "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+  "assemblySha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+  "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+  "verificationPolicy": "Production",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+  "assemblies": [
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+      "sha256": "3303e15824adf9649a274cb77df8ef140ebcab4faff4e28cc3aeee0329108326",
+      "bytes": 562176
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+      "sha256": "55ca6c6af301ec4641109aeb8d4ab6846eaac27050d12f5620c5d7bd136d48c5",
+      "bytes": 292864
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+      "sha256": "23b17255a123693306cf562622143296edc3c39ce2e480897cab4bdcb0a3ce0a",
+      "bytes": 764928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+      "sha256": "d9bbb3632bcdba3e935045b5598afeb9791bddd97e6f150150316fce7c9d8d61",
+      "bytes": 4619264
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+      "sha256": "cfe934cfd02f914b920e958c2ffcadfad451883e9ed00e331d934b5bac76c644",
+      "bytes": 178176
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+      "sha256": "354afc4551aa52e3edecbb9e93d666ec24d3b7c768151c07a3053f2ac3e94619",
+      "bytes": 8341504
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+      "sha256": "d84deea3745334df6ebd10245f49e11a27dd22e2426dd90d078d95c194f74e14",
+      "bytes": 494080
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+      "sha256": "9a4b8242e303a8fe7fe04a25c517b02eabae77c0f2397dbb153b3c3e5e21a1a8",
+      "bytes": 7782912
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+      "sha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+      "bytes": 1373696
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+      "sha256": "12424deeb6b32a9d3cefa0cc7a0310c25f68dce77574ea65d6a0054b1d265c37",
+      "bytes": 50176
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+      "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06",
+      "bytes": 2407760
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+      "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "bytes": 108977152
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+      "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3",
+      "bytes": 90840
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+      "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc",
+      "bytes": 282328
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+      "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6",
+      "bytes": 137776
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+      "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84",
+      "bytes": 98336
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+      "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab",
+      "bytes": 316960
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+      "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930",
+      "bytes": 51232
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+      "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444",
+      "bytes": 67104
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+      "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289",
+      "bytes": 17464
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+      "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a",
+      "bytes": 248352
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+      "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0",
+      "bytes": 334392
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+      "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07",
+      "bytes": 712464
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+      "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304",
+      "bytes": 49696
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+      "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c",
+      "bytes": 21928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+      "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d",
+      "bytes": 187088
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+      "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc",
+      "bytes": 70352
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+      "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b",
+      "bytes": 279760
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+      "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a",
+      "bytes": 1253376
+    }
+  ],
+  "inputs": [
+    {
+      "path": "development/test-affinity.json",
+      "sha256": "e7e15a0d90116d5ec0c7be533ccb085b28238e3ecb7d63ff3d5f1cfdf71c2242"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/README.md",
+      "sha256": "176a1c06ea8a56f4f6694e630d70fb167008f2751b1fed5f0623f0c98b04f5da"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/completion-matrix.md",
+      "sha256": "df0c90cf472923993bcd35e91329b86790e47431b403fc8478f66445a9d2da0e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/every-field-matrix.md",
+      "sha256": "e605da2fe06d048c20cc3f5a3b3a60033c5b09b1d27994be3b0a70388a1c59b2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/experiments.md",
+      "sha256": "06442da7f3c7acdb278a364d8f99e34de20022d8f457df8e4e7c7406dbec5e71"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/probe-contract.md",
+      "sha256": "84e4f1f568d9deba252eb9878ad9e5a07041da7ae2a538ecc49334cb39118ee5"
+    },
+    {
+      "path": "roadmap/slices/BORROW-BASELINE-SOLVER-EVIDENCE-001.md",
+      "sha256": "70b080c26f5f8bd5e1bfb2b7739a0c6804124dbb0e00e14b7015cc7c390676d0"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowSolve.fs",
+      "sha256": "7b522b00b29600b45137341701ddb13d77483e0f8a12958c1d37f477b9b54821"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sha256": "7641cc4f6775e1afd8300663b809e97965461d01126ad687f6cb048a7550a09a"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "sha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e"
+    },
+    {
+      "path": "tests/Buk.Tests/Buk.Tests.fsproj",
+      "sha256": "fe41842fd81f65304ef4c8f5a50492021779cd6abd90a556376a191f703a0c5f"
+    },
+    {
+      "path": "tests/Buk.Tests/DenseParityTests.fs",
+      "sha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c05-divergent-kill.buk",
+      "sha256": "92f8459df953d7005256480d32830ec7ce3a90f2746b57045887422715184786"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c05-kill-at-write.buk",
+      "sha256": "e8745a724b0b4466746c782321c4448ea32fe44695fcb6d72151a5107d792625"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c05-live-self.buk",
+      "sha256": "87661c83f50a7ded4d6b41864508084f22faef9c7d3a0e9a50572d3d6a47f47a"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c05-overlap-control.buk",
+      "sha256": "a3260d551fd9c42f5852960d9e837d1a9bd02f822c8733dfc93c808b7abda53e"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c20-deferred-thunk.buk",
+      "sha256": "762b869fbb446901a93388bbb5b905483b347bffdc0dc4e9eb1c036fe12f4c53"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c20-static-field.buk",
+      "sha256": "1a59105405a61c13f7c00ea8c77cb832a0b4981f4127488483672b98c9f224e7"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c20-take-callable-field.buk",
+      "sha256": "8bda709fd5a1383d5d23aa6c5c7128fa73dd342e62de642fdf1a51531751b41a"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c20-whole-local.buk",
+      "sha256": "88020ecc5b786f3f1790e2f5fe165ef06ab0417656f491902be77f9586b734cb"
+    },
+    {
+      "path": "tests/fixtures/perf-parity/borrow-baseline-live.json",
+      "sha256": "2cc6aa1e5e29e526e4e59c16cbca9591de6604c916410bc1acb9c2da661f5fd3"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "phase": "compiler-build",
+  "command": "pwsh ./tools/buk.ps1 build",
+  "sourceCommit": "d080fc7deddb6838334b76ab566e393e9db88eb2",
+  "tree": "10da8d7cb65c67b8cc88b6104c8b59ad66944761",
+  "exitCode": 1,
+  "warnings": 0,
+  "errors": 1,
+  "diagnostic": "FS0041",
+  "file": "src/Buk.Compiler/NativeBuild.fs",
+  "line": 186,
+  "testAttempted": false,
+  "nativeProgramAttempted": false,
+  "sourceSha256": "ac4a881dff4fcb14686af0ad076e59cdefe3642688209faf2b31a0810dffd575",
+  "log": "build.log",
+  "logSha256": "866332fd30f2da5890ce110cbe5285439e1b17cb112afad039e36c6c6708af9a"
+}

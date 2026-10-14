@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 8:62
+// A view of a local passed through a Take identity still depends on the local:
+// returning it escapes (BA1: transfer needs backing that survives the call).
+module Main;
+func Pass(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func Make(): MutableSpan[u8] { var local: [u8; 4] = [42; 4]; return Pass(take local.AsMutableSpan()); }
+export func Main(): i32 { let v = Make(); return i32.Truncate(v.Count()) + 38; }

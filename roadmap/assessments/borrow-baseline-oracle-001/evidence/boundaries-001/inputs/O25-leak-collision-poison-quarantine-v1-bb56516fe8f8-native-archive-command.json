@@ -1,0 +1,12 @@
+{
+  "archiveSha256": "199a7fbe685f61edffaa8c49c04496ffc65421a797802451ef1baf72d5ddd1b3",
+  "arguments": [
+    "/out:C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-5107845190f34a85a8f56514cbae8a8d\\App\\probe.lib",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-5107845190f34a85a8f56514cbae8a8d\\App\\probe.obj"
+  ],
+  "exitCode": 0,
+  "stderr": "",
+  "tool": "C:\\\\Program Files\\\\LLVM\\\\bin\\llvm-lib.exe",
+  "toolSha256After": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174",
+  "toolSha256Before": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+}

@@ -47,7 +47,9 @@ param(
     [switch] $ViaHost,          # scale: measure the client against a warmed compile host (plan §6 M3)
     [switch] $Trace,            # measure/scale: diagnostic profiles only, never speed ratios
     [string] $BaselineCompiler, # scale: historical compiler, interleaved with the verified candidate
-    [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology', 'borrow')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateRange(0, 1024)] [int[]] $LoanCounts,     # scale borrow: requested view results (default 8,32,64)
+    [ValidateRange(1, 128)] [int[]] $SummaryMembers, # scale borrow: ring/chain declarations (default 2,8,32)
     [ValidateRange(1, 1000000)] [int[]] $PathologyStatements,   # scale pathology: let statements per function and shape (default 8000)
     [switch] $PathologyGrowth,  # scale pathology: counts 1000/2000/4000/8000 and growth exponents
     [string] $Trx,              # trx-summary: the xUnit TRX to summarize
@@ -108,7 +110,7 @@ $script:CommandHelp = @(
     @{ group = 'maintenance'; command = 'restore'; text = 'Restore tools and packages; without -Locked lock files may change.'; example = 'restore [-Locked]' }
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Harness self-tests (-WithCompiler adds real-compiler fixtures).'; example = 'harness-test [-WithCompiler]' }
     @{ group = 'tools'; command = 'measure'; text = 'Time one compiler invocation; -Mode session -Requests also records fresh-request operation latency in a retained session.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>] | measure -Mode session -Requests -Manifest <buk.toml> -Output <sample.json>' }
-    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; a private Std.Kernel edit under bsum and its first build with prepared Std (std); pathology fixtures: repeat-4096 plus chained and independent let-statement functions, with growth exponents (pathology); supplementary generated Buk/Rust scaling and edited retained sessions. Rows run the image client `bukc` one-shot (BUK_HOST=0; bsum also direct bukc-host, informative) or, with -ViaHost, against a warmed compile host. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology] [-ViaHost] [-Sizes 1000,5000] [-PathologyStatements 1000,8000 | -PathologyGrowth] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
+    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; private Std.Kernel edit and prepared Std (std); chained/independent/generic statement growth (pathology); shared-view loan widths and genuine summary rings with controls (borrow). Borrow/pathology are cold one-shot only; measure -Trace supplies separate diagnostic traces. Supplementary generated Buk/Rust scaling and retained sessions; private caches and optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology,borrow] [-ViaHost] [-Sizes 1000,5000] [-PathologyStatements 1000,8000 | -PathologyGrowth] [-LoanCounts 8,32,64] [-SummaryMembers 2,8,32] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
     @{ group = 'tools'; command = 'trx-summary'; text = 'Summarize an xUnit TRX: wall, test-seconds, concurrency per minute, classes, corpus by mode (plan §6 M4).'; example = 'trx-summary -Trx <run.trx> -Output <summary.json>' }
     @{ group = 'tools'; command = 'numeric-policy'; text = 'Numeric-policy report for lib (-Strict), or -Check an existing report.'; example = 'numeric-policy [-Strict] [-Output <report.json>] | numeric-policy -Check -Output <report.json>' }
     @{ group = 'tools'; command = 'linux-test'; text = 'Build and test a committed copy of the candidate in the pinned Linux container.'; example = 'linux-test -Slice native' }
@@ -1443,7 +1445,7 @@ function Invoke-Measure {
             Add-HarnessCommand $measurementCommand.executable $measurementCommand.arguments
             & $measurementCommand.executable @($measurementCommand.arguments) | Out-Host
             $exitCode = $LASTEXITCODE
-            if ($exitCode -eq 0) { Assert-BukMeasurementTrace $measurementCommand }
+            Assert-BukMeasurementTrace $measurementCommand
         }
         else { $exitCode = Invoke-BukCompiler $arguments -RequireCurrentBuild -AllowFailure }
     }
@@ -1462,7 +1464,7 @@ function Invoke-Measure {
 
 # Runs the compile-time scaling measurement (tools/compile-scale.ps1) on the
 # verified build. Results go to -Output (default .buk/scale/<timestamp>).
-function Invoke-Scale {
+function Invoke-Scale([Collections.Generic.IDictionary[string,object]] $CommandParameters) {
     Ensure-ReleaseBuild
     $identity = Get-CandidateIdentity
     $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
@@ -1471,6 +1473,8 @@ function Invoke-Scale {
     $parameters = @{ Bukc = (Get-BukClientPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits; OrdinaryBuilds = $OrdinaryBuilds; ViaHost = $ViaHost }
     if ($PathologyStatements) { $parameters.PathologyStatements = $PathologyStatements }
     if ($PathologyGrowth) { $parameters.PathologyGrowth = $true }
+    if ($CommandParameters.ContainsKey('LoanCounts')) { $parameters.LoanCounts = $LoanCounts }
+    if ($CommandParameters.ContainsKey('SummaryMembers')) { $parameters.SummaryMembers = $SummaryMembers }
     if ($BaselineCompiler) { $parameters.BaselineCompiler = [IO.Path]::GetFullPath($BaselineCompiler, $script:RepositoryRoot) }
     if ($Optimization) { $parameters.Optimization = $Optimization }
     $parameters.BaselineOptimization = $BaselineOptimization
@@ -2547,9 +2551,93 @@ function Test-ScalarsCheck {
 # building and running them: `scale` does that for every program it measures
 # (NIGHTLY-001 runs it). compile-scale.ps1 -SelfTest checks its grant admission
 # rule and its median.
+# Execute the real script binder, scale dispatch and wrapper with only compiler
+# operations replaced. The child keeps the scale binder and generation owners.
+function Test-ScaleParameterForwarding([string] $Directory) {
+    $harness = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'buk.ps1'), [ref] $null, [ref] $null)
+    $scale = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'compile-scale.ps1'), [ref] $null, [ref] $null)
+    $wrapper = $harness.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Invoke-Scale' }, $false)
+    $dispatch = $harness.Find({ param($node) $node -is [Management.Automation.Language.SwitchStatementAst] -and $node.Condition.Extent.Text -ceq '$Command' }, $true)
+    if (-not $wrapper -or -not $dispatch) { throw 'scale wrapper/dispatch owner missing' }
+    $definitions = foreach ($name in @('Get-BorrowWorkloadSource', 'New-BorrowPrograms')) {
+        $definition = $scale.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $false)
+        if (-not $definition) { throw "scale generation owner missing: $name" }
+        $definition.Extent.Text
+    }
+    $fixture = Join-Path $Directory 'wrapper'
+    $null = New-Item -ItemType Directory -Force $fixture
+    $mocks = @'
+$script:RepositoryRoot = $PSScriptRoot
+function Ensure-ReleaseBuild {}
+function Get-CandidateIdentity { @{ baseIdentity = 'fixture'; treeIdentity = 'fixture' } }
+function Get-PatchIdentity { 'fixture' }
+function Get-BukClientPath { 'unused compiler fixture' }
+function Assert-SameIdentity {}
+function Assert-ReleaseBuild {}
+'@
+    [IO.File]::WriteAllText((Join-Path $fixture 'buk.ps1'), ("[CmdletBinding()]`n" + $harness.ParamBlock.Extent.Text + "`n" + $mocks + "`n" + $wrapper.Extent.Text + "`n" + $dispatch.Extent.Text), [Text.UTF8Encoding]::new($false))
+    $generation = @'
+$utf8 = [Text.UTF8Encoding]::new($false)
+$runDirectory = $OutputDirectory
+$programs = @(New-BorrowPrograms)
+$captured = [ordered]@{ loanBound = $PSBoundParameters.ContainsKey('LoanCounts'); summaryBound = $PSBoundParameters.ContainsKey('SummaryMembers'); loans = $LoanCounts; summaries = $SummaryMembers; programs = $programs }
+[IO.File]::WriteAllText((Join-Path $OutputDirectory 'forwarded.json'), ($captured | ConvertTo-Json -Depth 20), $utf8)
+'@
+    [IO.File]::WriteAllText((Join-Path $fixture 'compile-scale.ps1'), ("[CmdletBinding()]`n" + $scale.ParamBlock.Extent.Text + "`n" + ($definitions -join "`n") + "`n" + $generation), [Text.UTF8Encoding]::new($false))
+    $cases = @(
+        @{ name = 'custom'; arguments = @{ LoanCounts = @(0, 1); SummaryMembers = @(3, 5) }; loans = @(0, 1); summaries = @(3, 5) },
+        @{ name = 'zero'; arguments = @{ LoanCounts = @(0); SummaryMembers = @(1) }; loans = @(0); summaries = @(1) },
+        @{ name = 'omitted'; arguments = @{}; loans = @(8, 32, 64); summaries = @(2, 8, 32) },
+        @{ name = 'empty'; arguments = @{ LoanCounts = @(); SummaryMembers = @() }; loans = @(); summaries = @() },
+        @{ name = 'null'; arguments = @{ LoanCounts = $null; SummaryMembers = $null }; loans = $null; summaries = $null }
+    )
+    foreach ($case in $cases) {
+        $output = Join-Path $fixture $case.name
+        $null = New-Item -ItemType Directory -Force $output
+        $arguments = @{ Command = 'scale'; Workloads = @('borrow'); Output = $output; SkipRust = $true; Repeat = 1 }
+        foreach ($key in $case.arguments.Keys) { $arguments[$key] = $case.arguments[$key] }
+        $referenceOutput = Join-Path $fixture ($case.name + '-reference')
+        $null = New-Item -ItemType Directory -Force $referenceOutput
+        $referenceArguments = @{ OutputDirectory = $referenceOutput; Workloads = @('borrow') }
+        foreach ($key in $case.arguments.Keys) { $referenceArguments[$key] = $case.arguments[$key] }
+        $referenceFailure = $null; $wrapperFailure = $null
+        try { & (Join-Path $fixture 'compile-scale.ps1') @referenceArguments } catch {
+            if ($_.Exception -isnot [Management.Automation.ParameterBindingException]) { throw }
+            $referenceFailure = $_.FullyQualifiedErrorId.Split(',')[0] + ':' + $_.Exception.ParameterName
+        }
+        try { & (Join-Path $fixture 'buk.ps1') @arguments } catch {
+            if ($_.Exception -isnot [Management.Automation.ParameterBindingException]) { throw }
+            $wrapperFailure = $_.FullyQualifiedErrorId.Split(',')[0] + ':' + $_.Exception.ParameterName
+        }
+        if ($referenceFailure -or $wrapperFailure) {
+            if ($case.name -cin @('custom', 'zero', 'omitted') -or $referenceFailure -cne $wrapperFailure) { throw "scale wrapper changed binder admission: $($case.name)" }
+            continue
+        }
+        $captured = Get-Content -LiteralPath (Join-Path $output 'forwarded.json') -Raw | ConvertFrom-Json
+        $reference = Get-Content -LiteralPath (Join-Path $referenceOutput 'forwarded.json') -Raw | ConvertFrom-Json
+        foreach ($pair in @(@('loans', 'LoanCounts'), @('summaries', 'SummaryMembers'))) {
+            if (($captured.($pair[0]) | ConvertTo-Json -Compress) -cne ($case.($pair[0]) | ConvertTo-Json -Compress)) { throw "scale wrapper changed $($pair[1]): $($case.name)" }
+            if (($captured.($pair[0]) | ConvertTo-Json -Compress) -cne ($reference.($pair[0]) | ConvertTo-Json -Compress)) { throw "scale wrapper changed existing empty/null values: $($case.name)" }
+            $bound = if ($pair[0] -ceq 'loans') { $captured.loanBound } else { $captured.summaryBound }
+            if ($bound -ne $case.arguments.ContainsKey($pair[1])) { throw "scale wrapper changed omission: $($case.name) $($pair[1])" }
+        }
+        $expected = @(foreach ($shape in @('loans-live', 'loans-sequential', 'loans-disjoint', 'summary-ring', 'summary-chain')) {
+            $counts = if ($shape.StartsWith('loans-', [StringComparison]::Ordinal)) { $case.loans } else { $case.summaries }
+            foreach ($count in $counts | Sort-Object -Unique) { "$shape-$count" }
+        })
+        if ((@($captured.programs | ForEach-Object name) -join '|') -cne ($expected -join '|')) { throw "scale wrapper generated different identities: $($case.name)" }
+        foreach ($program in $captured.programs) {
+            if ($program.name -cne "$($program.dimensions.shape)-$($program.dimensions.requestedCount)") { throw 'scale fixture dimensions differ from identity' }
+            if ((Get-FileSha256 (Join-Path $program.directory 'src/main.buk')) -cne $program.sourceSha256) { throw 'scale fixture bytes differ from recorded identity' }
+        }
+    }
+    Write-Host "PASS scale wrapper: $($cases.Count) bound/omitted/empty/null selections with actual generated identities"
+}
+
 function Test-ScaleGenerator {
     $root = New-GeneratedDirectory 'buk-harness-scale-'
     try {
+        Test-ScaleParameterForwarding $root
         $generate = {
             param([string] $Name, [string] $Language, [int] $Seed, [int] $Lines = 600)
             $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'generate-scale.ps1'), '-Lines', $Lines, '-Language', $Language, '-Seed', $Seed, '-Edits', 3, '-OutputDirectory', (Join-Path $root $Name))
@@ -3713,7 +3801,7 @@ try {
             Test-Harness -WithCompiler:$WithCompiler
         }
         'measure' { Invoke-Measure }
-        'scale' { Invoke-Scale }
+        'scale' { Invoke-Scale $PSBoundParameters }
         'trx-summary' {
             if (-not $Trx -or -not $Output) { throw 'trx-summary requires -Trx <run.trx> -Output <summary.json>' }
             & (Join-Path $PSScriptRoot 'perf/trx-summary.ps1') -Trx ([IO.Path]::GetFullPath($Trx, $script:RepositoryRoot)) -Output ([IO.Path]::GetFullPath($Output, $script:RepositoryRoot))

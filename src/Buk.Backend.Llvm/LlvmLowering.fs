@@ -38,6 +38,7 @@ module internal LlvmLowering =
                 context
                 llvmModule
                 unit
+                emitStartup
                 (EmissionPlan.providedAnchor plan)
                 (EmissionPlan.requiredAnchors plan)
 
@@ -259,6 +260,7 @@ module internal LlvmLowering =
                 scratchAllocate
                 scratchResize
                 scratchReclaim
+                (LlvmStorage.oracleEnabled unit)
 
         let sizeOf = LlvmTypes.sizeOf moduleState typeState
 

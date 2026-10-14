@@ -1,0 +1,19 @@
+BUILD incremental
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Compiler\bin\Release\net10.0\win-x64\bukc-host.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:08.23
+TIMING dotnet build (project src/Buk.Compiler/Buk.Compiler.fsproj): 8.7s, exit 0
+BUILD project src/Buk.Compiler/Buk.Compiler.fsproj; reference changed: True
+  Buk.Tests -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:34.60
+TIMING dotnet build (project tests/Buk.Tests/Buk.Tests.fsproj): 35s, exit 0
+BUILD project tests/Buk.Tests/Buk.Tests.fsproj; reference changed: True

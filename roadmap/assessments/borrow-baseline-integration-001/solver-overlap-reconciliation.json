@@ -1,0 +1,45 @@
+{
+  "phase": "compiler-free historical interpretation repair; no new execution",
+  "caseId": "solver-evidence/production/c05-overlap-control",
+  "resultPacket": {
+    "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
+    "sha256": "0c7a8aa28d46c34141b16bcfe054e93d6149abe55a6d9b5297b672e942f1b1b3"
+  },
+  "phaseEvidence": {
+    "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/phases/c05-overlap-control.txt",
+    "sha256": "27ef55d35403eb376237daae7d21f04a92bf72d4168ce04967d6a8b1fe150e40"
+  },
+  "execution": {
+    "sourceCommit": "4432c81ef5384dcbf377bd33061b83c3a4ee4aff",
+    "tree": "16b2fc66bd2ba308d4608427e13ba4513494f657",
+    "compilerSha256": "969ac64e2581a7804f9c3c0a852928e2ebce60247907c72825d9a705b597e388",
+    "assemblySha256": "d9422efc8dfd486762833d375563f9482d46f0c48dff21a4b18d41289b2dd66f",
+    "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+  },
+  "phaseFacts": {
+    "independentAdmission": {
+      "stage": "SemanticGeneric",
+      "verificationPolicy": "Paranoid",
+      "outcome": "rejected",
+      "problem": "MIR061 conflicting imported boundary relation"
+    },
+    "session": {
+      "stage": "CodegenReady",
+      "resultKind": "UserDiagnostics",
+      "diagnosticIds": [ "SEM202" ],
+      "diagnosticCategory": "Semantic",
+      "diagnosticStage": "borrow",
+      "diagnosticCount": 8
+    }
+  },
+  "classificationArgument": "Actual CodegenReady session rejected eight Semantic/borrow SEM202 diagnostics; independent Paranoid SemanticGeneric admission rejected MIR061 conflicting imported boundary relation. Raw Run278 input has 16 conflicts including live-target WriteThrough p36. Rejection does not prove C05 globally unproducible.",
+  "originalConsumer": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/solver-consumer-original-234ebd34.json",
+    "sha256": "d4558f0c381b484af955a786e40569646f650922e5dad756219be119201110d8"
+  },
+  "originalCensus": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/census-original-234ebd34.json",
+    "sha256": "abf107db2e46bfe1b441da949914f0d0e84abd75f243c2d26a8f0b130cb23171"
+  },
+  "meaning": "Only the two flat member observations and two C05 historical census projections are corrected. Their original identities, inputs, outcomes, commands and anchors are unchanged. Original projections, embedded source records and result packets remain retained. Required phaseFacts are checked by case identity even when optional tags are absent. This is a dated interpretation of the authentic old phase bytes, not admission under a new compiler."
+}

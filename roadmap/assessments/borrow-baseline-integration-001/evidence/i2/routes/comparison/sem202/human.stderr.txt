@@ -1,0 +1,7 @@
+src\main.buk:15:69: SEM202 [borrow] 'h' is changed here while 's', which borrows from it, is still live
+ 15 | export func Main(): i32 { var h = H { A: [42] }; let s = h.Again(); Bump(change h); return Read(s); }
+    |                                                                     ^^^^^^^^^^^^^^^
+  note: src\main.buk:15:50: 'h' is borrowed here
+  note: src\main.buk:15:85: 's' is used later here
+  note: src\main.buk:15:27: 'h' is declared here
+  note: 's' holds a shared borrow of 'h'; end that use of 's' before 'h' is changed

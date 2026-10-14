@@ -15,6 +15,7 @@
   "lib/Std.Sys.Threading": "2d88597ac26e59cc1ad3955f79c56958b6e9bc7cf2e9552623ff141bf9aea8eb",
   "lib/Std.Sys.Time": "898b4bbde1f49e8a23cface9ebfa4cd12022b80c4997576a22dc8e764574c5de",
   "tests/corpus/check/modules-alias-beside-conformed-type": "8914f145db07420cc66c9836ad14526d880a44bd29645b8acb292648f95547d4",
+  "tests/corpus/fail/borrow-baseline/multi-member-witness": "3d763751de79e6cbfe2c6b16345a12a417195b8e1595a3e69b8c6bf21c2f50fc",
   "tests/corpus/fail/borrow-typed-edges/published-missing-bound": "5ff64b8aae772425a00310fa020c61d657aba5d62d7a67859aabdf9e20267b73",
   "tests/corpus/fail/members-qualified-unimported-interface": "fa7026872df508103164d48a3830c9a3965ea0b90fda4b06c417fd6cb3ace4f6",
   "tests/corpus/fail/members-specialized-parent-generic-body": "dc6f0407b29bd359f4613c91dcc411d6f258e1bad153b2f5790130032420b824",

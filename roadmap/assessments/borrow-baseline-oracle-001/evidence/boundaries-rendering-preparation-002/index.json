@@ -1,0 +1,19 @@
+{
+  "phase": "compiler-free-preparation",
+  "status": "continue-only-source-lifetime-repair-unexecuted",
+  "noProgramExecuted": true,
+  "oldExecutedSource": "dc67a3374d429ed02a71482d58489ebe4f4d8be8",
+  "oldExecutedTree": "980e19b1402502e8545722a082c471504d0e1b15",
+  "oldDriverSha256": "0d85fac86053bddf016c8b05a27f18fe847083c723bd3571d7e6aec02073894a",
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-rendering-preparation-002/rendering-proof.json",
+      "sha256": "562635e7720e9b069071f13ea87e99b8937d6813cc30f71859929f8c47a77b55"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-rendering-preparation-002/RuntimeOracleTests.prepared.fs",
+      "sha256": "843def6350cabd2603797ff3b41fe571cf043ddc5a308bd48b006be98cdae47d"
+    }
+  ],
+  "qualification": "Unformatted prepared source only. Ordinary nested capture block ends the named Get view before continue. Source prefix/shared inner/fallthrough-break arms and entire source-native-assertion suffix/all logical controls are byte-identical to old executed driver outside the continue match arm. Admission42/221/marker expectations and production owners unchanged. Exact1 replay/two native observations are pending; no mutant execution or synthetic6/6 current tuple."
+}

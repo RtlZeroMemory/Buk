@@ -1,0 +1,8 @@
+{
+  "utc": "2026-10-13T23:11:07.1171840+00:00",
+  "scope": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001",
+  "excludeMetadataProcess": 34980,
+  "count": 0,
+  "processes": [],
+  "initialSampleMeaning": "Initial broad scoped sample included separate readonly Git/hash Python inspection pid38676, not an owned compiler/test/harness process. Its authentic sample is retained. No unrelated reader was stopped."
+}

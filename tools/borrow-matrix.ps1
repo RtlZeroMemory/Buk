@@ -33,6 +33,8 @@
 #             outcomes (classify -Shard included), the case limit with a fake
 #             compiler that never exits and the judgement of failed builds with
 #             fake compilers, without a real compiler.
+#   census    projects discovered inputs and headers without compiling. The
+#             baseline ledger uses this owner instead of parsing matrix headers.
 # Why and how: tests/borrow-matrix/README.md is the format reference. A case is
 # one .buk file (package `probe`, entry src/main.buk), a directory holding
 # main.buk and lib.buk (lib.buk is module Lib of a separate
@@ -48,7 +50,7 @@
 # Invariant, or a failed build without a diagnostic) is its own class whatever the expectation,
 # and `run` exits 1 when any case has one (oracle 5 of the audit's section 6.3).
 # A compile over the case limit ($CaseSeconds) is one: bukc's process tree is
-# killed by PID. A known-failure mark keeps a case with a known outside failure
+# killed by PID. A known-failure mark keeps a case with a known false rejection or wrong diagnostic
 # from failing a run while it still fails that way, and fails the run once it
 # does not.
 # `run`, `snapshot` and a plan's cases are built by the in-process engine of the
@@ -70,7 +72,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('run', 'snapshot', 'compare', 'plan', 'classify', 'selftest', 'worker')]
+    [ValidateSet('run', 'snapshot', 'compare', 'plan', 'classify', 'selftest', 'worker', 'census')]
     [string] $Action = 'run',
     # plan: the base commit whose seed rotates the sample (default $env:BUK_BORROW_MATRIX_BASE, else the
     # merge base of HEAD and origin/main, else HEAD).
@@ -97,6 +99,10 @@ param(
     [ValidateSet('source-path', 'published-artifact')] [string] $LibraryMode = 'source-path',
     [switch] $Qualification,
     [string] $ScopeManifest,
+    # census: a JSON array of additional repository case paths (beside -Path).
+    [string] $CensusPaths,
+    # census: also capture the selected existing compiler/engine bytes, without starting them.
+    [switch] $CaptureExecutionIdentity,
     [string] $Dispositions,
     [switch] $WriteSnapshot,
     [string] $Bukc,
@@ -145,9 +151,8 @@ if ($null -ne $ShardIndex -and $Action -cne 'classify') { throw "-Shard selects 
 $MatrixKeys = @('expect-stage', 'deps', 'expect-verdict', 'hole', 'known-failure', 'matrix', 'twin')
 $CorpusKeys = @('corpus', 'expect-exit', 'expect-stdout', 'expect-error')
 $ClassNames = @('ok', 'wrong-code', 'false-rejection', 'wrong-diagnostic', 'internal-error', 'twin-mismatch', 'unsupported', 'no-verdict', 'tool-error', 'known-failure', 'stale-known-failure')
-# The classes a known-failure mark may name: each one's outcome carries a diagnostic ID, except
-# wrong-code (an accepted program), whose mark writes the ID field as `<none>`.
-$MarkableClasses = @('internal-error', 'false-rejection', 'wrong-diagnostic', 'wrong-code')
+# A mark may tolerate precision/diagnostic debt, never a soundness or compiler-invariant fault.
+$MarkableClasses = @('false-rejection', 'wrong-diagnostic')
 
 # Parses one expected verdict: `reject ID|ID`, `accept N`, both joined by ` or `
 # (precision cells that are safe either way), or `unsupported <reason>`.
@@ -194,7 +199,7 @@ function Read-CaseHeader([string] $Text) {
             'hole' { $header.holes += @($value -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
             'known-failure' {
                 if ($null -ne $header.knownFailure) { $problems.Add('duplicate known-failure'); continue }
-                if ($value -cnotmatch '\A(?<class>[a-z-]+)\s+(?<id>[A-Z]+[0-9]{3}|<none>)\s+(?<reason>\S.*)\z' -or $MarkableClasses -cnotcontains $Matches.class -or (($Matches.class -ceq 'wrong-code') -ne ($Matches.id -ceq '<none>'))) { $problems.Add("invalid known-failure '$value'; write 'known-failure: <$($MarkableClasses -join '|')> <diagnostic ID, or <none> for wrong-code> <reason>'"); continue }
+                if ($value -cnotmatch '\A(?<class>[a-z-]+)\s+(?<id>[A-Z]+[0-9]{3})\s+(?<reason>\S.*)\z' -or $MarkableClasses -cnotcontains $Matches.class) { $problems.Add("invalid known-failure '$value'; write 'known-failure: <$($MarkableClasses -join '|')> <diagnostic ID> <reason>'"); continue }
                 $header.knownFailure = [pscustomobject]@{ class = $Matches.class; id = $Matches.id; reason = $Matches.reason }
             }
             'matrix' { $header.matrix = $value }
@@ -275,7 +280,60 @@ function New-MatrixCase([string] $Kind, [string] $Full) {
     $files = if ($Kind -ceq 'file') { @(Get-Item -LiteralPath $Full) } else { @(Get-ChildItem -LiteralPath $Full -File -Recurse | Where-Object { [IO.Path]::GetRelativePath($Full, $_.FullName) -notmatch '(^|[\\/])\.buk([\\/]|$)' }) }
     $images = @($files | ForEach-Object { $name = if ($Kind -ceq 'file') { 'source.buk' } else { [IO.Path]::GetRelativePath($Full, $_.FullName).Replace('\', '/') }; "$name $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" } | Sort-Object -CaseSensitive)
     $inputHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($images -join "`n") + "`nlib $(Get-LibraryInputHash)`n"))).ToLowerInvariant()
-    return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header; inputSha256 = $inputHash }
+    return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header; inputSha256 = $inputHash; sourceSha256 = (Get-FileHash -LiteralPath $headerFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+}
+
+# The index's tree without touching the shared index: parallel identity captures (and any other
+# git user of the worktree) never contend for its lock. write-tree runs on a private copy of the
+# index (the index is replaced by rename, so a copy is one consistent snapshot) that is removed.
+function Get-SourceTree {
+    $index = "$(& git -C $RepositoryRoot rev-parse --path-format=absolute --git-path index)".Trim()
+    $private = Join-Path ([IO.Path]::GetTempPath()) ('buk-index-' + [guid]::NewGuid().ToString('N'))
+    try {
+        Copy-Item -LiteralPath $index -Destination $private
+        # The private index reaches only this child; the process environment is never changed.
+        $start = [Diagnostics.ProcessStartInfo]::new('git')
+        foreach ($argument in @('-C', $RepositoryRoot, 'write-tree')) { $start.ArgumentList.Add($argument) }
+        $start.Environment['GIT_INDEX_FILE'] = $private
+        $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true; $start.UseShellExecute = $false
+        $child = [Diagnostics.Process]::Start($start)
+        $errors = $child.StandardError.ReadToEndAsync()
+        $tree = $child.StandardOutput.ReadToEnd().Trim()
+        $child.WaitForExit()
+        if ($child.ExitCode -ne 0 -or $tree -notmatch '^[0-9a-f]{40}$') { throw "git write-tree on a private index copy failed ($($child.ExitCode)): $($errors.Result.Trim())" }
+        return $tree
+    }
+    finally {
+        if (Test-Path -LiteralPath $private) { Remove-Item -LiteralPath $private -Force }
+    }
+}
+
+# Compiler-free projection for the checked baseline. Discovery, header grammar,
+# package input and library identity stay with the runner's existing owners.
+function Invoke-CensusAction {
+    [string[]] $censusSources = if ($script:Path) { @($script:Path) } else { @('tests/borrow-matrix') }
+    if ($CensusPaths) {
+        $additional = Get-Content -LiteralPath $CensusPaths -Raw | ConvertFrom-Json -NoEnumerate
+        if ($additional -isnot [array] -or @($additional | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw 'census paths must be a JSON array of nonempty strings' }
+        $censusSources += @($additional)
+    }
+    $cases = @(Get-MatrixCases $censusSources | ForEach-Object {
+            [ordered]@{ id = $_.id; kind = $_.kind; inputSha256 = $_.inputSha256; sourceSha256 = $_.sourceSha256; header = $_.header }
+        })
+    $projection = [ordered]@{ schemaVersion = 'buk.borrow-matrix-census.v1'; libraryInputSha256 = Get-LibraryInputHash; cases = $cases }
+    if ($CaptureExecutionIdentity) {
+        $projection.executionIdentity = Get-ExecutionIdentity (Resolve-Engine)
+        $projection.sourceCommit = "$(& git -C $RepositoryRoot rev-parse HEAD)".Trim()
+        $projection.sourceTree = Get-SourceTree
+        $projection.verificationSetting = $env:BUK_VERIFY
+    }
+    $json = $projection | ConvertTo-Json -Depth 12
+    if ($Output) {
+        $full = [IO.Path]::GetFullPath($Output, $RepositoryRoot)
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($full)) | Out-Null
+        [IO.File]::WriteAllText($full, $json + "`n", $utf8)
+    }
+    else { Write-Output $json }
 }
 
 # The story slice of each hole (tests/borrow-matrix/holes.json).
@@ -476,7 +534,72 @@ function Invoke-ArtifactCompiler([string] $Directory, [string] $Manifest, [strin
     return Invoke-Child 'dotnet' @('fsi', '--quiet', '--exec', $script) $Directory $Environment ([Math]::Max(1, $CaseSeconds - [int][Math]::Floor($Compile.Elapsed.TotalSeconds)))
 }
 
+# Native evidence is produced by NativeBuild; this boundary verifies current physical bytes.
+function Get-NativeRunWitness([string] $File, [string] $Executable) {
+    $rows = @(Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -Depth 32)
+    $row = @($rows | Where-Object { $_.State -cin @('completed', 'receipt-reused') })[-1]
+    if (-not $row -or -not $row.CodegenIdentity.Contains('|poison-quarantine-v1|') -or -not @($row.Objects).Count) { throw 'native evidence has no captured oracle completion' }
+    $paths = [Collections.Generic.List[string]]::new()
+    # A Buk package links as one native partition set (stem.<partition>.ext); only its support
+    # partition declares the oracle anchor, so the anchor is required once per set with code.
+    $sets = [ordered]@{}
+    foreach ($object in @($row.Objects)) {
+        $actual = (Get-FileHash -LiteralPath $object.PublishedPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -cne $object.PublishedSha256 -or $actual -cne $object.LinkedSha256) { throw 'native object differs from the actual link witness' }
+        $ffi = @($row.NativeInputs | Where-Object { $_.Kind -ceq 'object' -and $_.Path -ceq $object.PublishedPath }).Count
+        if (-not $ffi) {
+            $stem = [IO.Path]::GetFileNameWithoutExtension($object.PublishedPath)
+            $set = $object.PublishedPath; $partition = 'support'
+            if ($stem -match '^(?<set>.+)\.(?<partition>support|bucket-[0-9]{3})$') { $set = Join-Path ([IO.Path]::GetDirectoryName($object.PublishedPath)) $Matches.set; $partition = $Matches.partition }
+            if (-not $sets.Contains($set)) { $sets[$set] = [pscustomobject]@{ code = $false; anchored = $false } }
+            $bytes = [IO.File]::ReadAllBytes($object.PublishedPath)
+            if ($bytes.Length) { $sets[$set].code = $true }
+            if ($partition -ceq 'support' -and [Text.Encoding]::ASCII.GetString($bytes).Contains('__buk_runtime_instrumentation_poison_quarantine_v1')) { $sets[$set].anchored = $true }
+        }
+        $paths.Add($object.PublishedPath)
+    }
+    foreach ($set in $sets.Values) { if ($set.code -and -not $set.anchored) { throw 'Buk object lacks captured oracle anchor' } }
+    foreach ($input in @($row.NativeInputs)) {
+        if ($input.Path) {
+            $actual = (Get-FileHash -LiteralPath $input.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -cne $input.CurrentSha256) { throw 'native input differs from link witness' }
+            $paths.Add($input.Path)
+        }
+    }
+    foreach ($library in @($row.SystemLibraries)) {
+        $actual = (Get-FileHash -LiteralPath $library.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -cne $library.RecordedSha256 -or $actual -cne $library.CurrentSha256) { throw 'system library differs from canonical link witness' }
+        $paths.Add($library.Path)
+    }
+    $occurrence = 0
+    foreach ($library in @($row.SdkLibraries)) {
+        if ($library.Occurrence -ne $occurrence) { throw 'SDK occurrence order differs from canonical link witness' }
+        $occurrence++
+        if ($library.Path) {
+            $actual = (Get-FileHash -LiteralPath $library.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -cne $library.RecordedSha256 -or $actual -cne $library.CurrentSha256) { throw 'SDK library differs from canonical link witness' }
+            $paths.Add($library.Path)
+        }
+    }
+    foreach ($payload in @($row.RuntimePayloads)) {
+        $source = (Get-FileHash -LiteralPath $payload.SourcePath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $deployed = (Get-FileHash -LiteralPath $payload.DeployedPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($source -cne $payload.RecordedSha256 -or $source -cne $payload.SourceSha256 -or $deployed -cne $source) { throw 'runtime deployment differs from authenticated payload source' }
+        if ($row.State -ceq 'receipt-reused' -and $payload.DeployedSha256 -cne $deployed) { throw 'reused runtime deployment differs from receipt witness' }
+        $paths.Add($payload.SourcePath); $paths.Add($payload.DeployedPath)
+    }
+    $paths.Add($row.LinkerPath); $paths.Add($Executable); $paths.Add($File)
+    $files = @($paths | ForEach-Object { [ordered]@{ path = $_; sha256 = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant() } })
+    if ($files[-2].sha256 -cne $row.ExecutableSha256) { throw 'executable differs from link witness' }
+    return [ordered]@{ runtimeInstrumentation = 'poison-quarantine-v1'; nativeLink = $row; files = $files; physical = (Get-ExecutionIdentity (Resolve-Engine)) }
+}
+
 function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environment, [Diagnostics.Stopwatch] $Compile, [switch] $Explain) {
+    # A case overlays the oracle on its own copy; a caller without an overlay passes none.
+    $Environment = if ($Environment) { $Environment.Clone() } else { @{} }
+    $Environment['BUK_RUNTIME_ORACLE'] = 'poison-quarantine-v1'
+    $linkEvidence = Join-Path $Directory 'native-link-evidence.json'
+    if ($Case.kind -ceq 'published-artifact') { $linkEvidence = Join-Path $Directory 'consumer-native-link.json' }
     $outcome = [ordered]@{ kind = $null; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $null; stdout = $null; explain = $null; seconds = $null }
     $timedOut = { param([string] $Step) $script:TimedOutCompiles++; New-FailedOutcome 'internal' "timed out after $CaseSeconds s: bukc $Step did not finish" $null }
     if ($Case.header.problems.Count) { $outcome.kind = 'tool-error'; $outcome.failure = 'invalid header: ' + ($Case.header.problems -join '; '); return [pscustomobject]$outcome }
@@ -484,7 +607,7 @@ function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environ
     $packageDirectory = if ($Case.kind -ceq 'published-artifact') { Join-Path $Directory 'consumer' } else { Split-Path -Parent $manifest }
     $out = Join-Path $Directory 'out'
     for ($pass = 0; ; $pass++) {
-        $build = if ($Case.kind -ceq 'published-artifact') { Invoke-ArtifactCompiler $Directory $manifest $out $Environment $Compile } else { Invoke-CaseCompiler @('build', $manifest, '--out', $out, '--diagnostics', 'json') $Directory $Environment $Compile }
+        $build = if ($Case.kind -ceq 'published-artifact') { Invoke-ArtifactCompiler $Directory $manifest $out $Environment $Compile } else { Invoke-CaseCompiler @('build', $manifest, '--out', $out, '--diagnostics', 'json', '--native-link-evidence', $linkEvidence) $Directory $Environment $Compile }
         if ($build.timedOut) { return & $timedOut 'build' }
         $document = Read-DiagnosticsDocument $build.stderr
         $pending = @(if ($build.exitCode -eq 1) { Get-DocumentDiagnostics $document | Where-Object { $_.id -ceq 'PRJ032' } })
@@ -520,10 +643,17 @@ function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environ
     $executable = @(Get-ChildItem -LiteralPath $out -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ceq $extension } | Sort-Object FullName)
     if ($executable.Count -ne 1) { $outcome.kind = 'tool-error'; $outcome.failure = "the build wrote $($executable.Count) executables, not one"; return [pscustomobject]$outcome }
     $Compile.Stop()
+    $beforeNative = Get-NativeRunWitness $linkEvidence $executable[0].FullName
+    [IO.File]::WriteAllText((Join-Path $Directory 'runtime-instrumentation-before.json'), ($beforeNative | ConvertTo-Json -Depth 32), $utf8)
     $run = Invoke-Child $executable[0].FullName @() $packageDirectory $null 60
+    $afterNative = Get-NativeRunWitness $linkEvidence $executable[0].FullName
+    [IO.File]::WriteAllText((Join-Path $Directory 'runtime-instrumentation-after.json'), ($afterNative | ConvertTo-Json -Depth 32), $utf8)
+    if (($beforeNative | ConvertTo-Json -Depth 32 -Compress) -cne ($afterNative | ConvertTo-Json -Depth 32 -Compress)) { throw 'native object/executable/compiler/driver identity changed during execution' }
+    [IO.File]::WriteAllText((Join-Path $Directory 'runtime-stderr.txt'), $run.stderr, $utf8)
     $Compile.Start()
     $outcome.kind = 'accepted'
     $outcome.stdout = $run.stdout
+    if (@($run.stderr -split '\r?\n') -ccontains 'BUK_RUNTIME_ORACLE_VIOLATION_V1') { $outcome.failure = 'BUK_RUNTIME_ORACLE_VIOLATION_V1' }
     if ($run.timedOut) { $outcome.runExit = 'timeout' } else { $outcome.runExit = $run.exitCode }
     if ($Explain) {
         # The explanation names the case's files; the case directory becomes <case> so snapshots of two runs compare.
@@ -543,6 +673,7 @@ function Get-MatrixClass($Verdict, $Outcome) {
         'tool-error' { return 'tool-error' }
         'internal' { return 'internal-error' }
     }
+    if ($Outcome.kind -ceq 'accepted' -and $Outcome.failure -ceq 'BUK_RUNTIME_ORACLE_VIOLATION_V1') { return 'wrong-code' }
     if ($null -eq $Verdict) { return 'no-verdict' }
     if ($Verdict.kind -ceq 'unsupported') { return 'unsupported' }
     if ($Outcome.kind -ceq 'accepted') {
@@ -658,7 +789,7 @@ function Get-CompilerIdentity([string] $Engine, [string] $Directory) {
     }
     $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($lines -join "`n") + "`n"))).ToLowerInvariant()
     $commit = (& git -C $RepositoryRoot rev-parse HEAD 2>$null)
-    $dirty = [bool] (& git -C $RepositoryRoot status --porcelain --untracked-files=no -- src 2>$null)
+    $dirty = [bool] (& git -C $RepositoryRoot --no-optional-locks status --porcelain --untracked-files=no -- src 2>$null)
     return [ordered]@{ engine = $Engine; compiler = $Directory; compilerSha256 = $digest; assemblies = @($lines); commit = "$commit".Trim(); sourceChanges = $dirty }
 }
 
@@ -670,6 +801,7 @@ function Get-ExecutionIdentity($Compiler, [string] $BinaryPath) {
     $binary = if ($BinaryPath) { $BinaryPath } elseif ($Compiler.engine -ceq 'in-process') { Join-Path $Compiler.compiler 'Buk.Tests.dll' } elseif ($Compiler.engine -ceq 'selftest') { Join-Path $Compiler.compiler 'engine.dll' } else { $Bukc }
     return [ordered]@{
         compiler = $Compiler
+        runtimeInstrumentation = 'poison-quarantine-v1'
         engineBinary = [ordered]@{ path = $binary; sha256 = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant() }
         libraryInputSha256 = (Get-LibraryInputHash); driverSources = $drivers
         runnerRevision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -687,6 +819,7 @@ function Read-ExecutionIdentity([string] $RunDirectory) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "$RunDirectory has no captured execution identity" }
     $captured = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -Depth 12
     $current = Get-ExecutionIdentity (Get-CompilerIdentity $captured.compiler.engine $captured.compiler.compiler) $captured.engineBinary.path
+    if ($captured.PSObject.Properties.Name -contains 'runtimeInstrumentation' -and $captured.runtimeInstrumentation -cne $current.runtimeInstrumentation) { throw 'execution runtime instrumentation changed after the run' }
     foreach ($name in @('engineBinary', 'libraryInputSha256', 'driverSources', 'runnerRevision', 'generatorRevision')) {
         if (($captured.$name | ConvertTo-Json -Depth 8 -Compress) -cne ($current[$name] | ConvertTo-Json -Depth 8 -Compress)) { throw "execution identity changed after the run: $name" }
     }
@@ -1401,9 +1534,9 @@ function Test-ClassifySelf([scriptblock] $Check) {
             'malformed' = @('accept 42', 'not json')
             'unknown-kind' = @('accept 42', [ordered]@{ kind = 'built' })
             'timed-out' = @('accept 42', [ordered]@{ kind = 'internal'; failure = "timed out after $CaseSeconds s: bukc build did not finish"; seconds = $CaseSeconds })
-            'known' = @("accept 42`n// known-failure: internal-error LNK006 a duplicate symbol", [ordered]@{ kind = 'internal'; failure = 'bukc exit 2: LNK006 duplicate symbol' })
-            'known-passes' = @("accept 42`n// known-failure: internal-error LNK006 a duplicate symbol", [ordered]@{ kind = 'accepted'; runExit = 42 })
-            'known-other-id' = @("accept 42`n// known-failure: internal-error LNK006 a duplicate symbol", [ordered]@{ kind = 'internal'; failure = 'bukc exit 5: MIR900 LNK0060 broken' })
+            'known' = @("accept 42`n// known-failure: false-rejection SEM202 conservative conflict", [ordered]@{ kind = 'rejected'; diagnostics = @([ordered]@{ id = 'SEM202' }) })
+            'known-passes' = @("accept 42`n// known-failure: false-rejection SEM202 conservative conflict", [ordered]@{ kind = 'accepted'; runExit = 42 })
+            'known-other-id' = @("accept 42`n// known-failure: false-rejection SEM202 conservative conflict", [ordered]@{ kind = 'rejected'; diagnostics = @([ordered]@{ id = 'SEM351' }); failure = 'SEM2020 is not the marked ID' })
             'wrong-diagnostic' = @('reject SEM202', [ordered]@{ kind = 'rejected'; diagnostics = @([ordered]@{ id = 'SEM351' }) })
             'unsupported' = @('unsupported a stated boundary', [ordered]@{ kind = 'rejected'; diagnostics = @([ordered]@{ id = 'SEM410' }) })
             'missing-twin' = @("accept 42`n// twin: absent.buk block", [ordered]@{ kind = 'accepted'; runExit = 42 })
@@ -1722,6 +1855,11 @@ function Invoke-SelfTest {
     & $check 'reject: accepted is wrong code' ((Get-MatrixClass $reject (& $accepted 7)) -ceq 'wrong-code')
     & $check 'reject: accepted with the model exit is still wrong code' ((Get-MatrixClass $reject (& $accepted 42)) -ceq 'wrong-code')
     & $check 'accept: the model exit is ok' ((Get-MatrixClass $accept (& $accepted 42)) -ceq 'ok')
+    $exit125 = ConvertFrom-Verdict 'accept 125'
+    & $check 'ordinary expected exit125 remains ok' ((Get-MatrixClass $exit125 (& $accepted 125)) -ceq 'ok')
+    $marker125 = & $accepted 125
+    $marker125.failure = 'BUK_RUNTIME_ORACLE_VIOLATION_V1'
+    & $check 'native marker wins over colliding expected125' ((Get-MatrixClass $exit125 $marker125) -ceq 'wrong-code')
     & $check 'accept: another exit is wrong code' ((Get-MatrixClass $accept (& $accepted 7)) -ceq 'wrong-code')
     & $check 'accept: a timeout is wrong code' ((Get-MatrixClass $accept (& $accepted 'timeout')) -ceq 'wrong-code')
     & $check 'accept: a rejection is a false rejection' ((Get-MatrixClass $accept (& $rejected @('SEM202'))) -ceq 'false-rejection')
@@ -1741,12 +1879,21 @@ function Invoke-SelfTest {
     & $check 'header: an unknown directive is a problem' ((Read-CaseHeader "// expect-verdit: accept 42`nmodule Main;").problems.Count -eq 1)
     & $check 'header: a duplicate verdict is a problem' ((Read-CaseHeader "// expect-verdict: accept 42`n// expect-verdict: accept 42`nmodule Main;").problems.Count -eq 1)
     & $check 'header: an invalid hole is a problem' ((Read-CaseHeader "// hole: H1`nmodule Main;").problems.Count -eq 1)
-    $marked = Read-CaseHeader "// expect-verdict: accept 42`n// known-failure: internal-error LNK006 two packages number their thunks from 1`nmodule Main;"
-    & $check 'header: a known-failure mark parses' ($marked.problems.Count -eq 0 -and $marked.knownFailure.class -ceq 'internal-error' -and $marked.knownFailure.id -ceq 'LNK006' -and $marked.knownFailure.reason -ceq 'two packages number their thunks from 1')
-    foreach ($bad in @('internal-error LNK006', 'wrong-code SEM202 a reason', 'ok SEM202 a reason', 'internal-error lnk006 a reason', 'internal-error a reason')) {
+    $marked = Read-CaseHeader "// expect-verdict: accept 42`n// known-failure: false-rejection SEM202 conservative conflict`nmodule Main;"
+    & $check 'header: a known-failure mark parses' ($marked.problems.Count -eq 0 -and $marked.knownFailure.class -ceq 'false-rejection' -and $marked.knownFailure.id -ceq 'SEM202' -and $marked.knownFailure.reason -ceq 'conservative conflict')
+    $diagnosticMark = Read-CaseHeader "// expect-verdict: reject SEM202`n// known-failure: wrong-diagnostic SEM351 wrong stage`nmodule Main;"
+    & $check 'header: a wrong-diagnostic mark parses' ($diagnosticMark.problems.Count -eq 0 -and $diagnosticMark.knownFailure.class -ceq 'wrong-diagnostic' -and $diagnosticMark.knownFailure.id -ceq 'SEM351' -and $diagnosticMark.knownFailure.reason -ceq 'wrong stage')
+    foreach ($bad in @('wrong-code <none> a reason', 'internal-error MIR061 a reason', 'internal-error LNK006 a reason', 'wrong-code SEM202 a reason', 'internal-error <none> a reason', 'false-rejection <none> a reason', 'false-rejection SEM202', 'wrong-diagnostic sem351 a reason', 'wrong-diagnostic a reason', 'ok SEM202 a reason')) {
         & $check "header: known-failure '$bad' is a problem" ((Read-CaseHeader "// known-failure: $bad`nmodule Main;").problems.Count -eq 1)
     }
-    & $check 'header: a duplicate known-failure is a problem' ((Read-CaseHeader "// known-failure: internal-error LNK006 a`n// known-failure: internal-error LNK006 b`nmodule Main;").problems.Count -eq 1)
+    & $check 'header: a duplicate known-failure is a problem' ((Read-CaseHeader "// known-failure: false-rejection SEM202 a`n// known-failure: false-rejection SEM202 b`nmodule Main;").problems.Count -eq 1)
+    foreach ($newline in @("`n", "`r`n")) {
+        foreach ($forbidden in @('wrong-code <none> a reason', 'internal-error MIR061 a reason')) {
+            $text = @('// Free prose.', "  // known-failure: $forbidden", 'module Main;') -join $newline
+            & $check 'header: forbidden marks remain rejected after prose and whitespace' ((Read-CaseHeader $text).problems.Count -eq 1)
+            & $check 'header: a directive after code stays outside the header' ((Read-CaseHeader ("module Main;" + $newline + '// known-failure: ' + $forbidden)).problems.Count -eq 0)
+        }
+    }
     & $check 'header: corpus directives are ignored' ((Read-CaseHeader "// corpus: run`n// expect-exit: 3`nmodule Main;").problems.Count -eq 0)
     $problem = $null
     try { $bad = New-MatrixCase 'file' (Join-Path $RepositoryRoot 'tools/borrow-matrix.ps1') } catch { $problem = $_ }
@@ -1802,4 +1949,5 @@ switch ($Action) {
     'classify' { Invoke-ClassifyAction }
     'selftest' { Invoke-SelfTest }
     'worker' { Invoke-Worker }
+    'census' { Invoke-CensusAction }
 }

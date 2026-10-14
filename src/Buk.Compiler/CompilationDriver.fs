@@ -192,6 +192,7 @@ type internal DriverInputs =
         ImportScope: Lazy<string list>
         Verification: Lazy<Result<DriverVerification, CompilerFailure>>
         Work: DriverWork
+        Instrumentation: string
         Workers: WorkerBudget
         Jobs: int
         Partitions: NativePartitionCache option
@@ -301,6 +302,7 @@ module internal DriverInputs =
            ImportScope = lazy []
            Verification = verification work snapshot.Sources
            Work = DriverWork.ofCompilation work snapshot.Target.Triple
+           Instrumentation = BuildRequest.runtimeInstrumentation work.Request
            Workers = work.Workers
            Jobs = work.Jobs
            Partitions = work.Partitions.Value
@@ -434,6 +436,7 @@ type internal CompilationDriver
               string (SourceFileId.value (Text.fileId (PackageSources.text inputs.Sources)))
               inputs.Package
               inputs.Policy
+              inputs.Instrumentation
               inputs.LoaderProfile
               inputs.Target.Triple
               inputs.ToolchainIdentity
@@ -795,6 +798,7 @@ type internal CompilationDriver
             |> Result.bind (fun mir ->
                 measure route.Spans.AbiPlan (fun () ->
                     Abi.planVerifiedForLoaderProfile
+                        inputs.Instrumentation
                         inputs.LoaderProfile
                         inputs.Target
                         (ToolchainObservation.create inputs.ToolchainIdentity)

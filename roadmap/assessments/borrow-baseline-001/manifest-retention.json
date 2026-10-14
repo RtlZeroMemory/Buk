@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "phase": "provisional",
+  "kind": "authentic-working-byte-retention",
+  "ruling": "BR28",
+  "inspectionCommit": "f7433e87727e93d80627d4b660e7b4ac346f56a8",
+  "inspectionTree": "271a9c8b785bade1ed7edc363e04e10825d82971",
+  "original": {
+    "path": "roadmap/assessments/borrow-baseline-001/replay-results.json",
+    "workingByteSha256": "7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d",
+    "workingNoFilterBlobSha1": "3a3606f0a26cf19713ff5b0de95bec40d74bc5fa",
+    "committedBlobSha1": "dd0d25ebaa38f7690946a3fba21f9847253089b9",
+    "disposition": "Original ordinary-text file/path/fields and execution identities remain unchanged. Git newline normalization means its working-byte pin cannot qualify that path in a fresh checkout."
+  },
+  "copy": {
+    "path": "roadmap/assessments/borrow-baseline-001/evidence/original-replay-run-manifest-7308e3f5.json",
+    "sha256": "7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d",
+    "gitBlobSha1": "3a3606f0a26cf19713ff5b0de95bec40d74bc5fa",
+    "textAttribute": "unset",
+    "diffAttribute": "unspecified",
+    "whitespaceAttribute": "cr-at-eol",
+    "disposition": "Exact original working bytes, copied without serialization under the existing assessment evidence attributes. The live collection manifest reference uses this portable copy; historical observations are never repinned."
+  },
+  "commands": [
+    "Copy-Item -LiteralPath roadmap/assessments/borrow-baseline-001/replay-results.json -Destination roadmap/assessments/borrow-baseline-001/evidence/original-replay-run-manifest-7308e3f5.json",
+    "Get-FileHash -Algorithm SHA256 roadmap/assessments/borrow-baseline-001/replay-results.json,roadmap/assessments/borrow-baseline-001/evidence/original-replay-run-manifest-7308e3f5.json",
+    "git rev-parse HEAD:roadmap/assessments/borrow-baseline-001/replay-results.json",
+    "git hash-object --no-filters roadmap/assessments/borrow-baseline-001/replay-results.json",
+    "git hash-object --no-filters roadmap/assessments/borrow-baseline-001/evidence/original-replay-run-manifest-7308e3f5.json",
+    "git check-attr text diff whitespace -- roadmap/assessments/borrow-baseline-001/evidence/original-replay-run-manifest-7308e3f5.json",
+    "git rev-parse HEAD:roadmap/assessments/borrow-baseline-001/evidence/original-replay-run-manifest-7308e3f5.json"
+  ],
+  "execution": "Compiler-free file/hash/attribute inspection only. No compiler, build, test or grant process was started by this retention repair. Source validation awaits L6c."
+}

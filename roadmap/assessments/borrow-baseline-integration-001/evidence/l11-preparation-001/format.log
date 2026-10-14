@@ -1,0 +1,14 @@
+Tool 'fantomas' (version '7.0.6') was restored. Available commands: fantomas
+
+Restore was successful.
+TIMING dotnet tool (tool restore): 0.9s, exit 0
+                                                               
+  Formatted │ 2 │ Ignored │ 0 │ Unchanged │ 239 │ Errored │ 0  
+                                                               
+TIMING dotnet tool (fantomas src): 2.7s, exit 0
+                                                               
+  Formatted │ 9 │ Ignored │ 0 │ Unchanged │ 152 │ Errored │ 1  
+                                                               
+Failed to format file: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-integration-001\tests\Buk.Tests\BorrowMatrixArtifact.fs : Could not parse file.
+TIMING dotnet tool (fantomas tests/Buk.Tests): 2.2s, exit 1
+buk format failed: Fantomas failed for 'tests/Buk.Tests'
