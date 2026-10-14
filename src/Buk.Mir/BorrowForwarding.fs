@@ -1073,7 +1073,10 @@ module internal BorrowForwarding =
     // it, though it lends nothing of it, or an owner moved out of it) is derived from
     // that input, and a Change input is never a retention source, so storing it into
     // this Change input escapes: the caller cannot see that its container now lives in
-    // the other argument's allocations (a scratch region's, c3).
+    // the other argument's allocations (a scratch region's, c3). Whatever the source's
+    // mode: a Look or Take input's allocation backing is kept only within the stated or
+    // inferred retention (`retainedSource`), so a stated contract that does not name it
+    // cannot hide the store (round-1 F2, ruling BP-R27).
     let private storesIncomingDependency (check: RetentionCheck) capturedTogether target pointId value =
         let context = check.Context
         let recovery = context.Recovery
@@ -1106,8 +1109,7 @@ module internal BorrowForwarding =
                     && not (capturedTogether source)
                     && not (retainedSource check target source)
                     && function'.Parameters
-                       |> List.exists (fun (parameter: MirParameter) ->
-                           parameter.LocalId = source.Root && (callable || parameter.Mode = Change)))))
+                       |> List.exists (fun (parameter: MirParameter) -> parameter.LocalId = source.Root))))
 
     // A Change parameter that carries the allocation backing of a local allocator (a
     // scratch block's) outlives that allocation (G10B2), and one carrying a parameter
