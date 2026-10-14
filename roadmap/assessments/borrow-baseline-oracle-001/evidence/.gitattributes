@@ -4,3 +4,8 @@
 # Preserve this authentic unified diff's context and terminal blank bytes.
 boundaries-build-003-001/implementation.patch whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof
 source-consultations-001/oracle-source-be5a7650-results-consultation-original.md whitespace=cr-at-eol,-blank-at-eof
+# Verbatim original reports and the retained check script end with their recorded blank line.
+boundaries-check-004/run-check.ps1 whitespace=cr-at-eol,-blank-at-eof
+source-consultations-001/oracle-source-126e894b-carrier-delta-consultation-original.md whitespace=cr-at-eol,-blank-at-eof
+source-consultations-001/oracle-source-34a03402-consultation-original.md whitespace=cr-at-eol,-blank-at-eof
+source-consultations-001/oracle-source-dc67a337-delta-consultation-original.md whitespace=cr-at-eol,-blank-at-eof
