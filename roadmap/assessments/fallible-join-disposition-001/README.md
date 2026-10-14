@@ -39,15 +39,32 @@ all: a HIR body whose second path stores the owner verified with the binder's `C
 
 ## Evidence
 
-- Regression before the fix, with the source reverted and the new tests kept: 10 failed among 25
-  in TRX `.buk/test-results/cee6e947416340cc9266129b3d2eb8c3`. The failures were the 7 SEM174
-  theory rows, the forged-HIR case (verified), the source-free case (the library published) and
-  the corpus fail case.
-- After the fix:
+- **Regression before the fix.** The source was reverted with the new tests kept. Of 25 tests in
+  TRX `.buk/test-results/cee6e947416340cc9266129b3d2eb8c3`, 10 failed:
+  - the 7 SEM174 theory rows;
+  - the forged-HIR case, which verified;
+  - the source-free case, whose library published;
+  - the corpus fail case.
+- **After the first fix (`bb0febd43`):**
   - focused selection 20/20, TRX `3a39120139624f748239158caf793b9b`;
   - corpus selection 5/5, TRX `7c16d9bd5a3b418784e4676c2ff19962`;
-  - Std grants PASS on the fixed compiler.
-- Pending: corpus category, borrow-matrix sample, dogfood, `Slice=architecture`, `check`.
+  - corpus, borrow-matrix sample and `Slice=architecture` 5027/5027, TRX
+    `3bf19e102a0e4037bd5690226e201e2a`.
+- **Final candidate (`6b224f35c`).** The stored-owner predicate is exhaustive in the binder and
+  in HIR, because FactProducerGateTests refuses a new catch-all over IR forms. Closure captures,
+  catch handlers and attempt operands now count as stored values. The spellings tried for those
+  forms are already rejected for other reasons (SEM169 for a catch handler that conditionally
+  consumes; SEM227 for a repeatable callback that takes its environment).
+  - Corpus, borrow-matrix sample, `Slice=architecture`, MustDropUseTests and the source-free case
+    passed 5185/5185, TRX `3f16b262a8744221b18980ca60575c59`. By class: corpus 4803, sample 4
+    shards, MustDropUseTests 157, CapsuleDispatchTests 1, architecture and others 220.
+  - `check` PASS.
+  - Std grants (strict numeric policy over lib) PASS.
+  - Dogfood bsum, Rift and Weave build PASS (`grants -Manifest`).
+- **`test -Affected`.** It cannot narrow against `ef13ad251`: the merged Sprint 1 tree adds
+  fixtures under `tests/fixtures/borrow-baseline/` and `tests/fixtures/runtime-oracle/` without
+  affinity rules. This slice's own delta is the two owners, `MustDropUseTests`,
+  `CapsuleDispatchTests` and two corpus cases, all covered by the selections above.
 
 ## Flip list
 
