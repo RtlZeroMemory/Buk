@@ -993,3 +993,59 @@ Writer MIR-INT2-C1 (reassigned), branch `slice/perf-parallel-001-parts-int4` fro
 - **PerfParity** at 33f290e2c: 21/448, 427 fail (TRX `.buk/test-results/7111c286ad69495498cec063b128afcc`),
   failed-name multiset and every message identical to INT-2's `6d2effef` (run time 3 m 12 s vs
   24 m 18 s there). Strict numeric, `check` and corpus skipped under S5-R119.
+
+## INT-5: reuse-row costs (S5-R128)
+
+Branch `slice/perf-parallel-001-parts-int5` from READY INT `d15a0666b`.
+
+- **Attribution.** The reuse rows are dominated by the R79/R80 gate checks that run where
+  each object is served or published (5 per in-memory library hit: entry, memo-key, serve,
+  replay, publish-served; one per leaf in `loadObjects` and `publishObjects`). A temporary probe
+  (not committed) measured one check at ~2.9 ms: the import-table walk 1.2-1.5 ms; the
+  re-observation of every held compiler/native file (map, NtAreMappedFilesTheSame and a
+  file-tuple read: about 45 us each across 23 files); and rebuilding plus SHA-256 hashing the
+  identity string.
+- **Fix (CompilerBuildIdentity, ToolchainFileLease, LlvmModule).** A held scope keeps one
+  read-only view per held stream. It reuses the content identity it first observed, because a
+  held stream cannot be written, renamed or deleted until Dispose. NtAreMappedFilesTheSame still
+  compares every loaded base on every check. A check compares the re-observed per-file rows with
+  the entry rows instead of rebuilding and hashing the identity: IsCurrent compares the bindings,
+  so equal rows mean an equal identity. Bindings sort with an ordinal comparer (same order as F#
+  structural comparison) and import names are validated without building their text.
+  Probe: check ~2.9 -> ~1.5 ms (walk ~1.0 ms). No gate site, lookup authentication or refusal changed.
+- **Regression.** NativeImageTests `native gate checks in a held scope reobserve no held file`
+  (per-thread observation counter). It failed with the identity reuse removed (55 -> 124
+  observations, TRX `.buk/test-results/8ad11b203786470685b46f8cc3b5fff7`) and passes at 7c097934e.
+- **Proof.** Focused store/memo/partition/image/lease/link classes + `Slice=architecture`
+  410/410 (TRX `.buk/test-results/a6e5e506128f4a5c93de0bab3cc6c054`); PerfParity 449/449, 0
+  failures (TRX `.buk/test-results/a8925802bb92401dbb14a58fd54f4017`).
+- **M2/M3 rows** (Repeat 1, indicative, run while INT's full pre-check loaded the machine;
+  `.buk/int5/m2`, `.buk/int5/m3`). External wall in seconds; in-host compiler wall in ms for host rows:
+
+  | Row | GT4 | R117 | INT-5 |
+  | --- | ---: | ---: | ---: |
+  | CLI bsum unchanged | 0.678 | 0.982 | 0.862 |
+  | CLI bsum missing-output | 0.752 | 1.040 | 0.974 |
+  | CLI 50k warm | 1.240 | 2.007 | 1.774 |
+  | CLI 50k missing-output | 1.359 | 2.112 | 1.867 |
+  | host bsum unchanged (compiler ms) | 0.125 (46) | 0.373 (313) | 0.312 (137) |
+  | host bsum cold (compiler ms) | 0.249 (178) | 0.474 (411) | 0.465 (379) |
+  | host bsum dependency-warm | 0.202 (125) | 0.307 (248) | 0.300 (215) |
+  | host 50k cold | 0.756 (318) | 1.659 (1200) | 1.847 (1213) |
+  | host 50k warm | 0.634 (170) | 0.852 (276) | 1.056 (400) |
+  | host 50k missing-output | 0.698 (264) | 0.843 (387) | 1.343 (425) |
+  | host std cold / prepared | 0.209 / 0.159 | 0.432 / 0.270 | 0.414 / 0.252 |
+
+  Reuse rows are not yet at GT4. Host 50k warm/missing-output moved up under the load, so it is
+  not a measured regression of this change (N=1 under load; R117 was also N=1).
+- **Priced remainder (carry), host bsum unchanged exclusive ms vs GT4:**
+  - `library-cache-hit` 31.6 vs 2.2: 9 hits x 3 gates of ~1.2 ms.
+  - `library-cache-key` 9.4 vs 0.2: one `memo-key` gate per library.
+  - executable-cache-hit/key 3.7 vs 0.2.
+  - About 80 ms of the 137 ms compiler wall is outside phases: request scope entry (the native
+    observation with delay completion plus the first file observations, once per request).
+  - 50k host cold: `executable-store-publish` 571 vs 7 (151 leaves x (gate ~1.5 ms + an
+    fsync'd entry write + index lock/journal append)) and `library-store-publish` 142 vs 37.
+  - Next mechanisms, not done in the timebox: (a) batch leaf publication under one index lock
+    and journal append; (b) a cheaper loaded-image binding walk (~1.0 ms per gate, 547 bindings);
+    (c) a decision on gate granularity per batch of served objects (R79/R80 owner; trust design).
