@@ -357,3 +357,27 @@ REVMIR-r3 cleared the MIR owner's INT-1 fix (`mir-claude-r3.md`). INT-C1 merged
   2 others. These are the rows awaiting the one attributed recapture (S5-R4/R23/R46). They are
   not cleared here; Step 3.4 classifies every row against the named transitions before any
   golden changes.
+
+### REVMIR-r3 P3 fixes and the S5-R112 flight removal
+
+- `b4c0ea53f`: three fixes from REVMIR-r3.
+  - F3: `MirWork.ofExecutor` now takes `chargesWork` as an explicit argument; the session
+    passes `true` and the driver passes `BoundAggregateWork`.
+  - F2: the INT-1 lib+app fixture is now shared, and a sibling fact pins equal, non-empty
+    aggregate `mir-work` at jobs 1 and 8.
+  - F1: the MIR matrix citation is corrected.
+  - Proof (uncapped, Slots 1): MirWork 11, MirQueryFamily 35, LibraryCompilationMemo 12,
+    CompilationDriver 21, Query 101 and NativePartition 31, **211/211**, TRX
+    `93ddff7db0db443f81d1ab83e0a7fece`. Format and build are clean.
+- `c8524bec4`: S5-R112 removes `WorkerSingleFlight`, its types, the cycle-interrupt and
+  flight-root machinery, `RunCanonical`, the Task `Await` overload and the flight-only tests
+  (2,303 lines deleted). The project, affinity rule, ledger text and the
+  QUERY-CYCLE-RESOLUTION1 status line are updated. `WorkerBudget` keeps `Acquire`, `Run`,
+  `Map` and `Await(wait)`, all on production routes.
+  - Proof (uncapped, Slots 1): `Slice=workers`, `Slice=architecture`, FRONT (BinderNode 36,
+    BodyReplay 20, HirBodyReuse 15, ImportFacts 21) and MIR (MirWork 11, MirQueryFamily 35,
+    ContractSchedule 5) plus WorkerEmission 7. Result: 386 passed and 27 failed of 413, TRX
+    `2c43abb10a28458884daea8e808b493a`.
+  - The 27 failures are exactly the known `T2` import-facts goldens (S5-R86), which wait for
+    the Step 3.4 recapture. WorkerBudgetTests runs 32 rows, WorkerConfiguration 6 and
+    WorkerBudgetArchitecture 2.
