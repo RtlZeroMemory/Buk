@@ -1,5 +1,5 @@
 {
-  "#coincident-use-liveness": "COINCIDENT-USE-LIVENESS-001 (ruling BP-R32): uses precede the kill at one point in loan liveness and the witness search. Only relations/4, relations/58 and relations/89 moved, each a seed with an ordinary loan used at its own kill point (14 seeds have one: 4, 19, 22, 45, 57, 58, 62, 66, 68, 78, 83, 85, 89, 96; a seed without one cannot move, since its kills equal its kills after uses). Previous hashes: relations/4 4bba3ce25c20118b7fffa961c2277f948289a92dc73cd724c40397a7cde50b56, relations/58 d859c8c4d7b0e6038e533645605b35400ce575bbf19b3e8823d9fdf97a2b04c1, relations/89 77cd0065ebf532b798565ff66c30e499a824894fa39115cf6002ea1202217819. Corpus rows unchanged.",
+  "#coincident-use-liveness": "COINCIDENT-USE-LIVENESS-001 (ruling BP-R32): a loan used at its own kill point is live from its issue up to that point, and the witness search finds that use. Only relations/4, relations/89 moved; each is a seed with an ordinary loan used at its own kill point (14 seeds have one: 4, 19, 22, 45, 57, 58, 62, 66, 68, 78, 83, 85, 89, 96). A seed without one cannot move, since then no kill is also a use. Previous hashes: relations/4 4bba3ce25c20118b7fffa961c2277f948289a92dc73cd724c40397a7cde50b56, relations/89 77cd0065ebf532b798565ff66c30e499a824894fa39115cf6002ea1202217819. Corpus rows unchanged.",
   "#t4-4": "PERF-IDENTITY-001 T4.4 (DS1, R87 amended): DenseParity.relationDecidedHash of the 100 seeded relation inputs (the relation solution with its errors in ordinal order of their printed form), computed at the parent 68061041. DS1 fixes only the canonical error order, so these hashes are equal on the combined tree while t3-7 relations/* move.",
   "relations/1": "ea4d84c2037f3a389a92b1e40dbf3ae152962f83f7c53dcc57f65a8619f8db28",
   "relations/2": "595e442e5c0ceaf96e3568fa9a71e0d5fc69a4d4579b2facf7c2bab790213809",
@@ -58,7 +58,7 @@
   "relations/55": "a3db40d0cceb10b350b568863dcf31e6aabc3d63cc7bdca95db3501de2172acf",
   "relations/56": "bbf336c80c64bce8eccdec7533c5acc832dc38f4be4efa95eebcf1cfb3d58ffc",
   "relations/57": "de7d2c12e540993a7f53ce3f0a8c511437740cc0216168b68b4160207209503c",
-  "relations/58": "367515bc1927a121510f5cf1252f4e7bda270612931073869a94c52b304cdd0d",
+  "relations/58": "d859c8c4d7b0e6038e533645605b35400ce575bbf19b3e8823d9fdf97a2b04c1",
   "relations/59": "b2dacded642f37278c075444fa9b621687b4a1bb6b7ce5901a12455b1ddbc613",
   "relations/60": "3e7d7637e294422ae2247562d9f73370f144bc534ed16c56a6da4a6bcf654c90",
   "relations/61": "fdfdd50c32710d3d9e57635052ae360422f1a1b05168116e3964623e7b9413e7",

@@ -450,15 +450,22 @@ module internal BorrowAccesses =
     // allocator, not borrowed payload elements: only allocation backing stays live
     // through cleanup. A place rooted in `moved` (a self guard's carrier moved out whole
     // here, selfGuard) is not a use.
+    // At a point that kills the loan (`killed`), its uses are evaluated before the kill and
+    // its own effect after it (COINCIDENT-USE-LIVENESS-001). A kill there ends the loan its
+    // stored local alone held for its old value (addStoreKills), so the one use before it is
+    // a read of that old value in the stored value (`s = Pass(s)`); the instruction's implicit
+    // use (a field store over the carrier, a reclaim) and reads of other places do not use it.
     let private pointUses
         (accessPass: AccessPass)
         (issue: LoanIssue)
         (moved: Set<LocalId>)
+        (killed: bool)
         instruction
         (rootPlaces: Place list)
         =
         let implicitUse =
             match instruction with
+            | _ when killed -> None
             | Some(MirStoreField(local, _, _)) -> Some { Root = local; Projections = [] }
             | Some(MirStorageReclaim place) when accessPass.State.AllocationBackingLoans.Contains issue.Loan ->
                 Some
@@ -479,7 +486,15 @@ module internal BorrowAccesses =
             | Some(MirSuspendPoint _)
             | None -> None
 
-        rootPlaces @ (implicitUse |> Option.toList)
+        let valueUses =
+            if killed then
+                match instruction |> Option.bind MirInstruction.wholeDefinition with
+                | Some(stored, _) -> rootPlaces |> List.filter (fun place -> place.Root = stored)
+                | None -> []
+            else
+                rootPlaces
+
+        valueUses @ (implicitUse |> Option.toList)
         |> List.filter (fun place -> not (moved.Contains place.Root))
 
     let private loanUses (accessPass: AccessPass) (storeKills: Map<LoanId, Set<PointId>>) =
@@ -527,7 +542,10 @@ module internal BorrowAccesses =
                               else
                                   Set.empty
 
-                          let used = pointUses accessPass issue moved instruction rootPlaces.Value
+                          let killed =
+                              Map.tryFind issue.Loan storeKills |> Option.exists (Set.contains pointId)
+
+                          let used = pointUses accessPass issue moved killed instruction rootPlaces.Value
 
                           if
                               carriers

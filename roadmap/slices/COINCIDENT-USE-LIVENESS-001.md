@@ -12,10 +12,10 @@
 
 ## Goal
 
-The relation solver evaluates a loan's uses at a point before that point's kill, everywhere:
-in liveness, in the use/access checks and in the witness search. A loan whose last use is at
-its own kill point is live on every point from its issue to that use. Then the use-after-free
-below is rejected.
+The relation solver evaluates a loan's uses at a point before that point's kill, and the kill
+before the point's own accesses, everywhere: in liveness, in the access checks and in the
+witness search. A loan whose last use is at its own kill point is live on every point from its
+issue up to that point. Then the use-after-free below is rejected.
 
 ## Problem
 
@@ -65,23 +65,26 @@ controls.
 ## Scope
 
 - Repair the loan-liveness rule in `Relations.solve`, its owner. A point that uses a loan is
-  never a barrier to that use: the backward walk passes through it, and it stays in the live
-  set even when it also kills the loan. The forward walk still stops at every kill. The
-  witness search (`nearestUseAmong`) finds a use at a kill point before stopping there.
+  never a barrier to that use: the backward walk passes through it. The kill still ends the
+  loan at its point, before the point's own accesses, so the point itself stays out of the
+  live set (a store such as `cur = t` that overwrites the carrier of a loan it uses keeps
+  compiling). The witness search (`nearestUseAmong`) finds a use at a kill point before
+  stopping there.
 - Change reservations keep their decided asymmetry (C07): a reservation used at its own kill
   point is rejected with `DeadLoanUse`.
-- State the convention in `compiler/borrow-solver.md`: one point is one instruction, and uses
-  are evaluated before kills at the same point, in liveness, checks and witnesses alike.
+- State the convention in `compiler/borrow-solver.md`: one point is one instruction; its uses
+  come first, then its kill, then its own accesses, in liveness, checks and witnesses alike.
 - Out of scope: the C05 authority-liveness conjunct (BORROW-CORE-001 T2.2), the C04 crash
   (T2.1), and every other precision or diagnostics change.
 
 ## Acceptance
 
-- The program above is rejected with SEM202 at the conflicting `list.Add`.
+- The program above is rejected with SEM202 at each conflicting `list.Add`, exactly as its
+  twins are.
 - The raw probe `use2-kill2` with a write at p1 gives `ConflictingAccess`, and the loan is
-  live from p0 to p2.
-- C06's raw pin is rewritten to the corrected convention: the loan is live at its issue point
-  and at the coincident use and kill.
+  live at p0 and p1.
+- C06's raw pin is rewritten to the corrected convention: the loan is live at its issue point,
+  and a write at the coincident use and kill point stays accepted.
 - C05's `killAtWrite` twin is re-examined under the corrected liveness and its outcome is
   recorded. If it becomes rejected, that is T2.2's soundness case (a).
 - Every other verdict is unchanged: corpus slices the solver touches, the borrow-matrix
@@ -93,8 +96,8 @@ controls.
 - A raw liveness theory in `BorrowRelationTests.fs`: use and kill at one point, without a kill,
   kill after the use, an access between issue and use, the witness at a kill point, and the
   reservation asymmetry.
-- Corpus `fail/borrow-solver/coincident-use-kill-reallocation.buk` (SEM202 at the second
-  `list.Add`), with valid twins in `run/borrow-solver/` that run natively under the oracle.
+- Corpus `fail/borrow-solver/coincident-use-kill-reallocation.buk` (SEM202 at each of the
+  three `list.Add` calls), with valid twins in `run/borrow-solver/` that run natively under the oracle.
 - `Slice=architecture`, the affected corpus slices, the borrow-matrix sample and `check`.
 
 ## Review surfaces (Tier C, final review shared with the soundness bundle)
@@ -107,5 +110,7 @@ controls.
 ## Documents and ledgers
 
 - `compiler/borrow-solver.md` (the convention);
+- `tests/fixtures/perf-parity/t3-7.json` and `t4-4.json` (seeded rows with a coincident use and
+  kill, recorded delta);
 - `roadmap/assessments/coincident-use-liveness-001/README.md` (record);
 - the Sprint 1 census rows and the claims register (C06, C05/T2b) through the coordinator.

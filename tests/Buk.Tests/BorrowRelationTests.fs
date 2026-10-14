@@ -4462,21 +4462,19 @@ type BorrowRelationTests() =
         Assert.Empty solved.Errors
         Assert.Contains((loan 1, point 1), solved.LoanStates.Value.LiveLoans)
 
-        // With the authority used and killed at the write (killAtWrite), the use precedes the
-        // kill (COINCIDENT-USE-LIVENESS-001): the authority is live at the write, so this twin
-        // is no longer a dead alias. Only the use before the write leaves it dead there, the
-        // gap BORROW-CORE-001 T2.2 closes.
-        if killAtWrite then
-            Assert.Contains((loan 2, point 1), solved.LoanStates.Value.LiveLoans)
-        else
-            Assert.DoesNotContain((loan 2, point 1), solved.LoanStates.Value.LiveLoans)
+        // The authority (loan 2) is dead at the write in both twins. Used and killed at the
+        // write (killAtWrite), its use there keeps it live from its issue up to the write
+        // (COINCIDENT-USE-LIVENESS-001); that use is the write through its carrier, which
+        // BORROW-CORE-001 T2.2 lets authorize the write. Used only before the write, it is
+        // the dead alias T2.2 rejects.
+        Assert.DoesNotContain((loan 2, point 1), solved.LoanStates.Value.LiveLoans)
+        Assert.Contains((loan 2, point 0), solved.LoanStates.Value.LiveLoans)
 
         let unrelated = Relations.solve { raw with SameAuthorityLoans = [] }
 
         if killAtWrite then
             Assert.Equal<RelationError list>(
                 [ ConflictingLoans(point 0, loan 1, loan 2)
-                  ConflictingLoans(point 1, loan 1, loan 2)
                   ConflictingAccess(point 1, loan 1, WriteThroughAccess carrier) ],
                 unrelated.Errors
             )
@@ -4522,17 +4520,13 @@ type BorrowRelationTests() =
                 []
                 []
 
-        // One point is one instruction and its uses are evaluated before its kill
-        // (COINCIDENT-USE-LIVENESS-001): the loan is live from its issue through the
-        // coincident use, so the write at that point conflicts with it.
+        // One point is one instruction: its uses, then its kill, then its own accesses
+        // (COINCIDENT-USE-LIVENESS-001). The use at p1 keeps the loan live from its issue up
+        // to p1; the kill at p1 ends it before p1's own write, as a store that ends the loan
+        // its target held does.
         let coincident = Relations.solve raw
-
-        Assert.Equal<RelationError list>([ ConflictingAccess(point 1, loan 7, WriteAccess) ], coincident.Errors)
-
-        Assert.Equal<(LoanId * PointId) list>(
-            [ loan 7, point 0; loan 7, point 1 ],
-            coincident.LoanStates.Value.LiveLoans
-        )
+        Assert.Empty coincident.Errors
+        Assert.Equal<(LoanId * PointId) list>([ loan 7, point 0 ], coincident.LoanStates.Value.LiveLoans)
 
         let after =
             Relations.solve
@@ -4545,9 +4539,9 @@ type BorrowRelationTests() =
         Assert.Equal<RelationError list>([ DeadLoanUse(loan 7, point 2) ], after.Errors)
 
     // REV-BB-SOLVER F1: an exclusive loan issued at p0 whose only later use is at its own kill
-    // point p2 was never live, so a write to its place at p1 was accepted. Uses precede the kill
-    // at one point in liveness, in the access check and in the witness search alike; the kill
-    // still ends the loan after its point.
+    // point p2 was never live, so a write to its place at p1 was accepted. The use at p2 now
+    // keeps the loan live from p0 up to p2, and is the conflict's witness; the kill still ends
+    // the loan at p2, before that point's own accesses.
     [<Theory; Trait("Category", "BorrowCore")>]
     [<InlineData("use-at-kill")>]
     [<InlineData("no-kill")>]
@@ -4589,26 +4583,26 @@ type BorrowRelationTests() =
             // loan is live nowhere, so the write at p1 meets no live loan.
             Assert.Equal<RelationError list>([ DeadLoanUse(loan 2, point 3) ], solved.Errors)
             Assert.Empty solved.LoanStates.Value.LiveLoans
-        | "no-access" ->
-            Assert.Empty solved.Errors
-
-            Assert.Equal<(LoanId * PointId) list>(
-                [ loan 2, point 0; loan 2, point 1; loan 2, point 2 ],
-                solved.LoanStates.Value.LiveLoans
-            )
         | _ ->
-            Assert.Equal<RelationError list>([ conflict ], solved.Errors)
+            let expectedLive =
+                [ loan 2, point 0; loan 2, point 1 ]
+                @ (if kills = [ loan 2, point 2 ] then
+                       []
+                   else
+                       [ loan 2, point 2 ])
 
-            Assert.Equal<(LoanId * PointId) list>(
-                [ loan 2, point 0; loan 2, point 1; loan 2, point 2 ],
-                solved.LoanStates.Value.LiveLoans
-            )
+            Assert.Equal<(LoanId * PointId) list>(expectedLive, solved.LoanStates.Value.LiveLoans)
 
-            // The witness is the use at p2, also when p2 kills the loan.
-            Assert.Equal<(RelationError * LoanId * PointId option) list>(
-                [ conflict, loan 2, Some(point 2) ],
-                solved.ConflictWitnesses
-            )
+            if accesses.IsEmpty then
+                Assert.Empty solved.Errors
+            else
+                Assert.Equal<RelationError list>([ conflict ], solved.Errors)
+
+                // The witness is the use at p2, also when p2 kills the loan.
+                Assert.Equal<(RelationError * LoanId * PointId option) list>(
+                    [ conflict, loan 2, Some(point 2) ],
+                    solved.ConflictWitnesses
+                )
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``C07 raw reservation own use before activation differs from use at kill``() =

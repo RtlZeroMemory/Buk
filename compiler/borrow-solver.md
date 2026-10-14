@@ -286,20 +286,23 @@ and adds the target at that point. Invocation completion kills a reborrow unless
 returned backing carries it.
 
 **Coincident points (COINCIDENT-USE-LIVENESS-001).** One point is one
-instruction, and a loan's uses at a point are evaluated before that point's
-kill. The rule is the same in liveness, in the access and loan checks and in the
-witness search:
+instruction. At a point, a loan's uses are evaluated first, then the point's
+kill, then the point's own accesses. The rule is the same in liveness, in the
+access and loan checks and in the witness search:
 
-- A loan used at its own kill point is live from its issue through that point.
-  The backward walk from its uses passes through the point, the point stays in
-  the live set, and an access there or between the issue and the point that
-  conflicts with the loan is reported.
-- The kill still ends the loan after its point: the forward walk stops there,
-  and a use reachable only past the kill is a `DeadLoanUse`.
-- A conflict's witness may be the use at a kill point.
+- A loan used at its own kill point is live on every point from its issue up to
+  that point: the backward walk from its uses passes through the point. An
+  access between the issue and the point that conflicts with the loan is
+  reported, and the use at the kill point can be the conflict's witness.
+- The kill ends the loan at its point, before the point's own accesses. A store
+  that overwrites the carrier of a loan it uses, such as `cur = t` after
+  `let (h, t) = cur.SplitAtMut(1)`, therefore does not conflict with that loan.
+  Arguments of one call that conflict with each other are SEM125's, not the
+  solver's.
+- A use reachable only past the kill is a `DeadLoanUse`.
 - Change reservations are the decided exception (C07): a reservation used at its
-  own kill point is not live there and that use is a `DeadLoanUse`, because a
-  reservation must be active, not ending, to be used.
+  own kill point is a `DeadLoanUse`, because a reservation must be active, not
+  ending, to be used.
 
 The rule closes a production use-after-free. In `s = Pass(s)`, the call uses
 the view and the store kills the loan the view's old value held. When the kill

@@ -665,11 +665,12 @@ module Relations =
         let kinds = Dictionary<LoanId, LoanKind * Place>()
 
         // A loan is live where issue-reachability meets use-reachability backwards.
-        // One point is one instruction, and its uses are evaluated before its kill
-        // (COINCIDENT-USE-LIVENESS-001): a kill stops the forward walk after its point, and
-        // stops the backward walk and leaves the live set only where it is not also a use of
-        // the loan, so a loan used at its own kill point is live from its issue through that
-        // use. Unreachable uses produce their own diagnostic rather than extending the loan.
+        // One point is one instruction: its uses are evaluated first, then its kill, then
+        // its own accesses (COINCIDENT-USE-LIVENESS-001). A kill stops the forward walk and
+        // is removed from the live set; it stops the backward walk only where it is not also
+        // a use of the loan, so a loan used at its own kill point is live on every point from
+        // its issue up to that point. Unreachable uses produce their own diagnostic rather
+        // than extending the loan.
         validLoans
         |> List.iter (fun issue ->
             if not (points.Contains issue.Point) then
@@ -680,7 +681,7 @@ module Relations =
             let killsAfterUses = Set.difference kills uses
             let forward = reachable successors [ issue.Point ] kills.Contains
             let backward = reachable predecessors uses killsAfterUses.Contains
-            let livePoints = (forward.Intersect backward).ExceptKeys killsAfterUses
+            let livePoints = (forward.Intersect backward).ExceptKeys kills
             charge livePoints.Count
             live[issue.Loan] <- livePoints
             kinds[issue.Loan] <- issue.Kind, issue.Place
