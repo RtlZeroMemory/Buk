@@ -622,3 +622,105 @@ All first I4 failures/exact packet copy, original member/source/time tuples,
 classification/safety/twin/pin gaps and failed native25 obligations stay unchanged.
 
 BR37 current checkpoint: reviewed gzip Oracle actually adopted through b48d80a4 and exact aced6876 custody. [Consumer source repair](consumer-repairs-001.md) is implemented but UNEXECUTED; no new qualification or repinned old tuple. Local delivery verified, remote delivery/final readiness pending. Final review requires five distinct surfaces, including dedicated SOLVER and CONTRACT. Current-only pin reconciliation and every heavy command await the separate serialized GO.
+
+## Post-performance main merge (BP-R5, Claude INT-B1)
+
+Writer: INT-B1 (Claude Opus 5.5, medium), sole INT writer from 14 October 2026 under the
+Claude coordinator (rulings BP-R1..R5). The Codex writer sessions are history.
+
+| Fact | Identity |
+| --- | --- |
+| Pre-merge INT head | `9fb46b2d7af05f6e177a75fcc1a5d25239d3fdb1` (tree `df6188a5`) |
+| Merged origin/main | `ef13ad251b9869414f46cb07c8d6b1acbc4b47f6` (PR78 PERF-PARALLEL-001) |
+| Merge commit | `a50af0923ec56c1d7d7d78fccf3f8bf697b35bfd`, tree `ca1fec0e0fee22f75e5957a2c329e8655e93e825`, parents INT then main (`--no-ff`, no member history rewritten) |
+| Restore | cached restore succeeded without `NuGetAudit=false`; BUILD-RUNTIME-PATCH-001 is re-merged when it lands |
+
+### Conflict and owner decisions
+
+| File | INT side | main side | Owner chosen | Why | Proof |
+| --- | --- | --- | --- | --- | --- |
+| `development/decision-log.md` | BB1–BB3 proposals (2026-10-13) | PARALLEL-DEMAND1 and earlier PERF entries | union, main's newer entries first | independent entries | text |
+| `development/test-affinity.json` | RuntimeOracle/BorrowBaseline rules | NativeImages/NativePartitions rules | union | independent rules | `truth` in `check` |
+| `src/Buk.Backend.Llvm/LlvmLowering.fs` | `declareAbiAnchors … emitStartup …`, oracle flag to `emitScratchAllocator` | anchors and support helpers only in the support partition (`EmissionPlan`) | main's `ownsSupport` gate with INT's `emitStartup` and oracle flag | the instrumentation anchor is an ABI anchor: defined by the startup-owning support partition, required by a library's support partition; `emitStartup` on main is already `ownsSupport && plan.emitStartup` | RuntimeOracle selection; ORC002 partition regression |
+| `src/Buk.Compiler/CommandLine.fs` | `--native-link-evidence` | `--jobs` | union of both options on `build` | independent options | CompilerCli/LinkReceipt CLI tests |
+| `src/Buk.Compiler/CompilationDriver.fs`, `CompilerSession.fs`, `SourceFreeCompilation.fs` | `Instrumentation` driver input | `Workers`/`Jobs`/`Partitions` driver inputs | union | independent record fields | build |
+| `src/Buk.Compiler/NativeBuild.fs` | link observer (`claimObserver`, `recordLink` at plan/launch/completed/receipt-reused), `executeLink`, instrumentation in `identityForLoaderProfile`, dependency guard | build body inside `CompilerBuildIdentity.withNativeImages`, partitioned objects, `compiled.Values[].ObjectPaths` | main's body; INT hooks re-inserted at the same link points; no second link route | the observer only records the one canonical link | LinkReceipt, RuntimeOracle |
+| same, `verifyDependencyInstrumentation` | every non-empty dependency object must carry the anchor | a dependency is a native partition set; only its support partition declares anchors | per dependency partition set: a set with code must have a `*.support.*` object carrying the anchor; an all-empty set is admitted | bucket partitions never declare ABI anchors, so the per-object rule would refuse every oracle build; the partition key binds `CodegenPolicy.identity` (instrumentation included), so buckets cannot come from another mode without a different partition identity | `prepared Buk dependency guard …` extended: an ordinary support with poisoned buckets and buckets alone are refused |
+| `src/Buk.Mir/MirSummaryScheduler.fs` | measurement counts (inference passes/evaluations/work, reused components, component and recursive sizes) through a local `inferPass` | `SolveEnv`, speculative component batches, `solveStates` | main's `SolveEnv` with a `CountPass` field; speculative solves count privately into `PrecomputedComponent` and add only on acceptance (`applyPrecomputed`); sizes counted once over the schedule's component array | counts stay a function of the serial-equivalent schedule, independent of batching and job count; discarded speculation never counts | BorrowBaselineMeasurement; MIR family/job parity (pending) |
+| `tests/Buk.Tests/BorrowMatrixArtifact.fs` | captured link order, `createLinkPlanManyWithNative`, `linkVerifiedFor` | `NativeObjects.write` of partition sets | INT's captured route over main's partition paths | one link route, partitions as objects | BorrowMatrix engine tests |
+| `tests/Buk.Tests/NativeSupport.fs` | oracle request, link capture, `recordRuntimeInstrumentation` | `coffSymbolTable` | union; anchor check per partition set (support member) | as NativeBuild | RuntimeOracle |
+| `tools/compile-scale.ps1` | self-test wrapped in `& { … }` | partition-leaf cache removal self-test | main's self-test body inside INT's scope wrapper | both | measurement self-tests |
+
+### Mechanical consumer migrations (no conflict marker)
+
+- Tests using the removed single-object API (`BuildArtifact.ObjectPath`, `BackendArtifact.ObjectBytes`,
+  `emitVerifiedInspectedObject verify unit`): RuntimeOracleTests, LinkReceiptTests, FfiTests (record
+  label ambiguity with `NativeLinkObservation.Objects`), NativePartitionTests (`planVerifiedForLoaderProfile`
+  takes the INT instrumentation argument), BorrowBaselineProductionTests (`materializeFunctionsWithWork`
+  takes main's `dispatchWork`; `None` is the serial route those experiments always used).
+- The lexical-scratch witness accepted only `define private` helpers; every Buk function now has a keyed
+  external symbol (native partitions), so the witness matches the scalar signature with any linkage.
+
+### Defects found in the pre-merge INT head 9fb46b2d7 (not merge-induced)
+
+| Defect | Evidence | Fix |
+| --- | --- | --- |
+| `BorrowBaselineLedgerTests` referenced an unbound `problems` collector | FS0039 on a file main did not touch | `errors.Add` (the function's collector) |
+| `Assert.True(x = y, msg)` parses `x =` as a named argument (FS0691) in BorrowMatrixToolTests, LinkReceiptTests, NativeSupport | FS0691 | parenthesized conditions, the repository idiom |
+| `tools/borrow-matrix.ps1` `Invoke-MatrixCaseSteps` wrote into a `$null` environment (self-test passes none) | `selftest`: "Cannot index into a null array" | overlay on a copy (`Clone()` or `@{}`) |
+| LinkReceipt SDK fixture put a system library in `group`/`whole_archive`, which the manifest owner refuses (PRJ003, unchanged since base) | PRJ003 | three `input` occurrences; group/whole-archive observation projection is left without a fixture (open item) |
+
+So the INT head did not compile; its last Codex "consumer repair" was implemented but unexecuted, as
+the record above states.
+
+### Follow-up consumer repairs on the merged tree (commit `6cdab2024`)
+
+- Runner witness (`tools/borrow-matrix.ps1` `Get-NativeRunWitness`) and `NativeSupport.recordRuntimeInstrumentation`
+  require the oracle anchor once per Buk partition set, in its support partition, as `verifyDependencyInstrumentation`.
+- Observer tests compare every partition object of a row; the C33 and lexical witnesses accept uniqued
+  (`.N`) or shared struct names in the concatenated partition inspection text.
+- Pre-existing, not merge-induced: `marker125` built its case with a sibling `../Std.Kernel` path that the
+  runner's package copy cannot resolve (PRJ010); the case now declares `// deps: Std.Kernel` and the in-test
+  witness build names the same `lib/` package.
+
+### Census re-anchoring (first part of Step 2)
+
+The ledger pins whole-file hashes. Four pinned files changed on the merged tree; the cited test methods
+were compared body by body against base `f542889c5` (or the pre-merge INT head for the INT-owned file).
+Only `sourceFiles[].sha256` and the eleven test-method cases' `sourceSha256`/`inputSha256` move. No
+current observation cites these cases; their historical observations keep their original input hashes
+and tuples.
+
+| File | Old pin | New pin | Cases | Change |
+| --- | --- | --- | --- | --- |
+| `tests/Buk.Tests/BorrowRelationNativeTests.fs` | `ed4d42d5` | `17868a3e` | 1 (`concrete view exchange …/mutateOld=false`) | method body unchanged; other methods migrated `ObjectBytes`→`Objects` on main |
+| `tests/Buk.Tests/ModeParityTests.fs` | `77acef4a` | `6bd52cc5` | 1 (`a closure in a generic payload across an await …`) | method body unchanged |
+| `tests/Buk.Tests/ProjectionExecutionTests.fs` | `87858af8` | `85e6dbcd` | 1 (`real bound package projects and compiles source-free …`) | moved: mechanical `ObjectBytes`→`Objects` object-set migration on main |
+| `tests/Buk.Tests/BorrowBaselineProductionTests.fs` | `7a21f406` | `80919376` | 8 (C05/C20 production experiments) | moved: `materializeFunctionsWithWork` takes main's `dispatchWork`; `None` keeps the serial route the experiments ran |
+
+Re-execution of these cases on the merged tree is part of the focused selection below (BorrowBaselineExperiment
+and the ledger); the remaining Step 2 table (census/summary/cache/native/diagnostic/measurement claims) follows.
+
+### Evidence on the merged tree (interim, cached restore, not final)
+
+| Run | Selection | Result | TRX |
+| --- | --- | --- | --- |
+| focused-1 | Sprint 1 member selections + interactions (15 terms) | 515/574; invalid: test inputs edited during the run (harness refused evidence) | `.buk/test-results/481d5e75…` |
+| focused-2 | same | 572/574 (marker125, observer object count) | `.buk/test-results/3bfc384e…` |
+| focused-3 | same, after the partition-set witness | 573/574; the one failure was a `git write-tree` `index.lock` collision between parallel tests (infrastructure), rerun alone 1/1 | `.buk/test-results/65226e58…`, `1c943b6c…` |
+| interaction-1 | `Slice=architecture`, MirFamily, PerfParity, Query, CompilerCli, ContractSchedule, Worker*, CompilationDriver | 976/1003; 26 PERF parity goldens + flag count (below) | `.buk/test-results/5564d367…` |
+
+Classes of focused-3 (574): NativeImageTests, BorrowBaselineContractTests, BorrowBaselineLedgerTests,
+RuntimeOracleTests, BorrowBaselineReplayConsumerTests, NativePartitionTests, BorrowMatrixToolTests,
+LinkReceiptTests, DenseParityTests, BorrowBaselineReplayTests, BorrowBaselineProductionTests,
+BorrowRelationTests, SummaryProductionTests, LibraryArtifactCacheTests, BorrowBaselineReplayPolicyTests.
+
+### PERF parity goldens: a decided Sprint 1 output change
+
+Sprint 1's oracle (T1.4) makes ordinary (`none`) builds emit `@__buk_runtime_instrumentation_none` (the
+mixed-mode refusal anchor) and adds `Instrumentation` to `CodegenPolicy.identity`, which keys support helper
+names. On the merged tree every bucket partition object and every `.bki` equals the PERF parent goldens; only
+support partitions, executables and LLVM texts differ. For `basic-exit`, `panic-exit-code` and
+`typed-failure-catch` the raw LLVM text in PERF's decided form (`decidedLlvm`, ported) equals the t4-6 parent
+hash exactly once the anchor line is removed. Golden recapture is a coordinator ruling (QUESTION sent);
+the CLI flag-count assertion moves to 22 (`--native-link-evidence` and `--jobs`).
