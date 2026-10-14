@@ -1889,3 +1889,122 @@ type MustDropUseTests() =
         with
         | Error diagnostic -> Assert.Equal("SEM101", diagnostic.Id)
         | Ok _ -> failwith "multiple compatible inherent candidates selected one target"
+
+    // FALLIBLE-JOIN-DISPOSITION-001 (census Join(a)): a path that stores the fallible Take owner
+    // into a local, inside an aggregate, has no verified disposition on its later failure edge, so
+    // the function is SEM174 whatever its other path commits. Before the fix each shape published
+    // Committed(Eat) for the path where Eat never ran.
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("let held = Holder { L: take l };")>]
+    [<InlineData("var held = Holder { L: take l };")>]
+    [<InlineData("let held: Holder = Holder { L: take l };")>]
+    [<InlineData("var held = Holder { L: Make() }; held = Holder { L: take l };")>]
+    [<InlineData("var held = Holder { L: Make() }; held.L = take l;")>]
+    [<InlineData("let held = (take l, 0);")>]
+    [<InlineData("let held = match v { 0 => Holder { L: take l }, _ => Holder { L: take l }, };")>]
+    member _.``a fallible Take owner stored into an aggregate local on one path is SEM174``(stored: string) =
+        let source =
+            "module Main; enum A { X } struct Holder { L: List[i32]; } func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
+            + "func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; } "
+            + "func Eat(take l: List[i32]) { return; } "
+            + "func Save(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } "
+            + stored
+            + " return try FA(v); } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Equal<string list>([ "SEM174" ], diagnostics |> List.map _.Id |> List.distinct)
+        | Ok bound ->
+            let save = bound.Module.Functions |> List.find (_.Name >> (=) "Save")
+            failwith $"published %A{save.TakeFailureDispositions} for a path where Eat never ran"
+
+    // The valid twins keep their exact published dispositions: Committed on every path, Returned in
+    // an aggregate failure payload, an aggregate holding the owner returned on success after a
+    // committing failure path, and an aggregate local that does not hold the owner.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    member _.``fallible Take twins publish exactly the dispositions that happen``() =
+        let source =
+            "module Main; enum A { X } struct Holder { L: List[i32]; } struct Rejected { L: List[i32]; } "
+            + "func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
+            + "func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; } "
+            + "func Eat(take l: List[i32]) { return; } "
+            + "func Committed(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } Eat(take l); return try FA(v); } "
+            + "func ReturnedInPayload(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } fail Rejected { L: take l }; } "
+            + "func ReturnedAggregate(v: i32, take l: List[i32]): Holder fails A { if v == 1 { Eat(take l); fail A.X; } return Holder { L: take l }; } "
+            + "func UnrelatedLocal(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { let held = Holder { L: Make() }; Eat(take l); return try FA(v); } "
+            + "export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let functionNamed name =
+            bound.Module.Functions |> List.find (_.Name >> (=) name)
+
+        let eat = (functionNamed "Eat").FunctionId
+
+        let published name =
+            (functionNamed name).TakeFailureDispositions
+            |> List.map (fun (index, values) -> index, Set.ofList values)
+
+        let expect expected name =
+            Assert.Equal<(int * Set<TakeFailureDisposition>) list>(expected, published name)
+
+        expect [ 1, set [ Committed eat ] ] "Committed"
+        expect [ 1, set [ Returned; Committed eat ] ] "ReturnedInPayload"
+        expect [ 1, set [ Committed eat ] ] "ReturnedAggregate"
+        expect [ 1, set [ Committed eat ] ] "UnrelatedLocal"
+        bound |> Hir.lower |> Hir.verify builtins |> Helpers.get |> ignore
+
+    // The independent HIR derivation (HirCallContracts) applies the same rule: a HIR body whose
+    // second path stores the owner into a local instead of committing it cannot keep the binder's
+    // published Committed(Eat) (HIR049). Before the fix the forged body verified.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    member _.``HIR refuses a published disposition for a path that stores the owner into a local``() =
+        let source =
+            "module Main; enum A { X } struct Holder { L: List[i32]; } func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
+            + "func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; } "
+            + "func Eat(take l: List[i32]) { return; } "
+            + "func Save(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let held = Holder { L: Make() }; Eat(take l); return try FA(v); } "
+            + "export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let save = bound.Module.Functions |> List.find (_.Name >> (=) "Save")
+        let hir = Hir.lower bound
+        hir |> Hir.verify builtins |> Helpers.get |> ignore
+
+        // `let held = Holder { L: take l };` in place of `let held = Holder { L: Make() }; Eat(take l);`.
+        let rec forge statements =
+            match statements with
+            | HirLocalDeclaration(held, isMutable, product, range) :: HirExpressionStatement(call, _) :: rest ->
+                match product.Kind, call.Kind with
+                | HirProduct(holder, [ field, _ ]), HirCall(_, _, _, [ { Kind = HirPass(_, Take, _, cleanup, owner) } ]) ->
+                    let moved =
+                        { owner with
+                            Kind = HirTransfer(true, cleanup, owner) }
+
+                    HirLocalDeclaration(
+                        held,
+                        isMutable,
+                        { product with
+                            Kind = HirProduct(holder, [ field, moved ]) },
+                        range
+                    )
+                    :: rest
+                | _ -> statements.Head :: forge statements.Tail
+            | statement :: rest -> statement :: forge rest
+            | [] -> []
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = save.FunctionId then
+                            let statements = forge body.Statements
+                            Assert.NotEqual<HirStatement list>(body.Statements, statements)
+
+                            { body with Statements = statements }
+                        else
+                            body) }
+
+        Assert.Equal(Error "HIR049 invalid fallible Take disposition", Hir.verify builtins forged)

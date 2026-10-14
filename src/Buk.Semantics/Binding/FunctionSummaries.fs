@@ -1485,25 +1485,36 @@ module internal FunctionSummaries =
                 (function'.Parameters
                  |> List.findIndex (fun value -> value.LocalId = parameter.LocalId))
 
-            // A path that moves the owner into a local (`let x = p;`, or `_ = p;` whose hidden
-            // local reclaims it) leaves that path without a verified disposition, and an
-            // incomplete disposition rejects whatever another path publishes (ERA1 FR2 R2-4;
-            // `Reclaimed` is FALLIBLE-TAKE-RECLAIM-001). The walk is the total structural one.
+            // A path that moves the owner into a local leaves that path without a verified
+            // disposition, and an incomplete disposition rejects whatever another path publishes
+            // (ownership.md, "An incomplete or merely assumed disposition rejects"; ERA1 FR2 R2-4;
+            // `Reclaimed` is FALLIBLE-TAKE-RECLAIM-001). The owner is stored when the stored value
+            // is the owner itself (`let x = p;`, `_ = p;` whose hidden local reclaims it) or carries
+            // it as a field, element, case payload, pack, match arm or block result
+            // (`let h = Holder { L: take p };`, `h = (take p, 0);`, `h.L = take p;`); a call
+            // argument is not stored, it is the call's disposition (FALLIBLE-JOIN-DISPOSITION-001).
+            // HirCallContracts.analyzeDisposition re-derives the same rule (HIR049).
+            let rec storesOwner (value: BoundExpression) =
+                match value.Kind with
+                | BoundLocal local -> local = parameter.LocalId
+                | BoundTransfer(_, _, nested)
+                | BoundPass(_, Take, _, _, nested)
+                | BoundOpaquePack(_, nested)
+                | BoundErasedPack(_, _, nested)
+                | BoundFixedArrayRepeat(nested, _)
+                | BoundBlockValue(_, nested) -> storesOwner nested
+                | BoundProduct(_, fields) -> fields |> List.exists (snd >> storesOwner)
+                | BoundSumCase(_, _, values)
+                | BoundFixedArray values -> values |> List.exists storesOwner
+                | BoundMatch(_, _, arms, _) -> arms |> List.exists (_.Value >> storesOwner)
+                | _ -> false
+
+            // The walk is the total structural one.
             let rec movesIntoLocal part =
                 match part with
-                | BoundPart.Statement(BoundLocalDeclaration(_, _, { Kind = BoundLocal local }, _))
-                | BoundPart.Statement(BoundLocalDeclaration(_,
-                                                            _,
-                                                            { Kind = BoundTransfer(_, _, { Kind = BoundLocal local }) },
-                                                            _))
-                | BoundPart.Statement(BoundLocalDeclaration(_,
-                                                            _,
-                                                            { Kind = BoundPass(_,
-                                                                               Take,
-                                                                               _,
-                                                                               _,
-                                                                               { Kind = BoundLocal local }) },
-                                                            _)) when local = parameter.LocalId -> true
+                | BoundPart.Statement(BoundLocalDeclaration(_, _, value, _))
+                | BoundPart.Statement(BoundAssignment(_, value, _))
+                | BoundPart.Statement(BoundFieldAssignment(_, value, _)) when storesOwner value -> true
                 | BoundPart.Statement statement -> BoundParts.statementParts statement |> List.exists movesIntoLocal
                 | BoundPart.Expression expression -> BoundParts.expressionParts expression |> List.exists movesIntoLocal
 

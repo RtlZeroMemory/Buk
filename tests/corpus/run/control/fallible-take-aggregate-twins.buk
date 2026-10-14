@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FALLIBLE-JOIN-DISPOSITION-001 valid twins (oracle: the corpus runs under poison-quarantine):
+// every failure edge has a verified disposition, so each function stays admitted with its exact
+// published disposition: Committed(Eat) on both paths; Returned in an aggregate failure payload
+// (with Committed(Eat) on the other path); an aggregate holding the owner returned on success
+// after a committing failure path; and an aggregate local that does not hold the owner.
+// The rejected shapes are fail/control/fallible-take-aggregate-local-mixed-paths.
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+struct Rejected { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func Committed(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } Eat(take l); return try FA(v); }
+func ReturnedInPayload(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } fail Rejected { L: take l }; }
+func ReturnedAggregate(v: i32, take l: List[i32]): Holder fails A { if v == 1 { Eat(take l); fail A.X; } return Holder { L: take l }; }
+func UnrelatedLocal(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { let held = Holder { L: Make() }; Eat(take l); return try FA(v); }
+export func Main(in storage: Allocator): i32
+{
+    let a = Committed(1, Make()) catch { _ => 10, };
+    let b = Committed(2, Make()) catch { _ => 0, };
+    let c = ReturnedInPayload(1, Make()) catch { rejected: Rejected => 20, };
+    let d = ReturnedInPayload(0, Make()) catch { _ => 100, };
+    let held = ReturnedAggregate(2, Make()) catch { _ => Holder { L: Make() }, };
+    let e = ReturnedAggregate(1, Make()) catch { _ => Holder { L: Make() }, };
+    let f = UnrelatedLocal(1, Make()) catch { _ => 10, };
+    return a + b + c + d + f;
+}

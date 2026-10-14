@@ -598,7 +598,39 @@ module internal HirCallContracts =
                         Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
                     (Set.empty, Set.empty)
 
-            sequence body.Statements
+            // A statement that stores the owner into a local (itself, or as a field, element,
+            // case payload, pack, match arm or block result) leaves that path without a
+            // verified disposition, so the body publishes none (ownership.md, "An incomplete or
+            // merely assumed disposition rejects"). The binder's
+            // FunctionSummaries.analyzeParameter derives the same rule independently
+            // (FALLIBLE-JOIN-DISPOSITION-001).
+            let rec storesOwner (value: HirExpression) =
+                match value.Kind with
+                | HirLocal local -> local = parameterLocal
+                | HirTransfer(_, _, nested)
+                | HirPass(_, Take, _, _, nested)
+                | HirOpaquePack(_, nested)
+                | HirErasedPack(_, _, nested)
+                | HirFixedArrayRepeat(nested, _)
+                | HirBlockValue(_, nested) -> storesOwner nested
+                | HirProduct(_, fields) -> fields |> List.exists (snd >> storesOwner)
+                | HirSumCase(_, _, values)
+                | HirFixedArray values -> values |> List.exists storesOwner
+                | HirMatch(_, _, arms, _) -> arms |> List.exists (_.Value >> storesOwner)
+                | _ -> false
+
+            let rec movesIntoLocal part =
+                match part with
+                | HirPart.Statement(HirLocalDeclaration(_, _, value, _))
+                | HirPart.Statement(HirAssignment(_, value, _))
+                | HirPart.Statement(HirFieldAssignment(_, value, _)) when storesOwner value -> true
+                | HirPart.Statement statement -> HirExpression.statementParts statement |> List.exists movesIntoLocal
+                | HirPart.Expression expression -> HirExpression.parts expression |> List.exists movesIntoLocal
+
+            if body.Statements |> List.exists (HirPart.Statement >> movesIntoLocal) then
+                Set.empty, Set.empty
+            else
+                sequence body.Statements
 
         let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
 
