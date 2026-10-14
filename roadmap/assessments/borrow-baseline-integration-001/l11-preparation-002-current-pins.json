@@ -1,0 +1,84 @@
+{
+  "phase": "BR39 compiler-free corrected source and current-only pins; UNEXECUTED",
+  "failedRetentionHead": "7aa0a15acb0ed7c0dc1d96f8a989e4d506ec9212",
+  "failedRetentionTree": "04d2fc33227a828ffb3a1b38cea37844724a4370",
+  "failedFormatterExit": 1,
+  "failedFormatterReport": "l11-preparation-001-format-failure.json",
+  "failedFormatterReportSha256": "402c86b083b73b5fa034ffe529cea8c30664ba38dc3da65cc22afcb068388e04",
+  "closure": {
+    "path": "tests/Buk.Tests/BorrowMatrixArtifact.fs",
+    "beforeSha256": "40c5740d56173829fa27bd7253a6416e488deaeb3f53753e2186525a3a321e6f",
+    "afterSha256": "47117bd760d092c54c8f9cd6aaf5e7a4d658bc83699d8225b06cf281c65585f4",
+    "removedBytes": 1,
+    "scopeTrace": [
+      "artifact bind",
+      "graph bind",
+      "target bind",
+      "compiled bind",
+      "verified bind",
+      "link action lambda"
+    ],
+    "earlierClosedScopes": [
+      "selected bind closes after Loader.load mapError",
+      "sources bind closes after consumerFailure"
+    ],
+    "otherSourceEdits": false
+  },
+  "canonicalOwner": "tools/borrow-matrix.ps1 census without CaptureExecutionIdentity",
+  "methodPinOwner": "BorrowBaselineLedgerTests.fs validate method source-file SHA256 and input equality",
+  "census": {
+    "path": "roadmap/assessments/borrow-baseline-001/census.json",
+    "beforeSha256": "b08c806d04f2c7a1fec8c98a5a51519003a76a6d693797d812d96612d1d35698",
+    "beforeGitBlob": "5685efe09c32f2d6e0e4cef0b68a2cd31304a03f",
+    "currentSha256": "b08c806d04f2c7a1fec8c98a5a51519003a76a6d693797d812d96612d1d35698",
+    "currentPinChanges": [],
+    "rows": 549,
+    "cases": 279,
+    "historicalRowsAndObservationsEqual": true,
+    "sourceRecordsEqual": true,
+    "evidenceAnchorsEqual": true
+  },
+  "files": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-002/BorrowMatrixArtifact.fs.after-closure.snapshot",
+      "bytes": 11019,
+      "sha256": "47117bd760d092c54c8f9cd6aaf5e7a4d658bc83699d8225b06cf281c65585f4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-002/BorrowMatrixArtifact.fs.before-closure.snapshot",
+      "bytes": 11020,
+      "sha256": "40c5740d56173829fa27bd7253a6416e488deaeb3f53753e2186525a3a321e6f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-002/canonical-projection-command.json",
+      "bytes": 643,
+      "sha256": "705032026e2f1f8f6e52215ccbdda479058b47667cc88ed751fccebd54fe2fda"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-002/canonical-projection.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-002/canonical-projection.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-002/canonical-source-projection.json",
+      "bytes": 2342956,
+      "sha256": "b90695122a7d8289a057a9f675d170e915b633ff44bd5447c88ac339c1c1cf1d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-002/census-paths.json",
+      "bytes": 19167,
+      "sha256": "e908ca9f097a60ef4e656b5d3070dca844407878c035a1b409dc337b68f90573"
+    }
+  ],
+  "formatRetry": false,
+  "compilation": false,
+  "tests": false,
+  "native": false,
+  "benchmark": false,
+  "qualification": false
+}

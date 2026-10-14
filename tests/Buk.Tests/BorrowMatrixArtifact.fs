@@ -191,7 +191,7 @@ module BorrowMatrixArtifact =
                             |> Result.mapError InfrastructureFailure
                             |> Result.bind (fun verified ->
                                 Service.withNativeLinkEvidence out (Path.Combine(directory, "consumer-native-link.json"))
-                                    (fun () -> Service.linkVerifiedFor request compiled.Artifact.CodegenIdentity verified)))))))
+                                    (fun () -> Service.linkVerifiedFor request compiled.Artifact.CodegenIdentity verified))))))
 
         match result with
         | Ok executable -> 0, executable + Environment.NewLine, ""
