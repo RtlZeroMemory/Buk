@@ -13,16 +13,22 @@ integrated them on `slice/perf-parallel-001`. BUDGET merged first. FRONT5, MIR5 
 reviewed and cleared independently, then merged `--no-ff` in that order (S5-R108/R109).
 Coordination passed from Sol through Muse to Claude (S5-R82, S5-R111).
 
-> Status: **integration in progress.** Combined-tree defects found at integration and repaired
+> Status: **code candidate `62af509a0` validated by S3; GT5 pending.** Combined-tree defects found at integration and repaired
 > by their owners before the candidate: INT-1 (job-dependent `mir-work` in build-level partition
 > parity; MIR, `9eb9f6cce`), INT-2 (host 50k private-edit MIR regression, 131 s at jobs 1
 > against GT4's 18 s; MIR-INT2, `10615f5a9`), INT-3 (body reuse dependent on job width; the host
 > 50k edit bound 1 body at jobs 1 and 1,035 at jobs 8; FRONT-INT3 `12594972d`) and the final-review code
 > findings (FIX-C1, `690b3c665`; PARTS-INT4 `c248795c3`). The full
-> pre-check, S3 and GT5 follow the last merge. All merges are in; the one recapture is
+> pre-check ran at 11,465/11,471, and PC-1..PC-5 repaired the failures. All merges are in; the one recapture is
 > [executed](golden-transition/README.md), and the post-merge proof is in the
 > [integration record](integration-record.md). The rows below say `pending GT5` until they are
 > measured. The text "landed through PR #78" elsewhere describes the state after the owner's merge.
+>
+> **S3 passed** on code candidate `62af509a0` (tree `8172f3fe`): tests 11,474/11,474, wall
+> 23 min 59 s. That misses the ≤ 16 min target; Sprint 4's S3 took 21.4 min. The receipt is
+> `F:/Buk-worktrees/perf-parallel-001/.buk/receipts/stdlib-core/2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20-1f7501e462f7a6c106dc676193f48a02f390239403c68e4ab6758350214da03d.json`
+> (SHA-256 `312a023bab6a7b4bab2fffb2aa881ba1af61e0094e3a5947aad5930b27a8917e`). The first attempt,
+> on `50527e49b`, passed the suite (11,474/11,474) but failed its `native-run` step (NR-1 below).
 
 - [Integration record](integration-record.md): every merge, conflict decision, the INT-1
   defect, the shared-ownership audit and combined evidence with executed counts.
@@ -41,7 +47,7 @@ candidate ([Sprint 4 record](../perf-identity-001/README.md#sprint-gate-spec-acc
 | Host 50k private edit | 18.145204 s | ≤ 1 s | pending GT5 | pending |
 | Host bsum private edit | 0.652246 s | ≤ 0.3 s | pending GT5 | pending |
 | Host bsum unchanged | 0.125417 s | ≤ 30 ms | pending GT5 | pending |
-| S3 minutes | 21.428986 | ≤ 16 | pending S3 | pending |
+| S3 minutes | 21.428986 | ≤ 16 | 23.98 (23 min 59 s, receipt on `62af509a0`) | missed |
 | Parity matrix (jobs 1/2/8 × fresh/incremental; bsum, 50k, corpus) | not applicable | identical | pending (INT step 3) | pending |
 | Corpus and native suites | S3 11,067/11,067 | green | pending pre-check/S3 | pending |
 | 50k 50-cycle compacted heap after cycle 10 | +32.044916% | ≤ 5% | pending GT5 | pending |
@@ -77,14 +83,39 @@ candidate ([Sprint 4 record](../perf-identity-001/README.md#sprint-gate-spec-acc
   PARTS raised it to `v2` when partition identity became read-complete and sliced (`121a9ca8`).
   Membership rules are unchanged; the decision row records v2 with v1 as history (S5-R113).
 
+## Defects found and repaired at integration
+
+Each defect was found on the combined tree. Its owner repaired it before the candidate, and
+each fix carries a regression that fails without it.
+
+| Defect | Cause | Owner | Fix | Regression |
+| --- | --- | --- | --- | --- |
+| INT-1 | Build-level `RequestWork` differed by width: workers recorded `mir-work` that the serial check does not charge (3,772 only at jobs 8) | MIR | `bc6b37d2b` (merged `9eb9f6cce`) | NativePartition build-level parity at jobs 1/8; aggregate fact on the INT-1 fixture |
+| INT-2 | Host 50k private edit took 131 s (GT4 18 s): the `MirLowered` environment was captured per body | MIR | `fa4772c00` (merged `10615f5a9`) | MirQueryFamily, MirLoweredIdentityProduct and HirIdentityCatalog facts |
+| INT-3, INT-3b, DET-F2 | Body reuse depended on width (the 50k edit bound 1 body at jobs 1 and 1,035 at jobs 8); retained replay crashed with BND003 at jobs 2/8 | FRONT (binder) | `54ae3c2a7`, `88b1a4bfe` (merged `12594972d`) | BodyReplay facts at jobs 8 inside the test; IncrementalParity at jobs 1/2/8 |
+| INT-4 | Native gate checks were costly and current leaves were republished | PARTS | `33f290e2c` | NativeImage region-query count; NativePartition current-leaf counter |
+| INT-5 | Gate cost on reuse rows; held-scope identity reuse re-reads the file tuple (S5-R131); the loaded identity now stores the tuple its hash was validated under (S5-R132) | PARTS, INT | `7c097934e`, `e64546217`, `50527e49b` | NativeImage held-scope observation count and changed-tuple refusal; ToolchainFileLease validated tuple |
+| Final-review code findings | SCHED-F1/F2/F4/F5, LLVM-F1/F2/F6, DET-F3 | FIX-C1 | `a75d30997`..`690b3c665` | WorkerBudget, TargetMachinePool, NativePartition, WorkerEmission facts |
+| Final-review P3s | Pool key separator (N1); store `current` table keyed by key ID and cleared on every non-hit outcome (recheck2 N1-N3) | INT | `9c47386f1`, `7949f1c54` | LibraryArtifactStore/Cache |
+| PC-1 | A sixth inline sealed-phase golden set, outside PerfParity, was missed by the recapture | INT | `edf8af426` | StructuralFingerprintTests (classified old/new) |
+| PC-2 | A runtime-helper test looked symbols up by their pre-CS-NATIVE2 names | INT | `81d7980c0` (`NativeSymbols.keyedHelper` is now the one owner) | AsyncExecution queue wrap |
+| PC-3 | The prepared-Std test counted store entries without the partition entries | INT | `c108c237c` | PreparedStd, exact library and partition entries |
+| PC-4 | The session measurement expected import preparation on a layer hit (FRONT5 I1) | INT | `3572c7789` | CompilerCli route assertion (hit or prepare, never both) |
+| PC-5 | The borrow-matrix fsi driver called a test-only object writer; partition file naming existed three times | INT | `0cd27e303` (`NativeObjects.partitionPath`/`write`) | BorrowMatrixArtifactEngine |
+| NR-1 | S3 attempt 1: `native-run` expected a single `native-spine-basic.obj` | INT | `62af509a0` | the strict partition-set check in the step itself |
+
 ## Measured-short and open rows (to be finalised after GT5)
 
 | Row | Owner | Current evidence | REPAIR or NEW |
 | --- | --- | --- | --- |
 | T5.3 50k cold MIR ≤ 3 s | MIR phase owners | indicative 10.2 s at jobs 8; dispatched stages are not yet the bottleneck | REPAIR within existing waves plus FINE.1 (NEW) |
-| One-body edit binds 1 of 4,619 bodies at 50k | binder sharing/current owner | 1,438 binds, 3,181 replays at jobs 8; outputs equal; identical at the pre-T5.2 base | REPAIR |
 | RF-2 retained route builds every worker task early | binder (`BinderNodes.ordinaryBodies`) | priced; correctness unaffected | REPAIR |
-| R125 compile-host heap | `LibraryCompilationMemo` physical-product retention | +31.52% reproduced; 99.63% physical byte arrays | REPAIR |
+| R125 compile-host heap | `LibraryCompilationMemo` physical-product retention | +31.52% reproduced; 99.63% physical byte arrays; GT5 value pending | REPAIR |
+| No-compile reuse rows worse than GT4 (S5-R117, S5-R130) | PARTS store/memo, native image observation owner | after INT-5 (Repeat 1, indicative): CLI bsum unchanged 0.862 s vs 0.678 s; host bsum unchanged 0.312 s vs 0.125 s; host 50k cold `executable-store-publish` 571 ms vs 7 ms (151 leaves × gate + fsync'd entry + index append); `library-cache-hit` 31.6 ms vs 2.2 ms (R79/R80 gates per library hit and per leaf) | REPAIR + owner decision ([PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md)) |
+| Dependency route ~0.17 s vs GT4 0.01 s | same | four ~3.5 ms gates per library hit plus keys | REPAIR ([PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md)) |
+| Retained HIR lowering refusals on the host 50k edit (~0.46 s) | FRONT/HIR catalog owner | `MissingOwner` for span iteration (398 per edit) and `InvalidSource` for imported Std bodies; `sf-hir-lower` 786-931 ms vs GT4 332 ms | REPAIR ([PERF-HIR-SPAN-OWNER-001](../../slices/PERF-HIR-SPAN-OWNER-001.md)) |
+| RF-2/P11 eager retained worker tasks | binder (`BinderNodes.ordinaryBodies`) | a warm retained request at width privately binds every body | REPAIR ([PERF-BIND-DEMAND-001](../../slices/PERF-BIND-DEMAND-001.md)) |
+| S3 wall ≤ 16 min | S3 composition / suite owners | 23 min 59 s on `62af509a0` (Sprint 4: 21.4 min) | REPAIR |
 | Per-body HIR (D3: H1, H3, H4) | front-end/HIR query owner | raw lowering product done; verification and admission open | REPAIR |
 | Fine lookup answers and signature fan-out (F1–F5) | Body validity owner | not started | REPAIR |
 | Contract/verification identity translation and environment slices (ID.3, ID.4) | MIR identity owner | `MirLowered` only | NEW |
@@ -113,6 +144,8 @@ Follow-up slice stubs (one per priced remainder; GT5 misses add rows after the g
 - [PERF-HOST-HEAP-001](../../slices/PERF-HOST-HEAP-001.md): R125.
 - [PERF-PATH-001](../../slices/PERF-PATH-001.md): O2, PATH.1, PATH.2.
 - [NATIVE-IMAGE-DELAY-STATUS-001](../../slices/NATIVE-IMAGE-DELAY-STATUS-001.md): R81.
+- [PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md): reuse-row gate costs, batched leaf publication, gate granularity (owner decision).
+- [PERF-HIR-SPAN-OWNER-001](../../slices/PERF-HIR-SPAN-OWNER-001.md): HIR catalog coverage for span iteration and imported Std bodies.
 
 ## Decided output changes (one recapture, executed at `1c1d79082`)
 
