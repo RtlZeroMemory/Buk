@@ -2267,6 +2267,24 @@ type NativeImageTests() =
 
             Assert.Equal(before, ToolchainFileLease.observationsOnThread ()))
 
+    // REV-LLVM F1 (S5-R131): a reused held-file identity still re-reads the file tuple; a
+    // tuple that differs from the one recorded at first observation (a write through a
+    // mapping created before the scope) is refused.
+    [<Fact>]
+    member _.``a held loaded image whose file tuple changed is refused``() =
+        let files = Backend.nativeImageFiles () |> Helpers.get
+
+        Backend.withNativeImageFiles (fun loaded ->
+            use scope = ToolchainFileLease.hold ()
+            let path, address = loaded |> List.find (fun (path, _) -> path = List.head files)
+            let first = scope.LoadedIdentity(path, address)
+            Assert.True(first.IsOk)
+            Assert.Equal(first, scope.LoadedIdentity(path, address))
+            Assert.True(scope.PerturbRecordedTuple path)
+            Assert.True(scope.LoadedIdentity(path, address).IsError)
+            Ok())
+        |> Helpers.get
+
     // INT-4 (S5-R124): every native gate rechecks the observation, so one check must stay
     // cheap. The import-table walk validates readable memory per region, not per table byte
     // (it queried before every name character: ~54 ms per check, seconds per warm build).

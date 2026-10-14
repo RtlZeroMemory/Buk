@@ -1049,3 +1049,12 @@ Branch `slice/perf-parallel-001-parts-int5` from READY INT `d15a0666b`.
   - Next mechanisms, not done in the timebox: (a) batch leaf publication under one index lock
     and journal append; (b) a cheaper loaded-image binding walk (~1.0 ms per gate, 547 bindings);
     (c) a decision on gate granularity per batch of served objects (R79/R80 owner; trust design).
+- **REV-LLVM F1 (S5-R131), fixed.** A reused held-file identity in `LoadedIdentity` re-reads the
+  file tuple (file ID, size, times, update sequence) and refuses one that differs from the tuple
+  recorded at first observation. This restores the pre-INT-5 detection of a write made through a
+  writable mapping created before the scope; an unchanged tuple still skips rehashing.
+  Regression: NativeImageTests `a held loaded image whose file tuple changed is refused`
+  (test seam `Scope.PerturbRecordedTuple`). Focused NativeImage, ToolchainFileLease,
+  CompilerBuildIdentity and `Slice=architecture`: 289/289 (TRX
+  `.buk/test-results/8b9eba986f644438bee4514ce64cf2ac`). Check cost with the tuple re-read:
+  1.43–1.50 ms (probe, 300 checks, two runs), unchanged from ~1.5 ms.

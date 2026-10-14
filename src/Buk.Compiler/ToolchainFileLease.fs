@@ -340,10 +340,13 @@ module internal ToolchainFileLease =
         let views =
             Dictionary<string, MemoryMappedFile * MemoryMappedViewAccessor>(comparer)
 
-        // The content identity each held stream had when this scope first observed it. A held
-        // stream cannot be written, renamed or deleted until Dispose, so a later
-        // LoadedIdentity of the path compares the loaded base again but reuses that identity.
-        let observedIdentities = Dictionary<string, ContentHash>(comparer)
+        // The file tuple and content identity each held stream had when this scope first
+        // observed it. A held stream cannot be opened for writing, renamed or deleted until
+        // Dispose, but a writable mapping created before the scope could still change its
+        // bytes; so a later LoadedIdentity re-reads the tuple (the file system advances its
+        // update sequence on such a write) and refuses a differing one, and reuses the
+        // identity without rehashing only for an identical tuple (INT-5, REV-LLVM F1).
+        let observedIdentities = Dictionary<string, FileTuple * ContentHash>(comparer)
 
         let retained = HashSet<string>(comparer)
         let mutable disposed = false
@@ -424,10 +427,18 @@ module internal ToolchainFileLease =
 
                             if status = 0 then
                                 match observedIdentities.TryGetValue canonical with
-                                | true, identity -> Ok identity
+                                | true, (recorded, identity) ->
+                                    if tuple canonical stream = Some recorded then
+                                        Ok identity
+                                    else
+                                        Error "held loaded image file changed since this scope observed it"
                                 | false, _ ->
                                     let identity = observe canonical stream
-                                    observedIdentities[canonical] <- identity
+
+                                    match tuple canonical stream with
+                                    | Some observed -> observedIdentities[canonical] <- (observed, identity)
+                                    | None -> ()
+
                                     Ok identity
                             else
                                 Error $"loaded image backing refused with status {status}"
@@ -436,6 +447,22 @@ module internal ToolchainFileLease =
                     | :? DllNotFoundException -> Error "loaded image backing comparison is unavailable"
                     | :? IOException as problem -> Error $"loaded image file: {problem.Message}"
                     | :? UnauthorizedAccessException as problem -> Error $"loaded image file: {problem.Message}")
+
+        /// Test seam: perturbs the tuple recorded for `path`, as a write through a mapping
+        /// created before this scope would, so the next LoadedIdentity must refuse it.
+        member internal _.PerturbRecordedTuple(path: string) =
+            lock gate (fun () ->
+                let canonical = AbsolutePath.normalize path
+
+                match observedIdentities.TryGetValue canonical with
+                | true, (recorded, identity) ->
+                    observedIdentities[canonical] <-
+                        ({ recorded with
+                            Sequence = recorded.Sequence + 1L },
+                         identity)
+
+                    true
+                | false, _ -> false)
 
         interface IDisposable with
             member _.Dispose() =
