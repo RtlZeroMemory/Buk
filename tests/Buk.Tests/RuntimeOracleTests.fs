@@ -318,6 +318,20 @@ type RuntimeOracleTests() =
 
     let native mode name body = nativeResult mode name body |> fst
 
+    // Min-of-3 oracle execution time of one source built in the oracle mode (exit 42, clean).
+    let oracleMilliseconds source =
+        let artifact = build "poison-quarantine-v1" source
+        assertMode "poison-quarantine-v1" artifact
+
+        [ for _ in 1..3 do
+              let watch = Stopwatch.StartNew()
+              let exit, _, stderr = nativeToolResult artifact.ExecutablePath []
+              watch.Stop()
+              Assert.Equal(42, exit)
+              Assert.False(NativeSupport.hasRuntimeOracleViolation stderr, stderr)
+              yield watch.Elapsed.TotalMilliseconds ]
+        |> List.min
+
     let assertViolation (exit: int, stderr: string) =
         Assert.Equal(125, exit)
         Assert.True(NativeSupport.hasRuntimeOracleViolation stderr, "missing exact runtime oracle violation marker")
@@ -1993,18 +2007,7 @@ type RuntimeOracleTests() =
             + string depth
             + " { let tail = Box[Chain].Create(take chain) catch { _ => panic, }; chain = .Cons(i, take tail); i = i + 1; } return 42; }"
 
-        let timed depth =
-            let artifact = build "poison-quarantine-v1" (source depth)
-            assertMode "poison-quarantine-v1" artifact
-
-            [ for _ in 1..3 do
-                  let watch = Stopwatch.StartNew()
-                  let exit, _, stderr = nativeToolResult artifact.ExecutablePath []
-                  watch.Stop()
-                  Assert.Equal(42, exit)
-                  Assert.False(NativeSupport.hasRuntimeOracleViolation stderr, stderr)
-                  yield watch.Elapsed.TotalMilliseconds ]
-            |> List.min
+        let timed depth = oracleMilliseconds (source depth)
 
         let single = timed 200000
         let double = timed 400000
@@ -2012,4 +2015,23 @@ type RuntimeOracleTests() =
         Assert.True(
             (double < 3.0 * single),
             $"oracle teardown is not linear: depth 200000 took %.0f{single} ms, depth 400000 took %.0f{double} ms"
+        )
+
+    // BP-R23: a scratch exit retires only its own region's records; it no longer sweeps the
+    // whole quarantine, which made many scratch exits over a large quarantine quadratic.
+    [<Fact>]
+    member _.``oracle scratch exits over a growing quarantine grow linearly``() =
+        let source (depth: int) =
+            "module Main; union Chain { Nil, Cons(i32, Box[Chain]) } func Child(in storage: Allocator): i32 fails AllocError { let value = try Box[i32].Create(1); return value.Get(); } func Run(in storage: Allocator): i32 fails AllocError { var chain: Chain = .Nil; var i = 0; var total = 0; while i < "
+            + string depth
+            + " { let tail = try Box[Chain].Create(take chain); chain = .Cons(i, take tail); scratch 64 as temp { total = total + try Child(in: temp); } i = i + 1; } if total != "
+            + string depth
+            + " { return 1; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+
+        let single = oracleMilliseconds (source 100000)
+        let double = oracleMilliseconds (source 200000)
+
+        Assert.True(
+            (double < 3.0 * single),
+            $"oracle scratch exits are not linear: depth 100000 took %.0f{single} ms, depth 200000 took %.0f{double} ms"
         )

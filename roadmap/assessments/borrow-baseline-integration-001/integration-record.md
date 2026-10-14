@@ -815,3 +815,22 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
   active; the D row re-measures under BP-R10): deep-chain-empty-kids 578/1303, deep-inactive-case
   381/623, deep-right-chain-drop 366/545, deep-last-child-drop 371/365, deep-left-chain-drop 385/576,
   deep-cons-list-drop 383/470, deep-linked-list-drop 369/454 (script `.buk/int-b2/oracle-pair.ps1`).
+- BP-R23 (region-end cost, owner T1.4): `buk_oracle_region_end_v1` swept the whole quarantine (every
+  record's canaries and every retired byte's poison) and then walked the whole quarantine for its
+  children at every scratch exit, so many scratch exits over a large quarantine were quadratic. Fix in
+  `LlvmStorage.declareOracle`: the record grows to 64 bytes (front guards now at 64/72, usable storage
+  at 80, overhead 88) with a per-region child chain (field 6, first child; field 7, next sibling).
+  `region_child` pushes the child onto its parent's chain (lock-free), `resize` re-adopts a region
+  child's replacement onto the same parent. `region_end` finds its own record (unknown region:
+  violation), checks its canaries, recursively ends its live children through its own chain (each
+  checks its canaries), then retires itself (poison, no reuse, duplicate refusal unchanged). Retired
+  storage stays in the quarantine and is verified, poison and canaries, by the full sweep at process
+  exit, which is unchanged. Detection-timing change, disclosed: a stale write into storage retired
+  outside the ending region is now reported by the process-exit sweep instead of at the next scratch
+  exit; an abrupt exit that skips the final sweep (already documented as promising no canary sweep)
+  no longer gets that earlier check. Pre-fix evidence: the new regression's depth-100,000 program did
+  not finish in about seven minutes under the pre-fix oracle (stopped). Evidence: `Category=RuntimeOracle`
+  61/61 (TRX `.buk/test-results/04f747c4…`), including "oracle scratch exits over a growing quarantine
+  grow linearly" (min of 3, depth 200,000 < 3x depth 100,000; one 64-byte scratch exit per cons
+  cell) and the BP-R20 regression; `Category=Corpus&(DisplayName~recursive-storage|DisplayName~scratch)`
+  175/175 (TRX `.buk/test-results/00e7b30a…`).
