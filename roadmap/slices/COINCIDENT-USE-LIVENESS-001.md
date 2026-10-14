@@ -70,6 +70,11 @@ controls.
   live set (a store such as `cur = t` that overwrites the carrier of a loan it uses keeps
   compiling). The witness search (`nearestUseAmong`) finds a use at a kill point before
   stopping there.
+- At a point that also kills a loan, the use producer (`BorrowAccesses.loanUses`) gives the
+  solver only the use before that kill: the read of the stored local's old value
+  (`usesBeforeKill`). A store kill means that local alone held the loan, so a field store's
+  implicit use or a read of another place there follows the kill, as before. Access generation
+  keeps reading every point use.
 - Change reservations keep their decided asymmetry (C07): a reservation used at its own kill
   point is rejected with `DeadLoanUse`.
 - State the convention in `compiler/borrow-solver.md`: one point is one instruction; its uses
@@ -96,6 +101,9 @@ controls.
 - A raw liveness theory in `BorrowRelationTests.fs`: use and kill at one point, without a kill,
   kill after the use, an access between issue and use, the witness at a kill point, and the
   reservation asymmetry.
+- Corpus `fail/borrow-solver/coincident-use-kill-loop.buk` (the loop form, also accepted with
+  an oracle use-after-free on the base) and its valid twin
+  `run/borrow-solver/coincident-use-kill-loop-reborrowed.buk`.
 - Corpus `fail/borrow-solver/coincident-use-kill-reallocation.buk` (SEM202 at each of the
   three `list.Add` calls), with valid twins in `run/borrow-solver/` that run natively under the oracle.
 - `Slice=architecture`, the affected corpus slices, the borrow-matrix sample and `check`.
