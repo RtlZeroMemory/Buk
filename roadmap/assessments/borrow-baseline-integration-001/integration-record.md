@@ -896,3 +896,27 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
   runner's plan instead of re-deriving the name. Rerun: `FullyQualifiedName~BorrowMatrixSampleShard|
   Category=BorrowMatrix` 26/26 (TRX `.buk/test-results/4c56ee24…`). An intermediate run (TRX `dc5730da…`)
   had 25/26: the snapshot test still re-derived the old names.
+- BP-R22 census additions (E): three programme-owned open rows under the new cohort
+  `integration-observation/BP-R22/`, each pinned by a reduced case under
+  `roadmap/assessments/borrow-baseline-integration-001/probes/` (projected through the census runner,
+  so the case header and hashes are the runner's).
+  1. `holder-from-scratch-MIR062` (internal-error, owner BORROW-CORE-001 TOTAL-VERIFY): the v6 probe
+     from SCRATCH-CLAIM-CONTAINER-ESCAPE-001, reduced to the @must_drop Holder built from a change-self
+     method result and returned out of a scratch block. It still ends in MIR062 "relation contract of
+     function#278 was not produced". The open gaps include a comparison with
+     FORWARDED-LENDING-DEFAULT-ICE-001's mechanism.
+  2. `owned-method-result-return-SEM351` (false-rejection, Sprint 4): the v11 probe reduced, rejected
+     SEM351 "outlives 'source'". Safety argument (in the row's mechanism): `One(change self): Resource`
+     declares no relation and Resource is owned. The unsafe twin is still missing, so the row stays
+     open (gap `contract-and-unsafe-twin`).
+  3. `plus-chain-view-recursion-SEM351` (false-rejection, Sprint 4): REV-MERGE's `+` chain of
+     view-returning mutually recursive calls, reduced to one module; rejected SEM351. Its neighbour,
+     with the same calls in separate lets, is accepted with exit 42 and is pinned as the second case.
+     The unsafe twin is still missing.
+  The census now counts 552 rows, 283 cases, 388 applicable open (59 internal-error, 114
+  false-rejection). The join provenance file stays the dated join record. The ledger's required-key
+  set gains the cohort. The test "BP-R22 census probes retain today's internal error and false
+  rejections" asserts each outcome: the MIR062 internal failure as an internal failure, never a
+  known-failure mark; SEM351 twice; and the split neighbour built and run to 42.
+  `Category=BorrowBaselineLedger` 75/75 (TRX `.buk/test-results/e09cd5b7876a45929e6607474427a26c`); `Category=BorrowBaselineReplay`
+  26/26 (TRX `.buk/test-results/289828b6c3db45248aac893f688fddde/`).
