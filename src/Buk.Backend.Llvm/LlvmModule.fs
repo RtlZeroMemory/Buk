@@ -286,12 +286,14 @@ module internal LlvmModule =
                 else
                     0us
 
-            let ascii offset =
-                let text = StringBuilder()
+            // Validates the printable, terminated, nonempty name; its text is built only when
+            // the caller reads it (import names are validated and discarded).
+            let asciiLength offset =
+                let mutable length = 0
                 let mutable cursor = offset
                 let mutable ended = false
 
-                while not ended && refusal.IsNone && text.Length < 32768 do
+                while not ended && refusal.IsNone && length < 32768 do
                     if require cursor 1L then
                         let value = Marshal.ReadByte(image, int cursor)
 
@@ -300,14 +302,22 @@ module internal LlvmModule =
                         elif value < 32uy || value > 126uy then
                             refusal <- Some "loaded image import name is not ASCII"
                         else
-                            text.Append(char value) |> ignore
+                            length <- length + 1
 
                         cursor <- cursor + 1L
 
-                if not ended || text.Length = 0 then
+                if not ended || length = 0 then
                     refusal <- Some "loaded image import name is empty or unterminated"
 
-                text.ToString()
+                length
+
+            let ascii offset =
+                let length = asciiLength offset
+
+                if refusal.IsNone then
+                    Marshal.PtrToStringAnsi(nativeint (int64 image + offset), length)
+                else
+                    ""
 
             let pe = int64 (word 60L)
             let optional = pe + 24L
@@ -359,7 +369,7 @@ module internal LlvmModule =
                                     if bits > uint64 UInt32.MaxValue then
                                         refusal <- Some "loaded image import name RVA is invalid"
                                     elif require (int64 bits) 2L then
-                                        ascii (int64 bits + 2L) |> ignore
+                                        asciiLength (int64 bits + 2L) |> ignore
                                 elif bits &&& ~~~(ordinal ||| 0xffffUL) <> 0UL then
                                     refusal <- Some "loaded image import ordinal is invalid"
 
@@ -432,7 +442,7 @@ module internal LlvmModule =
                         elif name = 0u || firstThunk = 0u then
                             refusal <- Some "loaded native image has an incomplete import descriptor"
                         else
-                            ascii (int64 name) |> ignore
+                            asciiLength (int64 name) |> ignore
                             targets NativeImportKind.Ordinary lookup firstThunk
 
                         descriptor <- descriptor + 20L
@@ -491,7 +501,7 @@ module internal LlvmModule =
                                             if bits > uint64 UInt32.MaxValue then
                                                 refusal <- Some "loaded image delay name RVA is invalid"
                                             elif require (int64 bits) 2L then
-                                                ascii (int64 bits + 2L) |> ignore
+                                                asciiLength (int64 bits + 2L) |> ignore
                                         elif bits &&& ~~~(ordinal ||| 0xffffUL) <> 0UL then
                                             refusal <- Some "loaded image delay ordinal is invalid"
 
@@ -579,9 +589,19 @@ module internal LlvmModule =
                 files
                 |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left.Path, right.Path))
                 |> List.ofSeq,
-                bindings |> Seq.sortBy (fun row -> row.SourcePath, row.IatRva) |> List.ofSeq,
+                // Ordinal path then RVA: the order F# structural comparison gives these keys,
+                // without boxing a tuple comparison per pair.
+                bindings
+                |> Seq.sortWith (fun left right ->
+                    match String.CompareOrdinal(left.SourcePath, right.SourcePath) with
+                    | 0 -> compare left.IatRva right.IatRva
+                    | order -> order)
+                |> List.ofSeq,
                 moduleBindings
-                |> Seq.sortBy (fun row -> row.SourcePath, row.SlotRva)
+                |> Seq.sortWith (fun left right ->
+                    match String.CompareOrdinal(left.SourcePath, right.SourcePath) with
+                    | 0 -> compare left.SlotRva right.SlotRva
+                    | order -> order)
                 |> List.ofSeq
             )
 

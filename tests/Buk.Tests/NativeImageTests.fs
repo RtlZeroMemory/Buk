@@ -2251,6 +2251,22 @@ type NativeImageTests() =
     member _.``actual native session gates refuse retention after a latched mapped mutation``(mode: string) =
         NativeImageTests.RunIsolated("SessionProbe", mode)
 
+    // INT-5 (S5-R128): a gate check inside a held scope compares every loaded base with its
+    // held file again but reuses the identity the scope first observed (the held stream cannot
+    // change), so repeated checks perform no file observation.
+    [<Fact>]
+    member _.``native gate checks in a held scope reobserve no held file``() =
+        let current = ref None
+
+        CompilerBuildIdentity.withNativeImages current (fun status ->
+            Assert.True(status.IsOk)
+            let before = ToolchainFileLease.observationsOnThread ()
+
+            for _ in 1..3 do
+                Assert.True((CompilerBuildIdentity.nativeCurrent "int5-probe" current).IsOk)
+
+            Assert.Equal(before, ToolchainFileLease.observationsOnThread ()))
+
     // INT-4 (S5-R124): every native gate rechecks the observation, so one check must stay
     // cheap. The import-table walk validates readable memory per region, not per table byte
     // (it queried before every name character: ~54 ms per check, seconds per warm build).
