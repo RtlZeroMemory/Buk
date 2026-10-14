@@ -11,6 +11,8 @@
 | Status | queued |
 | Deferral verdict | NEW (published disposition vocabulary); ERA1 final review ruling on FR1 C2 (9 October 2026) |
 
+> **Final Borrow Checker plan (accepted 13 October 2026):** member OWNERSHIP of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4). Its owner decision is prepared as a `proposed` row by [BORROW-BASELINE-001](BORROW-BASELINE-001.md) T1.10. If that row is still unratified when Sprint 4 integrates, this member is ejected (OR5); its census rows stay programme-owned and open, and it re-enters as plan §8 states.
+
 ## Goal
 
 A fallible function may dispose of a Take owner whose type is a storage owner by
@@ -68,6 +70,13 @@ branch (FR1 C2), and pinned this concrete form at SEM174.
 | run/control/take-parameter-committed-all-paths | 42 | unchanged |
 
 ### Join completeness (follow-up from the ERA1 final review)
+
+BORROW-BASELINE-001 T1.1 replays or reconstructs row (a) as a suspected
+soundness row; the table is historical evidence, not a current replay. Any
+confirmed inexact disposition violates the existing every-failure-edge
+contract and is repaired at the earliest landing, independently of the new
+`Reclaimed` schema decision. Keep rows (b)–(d) and source-free publication as
+regressions while repairing the single join owner.
 
 `FunctionSummaries.analyzeParameter` joins the paths of a fallible Take owner by a union, so
 one path's disposition can mask another's missing one; ERA1 FR2 R2-4 added a narrow

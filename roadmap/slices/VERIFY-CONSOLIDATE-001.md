@@ -8,7 +8,7 @@
 | Unblocks | cheaper feature slices, faster compiles, HIR-COLLAPSE-001, QUERY-DRIVER-001 |
 | Decisions | P2 |
 | Profile | stdlib-core |
-| Status | closed by [PERF-VERIFY-001](PERF-VERIFY-001.md) (superseded 9 October 2026 by the compiler performance plan, because measured data showed item 3's verify-once unsound until the defer, reclaim and await facts move to SemanticGeneric; PERF-VERIFY-001 moved them and delivers item 3; its [sprint record](../assessments/perf-verify-001/README.md) holds the outcome) |
+| Status | retired from the lane order by decision FN6 (13 October 2026): item 5 goes to EXPLAIN-BORROW-QUERY-001, the MIR half of item 4 to BORROW-QUALIFY-001 T5.4, and items 1 and 2's remainder are dropped. Earlier: closed by [PERF-VERIFY-001](PERF-VERIFY-001.md) (superseded 9 October 2026 by the compiler performance plan, because measured data showed item 3's verify-once unsound until the defer, reclaim and await facts move to SemanticGeneric; PERF-VERIFY-001 moved them and delivers item 3; its [sprint record](../assessments/perf-verify-001/README.md) holds the outcome) |
 
 ## Goal
 

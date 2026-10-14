@@ -10,6 +10,8 @@
 | Profile | foundation |
 | Status | queued (bug stub) |
 
+> **Final Borrow Checker plan (accepted 13 October 2026):** member TOTAL of [BORROW-CORE-001](BORROW-CORE-001.md) (Sprint 2, task T2.13). Its internal-error census row (claim C34) closes with an executed regression; the acceptance below is unchanged.
+
 ## Goal
 
 An unapplied generic template whose only error is a suspension fact that does not depend

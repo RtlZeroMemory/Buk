@@ -10,6 +10,8 @@
 | Profile | foundation |
 | Status | queued (bug stub) |
 
+> **Final Borrow Checker plan (accepted 13 October 2026):** absorbed by [BORROW-CORE-001](BORROW-CORE-001.md) task T2.6 (Sprint 2; claims C08, C11). It is marked landed with that sprint.
+
 ## Goal
 
 A program whose borrow relations exceed `Relations.solve`'s admitted budget gets a

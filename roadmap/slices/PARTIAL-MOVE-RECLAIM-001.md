@@ -11,6 +11,8 @@
 | Status | queued |
 | Deferral verdict | NEW (partial moves with remainder reclaim); ERA1 final review ruling on FR1 S3 (9 October 2026) |
 
+> **Final Borrow Checker plan (accepted 13 October 2026):** member OWNERSHIP of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4). Its owner decision is prepared as a `proposed` row by [BORROW-BASELINE-001](BORROW-BASELINE-001.md) T1.10. If that row is still unratified when Sprint 4 integrates, this member is ejected (OR5); its census rows stay programme-owned and open, and it re-enters as plan §8 states.
+
 ## Goal
 
 A taken owner may give up one storage-owning field while its other storage-owning

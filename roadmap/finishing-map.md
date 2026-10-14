@@ -35,6 +35,9 @@ updates this page in the same change; a deviation needs only that record.
   then CALLABLE-THUNK-LINK-001, REVIEW-TIERS-001 and the
   existing MEMORY-SAFETY-003 umbrella after reconciling its old findings.
   The roadmap queues later precision groups after removing umbrella overlap.
+- After PERF-PARALLEL-001: the accepted [Final Borrow Checker plan](borrow-final-plan.md)
+  (five sprints, 13 October 2026) absorbs that remainder and queue; the Std
+  rewrite follows on the qualified checker.
 - Then the roadmap's Delivery order, by priority, towards the Era 1 finish
   line; independent slices may run in parallel waves (SQ2).
 

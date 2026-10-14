@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued (partly fixed; remainder in its last section) |
 
+> **Final Borrow Checker plan (accepted 13 October 2026):** member RELATIONS of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4), with its whole remainder including the MIR006 internal error. BA11's Take-transfer reading (C17) is that sprint's task T4.1; it was never a body item here. Every body item below stays with this member, including the EL1 reading of opaque results (the FR-15 opaque-representation cells).
+
 ## Goal
 
 RELATION-ANY-SOURCE-001 located a return outside a pinned relation (SEM358) and

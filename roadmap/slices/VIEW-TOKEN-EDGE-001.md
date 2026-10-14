@@ -8,7 +8,7 @@
 | Unblocks | ordinary code over view structs and write tokens without workarounds |
 | Decisions | DG1, P1, OD2b |
 | Profile | stdlib-core |
-| Status | implemented candidate on PR65; tier-C reviews and authentic stdlib-core S3 publication pending |
+| Status | landed (code on origin/main via PR66; it has no authentic S3 receipt of its own, which BORROW-BASELINE-001 T1.9 records against the later receipts whose trees contained it) |
 
 Current reconciliation: [7 October 2026 member manifest](../assessments/memory-safety-003/manifest.md). Historical tables below retain their dated results; the manifest records the executed candidate outcomes and exact scope.
 

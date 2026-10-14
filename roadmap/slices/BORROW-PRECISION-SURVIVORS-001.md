@@ -8,7 +8,9 @@
 | Unblocks | the last false rejection of the PR69 census (rr21) |
 | Decisions | BA10, OD2b, the PR69 census verdict table approved by the coordinator (8 October 2026) |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | queued (member of BORROW-PRECISION-001) |
+
+> **Final Borrow Checker plan (accepted 13 October 2026):** member PLACES of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4), after FIELD-STORE-LOAN-001. Claim C15: the parametric row holds only under the type-mention reading with both carve-outs; the outlived twin stays rejected.
 
 ## Goal
 

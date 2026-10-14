@@ -10,6 +10,8 @@
 | Profile | foundation |
 | Status | queued (bug stub) |
 
+> **Final Borrow Checker plan (accepted 13 October 2026):** member TOTAL of [BORROW-CORE-001](BORROW-CORE-001.md) (Sprint 2, task T2.13). Its internal-error census row (claim C34) closes with an executed regression; the acceptance below is unchanged.
+
 ## Goal
 
 `items.AsSpan()[0].State.Get().Value` compiles or is rejected with a user diagnostic; it never

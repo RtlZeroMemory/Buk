@@ -8,7 +8,7 @@
 | Unblocks | span algorithms that write (copy, fill, reverse, sort) over concrete element types (generic ones wait for GENERIC-PANIC-EDGE-001, MS-VW1); byte buffers and cursors (BYTES-001); compaction in `Std.IO.Buffered` |
 | Decisions | OD2 (owner ruling, 2026-09-25, amendment 2: the write spelling and its ownership and bounds rules), OD2a ratified as (B) with OD2b (exclusive referent authority of directly held write tokens; span element writes need no Change; mutable-subview methods reconciled), MS-VW1 (generic write narrowing, 2026-09-26), SX1 (owner ruling, 2026-09-26: read indexing of `Span[T]`), OG1, P1 |
 | Profile | stdlib-core |
-| Status | implemented candidate on PR65; tier-C reviews and authentic stdlib-core S3 publication pending |
+| Status | landed (code on origin/main via PR66; it has no authentic S3 receipt of its own, which BORROW-BASELINE-001 T1.9 records against the later receipts whose trees contained it) |
 
 Umbrella: [MEMORY-SAFETY-003](MEMORY-SAFETY-003.md) (member 1); lands only as part of it.
 

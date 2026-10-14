@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued (design gate) |
 
+> **Final Borrow Checker plan (accepted 13 October 2026):** member OWNERSHIP of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4). Its owner decision is prepared as a `proposed` row by [BORROW-BASELINE-001](BORROW-BASELINE-001.md) T1.10. If that row is still unratified when Sprint 4 integrates, this member is ejected (OR5); its census rows stay programme-owned and open, and it re-enters as plan §8 states.
+
 ## Goal
 
 A generic body that holds a `take` value of a type parameter across a Panic
