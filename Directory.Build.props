@@ -28,5 +28,10 @@
     <OtherFlags>$(OtherFlags) --parallelcompilation-</OtherFlags>
     <NoWarn>$(NoWarn);75</NoWarn>
     <DebugType>portable</DebugType>
+    <!-- The one owner of every runtime-derived pack version (decision RUNTIME-PATCH1, ruling BP-R3): the
+         compiler's ReadyToRun runtime and crossgen packs and its runtime framework, and the
+         client's NativeAOT ILCompiler and ILLink packs. It names the patched servicing release
+         and the runtime the selected SDK bundles, so pinned and SDK-bundled versions agree. -->
+    <BukRuntimePackVersion>10.0.13</BukRuntimePackVersion>
   </PropertyGroup>
 </Project>

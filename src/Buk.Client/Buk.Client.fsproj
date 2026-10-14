@@ -21,6 +21,14 @@
     <LinkerArg Include="/PDBALTPATH:%25_PDB%25" />
     <LinkerArg Include="/Brepro" />
   </ItemGroup>
+  <!-- The NativeAOT packs follow the repository's one runtime pack version (decision RUNTIME-PATCH1), not
+       the selected SDK's bundled default, so the client links the patched runtime. Evaluation
+       cannot filter items by metadata, so every known pack row is updated; only the net10.0 row
+       is ever selected. -->
+  <ItemGroup>
+    <KnownILCompilerPack Update="@(KnownILCompilerPack)" ILCompilerPackVersion="$(BukRuntimePackVersion)" />
+    <KnownILLinkPack Update="@(KnownILLinkPack)" ILLinkPackVersion="$(BukRuntimePackVersion)" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
   </ItemGroup>
