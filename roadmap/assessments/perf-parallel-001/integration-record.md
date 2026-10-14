@@ -435,3 +435,53 @@ S5-R112 deleted. Result: 116 passed and 27 failed of 143, TRX
   which wait for the single Step 3.4 recapture.
 - So every one of r1's 43 classified failures is now either green (16) or a row in the
   pending recapture (27).
+
+## Step 3.4 classification (before the recapture, INT-C2)
+
+Executed on `ffacbf061`-equivalent sources with uncommitted, restored hooks; no golden changed.
+
+- **MIR families (S5-R23/R46).** A rank-text hook over all eleven MirRenumbering groups
+  (PerfParity TRX `b0811613`, 21 passed / 427 failed, the same 427 as `7efe5b8e`) compared
+  with the golden-era capture `e5cc0dda`: 515/515 rows, 0 missing/added/unscoped. 415 complete
+  hashes changed (t1-4 50, t1-5 20, t1-6 50, t3-2 122, t3-3 168, sealed-phase 5); the 100 t3-7
+  rows are text-identical. Every changed row carries exactly one `StableFunctionKeys=` span and
+  exactly one (empty) `SourceCoordinates=` span; with only those removed, the text equals the
+  golden-era text byte for byte. No row changed its hash with an equal text. The failing tests'
+  actual/golden pairs equal the new/old hashes for DeferPlan 122, ReclaimPlan 168, Primitive 50,
+  SpecializationResidual 50 and Materialization 20; SealedShape lists exactly the 410 sealed rows.
+- **Native families (S5-R4).** Each test's own `BUK_PARITY_CAPTURE` mode, with the t4-6 decided
+  LLVM assertion kept running: t1-11 (NativeOutputParity), t2-1 (ImportFacts), t1-7
+  (InterfaceRequest) and t3-13 (WireClosure). Every `.bki` payload, selection, closure and
+  diagnostic row is unchanged (95, 156, 21, 72 rows). Every single `<name>.obj` is replaced by
+  `<name>.support.obj` plus `<name>.bucket-NNN.obj` (118, 144, 22, 40 objects); executables
+  (23, 27, 17) and both inspection LLVM texts (22 cases) change. Two captures were identical.
+- **LLVM texts.** Base `2d5e2a3bb` and head texts of the 22 inspected cases, compared entity by
+  entity (every define, global and used declaration): 0 unmatched entities in all 44 texts after
+  only the partition transforms. These are: the 10 module-private runtime helpers and 2
+  allocator providers named `__buk_helper_<64 hex>` with external linkage, plus 12 closure
+  helpers whose helper discriminator now includes the codegen policy identity (the injective
+  rename has 540 entries); private functions made object-external; COMDAT spelling; the
+  linker's merging of structurally equal named types; unused declarations dropped by the link;
+  entity order; and `; preds` comments.
+- **Objects.** `llvm-nm` over the 22 cases (108 package object sets) and the t1-7 files (22
+  sets): the union of a package's partition objects defines exactly the base object's external
+  symbols, plus the shared `__buk_helper_*` support helpers and the formerly private
+  `__buk_<pkg8>_<fn64>` functions. There are no duplicate definitions apart from the MSVC
+  `__real@` constant-pool COMDATs, and undefined external references are unchanged.
+- **Base check.** The base worktree passes NativeOutputParity 24/24, and its t1-7 capture
+  equals the golden. Scripts and outputs are in the ignored `.buk/int-c2/`.
+
+## Step 3.7: full diagnostics against the sprint base (INT-C2)
+
+The Sprint 4 dump instrumentation (corpus, borrow matrix with the pinned seed `2d5e2a3bb`,
+dogfood and Std packages) ran on a throwaway detached base worktree at `2d5e2a3bb` (4,824/4,824)
+and on the combined tree at `9165ae141`-equivalent sources (4,824/4,824 passed). The harness
+issued no evidence for the head run because a records-only commit landed during it, so the
+counts come from the log. The dumps are byte-identical: 4,791/4,791 corpus, 3,005/3,005 matrix
+and 23/23 packages, with no case missing or added on either side. Diagnostics, outcomes,
+positions, related spans and notes are therefore unchanged.
+
+## MIR-INT2 merge (S5-R115, INT-C2)
+
+`10615f5a9` merged `--no-ff` at `e490d89d0` with no conflicts. Build: 0 errors. Focused
+MirLoweredIdentityProduct, MirQueryFamily and HirIdentityCatalog: 66/66, TRX `43083f38`.
