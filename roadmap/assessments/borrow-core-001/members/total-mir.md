@@ -1,0 +1,55 @@
+# BORROW-CORE-001 member TOTAL-MIR: completion matrix
+
+Task T2.13 (C34, internal-error census) for four member specs:
+[MATCH-TAKE-TRANSFER-PLACEMENT-001](../../../slices/MATCH-TAKE-TRANSFER-PLACEMENT-001.md) (MTP),
+[MUSTDROP-INLINE-TAKE-ARG-001](../../../slices/MUSTDROP-INLINE-TAKE-ARG-001.md) (MDI),
+[CLEANUP-JOIN-TAKE-001](../../../slices/CLEANUP-JOIN-TAKE-001.md) (CJT),
+[ASYNC-GENERIC-CLOSURE-FRAME-001](../../../slices/ASYNC-GENERIC-CLOSURE-FRAME-001.md) (AGC).
+Design note: [total-mir-design.md](total-mir-design.md). Branch `slice/borrow-core-total-mir-001`,
+base `ef13ad251` (Phase A; the Sprint 1 integration tip is merged at `GO`).
+
+Common acceptance for every internal-error row (BORROW-CORE-001 T2.13): the program is accepted
+(and its runtime claim executed natively under the T1.4 oracle) or rejected with a located user
+diagnostic named by the language owner; never an internal error or verifier failure; the owning
+phase is fixed; no verifier is weakened. Verdict flips allowed: internal error → accepted or
+located diagnostic, on these rows only (BP-R12 contract 5).
+
+Base evidence (Sprint 1 INT, `replay-l6b/native`, executed): `cleanup-opposite-order` and
+`cleanup-same-order` MIR049 (exit 5); `cleanup-single-branch` accepted 42; `returned-match-take`
+(a reconstruction) accepted 42; `async-two-closures` CGN004 (exit 5). `md01` was not replayed.
+
+| ID | Item | DONE WHEN | Test / acceptance | State |
+| --- | --- | --- | --- | --- |
+| MTP-1 | Reproduce MIR056 for a returned `match` whose arm takes its binding | A shape reproducing MIR056 at the merged base is pinned, or a bounded variant search (List payload, MustDrop payload, `in storage`, non-Main, value `if`) is recorded as not reproducing | corpus run case `tests/corpus/run/borrow-core/match-take-returned*.buk` | open |
+| MTP-2 | Fix the transfer-placement owner (lowering vs `MirCleanupVerification.invalidTransferPlacement`) | Reproductions accepted with their exit; MIR056 unchanged in strength | run case(s) exit 42 natively | open |
+| MTP-3 | Negative neighbour | Using the binding after `take` in the arm is a located user diagnostic | `tests/corpus/fail/borrow-core/match-take-returned-reuse.buk` | open |
+| MTP-4 | Census row `internal/MATCH-TAKE-TRANSFER-PLACEMENT-001` closed | Variants `returned-match-take-binding`, `negative-neighbor` map to executed cases | census/matrix row cites cases | open |
+| MDI-1 | `Eat(take Make(false)) + 32` (MIR046) | Builds, exits 42 | run case | open |
+| MDI-2 | Panicking variant | Exits 101, no live cleanup runs | run case `expect-exit: 101` | open |
+| MDI-3 | `Plain().Value` on a MustDrop temporary (MIR046) | Builds with cleanup after the read, or located diagnostic (SEM166 family) | run or fail case | open |
+| MDI-4 | `(Make(false) catch { _ => Cell { Value: 1 }, }).Value` (MIR055) | As MDI-3 | run or fail case | open |
+| MDI-5 | `match flag { true => Plain(), false => panic, }.Value` (MIR055) | As MDI-3 | run or fail case | open |
+| MDI-6 | `Keep(MakeL()) + 22` storage shape (IE-37) | Builds and runs, or located diagnostic | run case | open |
+| MDI-7 | IE-37 remainder: Look-passed aggregate temporaries, temporary field projections, discarded generic `T`/`Wrap[T]` (`Pass(take v);`), MIR052 awaited take of an aggregate temporary | Each shape accepted or located diagnostic; a generic shape that would decide GENERIC-PANIC-EDGE-001's gate goes to QUESTION first (BP-R12 contract 7) | one case per shape | open |
+| MDI-8 | Census row `internal/MUSTDROP-INLINE-TAKE-ARG-001` closed | Six required variants map to executed cases | census/matrix row cites cases | open |
+| CJT-1 | Establish the trigger | Opposite-order, same-order, single-branch outcomes re-run on the merged base and recorded | probe outcomes recorded here | open |
+| CJT-2 | Repair the cleanup-join owner in lowering | Both probes compile; MIR049 / `MirCleanupVerification` / `MirDeferPlan` unchanged in strength | run cases | open |
+| CJT-3 | Runtime claim | Exit 42 for both flag values; output shows each `Close` once, in `Consume`, `y` before `x` | `tests/corpus/run/borrow-core/cleanup-join-take*.buk` with `expect-output` | open |
+| CJT-4 | `fails E` variant on `Consume` | Same rule holds | run case | open |
+| CJT-5 | Three-owner variant | Same rule holds | run case | open |
+| CJT-6 | One-branch-only take (disagreeing branches) | Behaviour named by `language/ownership.md` (accepted with cleanup on the other path, or its diagnostic); never internal | run or fail case | open |
+| CJT-7 | Census row `internal/CLEANUP-JOIN-TAKE-001` closed | Six required variants map to executed cases | census/matrix row cites cases | open |
+| AGC-1 | s16: `Keep[C, T]` holds `Box1[T]` across an await, `T` a closure type | Accepted exit 42 in Production and Paranoid, or located diagnostic per BA12 | corpus run case; replaces the ModeParityTests ICE pin | open |
+| AGC-2 | Second repro: two closures, the second created between awaits | Accepted, exit 28 | corpus run case | open |
+| AGC-3 | One owner traced for both (frame closure-site fact vs `MirAsync.emittedFrameClosureSitesValid` / `RuntimePlan.planFunction`) | Owner named with data; fixed once, no closure special case | design note + regression | open |
+| AGC-4 | Validity decision | Recorded against execution rules (closure held by value across await) | slice record | open |
+| AGC-5 | Replace `ModeParityTests` "a closure in a generic payload across an await is an internal compiler error in both policies" | Test removed; corpus case pins the outcome in both policies | ModeParity corpus scope | open |
+| AGC-6 | Borrow-matrix mirror | Mirror cell added/updated | borrow-matrix sample | open |
+| AGC-7 | Census row `internal/ASYNC-GENERIC-CLOSURE-FRAME-001` closed | Variants `s16-generic-payload`, `second-two-await-two-closure` map to executed cases | census/matrix row cites cases | open |
+| X-1 | Verdict parity | Corpus verdicts (native) unchanged apart from these rows | corpus category TRX | open |
+| X-2 | Architecture | `Slice=architecture` passes | TRX | open |
+| X-3 | Borrow-matrix sample | Unchanged apart from these rows | sample TRX | open |
+| X-4 | Job-count parity | BUK_JOBS 1, 2, 8 identical on the new cases | recorded runs | open |
+| X-5 | mirWork | Delta 0, or reported with attribution | numeric policy | open |
+| X-6 | Records | Member specs marked landed-with-sprint; `roadmap/borrow-checker-finishing.md`; ledger blockers with evidence | `check` (truth) | open |
+| X-7 | Pre-review gate | `pwsh ./tools/buk.ps1 check` passes; branch pushed | check log | open |
