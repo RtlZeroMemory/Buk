@@ -604,6 +604,8 @@ module internal HirCallContracts =
             // merely assumed disposition rejects"). The binder's
             // FunctionSummaries.analyzeParameter derives the same rule independently
             // (FALLIBLE-JOIN-DISPOSITION-001).
+            // Exhaustive by design, as the binder: a new expression form must decide whether
+            // its value can carry the owner into the local it initializes.
             let rec storesOwner (value: HirExpression) =
                 match value.Kind with
                 | HirLocal local -> local = parameterLocal
@@ -612,12 +614,51 @@ module internal HirCallContracts =
                 | HirOpaquePack(_, nested)
                 | HirErasedPack(_, _, nested)
                 | HirFixedArrayRepeat(nested, _)
-                | HirBlockValue(_, nested) -> storesOwner nested
-                | HirProduct(_, fields) -> fields |> List.exists (snd >> storesOwner)
+                | HirBlockValue(_, nested)
+                | HirAttempt(nested, _, _, _, _) -> storesOwner nested
+                | HirProduct(_, fields)
+                | HirClosedThunk(_, fields, _, _) -> fields |> List.exists (snd >> storesOwner)
                 | HirSumCase(_, _, values)
                 | HirFixedArray values -> values |> List.exists storesOwner
                 | HirMatch(_, _, arms, _) -> arms |> List.exists (_.Value >> storesOwner)
-                | _ -> false
+                | HirCatch(nested, _, handler, _) -> storesOwner nested || storesOwner handler
+                // A non-Take pass lends; a call-like form's result is a fresh value, and an owner
+                // passed to it is that operation's own disposition; a failure diverges; scalars,
+                // constants and addresses carry no owner.
+                | HirPass _
+                | HirCall _
+                | HirCallableCall _
+                | HirInterfaceCall _
+                | HirBoxCreate _
+                | HirListReserve _
+                | HirListAdd _
+                | HirSmallListSet _
+                | HirStructuredCallbackScope _
+                | HirAtomicOperation _
+                | HirMutableSpanGetDisjointMutChecked _
+                | HirIntegerNamed _
+                | HirFloatOperation _
+                | HirUnary _
+                | HirBinary _
+                | HirField _
+                | HirIs _
+                | HirFail _
+                | HirTryResult _
+                | HirAwait _
+                | HirScratchAllocator _
+                | HirPanic
+                | HirTrap
+                | HirConstantParameter _
+                | HirAssociatedConstant _
+                | HirInt32Constant _
+                | HirFloatConstant _
+                | HirInt64Constant _
+                | HirUnsignedConstant _
+                | HirStringConstant _
+                | HirBooleanConstant _
+                | HirUnitConstant
+                | HirFunctionAddress _
+                | HirInterfaceMethodAddress _ -> false
 
             let rec movesIntoLocal part =
                 match part with

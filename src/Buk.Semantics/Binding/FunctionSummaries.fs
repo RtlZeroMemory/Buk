@@ -1494,6 +1494,8 @@ module internal FunctionSummaries =
             // (`let h = Holder { L: take p };`, `h = (take p, 0);`, `h.L = take p;`); a call
             // argument is not stored, it is the call's disposition (FALLIBLE-JOIN-DISPOSITION-001).
             // HirCallContracts.analyzeDisposition re-derives the same rule (HIR049).
+            // Exhaustive by design (BA3 gate): a new expression form must decide whether its
+            // value can carry the owner into the local it initializes.
             let rec storesOwner (value: BoundExpression) =
                 match value.Kind with
                 | BoundLocal local -> local = parameter.LocalId
@@ -1502,12 +1504,51 @@ module internal FunctionSummaries =
                 | BoundOpaquePack(_, nested)
                 | BoundErasedPack(_, _, nested)
                 | BoundFixedArrayRepeat(nested, _)
-                | BoundBlockValue(_, nested) -> storesOwner nested
-                | BoundProduct(_, fields) -> fields |> List.exists (snd >> storesOwner)
+                | BoundBlockValue(_, nested)
+                | BoundAttempt(nested, _, _, _, _) -> storesOwner nested
+                | BoundProduct(_, fields)
+                | BoundClosedThunk(_, fields, _, _) -> fields |> List.exists (snd >> storesOwner)
                 | BoundSumCase(_, _, values)
                 | BoundFixedArray values -> values |> List.exists storesOwner
                 | BoundMatch(_, _, arms, _) -> arms |> List.exists (_.Value >> storesOwner)
-                | _ -> false
+                | BoundCatch(nested, _, handler, _) -> storesOwner nested || storesOwner handler
+                // A non-Take pass lends; a call-like form's result is a fresh value, and an owner
+                // passed to it is that operation's own disposition; a failure diverges; scalars,
+                // constants and addresses carry no owner.
+                | BoundPass _
+                | BoundCall _
+                | BoundCallableCall _
+                | BoundInterfaceCall _
+                | BoundBoxCreate _
+                | BoundListReserve _
+                | BoundListAdd _
+                | BoundSmallListSet _
+                | BoundStructuredCallbackScope _
+                | BoundAtomicOperation _
+                | BoundMutableSpanGetDisjointMutChecked _
+                | BoundIntegerNamed _
+                | BoundFloatOperation _
+                | BoundUnary _
+                | BoundBinary _
+                | BoundField _
+                | BoundIs _
+                | BoundFail _
+                | BoundTryResult _
+                | BoundAwait _
+                | BoundScratchAllocator _
+                | BoundPanic
+                | BoundTrap
+                | BoundConstantParameter _
+                | BoundAssociatedConstant _
+                | BoundInt32Constant _
+                | BoundFloatConstant _
+                | BoundInt64Constant _
+                | BoundUnsignedConstant _
+                | BoundStringConstant _
+                | BoundBooleanConstant _
+                | BoundUnitConstant
+                | BoundFunctionAddress _
+                | BoundInterfaceMethodAddress _ -> false
 
             // The walk is the total structural one.
             let rec movesIntoLocal part =
