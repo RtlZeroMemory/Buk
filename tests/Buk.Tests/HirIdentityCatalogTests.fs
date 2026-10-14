@@ -133,6 +133,90 @@ type HirIdentityCatalogTests() =
             + " return 0; } func Add(value: i32): i32 { let other = value + 1; return other; } export func Main(): i32 { let local = 40; return Add(local) + 1; }"
         )
 
+    // INT-2: a retained MIR lowering binds the complete body-independent environment. Joint
+    // capture walks it once per snapshot and must give each body exactly the ranks of
+    // capturing body and environment together, or decline when they would differ.
+    [<Fact>]
+    member _.``shared capture gives each body the ranks of capturing it with the shared reads``() =
+        let program =
+            bind
+                "module Main; struct Pair { A: i32; } func Read(pair: Pair): i32 { return pair.A; } export func Main(): i32 { let flag = true; _ = flag; return Read(Pair { A: 42 }); }"
+
+        let builtins = Helpers.builtins program.Module.Context
+        let hir = Hir.lower program
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let catalog = HirIdentityCatalog.prepareHir builtins hir
+        let types, functions = ResizeArray<TypeId>(), ResizeArray<FunctionId>()
+
+        let recording =
+            { BoundRewrite.identity with
+                Type =
+                    fun identity ->
+                        types.Add identity
+                        identity
+                Function =
+                    fun identity ->
+                        functions.Add identity
+                        identity }
+
+        for body in hir.Bodies do
+            HirIdentityRewrite.body recording body |> ignore
+            functions.Add body.FunctionId
+
+        let walkShared (mapping: IdentityMapping) (types, functions) =
+            List.map mapping.Type types, List.map mapping.Function functions
+
+        let walkPair (mapping: IdentityMapping) (body, shared) =
+            HirIdentityRewrite.body mapping body, walkShared mapping shared
+
+        let complete =
+            List.distinct (List.ofSeq types), List.distinct (List.ofSeq functions)
+
+        let typesOnly = fst complete, []
+        let partial = [ List.last (fst complete) ], snd complete
+
+        let shared value =
+            HirIdentityCatalog.captureShared catalog walkShared value |> Helpers.get
+
+        let completeShared, typesShared, partialShared =
+            shared complete, shared typesOnly, shared partial
+
+        let mutable declined = 0
+
+        for body in hir.Bodies do
+            let scope = HirIdentityCatalog.hirScope catalog body |> Helpers.get
+
+            let within shared =
+                HirIdentityCatalog.captureWithin shared scope HirIdentityRewrite.body body
+                |> Helpers.get
+
+            // Covered domains rank by the shared references; a domain the shared reads lack
+            // (functions in typesOnly) ranks by the body's own. Both equal the joint capture.
+            for shared, reads in [ completeShared, complete; typesShared, typesOnly ] do
+                let jointBody, _ =
+                    HirIdentityCatalog.capture scope walkPair (body, reads) |> Helpers.get |> fst
+
+                match within shared with
+                | Some(normalized, _) -> Assert.Equal<HirBody>(jointBody, normalized)
+                | None -> failwith $"covered body {body.Name} declined"
+
+            // The shared fingerprint is part of the body identity.
+            Assert.NotEqual(
+                within completeShared |> Option.map snd |> Option.get,
+                within typesShared |> Option.map snd |> Option.get
+            )
+
+            match within partialShared with
+            | Some(normalized, _) ->
+                let jointBody, _ =
+                    HirIdentityCatalog.capture scope walkPair (body, partial) |> Helpers.get |> fst
+
+                Assert.Equal<HirBody>(jointBody, normalized)
+            | None -> declined <- declined + 1
+
+        // A body naming a type outside a non-empty shared type domain is declined.
+        Assert.True(declined > 0)
+
     [<Fact>]
     member _.``actual alternative patterns retain their shared declared binding owner``() =
         let program =

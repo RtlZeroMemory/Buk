@@ -537,84 +537,258 @@ module HirIdentityCatalog =
 
             range)
 
+    // One observing walk: every raw identity the value names, with its stable reference.
+    type private Observation =
+        { Types: Dictionary<TypeId, StableKey>
+          Functions: Dictionary<FunctionId, FunctionKey>
+          Fields: Dictionary<FieldId, FieldReference>
+          Cases: Dictionary<CaseId, CaseReference>
+          Interfaces: Dictionary<InterfaceId, StableKey>
+          Conformances: Dictionary<ConformanceId, StableKey>
+          Bodies: Dictionary<BodyId, FunctionKey>
+          Locals: Dictionary<LocalId, LocalReference>
+          Cleanups: Dictionary<CleanupId, CleanupReference>
+          Ranges: Dictionary<TextRange, int * int> }
+
+    let private observe (catalog: Catalog) local cleanup range (walk: IdentityMapping -> 'T -> 'T) value =
+        let observation =
+            { Types = Dictionary()
+              Functions = Dictionary()
+              Fields = Dictionary()
+              Cases = Dictionary()
+              Interfaces = Dictionary()
+              Conformances = Dictionary()
+              Bodies = Dictionary()
+              Locals = Dictionary()
+              Cleanups = Dictionary()
+              Ranges = Dictionary() }
+
+        let record (table: Dictionary<_, _>) resolve identity =
+            table[identity] <- resolve identity |> required
+            identity
+
+        walk
+            { Type = record observation.Types (typeReference catalog)
+              Function = record observation.Functions (functionReference catalog)
+              Field = record observation.Fields (fieldReference catalog)
+              Case = record observation.Cases (caseReference catalog)
+              Interface = record observation.Interfaces (interfaceReference catalog)
+              Conformance = record observation.Conformances (conformanceReference catalog)
+              Body = record observation.Bodies (bodyReference catalog)
+              Local = record observation.Locals local
+              Cleanup = record observation.Cleanups cleanup
+              Range = record observation.Ranges range }
+            value
+        |> ignore
+
+        observation
+
+    let private references (table: Dictionary<_, _>) = table.Values |> Set.ofSeq |> Set.toList
+
+    // Dense product-local ranks in sorted stable-reference order.
+    let private ranks references create =
+        references
+        |> List.mapi (fun slot reference -> reference, create (slot + 1))
+        |> Map.ofList
+
+    let private ranked (table: Dictionary<_, _>) ranks identity =
+        match table.TryGetValue identity with
+        | true, reference -> Map.find reference ranks
+        | _ -> raise (Refused MissingOwner)
+
+    let private rangeSlot slot = TextRange.create slot 0
+
     // The supplied phase walker enumerates all domains; the second call rewrites through
     // sorted product-local references. No snapshot-global or first-use IDs enter the value.
     let capture (scope: BodyScope) (walk: IdentityMapping -> 'T -> 'T) value =
         attempt (fun () ->
-            let types, functions =
-                Dictionary<TypeId, StableKey>(), Dictionary<FunctionId, FunctionKey>()
-
-            let fields, cases =
-                Dictionary<FieldId, FieldReference>(), Dictionary<CaseId, CaseReference>()
-
-            let interfaces, conformances =
-                Dictionary<InterfaceId, StableKey>(), Dictionary<ConformanceId, StableKey>()
-
-            let bodies = Dictionary<BodyId, FunctionKey>()
-
-            let locals, cleanups =
-                Dictionary<LocalId, LocalReference>(), Dictionary<CleanupId, CleanupReference>()
-
-            let ranges = Dictionary<TextRange, int * int>()
-
-            let observe (table: Dictionary<_, _>) resolve identity =
-                table[identity] <- resolve identity |> required
-                identity
-
-            let catalog = scope.Catalog
-
-            let observing =
-                { Type = observe types (typeReference catalog)
-                  Function = observe functions (functionReference catalog)
-                  Field = observe fields (fieldReference catalog)
-                  Case = observe cases (caseReference catalog)
-                  Interface = observe interfaces (interfaceReference catalog)
-                  Conformance = observe conformances (conformanceReference catalog)
-                  Body = observe bodies (bodyReference catalog)
-                  Local = observe locals (forward scope.Locals)
-                  Cleanup = observe cleanups (forward scope.Cleanups)
-                  Range = observe ranges (rangeReference scope) }
-
-            walk observing value |> ignore
-            let references (table: Dictionary<_, _>) = table.Values |> Set.ofSeq |> Set.toList
+            let observation =
+                observe scope.Catalog (forward scope.Locals) (forward scope.Cleanups) (rangeReference scope) walk value
 
             let observed =
                 { Owner = scope.Owner
-                  Types = references types
-                  Functions = references functions
-                  Fields = references fields
-                  Cases = references cases
-                  Interfaces = references interfaces
-                  Conformances = references conformances
-                  Bodies = references bodies
-                  Locals = references locals
-                  Cleanups = references cleanups
-                  Ranges = references ranges }
-
-            let rank (table: Dictionary<_, _>) refs create =
-                let ranks =
-                    refs
-                    |> List.mapi (fun slot reference -> reference, create (slot + 1))
-                    |> Map.ofList
-
-                fun identity ->
-                    match table.TryGetValue identity with
-                    | true, reference -> ranks[reference]
-                    | _ -> raise (Refused MissingOwner)
+                  Types = references observation.Types
+                  Functions = references observation.Functions
+                  Fields = references observation.Fields
+                  Cases = references observation.Cases
+                  Interfaces = references observation.Interfaces
+                  Conformances = references observation.Conformances
+                  Bodies = references observation.Bodies
+                  Locals = references observation.Locals
+                  Cleanups = references observation.Cleanups
+                  Ranges = references observation.Ranges }
 
             let normalized =
-                { Type = rank types observed.Types TypeId.create
-                  Function = rank functions observed.Functions FunctionId.create
-                  Field = rank fields observed.Fields FieldId.create
-                  Case = rank cases observed.Cases CaseId.create
-                  Interface = rank interfaces observed.Interfaces InterfaceId.create
-                  Conformance = rank conformances observed.Conformances ConformanceId.create
-                  Body = rank bodies observed.Bodies BodyId.create
-                  Local = rank locals observed.Locals LocalId.create
-                  Cleanup = rank cleanups observed.Cleanups CleanupId.create
-                  Range = rank ranges observed.Ranges (fun slot -> TextRange.create slot 0) }
+                { Type = ranked observation.Types (ranks observed.Types TypeId.create)
+                  Function = ranked observation.Functions (ranks observed.Functions FunctionId.create)
+                  Field = ranked observation.Fields (ranks observed.Fields FieldId.create)
+                  Case = ranked observation.Cases (ranks observed.Cases CaseId.create)
+                  Interface = ranked observation.Interfaces (ranks observed.Interfaces InterfaceId.create)
+                  Conformance = ranked observation.Conformances (ranks observed.Conformances ConformanceId.create)
+                  Body = ranked observation.Bodies (ranks observed.Bodies BodyId.create)
+                  Local = ranked observation.Locals (ranks observed.Locals LocalId.create)
+                  Cleanup = ranked observation.Cleanups (ranks observed.Cleanups CleanupId.create)
+                  Range = ranked observation.Ranges (ranks observed.Ranges rangeSlot) }
 
             walk normalized value, observed)
+
+    /// A body-independent read set (a phase's lowering environment) captured once per
+    /// snapshot: its catalog-domain ranks and the fingerprint of its references and
+    /// normalized value. It names no local, cleanup or source range.
+    type SharedCapture =
+        private
+            { Catalog: Catalog
+              Types: Map<StableKey, TypeId>
+              Functions: Map<FunctionKey, FunctionId>
+              Fields: Map<FieldReference, FieldId>
+              Cases: Map<CaseReference, CaseId>
+              Interfaces: Map<StableKey, InterfaceId>
+              Conformances: Map<StableKey, ConformanceId>
+              Bodies: Map<FunctionKey, BodyId>
+              Fingerprint: ContentHash }
+
+    let captureShared (catalog: Catalog) (walk: IdentityMapping -> 'T -> 'T) value =
+        attempt (fun () ->
+            let scoped _ = raise (Refused UnsupportedOwner)
+            let observation = observe catalog scoped scoped scoped walk value
+            let types = references observation.Types
+            let functions = references observation.Functions
+            let fields = references observation.Fields
+            let cases = references observation.Cases
+            let interfaces = references observation.Interfaces
+            let conformances = references observation.Conformances
+            let bodies = references observation.Bodies
+            let typeRanks = ranks types TypeId.create
+            let functionRanks = ranks functions FunctionId.create
+            let fieldRanks = ranks fields FieldId.create
+            let caseRanks = ranks cases CaseId.create
+            let interfaceRanks = ranks interfaces InterfaceId.create
+            let conformanceRanks = ranks conformances ConformanceId.create
+            let bodyRanks = ranks bodies BodyId.create
+
+            let normalized =
+                walk
+                    { Type = ranked observation.Types typeRanks
+                      Function = ranked observation.Functions functionRanks
+                      Field = ranked observation.Fields fieldRanks
+                      Case = ranked observation.Cases caseRanks
+                      Interface = ranked observation.Interfaces interfaceRanks
+                      Conformance = ranked observation.Conformances conformanceRanks
+                      Body = ranked observation.Bodies bodyRanks
+                      Local = scoped
+                      Cleanup = scoped
+                      Range = scoped }
+                    value
+
+            { Catalog = catalog
+              Types = typeRanks
+              Functions = functionRanks
+              Fields = fieldRanks
+              Cases = caseRanks
+              Interfaces = interfaceRanks
+              Conformances = conformanceRanks
+              Bodies = bodyRanks
+              Fingerprint =
+                StructuralFingerprint.ofValue (
+                    "buk.hir.shared.v1",
+                    types,
+                    functions,
+                    fields,
+                    cases,
+                    interfaces,
+                    conformances,
+                    bodies,
+                    normalized
+                ) })
+
+    /// Captures a body-scoped value read together with `shared`, with the identity `capture`
+    /// gives the pair. When every catalog-domain reference of the value is a shared reference,
+    /// or the shared capture names none in that domain, the pair's dense ranks are the shared
+    /// ranks (resp. the value's own), so the shared part keeps its normalized form and enters
+    /// only through its fingerprint: it is walked and hashed once per snapshot, not once per
+    /// body. Otherwise joint ranks would renumber the shared part; this returns None and the
+    /// caller captures the pair with `capture`.
+    let captureWithin (shared: SharedCapture) (scope: BodyScope) (walk: IdentityMapping -> 'T -> 'T) value =
+        attempt (fun () ->
+            if not (obj.ReferenceEquals(shared.Catalog, scope.Catalog)) then
+                raise (Refused AmbiguousOwner)
+
+            let observation =
+                observe scope.Catalog (forward scope.Locals) (forward scope.Cleanups) (rangeReference scope) walk value
+
+            let covered table (sharedRanks: Map<_, _>) =
+                sharedRanks.IsEmpty || references table |> List.forall sharedRanks.ContainsKey
+
+            // Own references enter the fingerprint only in a domain the shared capture lacks.
+            let domain table (sharedRanks: Map<_, _>) create =
+                if sharedRanks.IsEmpty then
+                    let own = references table
+                    Some own, ranks own create
+                else
+                    None, sharedRanks
+
+            if
+                covered observation.Types shared.Types
+                && covered observation.Functions shared.Functions
+                && covered observation.Fields shared.Fields
+                && covered observation.Cases shared.Cases
+                && covered observation.Interfaces shared.Interfaces
+                && covered observation.Conformances shared.Conformances
+                && covered observation.Bodies shared.Bodies
+            then
+                let types, typeRanks = domain observation.Types shared.Types TypeId.create
+
+                let functions, functionRanks =
+                    domain observation.Functions shared.Functions FunctionId.create
+
+                let fields, fieldRanks = domain observation.Fields shared.Fields FieldId.create
+                let cases, caseRanks = domain observation.Cases shared.Cases CaseId.create
+
+                let interfaces, interfaceRanks =
+                    domain observation.Interfaces shared.Interfaces InterfaceId.create
+
+                let conformances, conformanceRanks =
+                    domain observation.Conformances shared.Conformances ConformanceId.create
+
+                let bodies, bodyRanks = domain observation.Bodies shared.Bodies BodyId.create
+                let locals = references observation.Locals
+                let cleanups = references observation.Cleanups
+                let sourceRanges = references observation.Ranges
+
+                let normalized =
+                    walk
+                        { Type = ranked observation.Types typeRanks
+                          Function = ranked observation.Functions functionRanks
+                          Field = ranked observation.Fields fieldRanks
+                          Case = ranked observation.Cases caseRanks
+                          Interface = ranked observation.Interfaces interfaceRanks
+                          Conformance = ranked observation.Conformances conformanceRanks
+                          Body = ranked observation.Bodies bodyRanks
+                          Local = ranked observation.Locals (ranks locals LocalId.create)
+                          Cleanup = ranked observation.Cleanups (ranks cleanups CleanupId.create)
+                          Range = ranked observation.Ranges (ranks sourceRanges rangeSlot) }
+                        value
+
+                Some(
+                    normalized,
+                    StructuralFingerprint.ofValue (
+                        "buk.hir.references.joint.v1",
+                        shared.Fingerprint,
+                        scope.Owner,
+                        types,
+                        functions,
+                        fields,
+                        cases,
+                        interfaces,
+                        conformances,
+                        bodies,
+                        locals,
+                        cleanups,
+                        sourceRanges
+                    )
+                )
+            else
+                None)
 
     /// Resolve the entire receipt before walking raw output. The owning Query.current calls
     /// this before replaying retained work; no partial resolution can authorize a hit.

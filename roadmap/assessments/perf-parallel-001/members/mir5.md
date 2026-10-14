@@ -724,3 +724,73 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
   CompilationDriverTests failures under R75's unconditional native-authority
   refusal are base-identical at c2087fac (TRX676eb5ca, TRXb8ff6001 in a
   scratch worktree, removed) and are not INT-1 regressions.
+
+## INT-2: host 50k private-edit MirLowered regression (S5-R115)
+
+Writer MIR-INT2-C1, branch `slice/perf-parallel-001-mir-int2` from `e84bca6c0`.
+
+- **Root cause.** The retained `MirLowered` input bound the complete lowering environment
+  (types, applications, fields, cases, function passing incl. imported Std functions, interface
+  methods, runtime-host roles) by capturing `(body, numbering, environment)` together, once per
+  body. Every one of the 5,012 retained bodies re-walked, re-normalized and SHA-256-hashed the
+  whole environment: O(bodies x environment), ~102 GB allocated inside `sf-mir-lower`. It is
+  not the refusal path: the same cost appears on the host cold build (`sf-mir-lower` 151.6 s,
+  6 calls) and on hits. The CLI route was unaffected (`families.Retained` false, no capture).
+- **The 35 refusals** are stable, correct preparation refusals (`InvalidSource`): imported Std
+  generic instantiations without source coordinates (conformance members Display/Compare/
+  Equals/Hash, WriteFormat, GetDisjointMut, Padding), diagnosed with a temporary, uncommitted
+  probe on a host 1k row. They are MIR-LOWERED-TRANSPORT1's "unsupported source origins still
+  refuse"; each costs one fresh lowering of that function (unchanged by INT-2).
+- **Fix (owner: HirIdentityCatalog + MirLowering).** `HirIdentityCatalog.captureShared` captures
+  a body-independent read set once per lowering (catalog domains only; local/cleanup/range
+  refuse). `captureWithin` captures a body read together with it: when each catalog-domain
+  reference of the body is a shared reference, or the shared capture has none in that domain,
+  the joint dense ranks equal the shared (resp. own) ranks, so the body's normalized value is
+  exactly the one `capture` gives the pair, and the shared part enters only through its
+  fingerprint (`buk.hir.references.joint.v1`, `buk.mir.lowered.input.joint.v1`). Otherwise it
+  returns None and MirLowering captures the pair jointly (old `v1` key). A shared refusal is
+  every joint capture's refusal (the environment names no local/cleanup/range), so the refusal
+  set is unchanged. The key still binds the complete environment; no verifier, admission,
+  budget or work changes. Counter `mir-lowered-environment-captures` (retained route only).
+- **Regression.** `retained MirLowered captures the lowering environment once per lowering not
+  per body` (MirLoweredIdentityProductTests): 9-body program, one-body edit relowers 1, equal
+  work to a clean compile, environment change relowers all, one capture per lowering. Failed
+  before the fix with the counter applied to the base path (Expected 1, Actual 9; TRX
+  `.buk/test-results/fe82284c0f4842c6a8925267f70b3a7c`). Catalog fact `shared capture gives each
+  body the ranks of capturing it with the shared reads` (HirIdentityCatalogTests): covered and
+  own-ranked domains equal the joint capture's normalized body, the shared fingerprint
+  discriminates, an uncovered body declines. Both pass at fa4772c00 (TRX
+  `.buk/test-results/41a1847adaa144db8c924c35c161d908`, 2/2).
+- **Focused proof** at fa4772c00: MirQueryFamily, MirLoweredIdentityProduct, MirWork,
+  HirIdentityCatalog, MirIdentity, NativePartition, LibraryCompilationMemo, CompilationDriver and
+  `Slice=architecture`: 349/349 (TRX `.buk/test-results/c2bc1a7f4aed4fe6ad63db2f1ba23131`).
+- **Host 50k row** (`scale -Workloads scale[,bsum] -Sizes 50000 -Repeat 1 -SkipRust -ViaHost
+  -OrdinaryBuilds`, heavy wrapper, indicative N=2 edits per width, machine shared with other
+  sessions' heavy slot):
+
+  | Tree | jobs | edit wall s | sf-mir-lower s | lowered / refused / env captures |
+  | --- | ---: | --- | --- | --- |
+  | base e84bca6c0 | 1 | 139.0, 166.7 | 117.2, 138.7 | 36 / 35 / - |
+  | fa4772c00 | 1 | 30.4, 29.8 | 2.35, 2.42 | 36 / 35 / 1 |
+  | fa4772c00 | 8 | 30.7, 30.7 | 2.49, 2.43 | 36 / 35 / 1 |
+
+  Outputs, hashes, checks and cache events identical across jobs 1/8 and to INT's base run
+  (only the new counter differs); the sole jobs counter difference (`bodies-bound` 1 vs 1035)
+  is pre-existing on base and routed as INT-3 (S5-R116). Evidence `.buk/int2/base-host-jobs1`,
+  `fix-host-jobs1`, `fix-host-jobs8`.
+- **Attribution vs GT4** (fixed jobs1 edit r1, exclusive ms; GT4 `perf-identity-001/.buk/int/
+  g6-viahost` medians N=5, wall median 20.2 s, gate 18.1 s): five MIR spans 6,390 vs 6,200
+  (lower 2,419 vs 1,774, instantiate 2,837 vs 3,239, specialize 281 vs 324, primitive 764 vs
+  739, codegen-ready 87 vs 131); front end (parse+bind+HIR lower/verify) 2,957 vs 2,364
+  (`sf-hir-lower` 931 vs 332, 398 HirLowered refusals); `llvm-emit` 8,048 vs 9,754;
+  `executable-store-publish` 6,966 vs 7; dependency route (`compile-dependencies` inclusive,
+  library-cache-hit 1,434 + key 495) 2,663 vs 10; link 244 vs 70. The remaining ~10-12 s are
+  non-MIR: executable store publish (+7.0 s) and the library-memo dependency route (+2.7 s),
+  HIR lower (+0.6 s). MIR's +0.65 s in `sf-mir-lower` is the retained transport per hit
+  (scope, joint capture, recommit) plus 35 refused fresh lowerings; a memo of the double
+  `restore` per product showed no measurable change (N=4, 2.27-2.53 s) and was not kept.
+- **PerfParity** at fa4772c00: 21/448 pass, 427 fail (TRX `.buk/test-results/6d2effef19c046428fb95ed1b6d07bda`);
+  the failed-name multiset and every failure message (paths normalized) equal INT's pre-INT-2
+  PerfParity TRX `7efe5b8e8cab49a7a87d65e10a9a2014` (integration tree 276567d55; no PerfParity
+  run exists at e84bca6c0). Strict numeric, `check`, corpus and IncrementalParity were skipped
+  under S5-R119 (INT runs them once on the merged tree).
