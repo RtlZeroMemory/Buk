@@ -1698,23 +1698,15 @@ type BorrowMatrixArtifactEngineTests() =
                 "app/src/main.buk"
                 "// expect-verdict: accept 42\nmodule Main; export func Main(): i32 { return 42; }"
 
-            for engine, selector in
-                [ "in-process", []
-                  "command-line", [ "-Bukc"; Helpers.compilerPath () ] ] do
+            for engine, selector in [ "in-process", []; "command-line", [ "-Bukc"; Helpers.compilerPath () ] ] do
                 let output = Path.Combine(root, engine)
 
                 let code, text =
                     BorrowMatrixTools.pwsh
                         (TimeSpan.FromMinutes 5.0)
-                        ([ BorrowMatrixTools.script "borrow-matrix.ps1"
-                           "snapshot" ]
+                        ([ BorrowMatrixTools.script "borrow-matrix.ps1"; "snapshot" ]
                          @ selector
-                         @ [ "-Jobs"
-                             "1"
-                             "-Path"
-                             Path.Combine(root, "app")
-                             "-Output"
-                             output ])
+                         @ [ "-Jobs"; "1"; "-Path"; Path.Combine(root, "app"); "-Output"; output ])
 
                 File.WriteAllText(Path.Combine(root, engine + "-snapshot.log"), text)
                 Assert.True(code = 0, text)
@@ -1771,8 +1763,12 @@ type BorrowMatrixArtifactEngineTests() =
                             Assert.Single<JsonElement>(
                                 files.EnumerateArray()
                                 |> Seq.filter (fun item ->
-                                    item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString() = path))
-                        let hash = retainedFile.GetProperty(if engine = "command-line" then "sha256" else "Item2").GetString()
+                                    item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString() = path)
+                            )
+
+                        let hash =
+                            retainedFile.GetProperty(if engine = "command-line" then "sha256" else "Item2").GetString()
+
                         Assert.Equal(recordedHash, hash)
 
                     for sdk in row.GetProperty("SdkLibraries").EnumerateArray() do

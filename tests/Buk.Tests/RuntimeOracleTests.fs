@@ -973,11 +973,14 @@ type RuntimeOracleTests() =
                 Assert.Equal(row.SystemLibraries.Length, saved.GetProperty("SystemLibraries").GetArrayLength())
                 Assert.Equal(row.SdkLibraries.Length, saved.GetProperty("SdkLibraries").GetArrayLength())
                 Assert.Equal(row.RuntimePayloads.Length, saved.GetProperty("RuntimePayloads").GetArrayLength())
-                for library, retainedLibrary in Seq.zip row.SystemLibraries (saved.GetProperty("SystemLibraries").EnumerateArray()) do
+
+                for library, retainedLibrary in
+                    Seq.zip row.SystemLibraries (saved.GetProperty("SystemLibraries").EnumerateArray()) do
                     Assert.Equal(3, retainedLibrary.EnumerateObject() |> Seq.length)
                     Assert.Equal(library.Path, retainedLibrary.GetProperty("Path").GetString())
                     Assert.Equal(library.RecordedSha256, retainedLibrary.GetProperty("RecordedSha256").GetString())
                     Assert.Equal(library.CurrentSha256, retainedLibrary.GetProperty("CurrentSha256").GetString())
+
                 Assert.Equal(row.State, saved.GetProperty("State").GetString())
                 Assert.Equal(row.CodegenIdentity, saved.GetProperty("CodegenIdentity").GetString())
                 Assert.Equal(row.OutputPath, saved.GetProperty("OutputPath").GetString())
