@@ -1552,19 +1552,33 @@ module internal BorrowRecovery =
     // with the result path it backs and the path of the argument it transfers
     // (RelationDescriptor.transfers). No loan of the argument's storage is involved:
     // recovery continues into the supplied value, as through an alias.
-    let private transferredArguments (recovery: BorrowValueRecovery) (value: MirValue) =
+    let private callArguments sources (recovery: BorrowValueRecovery) (value: MirValue) =
         let appendProjections = appendProjections recovery.Facts.Boundary.Calls.Definitions
         let call = resultCall recovery.Facts.Boundary recovery.Graph value
 
         match call with
         | Some((_, resultType, _, _, _) as call) ->
-            resultTransfers call
-            |> List.choose (fun (target, source, argument) ->
+            sources call
+            |> List.choose (fun (target: BoundaryPlace, source: BoundaryPlace, argument: MirValue) ->
                 Option.map2
                     (fun resultPath argumentPath -> resultPath, argument, argumentPath)
                     (appendProjections resultType target.Path [])
                     (appendProjections argument.Type source.Path []))
         | None -> []
+
+    let private transferredArguments = callArguments resultTransfers
+
+    // C33: the backing recovery also follows a result into each argument whose
+    // allocations it lives in (a non-transfer `BackedBy` source, resultBackingSources):
+    // a Shared claim retained from a Change receiver's field lives in the claim's
+    // allocation, so a scratch region backing that allocation backs the result wherever
+    // it is stored. The borrow recovery does not: such a result lends nothing of the
+    // argument's storage beyond the caller's own backing loan.
+    let private backedArguments (recovery: BorrowValueRecovery) value =
+        if recovery.AllocationBackingOnly then
+            callArguments resultBackingSources recovery value
+        else
+            []
 
     // G10B, the caller default: a call whose contract states no result fact but an owned
     // one may return a value that lives in the allocation of any allocation-backed
@@ -2059,7 +2073,9 @@ module internal BorrowRecovery =
             recovery.Pending.Push(child, prefix, selection, at, fallback, visiting)
 
         let transfers =
-            transferredArguments recovery value @ undescribedBacking recovery value
+            transferredArguments recovery value
+            @ backedArguments recovery value
+            @ undescribedBacking recovery value
 
         let constructedAggregate =
             match value.Kind with
