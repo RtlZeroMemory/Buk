@@ -105,12 +105,18 @@ module internal CompilerBuildIdentity =
     let physicalImage =
         lazy (physicalImageFor (compilerAssemblies @ [ typeof<int list>.Assembly ]))
 
-    /// The caller owns this one scope through native admission and publication. Static
-    /// compiler stamps are still process-private on refusal; this never upgrades them.
-    let nativeImageFor
+    let private cohortName =
+        function
+        | NativeImageCohort.Managed -> "managed"
+        | NativeImageCohort.NativeDependency -> "native"
+        | NativeImageCohort.WindowsSystem -> "windows-system"
+
+    // The current observation (its files and import bindings unchanged) and every compiler
+    // and native file's loaded-backing identity, in file order.
+    let private loadedImages
         (scope: ToolchainFileLease.Scope)
         (observation: NativeImageObservation)
-        : Result<ContentHash, string> =
+        : Result<(NativeImageFile * ContentHash) list, string> =
         if physicalImage.Value.StartsWith("unavailable:", StringComparison.Ordinal) then
             Error "compiler loaded image backing is unqualified"
         else
@@ -126,71 +132,83 @@ module internal CompilerBuildIdentity =
 
                     let files = compiler @ observation.Files
 
-                    let identities =
-                        Collections.Generic.Dictionary<string, ContentHash>(StringComparer.OrdinalIgnoreCase)
-
-                    let cohort =
-                        function
-                        | NativeImageCohort.Managed -> "managed"
-                        | NativeImageCohort.NativeDependency -> "native"
-                        | NativeImageCohort.WindowsSystem -> "windows-system"
-
                     files
                     |> List.fold
                         (fun state file ->
                             state
                             |> Result.bind (fun images ->
                                 scope.LoadedIdentity(file.Path, file.Address)
-                                |> Result.map (fun identity ->
-                                    identities[file.Path] <- identity
-                                    cohort file.Cohort + "=" + ContentHash.value identity :: images)))
+                                |> Result.map (fun identity -> (file, identity) :: images)))
                         (Ok [])
                     |> Result.map (fun images ->
                         scope.Retain(files |> Seq.map _.Path)
-
-                        let bindings =
-                            observation.Bindings
-                            |> List.map (fun row ->
-                                let kind =
-                                    match row.Kind with
-                                    | NativeImportKind.Ordinary -> "ordinary"
-                                    | NativeImportKind.Delay -> "delay"
-
-                                String.concat
-                                    ":"
-                                    [ kind
-                                      ContentHash.value identities[row.SourcePath]
-                                      row.IatRva.ToString(Globalization.CultureInfo.InvariantCulture)
-                                      ContentHash.value identities[row.ProviderPath]
-                                      row.TargetRva.ToString(Globalization.CultureInfo.InvariantCulture) ])
-
-                        let modules =
-                            observation.ModuleBindings
-                            |> List.map (fun row ->
-                                let file = files |> List.find (fun file -> file.Path = row.ModulePath)
-
-                                String.concat
-                                    ":"
-                                    [ "delay-module"
-                                      ContentHash.value identities[row.SourcePath]
-                                      row.SlotRva.ToString(Globalization.CultureInfo.InvariantCulture)
-                                      ContentHash.value identities[row.ModulePath]
-                                      cohort file.Cohort ])
-
-                        "buk.native-image.fixed-resolver.bindings.v2\n"
-                        + RuntimeInformation.OSArchitecture.ToString()
-                        + "\n"
-                        + Environment.OSVersion.Version.ToString()
-                        + "\n"
-                        + ((images @ bindings @ modules)
-                           |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
-                           |> String.concat "\n")
-                        |> ContentHash.ofString))
+                        List.rev images))
             with
             | :? IO.IOException as problem -> Error problem.Message
             | :? UnauthorizedAccessException as problem -> Error problem.Message
             | :? DllNotFoundException as problem -> Error problem.Message
             | :? EntryPointNotFoundException as problem -> Error problem.Message
+
+    // The physical identity of a loaded-image observation: every file identity, binding and
+    // delay-module row, bound to the OS architecture and version.
+    let private identityOf (observation: NativeImageObservation) (images: (NativeImageFile * ContentHash) list) =
+        let identities =
+            Collections.Generic.Dictionary<string, ContentHash>(StringComparer.OrdinalIgnoreCase)
+
+        for file, identity in images do
+            identities[file.Path] <- identity
+
+        let files = images |> List.map fst
+
+        let bindings =
+            observation.Bindings
+            |> List.map (fun row ->
+                let kind =
+                    match row.Kind with
+                    | NativeImportKind.Ordinary -> "ordinary"
+                    | NativeImportKind.Delay -> "delay"
+
+                String.concat
+                    ":"
+                    [ kind
+                      ContentHash.value identities[row.SourcePath]
+                      row.IatRva.ToString(Globalization.CultureInfo.InvariantCulture)
+                      ContentHash.value identities[row.ProviderPath]
+                      row.TargetRva.ToString(Globalization.CultureInfo.InvariantCulture) ])
+
+        let modules =
+            observation.ModuleBindings
+            |> List.map (fun row ->
+                let file = files |> List.find (fun file -> file.Path = row.ModulePath)
+
+                String.concat
+                    ":"
+                    [ "delay-module"
+                      ContentHash.value identities[row.SourcePath]
+                      row.SlotRva.ToString(Globalization.CultureInfo.InvariantCulture)
+                      ContentHash.value identities[row.ModulePath]
+                      cohortName file.Cohort ])
+
+        "buk.native-image.fixed-resolver.bindings.v2\n"
+        + RuntimeInformation.OSArchitecture.ToString()
+        + "\n"
+        + Environment.OSVersion.Version.ToString()
+        + "\n"
+        + (((images
+             |> List.map (fun (file, identity) -> cohortName file.Cohort + "=" + ContentHash.value identity))
+            @ bindings
+            @ modules)
+           |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
+           |> String.concat "\n")
+        |> ContentHash.ofString
+
+    /// The caller owns this one scope through native admission and publication. Static
+    /// compiler stamps are still process-private on refusal; this never upgrades them.
+    let nativeImageFor
+        (scope: ToolchainFileLease.Scope)
+        (observation: NativeImageObservation)
+        : Result<ContentHash, string> =
+        loadedImages scope observation |> Result.map (identityOf observation)
 
     // The one before-check observer (S5-R80): inert fault-injection instrumentation
     // for isolated test children. Default None constructs no event and allocates
@@ -274,12 +292,16 @@ module internal CompilerBuildIdentity =
 
             match
                 Backend.withNativeImageObservation (fun observation ->
-                    let identity = nativeImageFor lease observation
+                    let initial = loadedImages lease observation
 
-                    enter identity (fun () ->
-                        nativeImageFor lease observation
+                    // A check re-observes every file's loaded backing and compares it with the
+                    // entry observation directly: the identity is a function of these rows and
+                    // of the observation's bindings, which IsCurrent compares, so equal rows are
+                    // an equal identity without rebuilding and hashing it (INT-5).
+                    enter (initial |> Result.map (identityOf observation)) (fun () ->
+                        loadedImages lease observation
                         |> Result.bind (fun actual ->
-                            if identity = Ok actual then
+                            if initial = Ok actual then
                                 Ok()
                             else
                                 Error "native loaded backing identity changed")))

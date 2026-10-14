@@ -280,8 +280,15 @@ module internal ToolchainFileLease =
     // Revalidates `path` through `stream`, an open read-share handle of it. The tuple is read
     // before and after hashing; a hash is recorded only for a tuple that held across it.
     // Observations of one path are serialized, so a concurrent one reuses the recorded hash.
+    // How many file observations (tuple reads, with a hash when the record is stale) ran on
+    // this thread: the per-check cost a held scope avoids (INT-5), read by tests.
+    let private threadObservations = new Threading.ThreadLocal<int64>()
+
+    let observationsOnThread () = threadObservations.Value
+
     let private observe (path: string) (stream: FileStream) =
         let canonical = AbsolutePath.normalize path
+        threadObservations.Value <- threadObservations.Value + 1L
 
         lock (gates.GetOrAdd(canonical, (fun _ -> obj ()))) (fun () ->
             let before = tuple canonical stream
@@ -328,6 +335,19 @@ module internal ToolchainFileLease =
     type Scope() =
         let gate = obj ()
         let held = Dictionary<string, FileStream>(comparer)
+        // One read-only view per held stream: every LoadedIdentity of a path compares the
+        // loaded base with the same mapping of the same held stream (INT-5).
+        let views =
+            Dictionary<string, MemoryMappedFile * MemoryMappedViewAccessor>(comparer)
+
+        // The file tuple and content identity each held stream had when this scope first
+        // observed it. A held stream cannot be opened for writing, renamed or deleted until
+        // Dispose, but a writable mapping created before the scope could still change its
+        // bytes; so a later LoadedIdentity re-reads the tuple (the file system advances its
+        // update sequence on such a write) and refuses a differing one, and reuses the
+        // identity without rehashing only for an identical tuple (INT-5, REV-LLVM F1).
+        let observedIdentities = Dictionary<string, FileTuple * ContentHash>(comparer)
+
         let retained = HashSet<string>(comparer)
         let mutable disposed = false
 
@@ -377,17 +397,27 @@ module internal ToolchainFileLease =
                         if stream.Length = 0L then
                             Error "loaded image file is empty"
                         else
-                            use mapping =
-                                MemoryMappedFile.CreateFromFile(
-                                    stream,
-                                    null,
-                                    0L,
-                                    MemoryMappedFileAccess.Read,
-                                    HandleInheritability.None,
-                                    true
-                                )
+                            let view =
+                                match views.TryGetValue canonical with
+                                | true, (_, view) -> view
+                                | false, _ ->
+                                    let mapping =
+                                        MemoryMappedFile.CreateFromFile(
+                                            stream,
+                                            null,
+                                            0L,
+                                            MemoryMappedFileAccess.Read,
+                                            HandleInheritability.None,
+                                            true
+                                        )
 
-                            use view = mapping.CreateViewAccessor(0L, 0L, MemoryMappedFileAccess.Read)
+                                    try
+                                        let view = mapping.CreateViewAccessor(0L, 0L, MemoryMappedFileAccess.Read)
+                                        views[canonical] <- (mapping, view)
+                                        view
+                                    with _ ->
+                                        mapping.Dispose()
+                                        reraise ()
 
                             let status =
                                 NtAreMappedFilesTheSame(
@@ -396,7 +426,20 @@ module internal ToolchainFileLease =
                                 )
 
                             if status = 0 then
-                                Ok(observe canonical stream)
+                                match observedIdentities.TryGetValue canonical with
+                                | true, (recorded, identity) ->
+                                    if tuple canonical stream = Some recorded then
+                                        Ok identity
+                                    else
+                                        Error "held loaded image file changed since this scope observed it"
+                                | false, _ ->
+                                    let identity = observe canonical stream
+
+                                    match tuple canonical stream with
+                                    | Some observed -> observedIdentities[canonical] <- (observed, identity)
+                                    | None -> ()
+
+                                    Ok identity
                             else
                                 Error $"loaded image backing refused with status {status}"
                     with
@@ -405,10 +448,33 @@ module internal ToolchainFileLease =
                     | :? IOException as problem -> Error $"loaded image file: {problem.Message}"
                     | :? UnauthorizedAccessException as problem -> Error $"loaded image file: {problem.Message}")
 
+        /// Test seam: perturbs the tuple recorded for `path`, as a write through a mapping
+        /// created before this scope would, so the next LoadedIdentity must refuse it.
+        member internal _.PerturbRecordedTuple(path: string) =
+            lock gate (fun () ->
+                let canonical = AbsolutePath.normalize path
+
+                match observedIdentities.TryGetValue canonical with
+                | true, (recorded, identity) ->
+                    observedIdentities[canonical] <-
+                        ({ recorded with
+                            Sequence = recorded.Sequence + 1L },
+                         identity)
+
+                    true
+                | false, _ -> false)
+
         interface IDisposable with
             member _.Dispose() =
                 lock gate (fun () ->
                     disposed <- true
+
+                    for KeyValue(_, (mapping, view)) in views do
+                        view.Dispose()
+                        mapping.Dispose()
+
+                    views.Clear()
+                    observedIdentities.Clear()
 
                     for KeyValue(canonical, stream) in held do
                         stream.Dispose()
