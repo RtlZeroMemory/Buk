@@ -1,0 +1,1 @@
+typedef unsigned long long U; struct Table { U abi; void* allocate; void* resize; void* reclaim; }; static struct Table wrong={2,0,0,0}; static struct Table missing={1,0,0,0}; void oracle_corrupt(void* value,int fault) { U* words=(U*)value; if(fault==0) words[0]=0; else if(fault==1) words[1]=0; else if(fault==2) words[0]=(U)&wrong; else words[0]=(U)&missing; }

@@ -141,6 +141,7 @@
     <Compile Include="NativePublishedReaderTests.fs" />
     <Compile Include="NativeWriteFailureTests.fs" />
     <Compile Include="ScratchStorageTests.fs" />
+    <Compile Include="RuntimeOracleTests.fs" />
     <Compile Include="ProjectionFormatTests.fs" />
     <Compile Include="ProjectionHostileTests.fs" />
     <Compile Include="ProjectionExecutionTests.fs" />

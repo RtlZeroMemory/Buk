@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// H-08: a call through a callable local applies its Change parameter. g(change
+// list) may reallocate the list while the view v is live.
+module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never};
+import Std.Kernel.{Rejected};
+
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Grow(change l: List[u8]) { l.Add(7) catch { _ => trap, }; }
+
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    let g: func(change l: List[u8]) = Grow;
+    let v = list.AsSpan();
+    g(change list);
+    return i32.From(ReadS(v));
+}

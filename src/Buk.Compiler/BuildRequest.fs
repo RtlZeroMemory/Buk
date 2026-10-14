@@ -147,6 +147,27 @@ module BuildRequest =
     let verification request =
         Buk.Base.VerificationPolicy.ofSetting (variable "BUK_VERIFY" request)
 
+    /// Native test instrumentation is a request input, never a mutable backend setting.
+    /// Codegen admits the closed set; an unknown spelling cannot reuse an ordinary artifact.
+    let runtimeInstrumentation request =
+        match variable "BUK_RUNTIME_ORACLE" request with
+        | value when String.IsNullOrWhiteSpace value -> "none"
+        | value -> value.Trim().ToLowerInvariant()
+
+    /// Selects native instrumentation on a fresh immutable request, without changing the process.
+    let withRuntimeInstrumentation mode request =
+        let variables =
+            seq {
+                for pair in request.Environment do
+                    if not (environmentComparer.Equals(pair.Key, "BUK_RUNTIME_ORACLE")) then
+                        yield pair.Key, pair.Value
+
+                yield "BUK_RUNTIME_ORACLE", mode
+            }
+
+        { request with
+            Environment = environment variables |> Result.defaultWith invalidOp }
+
     /// The directory a Shadow compilation appends its records to (BUK_VERIFY_SHADOW_DIR), or
     /// None when the request does not name one.
     let shadowDirectory request =

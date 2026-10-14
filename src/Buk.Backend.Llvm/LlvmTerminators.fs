@@ -221,6 +221,12 @@ module internal LlvmTerminators =
         | Some(MirReturn value) ->
             let returned = emitValue functionState value
 
+            if LlvmStorage.oracleEnabled unit then
+                let scratchContextType =
+                    context.GetStructType([| pointerType; context.Int64Type; context.Int64Type |], false)
+
+                LlvmStorage.endOracleFunctionScratch context scratchContextType functionState
+
             if suspending then
                 completeAsync asyncCompletion.Success (Some returned)
             else
@@ -260,8 +266,16 @@ module internal LlvmTerminators =
                     |> ignore
         | Some(MirFail value) ->
             let emitFailure () =
+                let failure = emitValue functionState value
+
+                if LlvmStorage.oracleEnabled unit then
+                    let scratchContextType =
+                        context.GetStructType([| pointerType; context.Int64Type; context.Int64Type |], false)
+
+                    LlvmStorage.endOracleFunctionScratch context scratchContextType functionState
+
                 if suspending then
-                    completeAsync asyncCompletion.Failure (Some(emitValue functionState value))
+                    completeAsync asyncCompletion.Failure (Some failure)
                 else
                     let exit = exits[function'.FunctionId]
                     let exitType = exitTypes[function'.FunctionId]
@@ -274,7 +288,7 @@ module internal LlvmTerminators =
                             "failure_tag"
                         )
 
-                    builder.BuildRet(builder.BuildInsertValue(tagged, emitValue functionState value, 2u, "failure"))
+                    builder.BuildRet(builder.BuildInsertValue(tagged, failure, 2u, "failure"))
                     |> ignore
 
             match functionState.ScratchPanicFlag with
@@ -290,6 +304,13 @@ module internal LlvmTerminators =
                 |> ignore
 
                 builder.PositionAtEnd panicBlock
+
+                if LlvmStorage.oracleEnabled unit then
+                    let scratchContextType =
+                        context.GetStructType([| pointerType; context.Int64Type; context.Int64Type |], false)
+
+                    LlvmStorage.endOracleFunctionScratch context scratchContextType functionState
+
                 let exit = exits[function'.FunctionId]
                 let exitType = exitTypes[function'.FunctionId]
 
@@ -306,6 +327,12 @@ module internal LlvmTerminators =
                 emitFailure ()
             | _ -> emitFailure ()
         | Some MirPanic ->
+            if LlvmStorage.oracleEnabled unit then
+                let scratchContextType =
+                    context.GetStructType([| pointerType; context.Int64Type; context.Int64Type |], false)
+
+                LlvmStorage.endOracleFunctionScratch context scratchContextType functionState
+
             if suspending then
                 completeAsync asyncCompletion.Panic None
             else

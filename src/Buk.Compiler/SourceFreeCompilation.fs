@@ -474,10 +474,13 @@ module internal SourceFreeCompilationHost =
 
     // Creates the work of a source-free request from the process request: an invalid BUK_VERIFY is
     // the request's error (ConsumerRequest, the session route's text).
-    let private withProcessWork compile =
-        compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+    let private withRequestWork request compile =
+        compilationWork request QueryLimits.defaults
         |> Result.mapError consumerRequestFailure
         |> Result.bind compile
+
+    let private withProcessWork compile =
+        withRequestWork (BuildRequest.ofProcess ()) compile
 
     /// The one driver of a source-free consumer of `sources` (package "", no raw-FFI authority) whose
     /// Imports demand runs `imports`; `identity` covers every input besides the sources and the request.
@@ -502,6 +505,7 @@ module internal SourceFreeCompilationHost =
                ImportScope = lazy []
                Verification = DriverInputs.verification work sources
                Work = DriverWork.ofCompilation work (target: TargetIdentity).Triple
+               Instrumentation = BuildRequest.runtimeInstrumentation work.Request
                LoaderProfile = loaderProfile
                Target = target
                ToolchainIdentity = toolchain }
@@ -656,8 +660,11 @@ module internal SourceFreeCompilationHost =
                     ConsumerDiagnostics(diagnostics |> List.map (Diagnostics.localize sources))
                 | failure -> failure)
 
+    let compilePublishedPackageSourceFreeWithOptimizationFor request profile target sources packages =
+        withRequestWork request (fun work -> compilePublishedPackageSourceFreeIn work profile target sources packages)
+
     let compilePublishedPackageSourceFreeWithOptimization profile target sources packages =
-        withProcessWork (fun work -> compilePublishedPackageSourceFreeIn work profile target sources packages)
+        compilePublishedPackageSourceFreeWithOptimizationFor (BuildRequest.ofProcess ()) profile target sources packages
 
     let compilePublishedSourceFreeWithOptimization profile target fileId source packages =
         singleSource fileId source

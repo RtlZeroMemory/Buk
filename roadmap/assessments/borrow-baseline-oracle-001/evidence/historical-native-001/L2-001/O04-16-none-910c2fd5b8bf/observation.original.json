@@ -1,0 +1,57 @@
+{
+  "anchorId": "oracle-l2-focus-001-native",
+  "assemblySha256": "f73cf3ee57cb02521248014b8bdfb3b7c8f7d35ec9680339f59ff12537c25116",
+  "cCompilerSha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+  "caseId": "O04-16",
+  "classificationArgument": null,
+  "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|unbound",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \u0027Category=RuntimeOracle\u0027",
+  "compilerSha256": "c4fb0117d41f46634789535724aa13c34a4aef06f8312e3df6b5136de61a563c",
+  "diagnosticIds": [],
+  "driverSha256": "9eb702fd9b55aa61f12946554cdb4b66a86fd648078893e3cbec5083f07ff1e2",
+  "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O04-16-none-85627ceb1f2b408f9682fff8e378b24f",
+  "executableSha256": "53f8876a179f4d8fbed65ee15d72dd507d2e27aa794eec14e88529faec8dfc73",
+  "exitCode": 42,
+  "identityAfter": {
+    "assemblySha256": "f73cf3ee57cb02521248014b8bdfb3b7c8f7d35ec9680339f59ff12537c25116",
+    "compilerSha256": "c4fb0117d41f46634789535724aa13c34a4aef06f8312e3df6b5136de61a563c",
+    "driverSha256": "9eb702fd9b55aa61f12946554cdb4b66a86fd648078893e3cbec5083f07ff1e2",
+    "route": "native",
+    "sourceCommit": "2e4654327295546ace3440da150daae310ae5a6e",
+    "tree": "90bb53f74090a874e1ef92e976ea59cbba85cae5",
+    "verificationPolicy": "production"
+  },
+  "identityBefore": {
+    "assemblySha256": "f73cf3ee57cb02521248014b8bdfb3b7c8f7d35ec9680339f59ff12537c25116",
+    "compilerSha256": "c4fb0117d41f46634789535724aa13c34a4aef06f8312e3df6b5136de61a563c",
+    "driverSha256": "9eb702fd9b55aa61f12946554cdb4b66a86fd648078893e3cbec5083f07ff1e2",
+    "route": "native",
+    "sourceCommit": "2e4654327295546ace3440da150daae310ae5a6e",
+    "tree": "90bb53f74090a874e1ef92e976ea59cbba85cae5",
+    "verificationPolicy": "production"
+  },
+  "identityStable": true,
+  "inputSha256": "910c2fd5b8bf3f06d3cada85d4216714eae30a31d6e4d0244437a0585e626d73",
+  "instrumentation": "none",
+  "linkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "memoryOutcome": "recorded-output",
+  "objects": [
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O04-16-none-85627ceb1f2b408f9682fff8e378b24f\\buk.obj",
+      "sha256": "73d097611813dbe37261d96d2b484faa1933727c6374535ab6416078f9bc3dcc"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O04-16-none-85627ceb1f2b408f9682fff8e378b24f\\probe.obj",
+      "sha256": "f6191790249ae14a2da32ca3e4e11f96a358f1288fdf47bdb437111d48feaa52"
+    }
+  ],
+  "outcome": "accepted",
+  "phase": "provisional",
+  "route": "native",
+  "sourceCommit": "2e4654327295546ace3440da150daae310ae5a6e",
+  "stage": "native",
+  "stderr": "",
+  "stdout": "",
+  "tree": "90bb53f74090a874e1ef92e976ea59cbba85cae5",
+  "verificationPolicy": "production"
+}

@@ -379,7 +379,12 @@ module internal LlvmValues =
             | MirConstantParameter _ -> invalidOp "admitted executable MIR retains an unresolved constant parameter"
             | MirScratchAllocator(local, _) ->
                 let contextSlot, backingSlot, capacity = functionState.ScratchSlots[local]
-                let backing = builder.BuildPointerCast(backingSlot, pointerType, "scratch_base")
+
+                let backing =
+                    if LlvmStorage.oracleEnabled unit then
+                        LlvmStorage.enterOracleScratch context builder capacity
+                    else
+                        builder.BuildPointerCast(backingSlot, pointerType, "scratch_base")
 
                 builder.BuildStore(
                     backing,

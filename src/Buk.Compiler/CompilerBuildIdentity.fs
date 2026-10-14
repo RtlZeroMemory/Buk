@@ -78,8 +78,12 @@ module internal CompilerBuildIdentity =
             | :? IO.IOException
             | :? UnauthorizedAccessException -> "unavailable:" + Guid.NewGuid().ToString("N")
 
-    let physicalImage =
-        lazy (physicalImageFor (compilerAssemblies @ [ typeof<int list>.Assembly ]))
+    /// Re-observes the loaded image paths for test-evidence drift checks. Production caches
+    /// keep their process-immutable lazy identity; this observation grants no cache equality.
+    let currentPhysicalImage () =
+        physicalImageFor (compilerAssemblies @ [ typeof<int list>.Assembly ])
+
+    let physicalImage = lazy (currentPhysicalImage ())
 
     // Compilation products also depend on the embedding host's resolved packages.
     // Retain the memo's existing complete host-manifest guard without making authority

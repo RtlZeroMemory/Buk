@@ -205,11 +205,12 @@ type BackendTests() =
             (session.CodegenUnit() |> Helpers.get).ToolchainObservation |> Option.get
 
         let verified =
-            Abi.planVerifiedForLoaderProfile profile Helpers.target observation ready
+            Abi.planVerifiedForLoaderProfile "none" profile Helpers.target observation ready
             |> Helpers.get
 
         let raw =
-            Abi.planForLoaderProfile profile Helpers.target observation ready |> Helpers.get
+            Abi.planForLoaderProfile "none" profile Helpers.target observation ready
+            |> Helpers.get
 
         Assert.Equal(raw, Abi.value verified)
         Assert.True(Abi.verify raw)

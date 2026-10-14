@@ -1,0 +1,15 @@
+{
+  "executable": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-cc446d26ad9740538b1996223638a483\\App\\out\\test.exe",
+  "executableSha256": "b772969e12d7f6860f203431e41d0222c01e9331429f5e6efcf92da537e7d047",
+  "instrumentation": "poison-quarantine-v1",
+  "objects": [
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-cc446d26ad9740538b1996223638a483\\App\\out\\test.obj",
+      "sha256": "36abe4373d99025d38fafaafcd2d95a3f80a20233399f9f690c7aa97f559606b"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-cc446d26ad9740538b1996223638a483\\App\\out\\Buk.Std.Kernel.obj",
+      "sha256": "aeea6e860b08ef21d5a561ba84b3749603a98f17f11f654a9057fa5424d9e505"
+    }
+  ]
+}

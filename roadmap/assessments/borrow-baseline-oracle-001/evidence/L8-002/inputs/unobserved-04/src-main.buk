@@ -1,0 +1,1 @@
+module Main; export func Main(): i32 { return 42; }

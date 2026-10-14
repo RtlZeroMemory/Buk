@@ -1,0 +1,82 @@
+{
+  "status": "IMPLEMENTED-waiting-fresh-H08-lease; prepared-unexecuted",
+  "sourceCommit": "a283c1aeebb469a579d1eb90e35ab583d9e2f9c1",
+  "tree": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+  "sourceStatus": [],
+  "proposedCommand": "pwsh -NoProfile -File .buk/oracle/H08-control-002/run-window.ps1",
+  "expectedControlRows": 1,
+  "expectedNormalRows": 1,
+  "expectedControlOutcome": {
+    "ordinaryExit": 42,
+    "oracleExit": 221,
+    "claimedMarker125Violation": false
+  },
+  "expectedNormalOutcome": {
+    "modes": [
+      "none",
+      "poison-quarantine-v1"
+    ],
+    "diagnostic": "SEM202",
+    "nativeExecuted": false
+  },
+  "scripts": [
+    {
+      "path": ".buk/oracle/H08-control-002/run-window.ps1",
+      "sha256": "a802baa60cc16fd7da48389ffb6ddcb9a5ff7bbcbf03b50e1cbfda1acff327dc",
+      "parseErrors": []
+    },
+    {
+      "path": ".buk/oracle/H08-control-002/retain-window.ps1",
+      "sha256": "7ad17d732d33934e12f41b0cdb2390812a8d55d64b46116922ab37367e4ceba8",
+      "parseErrors": []
+    },
+    {
+      "path": ".buk/oracle/H08-control-002/run-focus.ps1",
+      "sha256": "c690e4aa299ed4fc63c09d1bed19992d159607d05f1aae7ed8a336645a9098e4",
+      "parseErrors": []
+    },
+    {
+      "path": ".buk/oracle/H08-normal-002/run-focus.ps1",
+      "sha256": "893c6798900b893889d359b11d837cadd24a1242f037b7234062605293f195fe",
+      "parseErrors": []
+    }
+  ],
+  "controlPatch": {
+    "path": ".buk/oracle/call-access-control.patch",
+    "sha256": "794274ffaf802027c8fb6f99c2bc85c29bda0a10e002bc98e7030dad15700d35"
+  },
+  "originalFixture": {
+    "path": "tests/corpus/fail/memory-safety/call-access-callable-local.buk",
+    "sha256": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+    "inputMeaning": "original source argument hashed by native observe"
+  },
+  "actualGeneratedBaseline": {
+    "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/artifacts/normal/main.executed.buk",
+    "sha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691",
+    "inputMeaning": "actual helper-generated compiler input hashed by normal rejection and separately copied for native control"
+  },
+  "sourceRecipeOwner": {
+    "path": "tests/Buk.Tests/TestHelpers.fs",
+    "sha256": "79834f2153227c3292dccedebe63067ad8e37186f156d904733d417dd9cf1361"
+  },
+  "nativeControlAnchor": "oracle-h08-control-002-source",
+  "normalRejectionAnchor": "oracle-h08-normal-002",
+  "canonicalObservationPolicy": "production",
+  "wrapperPolicy": "Production",
+  "normalMirProject": {
+    "path": "src/Buk.Mir/Buk.Mir.fsproj",
+    "sha256": "0ef34626bf6f1004fec47b55e2ec2af8abe73944330e03f812afeea6cf6d1cf4"
+  },
+  "protocol": {
+    "path": ".buk/oracle/h08-protocol-002.md",
+    "sha256": "4b58d4699c9774a3b7095a69d8765a899ba51b96a6996669cd71e91bd7f91f97"
+  },
+  "preservedPriorWindow": {
+    "indexSha256": "a849adab582b6f380ee9a7527fa4c3243869161deda214cc11090912a7c101f2",
+    "rawWindowSha256": "539ceebaaac942903b8f1f30499ffdd61669cc94bd15a256881a82f968431e15",
+    "auditSha256": "1c5d318e2e808e7946dd92a03377d97680d4b070b472f16cad2acf515f5831e7",
+    "status": "FAILED control before commit/build/native; independent ordinary restoration audit established; original flags unchanged"
+  },
+  "acceptanceDependencies": "fresh whole control/ordinary finally-window GO; final performance/reviews/S3/ready PR remain dependent",
+  "gitBoundary": "actual argument vector/tool/exit and separate authentic stdout/stderr logs; only stdout supplies changed paths and genuine extras still fail"
+}

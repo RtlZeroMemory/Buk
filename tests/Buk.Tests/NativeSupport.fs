@@ -16,6 +16,8 @@ open System.Diagnostics
 open System.IO
 open System.Runtime.InteropServices
 open System.Text
+open System.Security.Cryptography
+open System.Text.Json
 open Buk.Base
 open Buk.Codegen
 open Buk.Compiler
@@ -77,6 +79,56 @@ module internal NativeProcessApi =
     extern bool CloseHandle(nativeint handle)
 
 module internal NativeSupport =
+    // Corpus and matrix select one immutable suite request before parallel compilation.
+    // Other native fixtures choose their own policy and do not share a mutable setting.
+    let private suiteOracleRequest =
+        lazy
+            (BuildRequest.ofProcess ()
+             |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1")
+
+    let oracleRequest () = suiteOracleRequest.Value
+
+    let hasRuntimeOracleViolation (stderr: string) =
+        stderr.Replace("\r\n", "\n").Split('\n')
+        |> Array.exists (fun line -> line = RuntimeInstrumentation.violationMarker)
+
+    /// Captures actual emitted mode and ordered object bytes before a corpus/matrix launch.
+    /// A native source-free object without this mode is failed evidence, never silent reuse.
+    let recordRuntimeInstrumentation
+        (mode: string)
+        (objectPaths: string list)
+        (executable: string)
+        (directory: string)
+        =
+        let anchor = RuntimeInstrumentation.anchor mode
+
+        let hash bytes =
+            Convert.ToHexString(SHA256.HashData(bytes: byte array)).ToLowerInvariant()
+
+        let objects =
+            objectPaths
+            |> List.map (fun path ->
+                let bytes = File.ReadAllBytes path
+
+                Assert.True(
+                    bytes.Length = 0
+                    || Encoding.ASCII.GetString(bytes).Contains(anchor, StringComparison.Ordinal),
+                    $"native object {path} lacks {mode} anchor"
+                )
+
+                {| path = path; sha256 = hash bytes |})
+
+        let evidence =
+            {| instrumentation = mode
+               objects = objects
+               executable = executable
+               executableSha256 = hash (File.ReadAllBytes executable) |}
+
+        File.WriteAllText(
+            Path.Combine(directory, "runtime-instrumentation.json"),
+            JsonSerializer.Serialize(evidence, JsonSerializerOptions(WriteIndented = true))
+        )
+
     // Runs an argument-free executable through the host shell with one redirection
     // (cmd.exe on Windows, /bin/sh elsewhere) in `directory`; returns its exit code.
     let runWithShellRedirection (executable: string) (redirection: string) (directory: string) =
@@ -194,6 +246,9 @@ module internal NativeSupport =
         let nativeObject = Path.Combine(directory, "probe.obj")
         File.WriteAllText(nativePath, native)
 
+        let hash path =
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes path)).ToLowerInvariant()
+
         let start =
             ProcessStartInfo(
                 Helpers.executableOnPath "clang.exe",
@@ -204,9 +259,31 @@ module internal NativeSupport =
         [ $"--target={triple}"; "-c"; nativePath; "-o"; nativeObject ]
         |> List.iter start.ArgumentList.Add
 
+        let compilerIdentity = hash start.FileName
         use compiler = Process.Start start
         let errors = compiler.StandardError.ReadToEnd()
         compiler.WaitForExit()
+        let compilerIdentityAfter = hash start.FileName
+
+        File.WriteAllText(
+            Path.Combine(directory, "native-c-command.json"),
+            JsonSerializer.Serialize(
+                {| tool = start.FileName
+                   toolSha256Before = compilerIdentity
+                   toolSha256After = compilerIdentityAfter
+                   arguments = Seq.toList start.ArgumentList
+                   exitCode = compiler.ExitCode
+                   stderr = errors
+                   objectSha256 =
+                    if File.Exists nativeObject then
+                        Some(hash nativeObject)
+                    else
+                        None |},
+                JsonSerializerOptions(WriteIndented = true)
+            )
+        )
+
+        Assert.Equal(compilerIdentity, compilerIdentityAfter)
         Assert.True(compiler.ExitCode = 0, errors)
         let nativeArchive = Path.Combine(directory, "probe.lib")
 
@@ -220,8 +297,30 @@ module internal NativeSupport =
         [ $"/out:{nativeArchive}"; nativeObject ]
         |> List.iter archiveStart.ArgumentList.Add
 
+        let archiveIdentity = hash archiveStart.FileName
         use archiver = Process.Start archiveStart
         let archiveError = archiver.StandardError.ReadToEnd()
         archiver.WaitForExit()
+        let archiveIdentityAfter = hash archiveStart.FileName
+
+        File.WriteAllText(
+            Path.Combine(directory, "native-archive-command.json"),
+            JsonSerializer.Serialize(
+                {| tool = archiveStart.FileName
+                   toolSha256Before = archiveIdentity
+                   toolSha256After = archiveIdentityAfter
+                   arguments = Seq.toList archiveStart.ArgumentList
+                   exitCode = archiver.ExitCode
+                   stderr = archiveError
+                   archiveSha256 =
+                    if File.Exists nativeArchive then
+                        Some(hash nativeArchive)
+                    else
+                        None |},
+                JsonSerializerOptions(WriteIndented = true)
+            )
+        )
+
+        Assert.Equal(archiveIdentity, archiveIdentityAfter)
         Assert.True(archiver.ExitCode = 0, archiveError)
         nativeObject, nativeArchive

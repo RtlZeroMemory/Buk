@@ -1,0 +1,76 @@
+{
+  "anchorId": "oracle-l8-acceptance-004-source",
+  "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+  "cCompilerSha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+  "caseId": "O09-capability-2",
+  "classificationArgument": null,
+  "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \u0027Category=RuntimeOracle\u0026(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.null resize allocates through the captured System provider and balances reclaim|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.native link observer restores nested failures and isolates concurrent siblings)\u0027",
+  "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+  "diagnosticIds": [],
+  "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+  "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-01932a5ac43645c7958144b609777ef0\\App\\out",
+  "executableSha256": "b673db368e7bb1dd2fa1a22ce36d43f27fe0c47bc2efb3ce63f954e1227a23d2",
+  "executableSha256After": "b673db368e7bb1dd2fa1a22ce36d43f27fe0c47bc2efb3ce63f954e1227a23d2",
+  "exitCode": 103,
+  "identityAfter": {
+    "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+    "route": "source",
+    "sourceCommit": "9cc804d57a5fd9f1a3c227c33df5d6f7175df023",
+    "tree": "8c15655781ac163cc5c0d608e89d77f66f65f7ee",
+    "verificationPolicy": "production"
+  },
+  "identityBefore": {
+    "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+    "route": "source",
+    "sourceCommit": "9cc804d57a5fd9f1a3c227c33df5d6f7175df023",
+    "tree": "8c15655781ac163cc5c0d608e89d77f66f65f7ee",
+    "verificationPolicy": "production"
+  },
+  "identityStable": true,
+  "inputSha256": "7f7a7203687cdf235ee7f6bb3fa292f154a570a9cf1130088a06646c5b67b424",
+  "instrumentation": "none",
+  "linkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "memoryOutcome": "recorded-output",
+  "objects": [
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-01932a5ac43645c7958144b609777ef0\\App\\out\\test.obj",
+      "sha256": "bd4a7caae0721aa6716f9c719ef117c02a0b4fc65d601836c3b12c044475624f"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-01932a5ac43645c7958144b609777ef0\\App\\out\\Buk.Std.Kernel.obj",
+      "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-01932a5ac43645c7958144b609777ef0\\App\\probe.obj",
+      "sha256": "0261e86842ff221448611dc0b3e0d7bd9caa9bb7ab3eb750d82d231c95e9d643"
+    }
+  ],
+  "objectsAfter": [
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-01932a5ac43645c7958144b609777ef0\\App\\out\\test.obj",
+      "sha256": "bd4a7caae0721aa6716f9c719ef117c02a0b4fc65d601836c3b12c044475624f"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-01932a5ac43645c7958144b609777ef0\\App\\out\\Buk.Std.Kernel.obj",
+      "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-01932a5ac43645c7958144b609777ef0\\App\\probe.obj",
+      "sha256": "0261e86842ff221448611dc0b3e0d7bd9caa9bb7ab3eb750d82d231c95e9d643"
+    }
+  ],
+  "outcome": "accepted",
+  "phase": "provisional",
+  "route": "source",
+  "sourceCommit": "9cc804d57a5fd9f1a3c227c33df5d6f7175df023",
+  "stage": "native",
+  "stderr": "",
+  "stdout": "",
+  "tree": "8c15655781ac163cc5c0d608e89d77f66f65f7ee",
+  "verificationPolicy": "production"
+}
