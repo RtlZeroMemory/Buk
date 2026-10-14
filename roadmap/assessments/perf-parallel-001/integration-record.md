@@ -276,3 +276,53 @@ qualification, combined parity/goldens and final documentation/gates remain open
 Member branches and histories are preserved. The final clean pushed identity,
 build/source provenance and unresolved work are recorded in
 `.buk/rotation/muse-spark-integration-handoff.md`; INT stops after that handoff.
+
+## Cleared-member merges (14 October 2026, S5-R108/R109)
+
+After all three members were cleared by independent member reviews, the coordinator merged the
+cleared heads `--no-ff` in FRONT -> MIR -> PARTS order over the consolidation tip `591789fcc`:
+
+| Member | Cleared head | Merge commit | Conflicts and resolution | Executed proof (coordinator) |
+| --- | --- | --- | --- | --- |
+| FRONT5 | `2b0e1164c9d6d0bb59918bdf3202320f5d1ce09d` | `d0a9fd9c6` | none | build 0/0; focused 76/76 (TRX `62d8f94a`) |
+| MIR5 | `c2087fac9192c412694911b92c41c29c7594e709` | `5e02ac17b` | `SemanticTypeCatalog.fs`, `TypeNormalization.fs`: both members defined `fork`; FRONT's scope fork kept, MIR's speculative fork renamed `forkSpeculative` at its four call sites | build 0/0; format pass; focused 81/81 (TRX `f3e1e64d`) |
+| PARTS | `3393eadb3c610e15732abfbdb6bd72ad34aaae41` | `6b1727aa0` | none | build 0/0 |
+
+**INT-1 (open):** the combined focused run passed 47/48 (TRX `5f299508`).
+`NativePartitionTests` build-level parity failed: fresh jobs1 `RequestWork {inference-work:2}`
+against jobs8 `{inference-work:2, mir-work:3772}`. The MIR owner fixed it at `9eb9f6cce`
+(workers record only what the serial check charges); that fix is under independent recheck and
+is merged here only on the coordinator's order. Until then this tip is not a candidate.
+
+### Shared-ownership audit (INT-C1, before the INT-1 fix merge)
+
+Read-only audit of the combined tree `6b1727aa0` against the sprint base and every member head
+(BUDGET `591789fc`, FRONT `2b0e1164`, MIR `c2087fac`, PARTS `3393eadb3`, MIR fix `9eb9f6cce`):
+
+- **Registrations are the exact union.** For the decision-log row IDs, the test-affinity
+  patterns, the architecture-ledger owner IDs and implementation-group files, the
+  FactProducerGate allowlist entries and every project's `Compile Include` list, each entry a
+  member added is present here and each entry a member removed stays removed (0 missing,
+  0 resurrected). No duplicate affinity pattern, owner ID, ledger file or compile entry. Every
+  project compile entry is in the ledger and the reverse (0/0). The one repeated decision ID
+  (`CP1`, two rows) already exists twice at the base and is not this sprint's.
+- **One worker owner.** `Buk.Base.WorkerBudget` holds the only semaphore and the only task
+  dispatch in production (`Map`); `WorkerBudget.shared` is the one production instance
+  (BuildRequest, CompileHost, MirWork, BodyReuse). The parallel routes all go through
+  `Workers.Map`: body binding (`BinderNodes`), MIR stages (`MirWork`) and partition emission
+  (`LlvmModule`). No `Parallel.*`, `Task.Run` dispatch, `ThreadPool` or processor-count read
+  exists outside it (CompileHost's two pre-existing `Task.Run` calls are its frame read and
+  per-connection serving, not compilation work).
+- **One flight owner per concept.** `WorkerBudget.SingleFlight` owns in-request query flights;
+  `SingleFlightLru` (pre-existing, Sprint 2) owns the bounded cross-request process memo and
+  waits through the same budget. They are different lifetimes, not two owners of one concept.
+- **One recorder and one replay owner.** `QueryWorkRecorder` is the only work collector
+  (QueryExecutor capture, BodyReuse, MirWork); every captured trace replays through
+  `QueryExecutor.ReplayWork`/`ReplayWorkOrRaise` in canonical order.
+- **`fork` and `forkSpeculative` are distinct concepts.** FRONT's `fork` (catalog,
+  normalization and every binder store) forks each store inside the body's `LayerScope`, so the
+  worker's writes journal at canonical locators and the canonical merge replays them.
+  MIR's `forkSpeculative` builds an independent scope over shared frozen backing whose only
+  contract is hit-only speculation: any write makes the caller discard the fork whole and
+  re-materialize serially. Neither replaces the other; no duplicate was found, so no source
+  changed in this audit.
