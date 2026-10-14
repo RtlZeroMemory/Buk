@@ -1,15 +1,13 @@
 # SOLVER design note (T2.1–T2.7)
 
-**Owners.** `Relations.solve` (`src/Buk.Mir/Relations.fs`: input record, validation, loan/reservation
-intervals, pair loop, access loop, witnesses); `BorrowSolve.solveBoundaryLoans`/`inPointOrder`
-(diagnostic tails) and `BorrowSolve.relationInput` (INT, BR14: the one production input builder);
-`MirBorrow`/`BorrowModel.boundaryLoanProgram` (work threading); `Buk.Base` `QueryCapacity` and the
-`QueryWork` capacity channel (the existing exit-4 route).
+**Owners.** `Relations.solve` (input record, validation, intervals, pair and access loops,
+witnesses); `BorrowSolve.solveBoundaryLoans`/`inPointOrder` (tails), `BorrowSolve.relationInput`
+(INT BR14: the one input builder); `MirBorrow`/`boundaryLoanProgram` (work threading); `Buk.Base`
+`QueryCapacity` and the `QueryWork` capacity channel (the existing exit-4 route).
 
 **Data flow.** `MirFlowVerification` → `verifyBoundaryLoansObserved` → `solveAccesses` → `relationInput`
-→ `Relations.solve` → `solveBoundaryLoans` (problem string, conflicts, rules). Budgets and work
-leave the solver as values; `BorrowSolve` (which knows the function) turns a refusal into the typed
-capacity failure and charges work through the function's `checkWork`.
+→ `Relations.solve` → `solveBoundaryLoans`. Budget refusals and work leave the solver as values;
+`BorrowSolve` (which knows the function) raises the typed capacity failure and charges work.
 
 **M1 plan.**
 - T2.1: `orderedLoans` = the ids of `validLoans`/`validReservations` (the keys of `kinds`); every
@@ -44,26 +42,20 @@ capacity failure and charges work through the function's `checkWork`.
   so job width never changes it). `RelationTelemetry`: delete the unread fields; keep only what the
   charge and tests read (or delete it whole if the charge supersedes it).
 
-**From other members.** FUZZ consumes the post-T2.5 record and my pushed M1 commit, and adds the
-C05-conjunct control on my T2.2 commit. EXITS edits only `collectSharedClaims` in `BorrowSolve.fs`.
-Any member needing a capacity route reports it to me via the coordinator. Nobody else changes mirWork.
+**From others.** FUZZ: post-T2.5 record, my pushed M1 commit, C05 control on my T2.2 commit. EXITS:
+only `collectSharedClaims`. Capacity routes come to me via the coordinator; nobody else moves mirWork.
 
 **Verdict flips expected.** None in production (C05 unresolved). Raw-level only: the C04 probe
 (throw → `DuplicateLoan`), the C05 dead-alias and reserved-not-active probes (accepted → rejected).
 Any corpus/matrix flip stops me with `BLOCKED` and the case.
 
-**Risks.** (1) The conjunct rejects a sound production program that writes through a carrier whose
-authority is dead at the write (a liveness gap in loan uses, not a soundness gap) — adjudicate,
-narrow the conjunct, never land a false rejection. (2) Solver charges push a large program past
-`MaxMirWork` (10,000,000) — a capacity verdict change; the divisor needs data. (3) Parallel
-verification: charging through a body-wide closure from a worker would make work width-dependent.
-(4) INT moved the input builder; my deletion edits `relationInput` after the merge.
+**Risks.** (1) The conjunct rejects a sound program whose carrier authority is dead at the write
+(a loan-use gap) — adjudicate and narrow, never land a false rejection. (2) Solver charges push a
+program past `MaxMirWork` (10,000,000): a capacity verdict change; the divisor needs data. (3) A
+body-wide `checkWork` charged from a worker is width-dependent. (4) INT moved the input builder.
 
-**KILL plan.** Two failed approaches to the C05 conjunct (parity flips I cannot narrow) → stop T2.2,
-report data; M1's other rows land. A metering scale that cannot keep stdlib-core under MaxMirWork
-without changing verdicts → report with data, no budget raise.
+**KILL plan.** Two failed C05 conjunct approaches → stop T2.2 with data, M1's other rows land. A
+metering scale that changes a verdict at MaxMirWork → report with data, no budget raise.
 
-**Evidence plan.** `test -Filter` BorrowRelationTests, MirBorrowTests, DenseParityTests,
-CompileHostTests route cases; `Slice=architecture`; corpus borrow slices and full corpus verdict
-parity via heavy.ps1; matrix sample; BUK_JOBS 1/2/8 parity on the equal-key fixture and mirWork;
-numeric policy (old/new mirWork with attribution); zero-reference search; `check`.
+**Evidence.** Filters BorrowRelation/MirBorrow/DenseParity/CompileHost; `Slice=architecture`; corpus
+parity (heavy.ps1); matrix sample; BUK_JOBS 1/2/8; numeric policy (mirWork old/new); search; `check`.
