@@ -16,7 +16,6 @@
     { "pattern": "^src/Buk\\.Semantics/QueryWorkRecorder\\.fs$", "filters": ["Slice=query"] },
     { "pattern": "^tests/Buk\\.Tests/QueryWorkRecorderTests\\.fs$", "filters": ["Category=QueryWorkRecorder"] },
     { "pattern": "^tests/Buk\\.Tests/WorkerBudgetTests\\.fs$", "filters": ["Slice=workers"] },
-    { "pattern": "^tests/Buk\\.Tests/WorkerFlightResolutionTests\\.fs$", "filters": ["Slice=workers"] },
     { "pattern": "^tests/Buk\\.Tests/WorkerConfigurationTests\\.fs$", "filters": ["Slice=workers"] },
     { "pattern": "^tests/Buk\\.Tests/WorkerEmissionTests\\.fs$", "filters": ["Slice=workers"] },
     { "pattern": "^src/Buk\\.Semantics/Specialization\\.fs$", "filters": ["Slice=optimization"] },

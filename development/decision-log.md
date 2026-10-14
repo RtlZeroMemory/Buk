@@ -8,6 +8,12 @@ decision, its rationale and its implementation slice.
 
 ## 2026-10-13: unfinished cyclic worker captures (QUERY-CYCLE-RESOLUTION1)
 
+**Status (S5-R112, 2026-10-14):** implemented and qualified under PERF-PARALLEL-001 BUDGET, then
+removed as unused. After S5-R87, body binding uses `WorkerBudget.Map` roots, with private
+duplicate computation and canonical receipt replay deciding, and MIR workers are demand-free
+by construction. No production caller remained. The contract below is historical; it is
+re-introduced only together with a production caller.
+
 Decided by the coordinator under the owner's delegation, PERF-PARALLEL-001 S5-R32,
 revised by S5-R40/S5-R43 after the actual synchronous-demand depth failure.
 Independent BUDGET-R1-01 proved that returning a domain cycle value from the closing
