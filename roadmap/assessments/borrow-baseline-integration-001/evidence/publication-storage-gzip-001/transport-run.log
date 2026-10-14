@@ -1,0 +1,61 @@
+{"bytes": 34983189, "phase": "input identities and original bundle verified", "sourceHead": "fd53c2fd1d398e5ab20b99108ae19e006d9e8ff6"}
+{"compressed": "1fa114810cd27c8a8b8669cefea6acbeafefd4cc", "number": 1, "original": "1fa114810cd27c8a8b8669cefea6acbeafefd4cc", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "0ae1a7a8a36d4a10abc658aafcbabbf5ba00841b", "number": 2, "original": "0ae1a7a8a36d4a10abc658aafcbabbf5ba00841b", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "061ff8f9ac3840570e73286bc3c7bf1e41e56879", "number": 3, "original": "061ff8f9ac3840570e73286bc3c7bf1e41e56879", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "49f4028255f35d457ac648132c20f423730b50ee", "number": 4, "original": "49f4028255f35d457ac648132c20f423730b50ee", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "9aad5f1bfb3798e389de5e2e8d5cff347bfcec74", "number": 5, "original": "9aad5f1bfb3798e389de5e2e8d5cff347bfcec74", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "2e4654327295546ace3440da150daae310ae5a6e", "number": 6, "original": "2e4654327295546ace3440da150daae310ae5a6e", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "1f859c88908b538e450a112876bb91c986697ade", "number": 7, "original": "1f859c88908b538e450a112876bb91c986697ade", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "ede3a2b3cd923da95a331fc0d19becd5e0786ecd", "number": 8, "original": "ede3a2b3cd923da95a331fc0d19becd5e0786ecd", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "02538536ba8b1c9d2763400c643f3b4296022fc2", "number": 9, "original": "02538536ba8b1c9d2763400c643f3b4296022fc2", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "0f88818cd7d5028297e80d0e3221d1c42cc20d0f", "number": 10, "original": "0f88818cd7d5028297e80d0e3221d1c42cc20d0f", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "194adf24e07dcffb9cc0332adf9eebddb7ba142b", "number": 11, "original": "194adf24e07dcffb9cc0332adf9eebddb7ba142b", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "9813fa3791cd406cf75558c2eb1e1f2fb5a9a236", "number": 12, "original": "9813fa3791cd406cf75558c2eb1e1f2fb5a9a236", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "341d68f5ca767c8341088aeae10dfe3cd4ccc3a6", "number": 13, "original": "341d68f5ca767c8341088aeae10dfe3cd4ccc3a6", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "d080fc7deddb6838334b76ab566e393e9db88eb2", "number": 14, "original": "d080fc7deddb6838334b76ab566e393e9db88eb2", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "6715cf9ba5f2eb962f90bcec53416223478c92ac", "number": 15, "original": "6715cf9ba5f2eb962f90bcec53416223478c92ac", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "9129b426efd192f45fd5072f9f682abb2b7b0864", "number": 16, "original": "9129b426efd192f45fd5072f9f682abb2b7b0864", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "65deb7c7c6314772c6ecef8feca74b458dfe769a", "number": 17, "original": "65deb7c7c6314772c6ecef8feca74b458dfe769a", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "9443e26dd1f8bf2e64836ca781a9b2f515d3d87d", "number": 18, "original": "9443e26dd1f8bf2e64836ca781a9b2f515d3d87d", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "682725e0d1776067725d00db90c1077fc3a60a71", "number": 19, "original": "682725e0d1776067725d00db90c1077fc3a60a71", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "4f6eb8c84290918de2dcf3983efb810fbc77d3a1", "number": 20, "original": "4f6eb8c84290918de2dcf3983efb810fbc77d3a1", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "c120f9d57145753cc53429bf6e4e1c3b3d9d1193", "number": 21, "original": "c120f9d57145753cc53429bf6e4e1c3b3d9d1193", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "8d86bb366c14c15a4d0fe3c941009993d3db6827", "number": 22, "original": "8d86bb366c14c15a4d0fe3c941009993d3db6827", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "256a08ae3c1d84b571fa36441ff9f9533910f412", "number": 23, "original": "256a08ae3c1d84b571fa36441ff9f9533910f412", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "cf0fed70606a388a9d2c59ebd870c2a5f826550f", "number": 24, "original": "cf0fed70606a388a9d2c59ebd870c2a5f826550f", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "9cc804d57a5fd9f1a3c227c33df5d6f7175df023", "number": 25, "original": "9cc804d57a5fd9f1a3c227c33df5d6f7175df023", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a", "number": 26, "original": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b", "number": 27, "original": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "a283c1aeebb469a579d1eb90e35ab583d9e2f9c1", "number": 28, "original": "a283c1aeebb469a579d1eb90e35ab583d9e2f9c1", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "32f9f51e090aec560c1cbb24996497803f90f80b", "number": 29, "original": "32f9f51e090aec560c1cbb24996497803f90f80b", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4", "number": 30, "original": "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "5e7dfd19acd28024d13fdc00530c5abd38074c17", "number": 31, "original": "5e7dfd19acd28024d13fdc00530c5abd38074c17", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "34a0340258aa860b07947c6bf5c9935a1b6e1fdc", "number": 32, "original": "34a0340258aa860b07947c6bf5c9935a1b6e1fdc", "phase": "mapped commit", "replacements": 0, "total": 54}
+{"compressed": "2830359e4df7ed6852232307f8fe9c7f491e5dd8", "number": 33, "original": "7cb9deed98fcd3b66522a4e6d19cf9c9355056e8", "phase": "mapped commit", "replacements": 1, "total": 54}
+{"compressed": "5a75694be2e3ab35a789595545f33542a798dcb8", "number": 34, "original": "2dc175722a616df698aef62bb9ffa5d1264d18d5", "phase": "mapped commit", "replacements": 1, "total": 54}
+{"compressed": "b89af83118133562fd930745b46810c2deface22", "number": 35, "original": "0f78f23adbe4a9843db6c09fabb2116279f5398e", "phase": "mapped commit", "replacements": 1, "total": 54}
+{"compressed": "5eb6b7ac8f84d5ac48838958884d450783e1256f", "number": 36, "original": "1de9ccd774f5d73931507a527eb3bfef461ca17c", "phase": "mapped commit", "replacements": 1, "total": 54}
+{"compressed": "1369d258ae0db3d8dbcf0a825ee2123b12640e1d", "number": 37, "original": "dc67a3374d429ed02a71482d58489ebe4f4d8be8", "phase": "mapped commit", "replacements": 1, "total": 54}
+{"compressed": "34ab0bfd5425f07a6cc17e0810e92d4f22940de8", "number": 38, "original": "36f90c5e37e2d7f808fd85bc0dcc382abebfe14e", "phase": "mapped commit", "replacements": 2, "total": 54}
+{"compressed": "9076f463aeaa6afb660e9727f6f7b5bdfd02131c", "number": 39, "original": "f9b8c48f8e73daf6093dd0876fc652d13eb19c63", "phase": "mapped commit", "replacements": 2, "total": 54}
+{"compressed": "0a280004a6fa838e6b5c5585863a0a97de69bd53", "number": 40, "original": "150ac5cc35a7635d821446c4c37562b38e307e17", "phase": "mapped commit", "replacements": 2, "total": 54}
+{"compressed": "9a58ed9928315f1abd2573b32a85dee978359c68", "number": 41, "original": "e11353d42f743c624065a8cf403283e7be810aa1", "phase": "mapped commit", "replacements": 2, "total": 54}
+{"compressed": "9a391f0c0b55ebf3e4c4a2a9f6297d155323c664", "number": 42, "original": "9423ab94c5d9431bc1d5b440d5fef037827a266d", "phase": "mapped commit", "replacements": 3, "total": 54}
+{"compressed": "7c2bed2084ed7cb19d40c51b42e5b5c33ab43691", "number": 43, "original": "74c28de1259e0dfe8c772d5f3b2e00e3aaab3ae1", "phase": "mapped commit", "replacements": 3, "total": 54}
+{"compressed": "a26a1b78d6bfc623e3d3a4dfc0b2ab24294c90d9", "number": 44, "original": "126e894becf658c4ab0c9d500a0e0c35e55af881", "phase": "mapped commit", "replacements": 3, "total": 54}
+{"compressed": "dc51c2da614157f7b7a5dca01e80826cc57ebd46", "number": 45, "original": "1baae2f5f1aedb5f01d70a2c2b0276cc708f82e4", "phase": "mapped commit", "replacements": 3, "total": 54}
+{"compressed": "82455c0744a1f21bae029fd384177d4fb185774c", "number": 46, "original": "27f90f7c880595405d56c28cd99be28f21b1d813", "phase": "mapped commit", "replacements": 3, "total": 54}
+{"compressed": "af253d31ca813425d8f07adf9eeccf084aaddf7d", "number": 47, "original": "be5a7650f1bc109a9cee0b86b046eb8264556005", "phase": "mapped commit", "replacements": 3, "total": 54}
+{"compressed": "df8c126f4d118f98d6e939fb72501b30c25efbe5", "number": 48, "original": "a5658c44898d1e3ebbb7bae94bb5cc8427171770", "phase": "mapped commit", "replacements": 4, "total": 54}
+{"compressed": "940f2247735394820ea0e9e3241478d65ea1549e", "number": 49, "original": "4648178baf422bd651f472f767f186278663fea0", "phase": "mapped commit", "replacements": 4, "total": 54}
+{"compressed": "643136286f4b948f358f12219d5f89229db19708", "number": 50, "original": "c35ca0eb40e9d3e26b44714b365f3bd7416e2fb0", "phase": "mapped commit", "replacements": 4, "total": 54}
+{"compressed": "b7aab4a2fc90074a4e4e3c0f3dc42a2e62551d44", "number": 51, "original": "e52da4306ebbeaff249f20845a13abfec7c4c57b", "phase": "mapped commit", "replacements": 4, "total": 54}
+{"compressed": "fc46bd6a985b301c1031493db51fc05414b8a0d8", "number": 52, "original": "f1722cb854eb9a73340531063084f06a5331e280", "phase": "mapped commit", "replacements": 4, "total": 54}
+{"compressed": "3afc9b77d89a44191898e6f1b9960dce6b0e9a03", "number": 53, "original": "1218a18163da45f9f31380ed5c66366adad63386", "phase": "mapped commit", "replacements": 4, "total": 54}
+{"compressed": "02cb0e7126eb6afac97dcf78b227b0043ff3c9c0", "number": 54, "original": "c00aee7275ff13c7e6694911c4e8982a4d905496", "phase": "mapped commit", "replacements": 4, "total": 54}
+{"blobs": 26806, "head": "02cb0e7126eb6afac97dcf78b227b0043ff3c9c0", "phase": "complete mapped history and reachable size preflight"}
+{"path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll", "phase": "fresh-clone gzip fully materialized", "rawBytes": 108977152}
+{"path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll", "phase": "fresh-clone gzip fully materialized", "rawBytes": 108977152}
+{"path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/images/libLLVM.dll", "phase": "fresh-clone gzip fully materialized", "rawBytes": 108977152}
+{"path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll", "phase": "fresh-clone gzip fully materialized", "rawBytes": 108977152}
+{"commits": 54, "gzipSha256": "9926f6be099dba7ab517dfaf8fdb4d4b57465b9374dd622fc582793674ea668f", "head": "02cb0e7126eb6afac97dcf78b227b0043ff3c9c0", "intUnchanged": true, "logicalEvidence": 2199, "mapSha256": "1e22faccf57d36e8e0c318be135ad24a85b61bfb9474e57c9a3e79f1016c7eb4", "phase": "READY", "tree": "a7ecb2b978b6d2421d366ac85a768460e98fb639"}

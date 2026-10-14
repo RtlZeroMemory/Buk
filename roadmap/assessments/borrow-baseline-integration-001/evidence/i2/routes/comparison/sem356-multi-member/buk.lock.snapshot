@@ -1,0 +1,32 @@
+{
+  "schema": "buk.lock.v3",
+  "target": "x86_64-pc-windows-msvc",
+  "profile": "release",
+  "toolchain": "dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "root": "baseline-witness",
+  "packages": [
+    {
+      "name": "baseline-witness",
+      "version": "0.0.0",
+      "manifest": "buk.toml",
+      "manifestHash": "7d64f4033fbb2cd648b616736e29b4007eb57383b1d4273ec69074e9981d04a9",
+      "sourceHash": "d97712364eefc67f66c90abda756f182c3218dce0de1206edb4ad8fb214e6259",
+      "sources": [
+        {
+          "path": "src/cells.buk",
+          "hash": "948d04a8fc23a3a545ba685de6f893a8e49f8efc5cb8a931f836b0414bde6e0c"
+        },
+        {
+          "path": "src/main.buk",
+          "hash": "59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1da20956b2fa3b8"
+        }
+      ],
+      "identity": "9038d682b45f4b82206f6953b3eb192047dd13f542b9ea1dc6d6004a48c262ec",
+      "dependencies": [],
+      "nativeInputs": [],
+      "nativeResources": [],
+      "nativeOrder": [],
+      "runtime": []
+    }
+  ]
+}

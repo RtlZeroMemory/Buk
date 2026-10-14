@@ -1,0 +1,68 @@
+{
+  "anchorId": "oracle-originals-001-source",
+  "assemblySha256": "779a0bcfcc429e533b9f43451c39ab18529da354e5ffb8cfdf05c01e91d2d6bc",
+  "cCompilerSha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+  "caseId": "O20-O21-c1",
+  "classificationArgument": null,
+  "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \u0027Category=RuntimeOracle\u0026(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 original probes retain contract unsoundness independently of detection)\u0027",
+  "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+  "diagnosticIds": [],
+  "driverSha256": "ef548f07d6fc52dc4267f54c6de7faa67ac990acbeb0e518698dfcdf21d8598c",
+  "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-68549710d3444bfa9f62416ad247b07b\\App\\out",
+  "executableSha256": "b72878e68add480640d6fb75dd8b95448e8eafda4959b7ba79b51cfeb8397c5e",
+  "executableSha256After": "b72878e68add480640d6fb75dd8b95448e8eafda4959b7ba79b51cfeb8397c5e",
+  "exitCode": 42,
+  "identityAfter": {
+    "assemblySha256": "779a0bcfcc429e533b9f43451c39ab18529da354e5ffb8cfdf05c01e91d2d6bc",
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "driverSha256": "ef548f07d6fc52dc4267f54c6de7faa67ac990acbeb0e518698dfcdf21d8598c",
+    "route": "source",
+    "sourceCommit": "34a0340258aa860b07947c6bf5c9935a1b6e1fdc",
+    "tree": "06aed2ecbf10185bab15ec256209eb98f452f1fa",
+    "verificationPolicy": "production"
+  },
+  "identityBefore": {
+    "assemblySha256": "779a0bcfcc429e533b9f43451c39ab18529da354e5ffb8cfdf05c01e91d2d6bc",
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "driverSha256": "ef548f07d6fc52dc4267f54c6de7faa67ac990acbeb0e518698dfcdf21d8598c",
+    "route": "source",
+    "sourceCommit": "34a0340258aa860b07947c6bf5c9935a1b6e1fdc",
+    "tree": "06aed2ecbf10185bab15ec256209eb98f452f1fa",
+    "verificationPolicy": "production"
+  },
+  "identityStable": true,
+  "inputSha256": "321080aeed77ce7d0f18932a941e25e9ce06b5ec23cb182856d153509f5966a1",
+  "instrumentation": "none",
+  "linkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "memoryOutcome": "recorded-output",
+  "objects": [
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-68549710d3444bfa9f62416ad247b07b\\App\\out\\test.obj",
+      "sha256": "974d8ded3dbec709a7a7baaaeb247340a1b56de337c16efd400589b95fc0381a"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-68549710d3444bfa9f62416ad247b07b\\App\\out\\Buk.Std.Kernel.obj",
+      "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423"
+    }
+  ],
+  "objectsAfter": [
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-68549710d3444bfa9f62416ad247b07b\\App\\out\\test.obj",
+      "sha256": "974d8ded3dbec709a7a7baaaeb247340a1b56de337c16efd400589b95fc0381a"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-68549710d3444bfa9f62416ad247b07b\\App\\out\\Buk.Std.Kernel.obj",
+      "sha256": "be107cf92415b5a8c11e1f074e61f3fa98d1d010f3916e721134fc644f412423"
+    }
+  ],
+  "outcome": "accepted",
+  "phase": "provisional",
+  "route": "source",
+  "sourceCommit": "34a0340258aa860b07947c6bf5c9935a1b6e1fdc",
+  "stage": "native",
+  "stderr": "",
+  "stdout": "",
+  "tree": "06aed2ecbf10185bab15ec256209eb98f452f1fa",
+  "verificationPolicy": "production"
+}

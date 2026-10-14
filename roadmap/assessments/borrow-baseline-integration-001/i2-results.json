@@ -1,0 +1,1628 @@
+{
+  "phase": "provisional",
+  "lease": "I2",
+  "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+  "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+  "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+  "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+  "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+  "verificationPolicy": "Production",
+  "selectionRoute": "mixed: actual loaded-IL, selected-CLI-host, native, source-free and semantic-contract routes remain separate",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~checked before-images|FullyQualifiedName~checked comparison|FullyQualifiedName~diagnostic input identities|FullyQualifiedName~C28 source probes|FullyQualifiedName~historical receipt|FullyQualifiedName~truth repair native shapes|Category=CallableIdentity\"",
+  "buildCommand": "pwsh ./tools/buk.ps1 build",
+  "buildExitCode": 0,
+  "exitCode": 0,
+  "beforeAfterIdentical": true,
+  "total": 40,
+  "executed": 40,
+  "passed": 40,
+  "failed": 0,
+  "skipped": 0,
+  "partitions": [
+    {
+      "id": "checked-before-images",
+      "executed": 9,
+      "passed": 9
+    },
+    {
+      "id": "diagnostic-drift-negatives",
+      "executed": 7,
+      "passed": 7
+    },
+    {
+      "id": "complete-input-identity",
+      "executed": 1,
+      "passed": 1
+    },
+    {
+      "id": "C28-source-probes",
+      "executed": 9,
+      "passed": 9
+    },
+    {
+      "id": "historical-receipt-integrity",
+      "executed": 3,
+      "passed": 3
+    },
+    {
+      "id": "truth-native-shapes",
+      "executed": 4,
+      "passed": 4
+    },
+    {
+      "id": "CallableIdentity",
+      "executed": 7,
+      "passed": 7
+    }
+  ],
+  "recaptureRowsExecuted": 0,
+  "identityBefore": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/identity-before.json",
+  "identityAfter": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/identity-after.json",
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/build.log",
+      "sha256": "a64a9fb0228fb4b82266ee2d1c496fb94525e97174d2ae34f2436a2b1190a520",
+      "bytes": 2057
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/focus.log",
+      "sha256": "a9c184f7242ca83d5bccbe1e4431261321ee3dc0e336a179a5b9d405a6b66772",
+      "bytes": 1138
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/identity-before.json",
+      "sha256": "7f83b86f70dbbcd63f604b0c3ad68b0906320f04d596cd7115cb5e573c803d05",
+      "bytes": 44642
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/identity-after.json",
+      "sha256": "7f83b86f70dbbcd63f604b0c3ad68b0906320f04d596cd7115cb5e573c803d05",
+      "bytes": 44642
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/focus.trx",
+      "sha256": "b3920cb448487258f4b5ab1479833954dfb6a30b58460e0364299cc09dcbf602",
+      "bytes": 66733
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/compiler-image-ready-to-run.json",
+      "sha256": "88b5ad2d1de0df8a95af73c56d3060c4b571b5ebebc1c698e1614a2e794c8caf",
+      "bytes": 12181
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/buk.lock.snapshot",
+      "sha256": "b94d3a3e7d741c83600a96cd8e6d0cf97bd9a2463f38f2077522bd738ff79358",
+      "bytes": 2847
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/buk.toml.snapshot",
+      "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
+      "bytes": 150
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/cli.json",
+      "sha256": "44c3f04cce111c382e3438a5f906495b12772f79596a47a7f263fce0ae062275",
+      "bytes": 804
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/human.stderr.txt",
+      "sha256": "6c93116b365476828e2c56ebf2fa8852551f11060a3588b6294e1b0c88ba4052",
+      "bytes": 536
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/human.txt",
+      "sha256": "63857b6050a152bf22f78a4ab209bbde4758e8800db80c55848f8f72962b1ecd",
+      "bytes": 535
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/identity-after.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/identity-before.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/json.stderr.txt",
+      "sha256": "9e896693ac8c5c1bd7785647a6b9c717bd3b4f03a1bd906487df99b72a3b0af6",
+      "bytes": 1553
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/service.json",
+      "sha256": "861d35a24602c47fa1884bb78495d259a45d88e5f08319db8911a0bfd5edba9d",
+      "bytes": 914
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202/src/main.buk",
+      "sha256": "e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe0a19661d59e608",
+      "bytes": 716
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/buk.lock.snapshot",
+      "sha256": "3008eb0770188b386189854cbe960bbc23f09a2ac560a7323ae6980b0158dd86",
+      "bytes": 12947
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/buk.toml.snapshot",
+      "sha256": "0a9da2ba9418cd1481e4045837c17f427ac31003ed192a282679da7f9ec67c9e",
+      "bytes": 205
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/cli.json",
+      "sha256": "0521939f7062e602e2a003541fe3df683594310f6d6d2168ee90f3072c255fdf",
+      "bytes": 585
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/human.stderr.txt",
+      "sha256": "6f2a6cd7842020d83b4340f98d8ea20762c02add9803a39c6a09cf8f5666b673",
+      "bytes": 486
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/human.txt",
+      "sha256": "ed942cfb6afcf2cbca976e1d9a96c199362f02965befaad357815da7242c959b",
+      "bytes": 485
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/identity-after.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/identity-before.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/json.stderr.txt",
+      "sha256": "ce042bb9496cd4b5f49864b75306b3812d0bc354cef188e2e3a7e53988e0aa6b",
+      "bytes": 960
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/service.json",
+      "sha256": "73367290da7b72590e0a6b4a935d1d28452baf2f348b1319f367e471f9b61e17",
+      "bytes": 770
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349/src/main.buk",
+      "sha256": "3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae770975abfd7d206e39",
+      "bytes": 1100
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/buk.lock.snapshot",
+      "sha256": "2a1c23735159f5da09640a28914461f60dcacc711291d21595bbaee0afb9c4b5",
+      "bytes": 2847
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/buk.toml.snapshot",
+      "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
+      "bytes": 150
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/cli.json",
+      "sha256": "447f4a7c738274fb6ae1f5fee870f898c66244099f555b803d1b731435a531fe",
+      "bytes": 683
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/human.stderr.txt",
+      "sha256": "6d16c8fa85fec0c7a117eda83531690f86bae577957b67e8cce8a39dd9195466",
+      "bytes": 514
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/human.txt",
+      "sha256": "5bd53d67541686e5772c86c15c4d4a6fa950298b870a0354e11a626789d6425c",
+      "bytes": 513
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/identity-after.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/identity-before.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/json.stderr.txt",
+      "sha256": "144d2c0ee75db9f202198eddaf3519e66c2502f9bb77e54fd76a7dba25a789f3",
+      "bytes": 1245
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/service.json",
+      "sha256": "d5ca38efbc185b2b3fbfb91e612e636811ba09dee1367781510ee850bffc21ee",
+      "bytes": 815
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351/src/main.buk",
+      "sha256": "869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c85e470524923b4",
+      "bytes": 489
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/buk.lock.snapshot",
+      "sha256": "f283a8809526d9e89df569175cf3fa4062ad8aa7dd0842b2574004242f8cd955",
+      "bytes": 4322
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/buk.toml.snapshot",
+      "sha256": "a0a85c7a247502232096f016fb56e53f7d350db692dde4afb8866c191b47a4e2",
+      "bytes": 203
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/cli.json",
+      "sha256": "c7a2cc805f1c83d3584936683f6f9ab06766096c8a860a5bc4970a89d76e1881",
+      "bytes": 1399
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/human.stderr.txt",
+      "sha256": "b868c7c3f729675def5ca47dbcb0c0e2f264752c4dbf7262d0444b6e7a707357",
+      "bytes": 1008
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/human.txt",
+      "sha256": "78c22dde4c72e8ddb4dce9890fcb797ed6e4b37758facecc82f35e951cf0328e",
+      "bytes": 1006
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/identity-after.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/identity-before.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/json.stderr.txt",
+      "sha256": "55a7015236de3c9c4c0fd7b76e2859f343f5516a1b7c86bdf03518dcaecf8f8e",
+      "bytes": 2522
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/service.json",
+      "sha256": "316797ddcd6722009ddb9e88beacc63a75ee9b4105e30c1fb3c85625b1236f9a",
+      "bytes": 1442
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354/src/main.buk",
+      "sha256": "3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b52993579ca59c15c84",
+      "bytes": 489
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/buk.lock.snapshot",
+      "sha256": "ee466ad84e1a664348d8b8d3e7154b5fa01a832adbda6152c0ae410c9d48ba5c",
+      "bytes": 899
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/buk.toml.snapshot",
+      "sha256": "2ea07886a00f2f46c78771c2e0e13546f656a301872ca1116462ef3b20c237ce",
+      "bytes": 82
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/cli.json",
+      "sha256": "19032750e63eb6cf6964bdc5bc4ce73fe5350dab8fece3d51e09442087f27f94",
+      "bytes": 597
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/human.stderr.txt",
+      "sha256": "365da3c2e0b46c4ada5d12982f97c85dce05d8d020d0e7ce83ed9950ac92aa5a",
+      "bytes": 394
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/human.txt",
+      "sha256": "93666aa563377a481e1c299b67126e31254bc67318dc859ec4c9c190bd6b1647",
+      "bytes": 393
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/identity-after.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/identity-before.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/json.stderr.txt",
+      "sha256": "738c68f3f7ca89c37416cc9bb531a2b6c425b5773e11b7bb1d149d396921ef8c",
+      "bytes": 972
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/service.json",
+      "sha256": "e1c16f0659c34fb00b80ec77be89f5dcf6b1515ed996a86b8704898a0bc113d7",
+      "bytes": 751
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356/src/main.buk",
+      "sha256": "5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabbcd483c45a29b91",
+      "bytes": 1049
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/buk.lock.snapshot",
+      "sha256": "07d9a8620df2a0181468816c35d0e17d66586eaa33da300ea512887e4a9a679a",
+      "bytes": 899
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/buk.toml.snapshot",
+      "sha256": "2ea07886a00f2f46c78771c2e0e13546f656a301872ca1116462ef3b20c237ce",
+      "bytes": 82
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/cli.json",
+      "sha256": "5013b06ea4e3187bbf1fc1ba53ebad91886f0ec8f8362390659ffbee56a6d420",
+      "bytes": 751
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/human.stderr.txt",
+      "sha256": "f8d1a552e301869ce098d26f0437c7072052df6df184a0b3b6770cb5dcbe7c52",
+      "bytes": 565
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/human.txt",
+      "sha256": "e22e16d03900fbb8e5103ae6f003c191132c332da0dcb2ea3dab920fae6b935b",
+      "bytes": 564
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/identity-after.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/identity-before.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/json.stderr.txt",
+      "sha256": "5bcf01004e7ccfeb7981bd4b8147482b8d7ff9782529e75ea0ae5b3aa8b8ee6a",
+      "bytes": 1334
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/service.json",
+      "sha256": "8cccb5565a5c98616514c8ab7061f8c4cc4aaae12138bc6cd7cbf89a2dfc62ac",
+      "bytes": 843
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access/src/main.buk",
+      "sha256": "de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02b55c491152ba1f",
+      "bytes": 785
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/buk.lock.snapshot",
+      "sha256": "c5e0ebfa4848a9eb47a6e7d87244e3bcf5cae6f86319b956ad1ab9ad8715fad0",
+      "bytes": 1060
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/buk.toml.snapshot",
+      "sha256": "7d64f4033fbb2cd648b616736e29b4007eb57383b1d4273ec69074e9981d04a9",
+      "bytes": 92
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/cli.json",
+      "sha256": "642b6d7e206477280343255247a94bbe028c0259d27f32aa0ad3acb0ac28bee3",
+      "bytes": 660
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/human.stderr.txt",
+      "sha256": "16b39d3882a7aafd2cbd10f1e15dadbde0b50f5c7f7ccc1fd25cb739ea5f649b",
+      "bytes": 501
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/human.txt",
+      "sha256": "dbd605a2f9aae2075ace0e973a453f148e4aac0cfaa0589ccaf7f2b97228c76b",
+      "bytes": 500
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/identity-after.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/identity-before.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/json.stderr.txt",
+      "sha256": "6763a899da929aa2429a7745c5336d7f0377e2495d74b802aa63162f9d37b588",
+      "bytes": 1061
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/service.json",
+      "sha256": "9e9ea1217b04c4cbd379dffdf14609d947e3a65fdb77fccbd618ed9acee717dc",
+      "bytes": 845
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/src/cells.buk",
+      "sha256": "948d04a8fc23a3a545ba685de6f893a8e49f8efc5cb8a931f836b0414bde6e0c",
+      "bytes": 201
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member/src/main.buk",
+      "sha256": "59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1da20956b2fa3b8",
+      "bytes": 306
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/buk.lock.snapshot",
+      "sha256": "89f27b45c36e8637b7c67c3c51b6f4b6b08f860cc4177ea77a0fb9609adcd979",
+      "bytes": 2847
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/buk.toml.snapshot",
+      "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
+      "bytes": 150
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/cli.json",
+      "sha256": "85ba80c181e84506653c6e2a8fc2826a90e9218f905eae49fa63e08d1702523c",
+      "bytes": 800
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/human.stderr.txt",
+      "sha256": "ba57e5e699853168e2d9a00ad4d17aea906dc4b929301e09a28aebac2824de9c",
+      "bytes": 563
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/human.txt",
+      "sha256": "f4fe8ee000a9b2b89271498c871088969152e9c72848e28f4d42500c9e7c51e5",
+      "bytes": 562
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/identity-after.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/identity-before.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/json.stderr.txt",
+      "sha256": "d195b2b08c0eb13a983ff537c670610fc7476d1358c6a1519235684ea59d19f7",
+      "bytes": 1386
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/service.json",
+      "sha256": "816c7ab8ac44676ffbf31a5d87b12bb9e500fb5ca816e3303f3f67442f0e4c10",
+      "bytes": 892
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains/src/main.buk",
+      "sha256": "2685e8c206fb636e76571baa1089efa3673e23fffcffa236309e96db9638b838",
+      "bytes": 890
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/buk.lock.snapshot",
+      "sha256": "a017b78af20dbb145d7f6b386ed26ae12d53de947a8a4c7e0a34d0667201b7c3",
+      "bytes": 2847
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/buk.toml.snapshot",
+      "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
+      "bytes": 150
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/cli.json",
+      "sha256": "ba5e6b7ee23f4dca7425d7e5e24e631ef537407aa12910837d9056155dc14f57",
+      "bytes": 711
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/human.stderr.txt",
+      "sha256": "c76da9d8a85caf61bc3291e755d9c4fbd4997ac68aa802308a90d2064a1ef39d",
+      "bytes": 700
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/human.txt",
+      "sha256": "a4426d59458199276d5424a4b73d9402a87bb20ab68d70e92fbf87db5e2ac6b4",
+      "bytes": 699
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/identity-after.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/identity-before.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/json.stderr.txt",
+      "sha256": "006c45dc34e137a857c52b1e4039254ea630c645d1e366318a604ce19340341e",
+      "bytes": 1086
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/service.json",
+      "sha256": "8305cb91eec32b3dd5ba77219e86b9d3f5d6161a9df0fad80df73786fbdc3632",
+      "bytes": 892
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410/src/main.buk",
+      "sha256": "24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd166b9efd18c4bbd",
+      "bytes": 614
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/buk.lock.snapshot",
+      "sha256": "d42d8fce57143ba5aa3169096ab79fb8688f9bb65f6e8b3e4054c0ee74e182c9",
+      "bytes": 2847
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/buk.toml.snapshot",
+      "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
+      "bytes": 150
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/cli.json",
+      "sha256": "b55797386cc8ed98752cb784e02cf624986954d5144c391897ccabf69f847ea7",
+      "bytes": 988
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/human.stderr.txt",
+      "sha256": "612109cb805f87a383f758aa5b742f78ec21d6375417fd1ac315d14cd13e8d23",
+      "bytes": 503
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/human.txt",
+      "sha256": "bd918ea15c51531febd034be96bc5dbc442d29fa558ef59fbb5d90629f710fb8",
+      "bytes": 502
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/identity-after.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/identity-before.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/json.stderr.txt",
+      "sha256": "9b2885935f09f2f50fb22ce1015fc7916672bfc31f31de077f38699cd490e44d",
+      "bytes": 2009
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/service.json",
+      "sha256": "3cb1b56fc1a2771df0f0ababbc135eda43da481f269b0daa7d7f936c96e3fab1",
+      "bytes": 1013
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live/src/main.buk",
+      "sha256": "0af7aedba0cbff6ed19ca70f99979cc7a63cf1457211141a07ca039f07f3ba0a",
+      "bytes": 509
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/buk.lock.snapshot",
+      "sha256": "c81073e0ac2bf0110c8cc649a6ac47bf98e8485b2da5c798c2bf3b46e31a3236",
+      "bytes": 2847
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/buk.toml.snapshot",
+      "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
+      "bytes": 150
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/cli.json",
+      "sha256": "fcb417bd23aae2358893b3bc516128b9047ce68408ec05e5f7c5ae3bc72be604",
+      "bytes": 311
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/human.stderr.txt",
+      "sha256": "4e65c2c4486f915504152f7e242f36ff93855074043f8245ea2bdf738c604764",
+      "bytes": 130
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/human.txt",
+      "sha256": "a958735f049008e6d0e3353cb9b3fccdc3db15bf01947730e5deab47fd59f174",
+      "bytes": 129
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/identity-after.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/identity-before.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/json.stderr.txt",
+      "sha256": "8aae5e0c5c05e78edc36786bc7da0e46b4badbc289177887ebe81848c67d6a4a",
+      "bytes": 524
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/service.json",
+      "sha256": "8df1621e680cd522ef4421ab693a7589ff7be69aaaa1a43149cab116598899d4",
+      "bytes": 526
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried/src/main.buk",
+      "sha256": "ace2f05d25a7203e191debabd5de2ad04c7058846ca9ee8a4d75635fde5c4cf9",
+      "bytes": 635
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/buk.lock.snapshot",
+      "sha256": "4e70b5c7d2fb12b6280ae9fac6d7e0f544187918221cd7ceaa0e9920cdee680b",
+      "bytes": 2847
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/buk.toml.snapshot",
+      "sha256": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
+      "bytes": 150
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/cli.json",
+      "sha256": "e04bde75fb3376ee7f748d19a2556708dfbe2217f91fe9bdfed33a4c3e48fd82",
+      "bytes": 835
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/human.stderr.txt",
+      "sha256": "b3da492b108455584249776ccae41b5d3e29137a3319473ab7eab1e1cd96ee74",
+      "bytes": 416
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/human.txt",
+      "sha256": "c83d8ce743a0de6170aaaf647769dd3549b5c9568b445b48623e43ab541a879f",
+      "bytes": 415
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/identity-after.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/identity-before.json",
+      "sha256": "9e8291a3426dbc9e6a7d13e07c19ad98213eea6cb28882a925f3b0b5aa64bb30",
+      "bytes": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "bytes": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/json.stderr.txt",
+      "sha256": "3715ef9cd6e9a8ffba659c44b51319cce6a0f470e9efe52287ad5f9b9192b368",
+      "bytes": 1668
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/service.json",
+      "sha256": "9e018c808f98ea12f454ad12ef153d3b65ed6a146fa14b28974d4bfd5f6c07bd",
+      "bytes": 939
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write/src/main.buk",
+      "sha256": "34401bffe8ace916d920c8719bddb0f56634ab5ad9aa083b1df20a2b53abf3be",
+      "bytes": 487
+    }
+  ],
+  "routes": [
+    {
+      "kind": "comparison",
+      "name": "sem202",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem202",
+      "identityBefore": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "beforeAfterIdentical": true,
+      "qualifyingSourcePin": true,
+      "cliDiagnosticIds": [
+        "SEM202"
+      ],
+      "privateOriginalRoot": ".buk/test-artifacts/borrow-baseline-compare-sem202-9b6b079900924d3396094311946cd8c0/source"
+    },
+    {
+      "kind": "comparison",
+      "name": "sem349",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem349",
+      "identityBefore": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "beforeAfterIdentical": true,
+      "qualifyingSourcePin": true,
+      "cliDiagnosticIds": [
+        "SEM349"
+      ],
+      "privateOriginalRoot": ".buk/test-artifacts/borrow-baseline-compare-sem349-0bfdbd9ec3164a78a95ba626a5e09680/source"
+    },
+    {
+      "kind": "comparison",
+      "name": "sem351",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem351",
+      "identityBefore": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "beforeAfterIdentical": true,
+      "qualifyingSourcePin": true,
+      "cliDiagnosticIds": [
+        "SEM351"
+      ],
+      "privateOriginalRoot": ".buk/test-artifacts/borrow-baseline-compare-sem351-0a9a50ca865542568f917e86eb1c3ad2/source"
+    },
+    {
+      "kind": "comparison",
+      "name": "sem354",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem354",
+      "identityBefore": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "beforeAfterIdentical": true,
+      "qualifyingSourcePin": true,
+      "cliDiagnosticIds": [
+        "SEM202",
+        "SEM354"
+      ],
+      "privateOriginalRoot": ".buk/test-artifacts/borrow-baseline-compare-sem354-e0ce8e52183746478f0acc7f2f9f77f5/source"
+    },
+    {
+      "kind": "comparison",
+      "name": "sem356",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356",
+      "identityBefore": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "beforeAfterIdentical": true,
+      "qualifyingSourcePin": true,
+      "cliDiagnosticIds": [
+        "SEM356"
+      ],
+      "privateOriginalRoot": ".buk/test-artifacts/borrow-baseline-compare-sem356-444a93c3456142d083bc42fad9b0b2ea/source"
+    },
+    {
+      "kind": "comparison",
+      "name": "sem356-access",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-access",
+      "identityBefore": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "beforeAfterIdentical": true,
+      "qualifyingSourcePin": true,
+      "cliDiagnosticIds": [
+        "SEM356"
+      ],
+      "privateOriginalRoot": ".buk/test-artifacts/borrow-baseline-compare-sem356-access-f58397104a5c484ca6cf3f6649d9a1e3/source"
+    },
+    {
+      "kind": "comparison",
+      "name": "sem356-multi-member",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-multi-member",
+      "identityBefore": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "beforeAfterIdentical": true,
+      "qualifyingSourcePin": true,
+      "cliDiagnosticIds": [
+        "SEM356"
+      ],
+      "privateOriginalRoot": ".buk/test-artifacts/borrow-baseline-compare-sem356-multi-member-d6781ddc25a743ef93e2ef27dbe143bc/source"
+    },
+    {
+      "kind": "comparison",
+      "name": "sem356-retains",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem356-retains",
+      "identityBefore": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "beforeAfterIdentical": true,
+      "qualifyingSourcePin": true,
+      "cliDiagnosticIds": [
+        "SEM356"
+      ],
+      "privateOriginalRoot": ".buk/test-artifacts/borrow-baseline-compare-sem356-retains-4d6a590acd394ea38cb1dc77442a6b9c/source"
+    },
+    {
+      "kind": "comparison",
+      "name": "sem410",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/comparison/sem410",
+      "identityBefore": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "beforeAfterIdentical": true,
+      "qualifyingSourcePin": true,
+      "cliDiagnosticIds": [
+        "SEM410"
+      ],
+      "privateOriginalRoot": ".buk/test-artifacts/borrow-baseline-compare-sem410-77350eca052e41b4b9c8054f49f551c8/source"
+    },
+    {
+      "kind": "c28",
+      "name": "conditional-reborrow-live",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-live",
+      "identityBefore": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "beforeAfterIdentical": true,
+      "qualifyingSourcePin": true,
+      "cliDiagnosticIds": [
+        "SEM202"
+      ],
+      "privateOriginalRoot": ".buk/test-artifacts/borrow-baseline-probe-conditional-reborrow-live-abde93aac7a14bd58406c6275930aafe/source"
+    },
+    {
+      "kind": "c28",
+      "name": "conditional-reborrow-loop-carried",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/conditional-reborrow-loop-carried",
+      "identityBefore": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "beforeAfterIdentical": true,
+      "qualifyingSourcePin": true,
+      "cliDiagnosticIds": [
+        "SEM123"
+      ],
+      "privateOriginalRoot": ".buk/test-artifacts/borrow-baseline-probe-conditional-reborrow-loop-carried-69d06493329c43fc88ece6e1ad00c76a/source"
+    },
+    {
+      "kind": "c28",
+      "name": "get-or-insert-live-view-write",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/i2/routes/c28/get-or-insert-live-view-write",
+      "identityBefore": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "identityAfter": {
+        "assemblySha256": "250d86bc7324e730b6f47a5ed2ec44eb97dd4ff710d4698195cf7f017df77f21",
+        "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+        "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+        "qualifyingSourcePin": true,
+        "sourceCommit": "654cec7b685df1b019c53a562a70fd961446237b",
+        "tree": "55a491f3a1c44eb7ddeae967e56a2068263316e7",
+        "verificationPolicy": "Production"
+      },
+      "beforeAfterIdentical": true,
+      "qualifyingSourcePin": true,
+      "cliDiagnosticIds": [
+        "SEM202"
+      ],
+      "privateOriginalRoot": ".buk/test-artifacts/borrow-baseline-probe-get-or-insert-live-view-write-98a677c4e79541ffb73fae3fa1dacf51/source"
+    }
+  ],
+  "results": [
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: \"fail/memory-safety/capture-demand-defer-element-wr\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0571694",
+      "startTime": "2026-10-13T20:39:29.849685+04:00",
+      "endTime": "2026-10-13T20:39:29.9058136+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-identity-001\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.2190708",
+      "startTime": "2026-10-13T20:39:30.4058013+04:00",
+      "endTime": "2026-10-13T20:39:30.6239114+04:00"
+    },
+    {
+      "name": "Buk.Tests.CallableIdentityTests.a substituted generic callable is the concrete spelling from source and source-free",
+      "outcome": "Passed",
+      "duration": "00:00:01.8090907",
+      "startTime": "2026-10-13T20:38:12.7070762+04:00",
+      "endTime": "2026-10-13T20:38:14.5122564+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"severity\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0003057",
+      "startTime": "2026-10-13T20:38:03.9734263+04:00",
+      "endTime": "2026-10-13T20:38:03.9734672+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-verify-001\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.2427366",
+      "startTime": "2026-10-13T20:39:30.6250825+04:00",
+      "endTime": "2026-10-13T20:39:30.8667576+04:00"
+    },
+    {
+      "name": "Buk.Tests.CallableIdentityTests.a callable over a by-value cycle has one identity in every declaration order",
+      "outcome": "Passed",
+      "duration": "00:00:01.4139142",
+      "startTime": "2026-10-13T20:38:16.2650118+04:00",
+      "endTime": "2026-10-13T20:38:17.6761503+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: \"run/edge-reclaim/aggregate-local-dropped.buk\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.5342249",
+      "startTime": "2026-10-13T20:39:29.3153836+04:00",
+      "endTime": "2026-10-13T20:39:29.8485761+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: \"run/borrow-precision/constant-index-defer.buk\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.4988006",
+      "startTime": "2026-10-13T20:39:29.9074311+04:00",
+      "endTime": "2026-10-13T20:39:30.4047067+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356\", family: \"SEM356\", relative: \"tests/corpus/fail/relations/forwarded-relation-und\"···, sourceHash: \"5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabb\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:01.5849880",
+      "startTime": "2026-10-13T20:39:01.8797201+04:00",
+      "endTime": "2026-10-13T20:39:03.46328+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-access\", family: \"SEM356\", relative: \"tests/corpus/fail/borrow-fix-g2b1/generic-member-e\"···, sourceHash: \"de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:01.5696291",
+      "startTime": "2026-10-13T20:39:03.465337+04:00",
+      "endTime": "2026-10-13T20:39:05.032965+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-multi-member\", family: \"SEM356\", relative: \"tests/corpus/fail/borrow-baseline/multi-member-wit\"···, sourceHash: \"59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:01.5633932",
+      "startTime": "2026-10-13T20:38:24.7899223+04:00",
+      "endTime": "2026-10-13T20:38:26.3516206+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem356-retains\", family: \"SEM356\", relative: \"tests/corpus/fail/memory-safety/carried-loan-confo\"···, sourceHash: \"2685e8c206fb636e76571baa1089efa3673e23fffcffa23630\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:06.8457857",
+      "startTime": "2026-10-13T20:38:17.9442264+04:00",
+      "endTime": "2026-10-13T20:38:24.7881842+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-disjoint.\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.4912371",
+      "startTime": "2026-10-13T20:39:26.5711353+04:00",
+      "endTime": "2026-10-13T20:39:27.0609701+04:00"
+    },
+    {
+      "name": "Buk.Tests.CallableIdentityTests.a callable over a cycle through Box has one identity in every declaration order",
+      "outcome": "Passed",
+      "duration": "00:00:08.7967818",
+      "startTime": "2026-10-13T20:38:03.95648+04:00",
+      "endTime": "2026-10-13T20:38:12.7030467+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.truth repair native shapes execute on this provisional source(path: \"run/edge-reclaim/aggregate-temporary-argument.buk\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.7109280",
+      "startTime": "2026-10-13T20:39:28.6047672+04:00",
+      "endTime": "2026-10-13T20:39:29.3142805+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/get-or-insert-live-view-write\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:06.6356344",
+      "startTime": "2026-10-13T20:39:19.4100628+04:00",
+      "endTime": "2026-10-13T20:39:26.0441666+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/conditional-reborrow-live.buk\")",
+      "outcome": "Passed",
+      "duration": "00:00:07.4381053",
+      "startTime": "2026-10-13T20:39:11.9723361+04:00",
+      "endTime": "2026-10-13T20:39:19.4086245+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/conditional-reborrow-loop-car\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:06.3587983",
+      "startTime": "2026-10-13T20:39:05.6132843+04:00",
+      "endTime": "2026-10-13T20:39:11.9706111+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"message\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0002473",
+      "startTime": "2026-10-13T20:38:03.9770028+04:00",
+      "endTime": "2026-10-13T20:38:03.9770481+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"notes\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0080441",
+      "startTime": "2026-10-13T20:38:03.9555874+04:00",
+      "endTime": "2026-10-13T20:38:03.9569594+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-loop-ende\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:00.5253745",
+      "startTime": "2026-10-13T20:39:26.0454223+04:00",
+      "endTime": "2026-10-13T20:39:26.5696471+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem410\", family: \"SEM410\", relative: \"tests/corpus/fail/opaque-admission/mixed-explicit-\"···, sourceHash: \"24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd1\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:06.8576512",
+      "startTime": "2026-10-13T20:38:55.0226362+04:00",
+      "endTime": "2026-10-13T20:39:01.8782436+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-found.buk\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.5045880",
+      "startTime": "2026-10-13T20:39:27.5747388+04:00",
+      "endTime": "2026-10-13T20:39:28.0781341+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem351\", family: \"SEM351\", relative: \"tests/corpus/fail/memory-safety/take-transfer-loca\"···, sourceHash: \"869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:14.0237330",
+      "startTime": "2026-10-13T20:38:03.9789934+04:00",
+      "endTime": "2026-10-13T20:38:17.9424834+04:00"
+    },
+    {
+      "name": "Buk.Tests.CallableIdentityTests.an implied and explicit alias pair over a cycle has one identity in every order",
+      "outcome": "Passed",
+      "duration": "00:00:01.4188622",
+      "startTime": "2026-10-13T20:38:14.8355022+04:00",
+      "endTime": "2026-10-13T20:38:16.2524875+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem202\", family: \"SEM202\", relative: \"tests/corpus/fail/borrow-fix-g2b1/default-result-c\"···, sourceHash: \"e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:07.3190317",
+      "startTime": "2026-10-13T20:38:47.7033367+04:00",
+      "endTime": "2026-10-13T20:38:55.0206846+04:00"
+    },
+    {
+      "name": "Buk.Tests.CallableIdentityTests.a narrower stated callable reading keeps a distinct bki key",
+      "outcome": "Passed",
+      "duration": "00:00:00.3211698",
+      "startTime": "2026-10-13T20:38:14.5151653+04:00",
+      "endTime": "2026-10-13T20:38:14.8335315+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem354\", family: \"SEM354\", relative: \"tests/corpus/fail/box-element-access/temporary-out\"···, sourceHash: \"3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b5299\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:07.9459790",
+      "startTime": "2026-10-13T20:38:26.3535508+04:00",
+      "endTime": "2026-10-13T20:38:34.2975042+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"order\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0003351",
+      "startTime": "2026-10-13T20:38:03.9760659+04:00",
+      "endTime": "2026-10-13T20:38:03.9761086+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked before-images preserve each complete diagnostic route(id: \"sem349\", family: \"SEM349\", relative: \"tests/corpus/fail/memory-safety/await-nested-gener\"···, sourceHash: \"3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae7709\"···)",
+      "outcome": "Passed",
+      "duration": "00:00:13.4045222",
+      "startTime": "2026-10-13T20:38:34.2992167+04:00",
+      "endTime": "2026-10-13T20:38:47.701752+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.historical receipt and TRX preserve authentic bytes and original counts(owner: \"perf-products-001\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.2102012",
+      "startTime": "2026-10-13T20:39:30.86877+04:00",
+      "endTime": "2026-10-13T20:39:31.0771163+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"related\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0004457",
+      "startTime": "2026-10-13T20:38:03.9700535+04:00",
+      "endTime": "2026-10-13T20:38:03.9701166+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/conditional-reborrow-ended.buk\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.5788240",
+      "startTime": "2026-10-13T20:39:05.0346056+04:00",
+      "endTime": "2026-10-13T20:39:05.6119092+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-missing.buk\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.5250160",
+      "startTime": "2026-10-13T20:39:28.0794394+04:00",
+      "endTime": "2026-10-13T20:39:28.603245+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"range\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0003577",
+      "startTime": "2026-10-13T20:38:03.9747031+04:00",
+      "endTime": "2026-10-13T20:38:03.9747494+04:00"
+    },
+    {
+      "name": "Buk.Tests.CallableIdentityTests.a non-generic exported implied alias is the explicit alias in an invariant position on both paths",
+      "outcome": "Passed",
+      "duration": "00:00:00.7687735",
+      "startTime": "2026-10-13T20:38:17.6777097+04:00",
+      "endTime": "2026-10-13T20:38:18.4450363+04:00"
+    },
+    {
+      "name": "Buk.Tests.CallableIdentityTests.a provisional callable identity is unsettled until reconciliation merges its spellings",
+      "outcome": "Passed",
+      "duration": "00:00:00.0095960",
+      "startTime": "2026-10-13T20:38:16.2544594+04:00",
+      "endTime": "2026-10-13T20:38:16.2621485+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.diagnostic input identities include every package member",
+      "outcome": "Passed",
+      "duration": "00:00:00.0018571",
+      "startTime": "2026-10-13T20:39:31.0782701+04:00",
+      "endTime": "2026-10-13T20:39:31.0790125+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.checked comparison rejects deliberate diagnostic drift(field: \"label\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.0004646",
+      "startTime": "2026-10-13T20:38:03.9722569+04:00",
+      "endTime": "2026-10-13T20:38:03.9723012+04:00"
+    },
+    {
+      "name": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"run/borrow-baseline/get-or-insert-option-join.buk\")",
+      "outcome": "Passed",
+      "duration": "00:00:00.5123890",
+      "startTime": "2026-10-13T20:39:27.0621876+04:00",
+      "endTime": "2026-10-13T20:39:27.5734501+04:00"
+    }
+  ],
+  "factsPolicy": "Passing complete checked comparisons/current C28/receipt/truth/callable assertions only; no after-image rewrite, blanket checker qualification, unsafe backedge proof, CENSUS failed-replay clearance or post-performance final qualification.",
+  "openGaps": [
+    "conditional-reborrow-loop-carried still rejects earlier SEM123; intended unsafe borrow-backedge reach unresolved",
+    "C05/C20 full unsafe predicates unresolved",
+    "C33 remains contract-unsound; fallible-Take Join(a) suspected",
+    "CENSUS BR25/26/27 replay/provenance/count-binding owner pending",
+    "post-performance re-anchor, final affected/check/reviews/S3/ready PR pending"
+  ],
+  "archiveNaming": "Only copied historical buk.toml and buk.lock filenames use .snapshot, preserving original bytes and SHA256. The canonical lock gate enumerates every tracked buk.lock, so artifact copies must not become live relocated projects. Original private source paths/execution tuples and actual live locks are unchanged."
+}

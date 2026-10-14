@@ -202,6 +202,7 @@ type internal CompilerSession
                     queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork))
               NativeImages = ref None
               Mir = mirWork }
+          Instrumentation = BuildRequest.runtimeInstrumentation request
           Workers = request.Workers
           Jobs = jobs
           Partitions = None
@@ -216,7 +217,7 @@ type internal CompilerSession
         lazy
             ("@"
              + DriverKey.hash (
-                 [ ContentHash.value snapshot.Identity; inputs.Policy ]
+                 [ ContentHash.value snapshot.Identity; inputs.Policy; inputs.Instrumentation ]
                  @ inputs.ImportScope.Value
              ))
 

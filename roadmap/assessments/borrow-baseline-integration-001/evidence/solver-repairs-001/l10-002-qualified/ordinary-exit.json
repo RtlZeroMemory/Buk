@@ -1,0 +1,7 @@
+{
+  "exitCode": 0,
+  "utc": "2026-10-13T23:05:50.2320507+00:00",
+  "sourceCommit": "e1885a6fb2cd98452d498a9584b1e01bd38412e9",
+  "tree": "e723e7ecbbfba232b2e7e2d9b7a8fb36119cbd32",
+  "filter": "FullyQualifiedName~DenseParityTests|FullyQualifiedName~overlap control refuses unrelated phase and diagnostic neighbors|(FullyQualifiedName~BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts&DisplayName~c05-overlap-control)|FullyQualifiedName~BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile|FullyQualifiedName~overlap projections keep admission and session evidence separate"
+}

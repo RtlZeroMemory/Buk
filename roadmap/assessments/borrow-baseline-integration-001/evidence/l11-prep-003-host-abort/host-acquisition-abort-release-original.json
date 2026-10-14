@@ -1,0 +1,24 @@
+{
+  "phase": "ABORTED_FOREIGN_WORK",
+  "lease": "L11-PREP-003",
+  "owner": "01a13748-509c-7e13-9a48-06b42bb68019",
+  "pid": 34624,
+  "creationUtc": "2026-10-14T07:01:04.3453656Z",
+  "queuedUtc": "2026-10-14T07:01:04.6637607Z",
+  "wrapperSha256": "7b87577c52ed2b57bed7b17bdb66d173cd7df0bedc9079d16fa8925350cbf912",
+  "formatterInvocations": 0,
+  "foreignProcessesTouched": false,
+  "acquiredUtc": "2026-10-14T07:13:24.9025441Z",
+  "hostObservedUtc": "2026-10-14T07:13:25.2026496Z",
+  "foreignActiveHeavy": [
+    {
+      "ProcessId": 31980,
+      "ParentProcessId": 35444,
+      "Name": "pwsh.exe",
+      "CreationDate": "2026-10-14T11:13:24.916831+04:00",
+      "CommandLine": "\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoProfile -File F:/Buk/.buk/orchestration/2026-10-11/perf-s4/heavy.ps1 -Slots 1 -Command \"Remove-Item Env:DOTNET_PROCESSOR_COUNT -ErrorAction SilentlyContinue; $env:BUK_JOBS='2'; ./tools/buk.ps1 test -Filter 'Category=Corpus'\""
+    }
+  ],
+  "error": "Host acquired but other active heavy work remains; formatter did not run",
+  "hostMutexReleasedUtc": "2026-10-14T07:13:25.2160185Z"
+}

@@ -1,0 +1,17 @@
+{
+  "command": "pwsh ./tools/buk.ps1 build",
+  "startedUtc": "2026-10-13T20:42:42.7305032Z",
+  "sourceCommit": "eac47946a626829f97e21b3a62d45a51079802ea",
+  "tree": "1128d1591f072779d460be8dccfedf23c6ab2f29",
+  "sourceChanges": [],
+  "captureFlags": [
+    {
+      "name": "BUK_PERF_PARITY_CAPTURE",
+      "isUnset": true
+    },
+    {
+      "name": "BUK_BORROW_BASELINE_PARITY_CAPTURE",
+      "isUnset": true
+    }
+  ]
+}

@@ -1,0 +1,645 @@
+{
+  "phase": "provisional",
+  "event": "I4M compiler-free merge",
+  "member": {
+    "head": "741c77339765422f9ca7152686afa6891da12a55",
+    "tree": "f560441d749c3c2ed2aa1024cab222a044c022fc",
+    "branch": "slice/borrow-baseline-measurements-001",
+    "dependencyMerge": "9628cbd3e7a662dbb67be9f81f5eaf587595345c",
+    "dependencyHead": "a269bfef0f9746bfd4e259628bbfe70f8805d3e8",
+    "validationPath": "roadmap/assessments/borrow-baseline-measurements-001/evidence/validation.json",
+    "validationSha256": "b4cabdff600ea42c5201ac2f559aaf2f9816a96c47366c954192d0e8dca1adb8"
+  },
+  "merge": {
+    "commit": "6e573bb8841073f713eb65373ff18ab29e8565fc",
+    "tree": "a519945e2382c44dbc059fd4a06727b8d62f5ccc",
+    "parents": [
+      "28e703ca31646afccc6a949169421695de83f426",
+      "741c77339765422f9ca7152686afa6891da12a55"
+    ],
+    "strategy": "separate --no-ff / ort",
+    "textualConflicts": [],
+    "automaticCombinedPaths": [
+      "development/test-affinity.json",
+      "roadmap/slices/BORROW-BASELINE-001.md"
+    ]
+  },
+  "registrations": {
+    "project": "tests/Buk.Tests/Buk.Tests.fsproj",
+    "productionEntries": 1,
+    "summaryEntries": 1,
+    "measurementFixtureAffinityOccurrences": 1,
+    "projectChangedByMerge": false,
+    "headerConflict": false
+  },
+  "originalExecutions": {
+    "focusRuns": [
+      {
+        "sourceCommit": "243f6f42c0791a2eae2c1b7172ee6496dc2583b3",
+        "sourceTree": "a409ffffd020a06caf6973c92b9cb31abe2973cb",
+        "trx": "history/focus-l10-r1.trx",
+        "total": 53,
+        "passed": 29,
+        "failed": 24,
+        "notExecuted": 0,
+        "cause": "SEM041 reserved type View before new fixture admission",
+        "snapshotsStable": true,
+        "artifacts": 77
+      },
+      {
+        "sourceCommit": "542a04d09581e98f8f0d3f6730be4e5a1017ad62",
+        "sourceTree": "b7a34585e762c507264a4246f5a3c22eb5092604",
+        "trx": "history/focus-l10-r2.trx",
+        "total": 24,
+        "passed": 24,
+        "failed": 0,
+        "notExecuted": 0,
+        "selection": "Category=BorrowBaselineMeasurement",
+        "snapshotsStable": true,
+        "artifacts": 77
+      },
+      {
+        "sourceCommit": "bb83a7749a594770432a84027187f355a0fba934",
+        "sourceTree": "e8caea6d18f1641b8cc523a2eb7b32531081e0d7",
+        "selection": "FullyQualifiedName~SummaryProductionTests",
+        "trx": "history/summary-l10-r4.trx",
+        "log": "history/l10-summary-r4.log",
+        "total": 37,
+        "passed": 37,
+        "failed": 0,
+        "notExecuted": 0,
+        "snapshotsStable": true,
+        "artifacts": 77,
+        "basis": "Changed summary producer: all eight SCC cases and sibling production contracts repeated; loan surface unchanged"
+      }
+    ],
+    "harnessRuns": [
+      {
+        "sourceCommit": "542a04d09581e98f8f0d3f6730be4e5a1017ad62",
+        "sourceTree": "b7a34585e762c507264a4246f5a3c22eb5092604",
+        "exitCode": 1,
+        "log": "history/l10-r2-harness-test-failed.log",
+        "cause": "Selftest hash mock outlived the failure-envelope block and intercepted real drift check",
+        "resolution": "Confinement to child script scope at 127a9f7029796e734954bb01f06096de52d8c773"
+      },
+      {
+        "sourceCommit": "127a9f7029796e734954bb01f06096de52d8c773",
+        "sourceTree": "974120ada4c203a915c0b75054bdfb811eba0e45",
+        "exitCode": 0,
+        "log": "history/l10-r3-harness-test.log",
+        "command": "pwsh ./tools/buk.ps1 harness-test",
+        "withCompiler": false,
+        "fixtureEquality": 24,
+        "fileSymlinkCheck": "skipped: Administrator privilege unavailable; authentic log retained",
+        "publicationReceipts": "temporary isolated fixture records only"
+      }
+    ],
+    "check": {
+      "state": "passed",
+      "attempts": [
+        {
+          "sourceCommit": "48d197b637c7f8239b9759073b20f7e0c0272761",
+          "sourceTree": "93d435702c97a26053f699dc6d3bf5af5d52309d",
+          "log": "history/l10-r3-check-failed.log",
+          "trx": "history/check-l10-r3.trx",
+          "exitCode": 1,
+          "total": 33,
+          "passed": 32,
+          "failed": 1,
+          "notExecuted": 0,
+          "cause": "FactProducerGateTests: nested solve grew to 62 lines above 60-line limit; unchanged contract gate",
+          "resolution": "Extract sole counted componentPass invocation to inferPass, preserving order/charges/updates; solve is 54 lines"
+        },
+        {
+          "sourceCommit": "bb83a7749a594770432a84027187f355a0fba934",
+          "sourceTree": "e8caea6d18f1641b8cc523a2eb7b32531081e0d7",
+          "command": "pwsh ./tools/buk.ps1 check",
+          "log": "history/l10-check-r4.log",
+          "trx": "history/check-l10-r4.trx",
+          "exitCode": 0,
+          "total": 33,
+          "passed": 33,
+          "failed": 0,
+          "notExecuted": 0,
+          "snapshotsStable": true,
+          "artifacts": 77,
+          "scope": "Truth, format, reuse build, architecture, 33 architecture-gate tests, 10 locks, scalars and diff-check; not full suite/test-Affected"
+        }
+      ]
+    }
+  },
+  "rawArtifactProofs": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/validation.json",
+      "sha256": "b4cabdff600ea42c5201ac2f559aaf2f9816a96c47366c954192d0e8dca1adb8",
+      "bytes": 15732,
+      "memberBlob": "94f117e9383520c74439baa6f3566616c0b6fc46",
+      "mergeBlob": "94f117e9383520c74439baa6f3566616c0b6fc46",
+      "rawBlob": "94f117e9383520c74439baa6f3566616c0b6fc46"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/.gitattributes",
+      "sha256": "5210dc5c5da6671ed94566164cd1772fce5b27b310be32a5a258c626d99357a7",
+      "bytes": 70,
+      "memberBlob": "a4e4b825c02d504dd504754094067656d9eb639b",
+      "mergeBlob": "a4e4b825c02d504dd504754094067656d9eb639b",
+      "rawBlob": "a4e4b825c02d504dd504754094067656d9eb639b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/check-l10-r3.trx",
+      "sha256": "a5a508a7b88a85c1791902ca8f0cf74422a9f2fd2bfb4076f8c85adc1318cdb7",
+      "bytes": 53335,
+      "memberBlob": "0d84dad320a78924e6140770d4023a3a9044726e",
+      "mergeBlob": "0d84dad320a78924e6140770d4023a3a9044726e",
+      "rawBlob": "0d84dad320a78924e6140770d4023a3a9044726e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/check-l10-r4.trx",
+      "sha256": "c09979d4bd383d7b925040b31255d25583ecdb9442232076e6e81edad53499ca",
+      "bytes": 51307,
+      "memberBlob": "ec420dbdccf0273a7a593607a7f7753fd093e901",
+      "mergeBlob": "ec420dbdccf0273a7a593607a7f7753fd093e901",
+      "rawBlob": "ec420dbdccf0273a7a593607a7f7753fd093e901"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/focus-l10-r1.trx",
+      "sha256": "85cffcc33ce72031cb9f0e705ffa05de16bfd845376f4d13b664679a8b73d270",
+      "bytes": 165060,
+      "memberBlob": "4e9ff2e01fb49a3ec884007fc97425695cf3a903",
+      "mergeBlob": "4e9ff2e01fb49a3ec884007fc97425695cf3a903",
+      "rawBlob": "4e9ff2e01fb49a3ec884007fc97425695cf3a903"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/focus-l10-r2.trx",
+      "sha256": "0e7bdbb84541893d41dda6e62a402db9dc27de06641fa8ae7b4cda9e1591c231",
+      "bytes": 39784,
+      "memberBlob": "93c2dd9c47d68fb26bfeae09e20ec5e50308dbd1",
+      "mergeBlob": "93c2dd9c47d68fb26bfeae09e20ec5e50308dbd1",
+      "rawBlob": "93c2dd9c47d68fb26bfeae09e20ec5e50308dbd1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-build-r4.log",
+      "sha256": "5ecf89075216ead6164245ffb66d14472dfafbf9c161fa28b709dbf3bca6ca24",
+      "bytes": 2017,
+      "memberBlob": "396fe0eea410f3d7c64209636e12f00276ee98fe",
+      "mergeBlob": "396fe0eea410f3d7c64209636e12f00276ee98fe",
+      "rawBlob": "396fe0eea410f3d7c64209636e12f00276ee98fe"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-check-after-r4.json",
+      "sha256": "107151ab0ad2410c0abec62e48668164d0344e4f64bb45e69992c30db0b8cff6",
+      "bytes": 17318,
+      "memberBlob": "1b91d316dd68924bc7e3855e03f221e5b61ad52b",
+      "mergeBlob": "1b91d316dd68924bc7e3855e03f221e5b61ad52b",
+      "rawBlob": "1b91d316dd68924bc7e3855e03f221e5b61ad52b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-check-before-r4.json",
+      "sha256": "107151ab0ad2410c0abec62e48668164d0344e4f64bb45e69992c30db0b8cff6",
+      "bytes": 17318,
+      "memberBlob": "1b91d316dd68924bc7e3855e03f221e5b61ad52b",
+      "mergeBlob": "1b91d316dd68924bc7e3855e03f221e5b61ad52b",
+      "rawBlob": "1b91d316dd68924bc7e3855e03f221e5b61ad52b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-check-r4.log",
+      "sha256": "04a182407f183d00c10e6bb04ef7524d2b56c579935d27f124e18aa706ab8525",
+      "bytes": 2877,
+      "memberBlob": "67fa92be4ae287e15388986a0a936fbb79577e09",
+      "mergeBlob": "67fa92be4ae287e15388986a0a936fbb79577e09",
+      "rawBlob": "67fa92be4ae287e15388986a0a936fbb79577e09"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-image-preparation-r4.log",
+      "sha256": "0cdccebbe5d1185d93f02b53218e55346798f568819b47a56e0b038b5d923370",
+      "bytes": 612,
+      "memberBlob": "527b04ec8665ea157a0c389c77c61ea9f9f9c451",
+      "mergeBlob": "527b04ec8665ea157a0c389c77c61ea9f9f9c451",
+      "rawBlob": "527b04ec8665ea157a0c389c77c61ea9f9f9c451"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r1-attempt.json",
+      "sha256": "361540aa49e3e6bed2c27627568deca3b4ed2bd7163d4387b7ca7eaab7b6e930",
+      "bytes": 1825,
+      "memberBlob": "8e087028486f0fffbed09395a5b5906966e44304",
+      "mergeBlob": "8e087028486f0fffbed09395a5b5906966e44304",
+      "rawBlob": "8e087028486f0fffbed09395a5b5906966e44304"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r1-build.log",
+      "sha256": "777fad98058aa6cbb2d191709cce06efa1af0662820fc1e0ac2d51e514730356",
+      "bytes": 3490,
+      "memberBlob": "fb0cfb2a22c96c41baff9133c0463aa0769c48af",
+      "mergeBlob": "fb0cfb2a22c96c41baff9133c0463aa0769c48af",
+      "rawBlob": "fb0cfb2a22c96c41baff9133c0463aa0769c48af"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r1-focus-after.json",
+      "sha256": "5046af4d967bf584cde8cc47049a659947138278621753df2432dbbb3061c494",
+      "bytes": 17007,
+      "memberBlob": "2648674f898442dc4c94580d9bac964675fccaf9",
+      "mergeBlob": "2648674f898442dc4c94580d9bac964675fccaf9",
+      "rawBlob": "2648674f898442dc4c94580d9bac964675fccaf9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r1-focus-before.json",
+      "sha256": "5046af4d967bf584cde8cc47049a659947138278621753df2432dbbb3061c494",
+      "bytes": 17007,
+      "memberBlob": "2648674f898442dc4c94580d9bac964675fccaf9",
+      "mergeBlob": "2648674f898442dc4c94580d9bac964675fccaf9",
+      "rawBlob": "2648674f898442dc4c94580d9bac964675fccaf9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r1-focus.log",
+      "sha256": "6a1a811b756999d0c18b64df5403559b41d7fc0afe2f0dd333f5768c67022063",
+      "bytes": 41481,
+      "memberBlob": "23b45963c30b4908d5cca9855e4ce46d6b4bad83",
+      "mergeBlob": "23b45963c30b4908d5cca9855e4ce46d6b4bad83",
+      "rawBlob": "23b45963c30b4908d5cca9855e4ce46d6b4bad83"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r1-format.log",
+      "sha256": "d324e6a5156bc0350daf63558e9082bb983a3f517a800183de39fdfd6d1a652a",
+      "bytes": 680,
+      "memberBlob": "b65a9ff9677bcfe18a6a10499290ab988087b5f5",
+      "mergeBlob": "b65a9ff9677bcfe18a6a10499290ab988087b5f5",
+      "rawBlob": "b65a9ff9677bcfe18a6a10499290ab988087b5f5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r1-image-preparation.log",
+      "sha256": "0218c1934d9049b769cec769da89e92e74741cc5a2b70798280907376c5b6ad0",
+      "bytes": 833,
+      "memberBlob": "0c3907ca0e78897cc197c09b6dc0ae59c7156f70",
+      "mergeBlob": "0c3907ca0e78897cc197c09b6dc0ae59c7156f70",
+      "rawBlob": "0c3907ca0e78897cc197c09b6dc0ae59c7156f70"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r2-build.log",
+      "sha256": "c1c5e3e20badf02efd69d17c9075d995099784229fba506ea46456250281fee7",
+      "bytes": 13,
+      "memberBlob": "f7cb66707fa452e429460ee96a76aa6a5f72715d",
+      "mergeBlob": "f7cb66707fa452e429460ee96a76aa6a5f72715d",
+      "rawBlob": "f7cb66707fa452e429460ee96a76aa6a5f72715d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r2-focus-after.json",
+      "sha256": "ca695572db4945949014ff0afa107def99e3e50c883c02bd7e3fd64becdb6548",
+      "bytes": 17362,
+      "memberBlob": "61b7ac3082747202559144457e77201158be9a8f",
+      "mergeBlob": "61b7ac3082747202559144457e77201158be9a8f",
+      "rawBlob": "61b7ac3082747202559144457e77201158be9a8f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r2-focus-before.json",
+      "sha256": "ca695572db4945949014ff0afa107def99e3e50c883c02bd7e3fd64becdb6548",
+      "bytes": 17362,
+      "memberBlob": "61b7ac3082747202559144457e77201158be9a8f",
+      "mergeBlob": "61b7ac3082747202559144457e77201158be9a8f",
+      "rawBlob": "61b7ac3082747202559144457e77201158be9a8f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r2-focus.log",
+      "sha256": "50d042771605204115438549bfd170e95de3ce5b612aa5af19c544d2dc250932",
+      "bytes": 787,
+      "memberBlob": "62985d12a046e9b50466a29e7c70332cc4f04bf2",
+      "mergeBlob": "62985d12a046e9b50466a29e7c70332cc4f04bf2",
+      "rawBlob": "62985d12a046e9b50466a29e7c70332cc4f04bf2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r2-format.log",
+      "sha256": "fc42f3938f5b7b70e81746c0d8dfcc84099ede96035ac506210297122bc9b175",
+      "bytes": 682,
+      "memberBlob": "46197cbf3e23f079a9e1b050cde22ee542b72697",
+      "mergeBlob": "46197cbf3e23f079a9e1b050cde22ee542b72697",
+      "rawBlob": "46197cbf3e23f079a9e1b050cde22ee542b72697"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r2-harness-test-failed.log",
+      "sha256": "8fbfc09bde3ca91998b7dcd5e6a0d26686ed927590347a8757d1e62206e86b10",
+      "bytes": 2063,
+      "memberBlob": "6d309c0584ea95e8204479e45ae930f837fd78bd",
+      "mergeBlob": "6d309c0584ea95e8204479e45ae930f837fd78bd",
+      "rawBlob": "6d309c0584ea95e8204479e45ae930f837fd78bd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r3-check-after-images.json",
+      "sha256": "5170f1c4821c9b7e8f66bf053fc9f0fe925de6127ea5cea671262c13da0cb82c",
+      "bytes": 11163,
+      "memberBlob": "8ed6569c34cd4eff5ffd55bfc2cbe5f5e7a74813",
+      "mergeBlob": "8ed6569c34cd4eff5ffd55bfc2cbe5f5e7a74813",
+      "rawBlob": "8ed6569c34cd4eff5ffd55bfc2cbe5f5e7a74813"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r3-check-failed.log",
+      "sha256": "3f4cda0a9736de7702b6f83e224b8faa7d35f947fccd60ff3006432cd8de2392",
+      "bytes": 2152,
+      "memberBlob": "35a7a4c7482e1fe373423df2b984676f08cef6d3",
+      "mergeBlob": "35a7a4c7482e1fe373423df2b984676f08cef6d3",
+      "rawBlob": "35a7a4c7482e1fe373423df2b984676f08cef6d3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r3-format.log",
+      "sha256": "344cce9e9909c4d8f7af1b9d1823989fdf31cdabaebbf068e5b35ec3b28e918d",
+      "bytes": 682,
+      "memberBlob": "91b5cf283dbb503e3a2b53ad05abba4d73b28cdf",
+      "mergeBlob": "91b5cf283dbb503e3a2b53ad05abba4d73b28cdf",
+      "rawBlob": "91b5cf283dbb503e3a2b53ad05abba4d73b28cdf"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r3-harness-test.log",
+      "sha256": "66309237d36265d4d2b57d817af00df39336e5c962bf4b1b1c38d758e92eb55d",
+      "bytes": 44968,
+      "memberBlob": "18c368bc8892532d06c3f6fe577987d4a7d63266",
+      "mergeBlob": "18c368bc8892532d06c3f6fe577987d4a7d63266",
+      "rawBlob": "18c368bc8892532d06c3f6fe577987d4a7d63266"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-r4-format.log",
+      "sha256": "b022b8c38d7a0a613c8bbc747de6885c50ed183641b99e965ce902943dd2e6e8",
+      "bytes": 680,
+      "memberBlob": "9ace39cc7b3aec271b69298161fb848a1ae318c2",
+      "mergeBlob": "9ace39cc7b3aec271b69298161fb848a1ae318c2",
+      "rawBlob": "9ace39cc7b3aec271b69298161fb848a1ae318c2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-summary-after-r4.json",
+      "sha256": "8b7a97f67dc9b9d53cd656305bd94a47a43fd877b72cd0f49e857787956e9b0a",
+      "bytes": 17369,
+      "memberBlob": "308b2a3125b8a5d47403592c249a52ebe3f04c8e",
+      "mergeBlob": "308b2a3125b8a5d47403592c249a52ebe3f04c8e",
+      "rawBlob": "308b2a3125b8a5d47403592c249a52ebe3f04c8e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-summary-before-r4.json",
+      "sha256": "8b7a97f67dc9b9d53cd656305bd94a47a43fd877b72cd0f49e857787956e9b0a",
+      "bytes": 17369,
+      "memberBlob": "308b2a3125b8a5d47403592c249a52ebe3f04c8e",
+      "mergeBlob": "308b2a3125b8a5d47403592c249a52ebe3f04c8e",
+      "rawBlob": "308b2a3125b8a5d47403592c249a52ebe3f04c8e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/l10-summary-r4.log",
+      "sha256": "36262d0e146fb323d7f28082abf5d21028035df6821b6467dde57cb6ec294c08",
+      "bytes": 786,
+      "memberBlob": "b7505ba501fa74218db930c26f4ebac382955ce6",
+      "mergeBlob": "b7505ba501fa74218db930c26f4ebac382955ce6",
+      "rawBlob": "b7505ba501fa74218db930c26f4ebac382955ce6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/history/summary-l10-r4.trx",
+      "sha256": "4fd9458dfa9214746e3196cee95b7528df1dccf57eae53ac4f54dd9f2a0d20e3",
+      "bytes": 57445,
+      "memberBlob": "1db6aac10bad061ef42a25101d2b2a01f2429641",
+      "mergeBlob": "1db6aac10bad061ef42a25101d2b2a01f2429641",
+      "rawBlob": "1db6aac10bad061ef42a25101d2b2a01f2429641"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-disjoint-0.json",
+      "sha256": "1991c1972779bc89ec6828f991c22418c5c4da6b69560355f93dee206a703037",
+      "bytes": 369,
+      "memberBlob": "707a1d2af6f8e4921fa0465baed93a2045397be5",
+      "mergeBlob": "707a1d2af6f8e4921fa0465baed93a2045397be5",
+      "rawBlob": "707a1d2af6f8e4921fa0465baed93a2045397be5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-disjoint-0.txt",
+      "sha256": "786ebd3de51ed6b7f2f63c0c1152f7e419485d34e756905fd2ee072cb177fe54",
+      "bytes": 1814,
+      "memberBlob": "810a30cca38210b045785b05fdb44dceeb5399db",
+      "mergeBlob": "810a30cca38210b045785b05fdb44dceeb5399db",
+      "rawBlob": "810a30cca38210b045785b05fdb44dceeb5399db"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-disjoint-1.json",
+      "sha256": "d9f622ca177469802b0ec6aa2c040d5800d05d79e9dcc1bbcf2f373547185a5e",
+      "bytes": 368,
+      "memberBlob": "ab6e5d9ae28f85755bb8b4cf1e214e7ae6e4aa21",
+      "mergeBlob": "ab6e5d9ae28f85755bb8b4cf1e214e7ae6e4aa21",
+      "rawBlob": "ab6e5d9ae28f85755bb8b4cf1e214e7ae6e4aa21"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-disjoint-1.txt",
+      "sha256": "2a63ce3906d5b5b8a4f92332bdac6a243deda05072e8998664a618995c3af64d",
+      "bytes": 3062,
+      "memberBlob": "cf1091a6ffa36fad6577b2d15626b482971d8044",
+      "mergeBlob": "cf1091a6ffa36fad6577b2d15626b482971d8044",
+      "rawBlob": "cf1091a6ffa36fad6577b2d15626b482971d8044"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-disjoint-32.json",
+      "sha256": "2d586b6205fa7238d0f617f8dfd44e509f39c01c535de9c5e3b784a41f24cf40",
+      "bytes": 383,
+      "memberBlob": "a1976b0259f7838f14430bed2a1414c262fd1a48",
+      "mergeBlob": "a1976b0259f7838f14430bed2a1414c262fd1a48",
+      "rawBlob": "a1976b0259f7838f14430bed2a1414c262fd1a48"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-disjoint-32.txt",
+      "sha256": "15227933a46532d02e7678b8fe5c2d5bd0c0d7d7503e526769ed96d363317400",
+      "bytes": 140155,
+      "memberBlob": "82e54687ba7c2e7083cb142c4d884d48eb3c60c0",
+      "mergeBlob": "82e54687ba7c2e7083cb142c4d884d48eb3c60c0",
+      "rawBlob": "82e54687ba7c2e7083cb142c4d884d48eb3c60c0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-disjoint-64.json",
+      "sha256": "06e513f4241da9f6f2e8985b6c7c29ea7cfe7b073f229e95180b8504cd9029d6",
+      "bytes": 385,
+      "memberBlob": "135073b7c9c56490a427cfa84f5bc1cd8ef69d42",
+      "mergeBlob": "135073b7c9c56490a427cfa84f5bc1cd8ef69d42",
+      "rawBlob": "135073b7c9c56490a427cfa84f5bc1cd8ef69d42"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-disjoint-64.txt",
+      "sha256": "a186827692c5d25870df78123e47471b52ca971971fdc8e963d89f1c2e89575d",
+      "bytes": 484989,
+      "memberBlob": "b7a80107df6c5129ba7e2ceecace04063aee97c1",
+      "mergeBlob": "b7a80107df6c5129ba7e2ceecace04063aee97c1",
+      "rawBlob": "b7a80107df6c5129ba7e2ceecace04063aee97c1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-disjoint-8.json",
+      "sha256": "d759146cca7f2f63a6e1e5f8cc28b230b21bbf9d89c9eeb0394bc15aca5c75bd",
+      "bytes": 373,
+      "memberBlob": "60fc61d169fef94e6fd6f3b3d34f7a1e013c55eb",
+      "mergeBlob": "60fc61d169fef94e6fd6f3b3d34f7a1e013c55eb",
+      "rawBlob": "60fc61d169fef94e6fd6f3b3d34f7a1e013c55eb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-disjoint-8.txt",
+      "sha256": "3036bccab37c00fa20b85987558352ef06d5e9c863a457ec310b08662a291f1e",
+      "bytes": 17054,
+      "memberBlob": "220c17683b527f5508728526b4b9cbbce29fe006",
+      "mergeBlob": "220c17683b527f5508728526b4b9cbbce29fe006",
+      "rawBlob": "220c17683b527f5508728526b4b9cbbce29fe006"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-live-0.json",
+      "sha256": "6d4bc7c7a172dd4835e5e5e5516887a8bc5cd756d3b33dd85edd21316ca87d2b",
+      "bytes": 365,
+      "memberBlob": "8c3dac7056cd37d05cd609d7f8577e208a9f62e9",
+      "mergeBlob": "8c3dac7056cd37d05cd609d7f8577e208a9f62e9",
+      "rawBlob": "8c3dac7056cd37d05cd609d7f8577e208a9f62e9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-live-0.txt",
+      "sha256": "69250d939766a7910199ae5d58d8299c70dcbb8888ccdb8b27473da49a4bf268",
+      "bytes": 1886,
+      "memberBlob": "a052b43d17b57c1c18dc0b7ed92218fb9ad24ddf",
+      "mergeBlob": "a052b43d17b57c1c18dc0b7ed92218fb9ad24ddf",
+      "rawBlob": "a052b43d17b57c1c18dc0b7ed92218fb9ad24ddf"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-live-1.json",
+      "sha256": "1c299b752894b2790426189321801db175934a2732b46b8ce4e76ab3709c178a",
+      "bytes": 364,
+      "memberBlob": "5ec19fe8494c9204501b4ef4c125371dcee6a29b",
+      "mergeBlob": "5ec19fe8494c9204501b4ef4c125371dcee6a29b",
+      "rawBlob": "5ec19fe8494c9204501b4ef4c125371dcee6a29b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-live-1.txt",
+      "sha256": "2a63ce3906d5b5b8a4f92332bdac6a243deda05072e8998664a618995c3af64d",
+      "bytes": 3062,
+      "memberBlob": "cf1091a6ffa36fad6577b2d15626b482971d8044",
+      "mergeBlob": "cf1091a6ffa36fad6577b2d15626b482971d8044",
+      "rawBlob": "cf1091a6ffa36fad6577b2d15626b482971d8044"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-live-32.json",
+      "sha256": "3bb33532438e0b2743831e42485990ef41a07b5faf6a6af4593a0fc3da52aa49",
+      "bytes": 378,
+      "memberBlob": "a8e8c0e2cc2242ae13d2d1216c0aa8a6bbc8a733",
+      "mergeBlob": "a8e8c0e2cc2242ae13d2d1216c0aa8a6bbc8a733",
+      "rawBlob": "a8e8c0e2cc2242ae13d2d1216c0aa8a6bbc8a733"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-live-32.txt",
+      "sha256": "ebf405a43b49d88d3f35c09cbee312def56cc27f592d6d5a5226d20e3b562ac7",
+      "bytes": 112951,
+      "memberBlob": "714d4f74bf3c3ad7c211caef01e5e89a3c4cc03c",
+      "mergeBlob": "714d4f74bf3c3ad7c211caef01e5e89a3c4cc03c",
+      "rawBlob": "714d4f74bf3c3ad7c211caef01e5e89a3c4cc03c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-live-64.json",
+      "sha256": "8f05b7dda40080083e17db53637342e39a2230264ec28281189e533103d7bbb5",
+      "bytes": 380,
+      "memberBlob": "8908ab908ff35e86b96608b4f5196d4556935349",
+      "mergeBlob": "8908ab908ff35e86b96608b4f5196d4556935349",
+      "rawBlob": "8908ab908ff35e86b96608b4f5196d4556935349"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-live-64.txt",
+      "sha256": "c63de825b835b7eee201411749aefd269d6247cdb9b1e8b359bfd67fe55df0c9",
+      "bytes": 379021,
+      "memberBlob": "c2e3cd5f0c0bcbbc41328974d23a8db9da5db952",
+      "mergeBlob": "c2e3cd5f0c0bcbbc41328974d23a8db9da5db952",
+      "rawBlob": "c2e3cd5f0c0bcbbc41328974d23a8db9da5db952"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-live-8.json",
+      "sha256": "2f407d1af07ad98b913cf43f753f465366d91cb905c7ab47fe8400b4f2c4f72c",
+      "bytes": 368,
+      "memberBlob": "17bc09a97cfca6c01d014d68051dfd9521254fb1",
+      "mergeBlob": "17bc09a97cfca6c01d014d68051dfd9521254fb1",
+      "rawBlob": "17bc09a97cfca6c01d014d68051dfd9521254fb1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-live-8.txt",
+      "sha256": "56cbbd0c72a0f140245d483c187d076c812f969bfbee2b27f672b394ea5de4da",
+      "bytes": 15228,
+      "memberBlob": "205f883430d210451f800299f18ba4a22aae2b02",
+      "mergeBlob": "205f883430d210451f800299f18ba4a22aae2b02",
+      "rawBlob": "205f883430d210451f800299f18ba4a22aae2b02"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-sequential-0.json",
+      "sha256": "c6b5dfbf1eb8d0e15305ee6fbb5cbd815e2264579fbb0e81ecbee0ad29c1d010",
+      "bytes": 371,
+      "memberBlob": "2de4cdb67601d1a097486d9ed78b0b102c3316ca",
+      "mergeBlob": "2de4cdb67601d1a097486d9ed78b0b102c3316ca",
+      "rawBlob": "2de4cdb67601d1a097486d9ed78b0b102c3316ca"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-sequential-0.txt",
+      "sha256": "69250d939766a7910199ae5d58d8299c70dcbb8888ccdb8b27473da49a4bf268",
+      "bytes": 1886,
+      "memberBlob": "a052b43d17b57c1c18dc0b7ed92218fb9ad24ddf",
+      "mergeBlob": "a052b43d17b57c1c18dc0b7ed92218fb9ad24ddf",
+      "rawBlob": "a052b43d17b57c1c18dc0b7ed92218fb9ad24ddf"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-sequential-1.json",
+      "sha256": "4b391811ade20da9e30ce9fe71edd708f100f87a84a683fceef04988bb8facd5",
+      "bytes": 370,
+      "memberBlob": "09fcb4f9706bec8d986fbada6346e43d73eaebf3",
+      "mergeBlob": "09fcb4f9706bec8d986fbada6346e43d73eaebf3",
+      "rawBlob": "09fcb4f9706bec8d986fbada6346e43d73eaebf3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-sequential-1.txt",
+      "sha256": "2a63ce3906d5b5b8a4f92332bdac6a243deda05072e8998664a618995c3af64d",
+      "bytes": 3062,
+      "memberBlob": "cf1091a6ffa36fad6577b2d15626b482971d8044",
+      "mergeBlob": "cf1091a6ffa36fad6577b2d15626b482971d8044",
+      "rawBlob": "cf1091a6ffa36fad6577b2d15626b482971d8044"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-sequential-32.json",
+      "sha256": "282929c9c9a2ababacec41885e3c44dbec783b67ee8371c79eef8a8ed6b3aaca",
+      "bytes": 383,
+      "memberBlob": "a9cf6c419222fb0ca99dfcf0f3e14ccc400463e5",
+      "mergeBlob": "a9cf6c419222fb0ca99dfcf0f3e14ccc400463e5",
+      "rawBlob": "a9cf6c419222fb0ca99dfcf0f3e14ccc400463e5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-sequential-32.txt",
+      "sha256": "bbd5bbf2c55939473081bab7a6803c201ad43dcedc8803c5950bfc05dcf707b9",
+      "bytes": 40868,
+      "memberBlob": "7267a665d95f2b71430e19823387941c1933b4c2",
+      "mergeBlob": "7267a665d95f2b71430e19823387941c1933b4c2",
+      "rawBlob": "7267a665d95f2b71430e19823387941c1933b4c2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-sequential-64.json",
+      "sha256": "2fbebda7ec8a0adde2f1493c01c94b0fab40be79bb3f1a7e4a8cbb63fbb646cd",
+      "bytes": 384,
+      "memberBlob": "9b7283cf7109effbedb26da52f0ae2544f8bb21a",
+      "mergeBlob": "9b7283cf7109effbedb26da52f0ae2544f8bb21a",
+      "rawBlob": "9b7283cf7109effbedb26da52f0ae2544f8bb21a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-sequential-64.txt",
+      "sha256": "25df7f803d6daecd892d38757c766fa1aebe705d325ba5d28e7a8ed78d3e6de6",
+      "bytes": 80329,
+      "memberBlob": "5adeead042e9d61e313ea71adecf31223eb263cb",
+      "mergeBlob": "5adeead042e9d61e313ea71adecf31223eb263cb",
+      "rawBlob": "5adeead042e9d61e313ea71adecf31223eb263cb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-sequential-8.json",
+      "sha256": "8917f3582f17dd091750db2dd32da9978e8090172cef5423a41ca07fa25db4d4",
+      "bytes": 374,
+      "memberBlob": "55d3a30afbda166f10f23ea2c7772eaa847e0674",
+      "mergeBlob": "55d3a30afbda166f10f23ea2c7772eaa847e0674",
+      "rawBlob": "55d3a30afbda166f10f23ea2c7772eaa847e0674"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-measurements-001/evidence/workload-facts/loans-sequential-8.txt",
+      "sha256": "b44cd6f7ce027545696422653ec037034e02dbbad627ab8b63d539f57a715cb4",
+      "bytes": 11369,
+      "memberBlob": "17c35930d626acad19b5f32f0856c5d8d88f0bd0",
+      "mergeBlob": "17c35930d626acad19b5f32f0856c5d8d88f0bd0",
+      "rawBlob": "17c35930d626acad19b5f32f0856c5d8d88f0bd0"
+    }
+  ],
+  "repairBoundary": [
+    "Root preliminary source findings remain open for owning INT after the full source brief: script-bound LoanCounts/SummaryMembers forwarding, complete-or-missing dogfood telemetry/null allocation and actual instantiated-summary methodology.",
+    "No source fix, format, build, test, harness, check, native execution, benchmark or timing command ran under I4M.",
+    "Original member failed attempts and every actual source/time tuple remain historical; merged/frozen head is not an execution repin.",
+    "Current combined ledger source/method/input reconciliation and precise interaction selection await the owning repair; existing historical observations stay unchanged.",
+    "Native42/C11 actual measurements, numerical budget freeze, independent final review, actual PERF landing/impact and S3 remain pending.",
+    "No ORACLE or other next member merge, main incorporation, lane/nextGoal promotion or Sprint2 action authorized."
+  ]
+}

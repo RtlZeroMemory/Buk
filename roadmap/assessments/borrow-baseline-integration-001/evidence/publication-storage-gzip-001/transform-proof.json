@@ -1,0 +1,1066 @@
+{
+  "originalHead": "c00aee7275ff13c7e6694911c4e8982a4d905496",
+  "originalTree": "8d44331ca0e6f61b0c9b5ef380bb9c0ef05dda39",
+  "base": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+  "compressedHead": "02cb0e7126eb6afac97dcf78b227b0043ff3c9c0",
+  "compressedTree": "a7ecb2b978b6d2421d366ac85a768460e98fb639",
+  "commitCount": 54,
+  "commits": [
+    {
+      "original": "1fa114810cd27c8a8b8669cefea6acbeafefd4cc",
+      "compressed": "1fa114810cd27c8a8b8669cefea6acbeafefd4cc",
+      "originalTree": "be3615ffdabf9ec69a351e4b5cc67edb1f376025",
+      "compressedTree": "be3615ffdabf9ec69a351e4b5cc67edb1f376025",
+      "originalParents": [
+        "f542889c50698bcf42873b74bb2dd5ba39918eeb"
+      ],
+      "compressedParents": [
+        "f542889c50698bcf42873b74bb2dd5ba39918eeb"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 692,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "0ae1a7a8a36d4a10abc658aafcbabbf5ba00841b",
+      "compressed": "0ae1a7a8a36d4a10abc658aafcbabbf5ba00841b",
+      "originalTree": "06ed8ea0205107d4483e9035efcae7c0b6a7e666",
+      "compressedTree": "06ed8ea0205107d4483e9035efcae7c0b6a7e666",
+      "originalParents": [
+        "1fa114810cd27c8a8b8669cefea6acbeafefd4cc"
+      ],
+      "compressedParents": [
+        "1fa114810cd27c8a8b8669cefea6acbeafefd4cc"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 692,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "061ff8f9ac3840570e73286bc3c7bf1e41e56879",
+      "compressed": "061ff8f9ac3840570e73286bc3c7bf1e41e56879",
+      "originalTree": "de855c5b5c4e17bac548df48dfb2e13d6cc8ded3",
+      "compressedTree": "de855c5b5c4e17bac548df48dfb2e13d6cc8ded3",
+      "originalParents": [
+        "0ae1a7a8a36d4a10abc658aafcbabbf5ba00841b"
+      ],
+      "compressedParents": [
+        "0ae1a7a8a36d4a10abc658aafcbabbf5ba00841b"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 692,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "49f4028255f35d457ac648132c20f423730b50ee",
+      "compressed": "49f4028255f35d457ac648132c20f423730b50ee",
+      "originalTree": "7da6dd9fa21d47f1e5fa2cd52d4008cdd1c1c155",
+      "compressedTree": "7da6dd9fa21d47f1e5fa2cd52d4008cdd1c1c155",
+      "originalParents": [
+        "061ff8f9ac3840570e73286bc3c7bf1e41e56879"
+      ],
+      "compressedParents": [
+        "061ff8f9ac3840570e73286bc3c7bf1e41e56879"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 692,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "9aad5f1bfb3798e389de5e2e8d5cff347bfcec74",
+      "compressed": "9aad5f1bfb3798e389de5e2e8d5cff347bfcec74",
+      "originalTree": "2adedb91c46435ae34067e7619cdac18a66b4571",
+      "compressedTree": "2adedb91c46435ae34067e7619cdac18a66b4571",
+      "originalParents": [
+        "49f4028255f35d457ac648132c20f423730b50ee"
+      ],
+      "compressedParents": [
+        "49f4028255f35d457ac648132c20f423730b50ee"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 692,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "2e4654327295546ace3440da150daae310ae5a6e",
+      "compressed": "2e4654327295546ace3440da150daae310ae5a6e",
+      "originalTree": "90bb53f74090a874e1ef92e976ea59cbba85cae5",
+      "compressedTree": "90bb53f74090a874e1ef92e976ea59cbba85cae5",
+      "originalParents": [
+        "9aad5f1bfb3798e389de5e2e8d5cff347bfcec74"
+      ],
+      "compressedParents": [
+        "9aad5f1bfb3798e389de5e2e8d5cff347bfcec74"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 692,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "1f859c88908b538e450a112876bb91c986697ade",
+      "compressed": "1f859c88908b538e450a112876bb91c986697ade",
+      "originalTree": "a4805fb45baacf94bc60714f75a263828ca88afd",
+      "compressedTree": "a4805fb45baacf94bc60714f75a263828ca88afd",
+      "originalParents": [
+        "2e4654327295546ace3440da150daae310ae5a6e"
+      ],
+      "compressedParents": [
+        "2e4654327295546ace3440da150daae310ae5a6e"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 696,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "ede3a2b3cd923da95a331fc0d19becd5e0786ecd",
+      "compressed": "ede3a2b3cd923da95a331fc0d19becd5e0786ecd",
+      "originalTree": "262d2f3a7065baab9c97bfe211f4ca4f95a14724",
+      "compressedTree": "262d2f3a7065baab9c97bfe211f4ca4f95a14724",
+      "originalParents": [
+        "1f859c88908b538e450a112876bb91c986697ade"
+      ],
+      "compressedParents": [
+        "1f859c88908b538e450a112876bb91c986697ade"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 696,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "02538536ba8b1c9d2763400c643f3b4296022fc2",
+      "compressed": "02538536ba8b1c9d2763400c643f3b4296022fc2",
+      "originalTree": "7c43eab60a3772a5a748ad86a3489a038cc02a12",
+      "compressedTree": "7c43eab60a3772a5a748ad86a3489a038cc02a12",
+      "originalParents": [
+        "ede3a2b3cd923da95a331fc0d19becd5e0786ecd"
+      ],
+      "compressedParents": [
+        "ede3a2b3cd923da95a331fc0d19becd5e0786ecd"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 696,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "0f88818cd7d5028297e80d0e3221d1c42cc20d0f",
+      "compressed": "0f88818cd7d5028297e80d0e3221d1c42cc20d0f",
+      "originalTree": "67bf697d88d92dfac908f6854bf096ffb5042f43",
+      "compressedTree": "67bf697d88d92dfac908f6854bf096ffb5042f43",
+      "originalParents": [
+        "02538536ba8b1c9d2763400c643f3b4296022fc2"
+      ],
+      "compressedParents": [
+        "02538536ba8b1c9d2763400c643f3b4296022fc2"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 696,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "194adf24e07dcffb9cc0332adf9eebddb7ba142b",
+      "compressed": "194adf24e07dcffb9cc0332adf9eebddb7ba142b",
+      "originalTree": "c3b45eb6cf549746620b189e7d63e5858a6a4c51",
+      "compressedTree": "c3b45eb6cf549746620b189e7d63e5858a6a4c51",
+      "originalParents": [
+        "0f88818cd7d5028297e80d0e3221d1c42cc20d0f"
+      ],
+      "compressedParents": [
+        "0f88818cd7d5028297e80d0e3221d1c42cc20d0f"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 699,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "9813fa3791cd406cf75558c2eb1e1f2fb5a9a236",
+      "compressed": "9813fa3791cd406cf75558c2eb1e1f2fb5a9a236",
+      "originalTree": "71ac890d9572e759ad6609c92baad458933434cb",
+      "compressedTree": "71ac890d9572e759ad6609c92baad458933434cb",
+      "originalParents": [
+        "194adf24e07dcffb9cc0332adf9eebddb7ba142b"
+      ],
+      "compressedParents": [
+        "194adf24e07dcffb9cc0332adf9eebddb7ba142b"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 701,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "341d68f5ca767c8341088aeae10dfe3cd4ccc3a6",
+      "compressed": "341d68f5ca767c8341088aeae10dfe3cd4ccc3a6",
+      "originalTree": "48c002879b80d3a48a18fb6d07eb4e9d90e27d26",
+      "compressedTree": "48c002879b80d3a48a18fb6d07eb4e9d90e27d26",
+      "originalParents": [
+        "9813fa3791cd406cf75558c2eb1e1f2fb5a9a236"
+      ],
+      "compressedParents": [
+        "9813fa3791cd406cf75558c2eb1e1f2fb5a9a236"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 701,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "d080fc7deddb6838334b76ab566e393e9db88eb2",
+      "compressed": "d080fc7deddb6838334b76ab566e393e9db88eb2",
+      "originalTree": "10da8d7cb65c67b8cc88b6104c8b59ad66944761",
+      "compressedTree": "10da8d7cb65c67b8cc88b6104c8b59ad66944761",
+      "originalParents": [
+        "341d68f5ca767c8341088aeae10dfe3cd4ccc3a6"
+      ],
+      "compressedParents": [
+        "341d68f5ca767c8341088aeae10dfe3cd4ccc3a6"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 701,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "6715cf9ba5f2eb962f90bcec53416223478c92ac",
+      "compressed": "6715cf9ba5f2eb962f90bcec53416223478c92ac",
+      "originalTree": "8bae83993c4c15fc8590727f373862db089edf5e",
+      "compressedTree": "8bae83993c4c15fc8590727f373862db089edf5e",
+      "originalParents": [
+        "d080fc7deddb6838334b76ab566e393e9db88eb2"
+      ],
+      "compressedParents": [
+        "d080fc7deddb6838334b76ab566e393e9db88eb2"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 701,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "9129b426efd192f45fd5072f9f682abb2b7b0864",
+      "compressed": "9129b426efd192f45fd5072f9f682abb2b7b0864",
+      "originalTree": "5b645d6769fbac4c4259e9cfba93584ea21413d7",
+      "compressedTree": "5b645d6769fbac4c4259e9cfba93584ea21413d7",
+      "originalParents": [
+        "6715cf9ba5f2eb962f90bcec53416223478c92ac"
+      ],
+      "compressedParents": [
+        "6715cf9ba5f2eb962f90bcec53416223478c92ac"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 734,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "65deb7c7c6314772c6ecef8feca74b458dfe769a",
+      "compressed": "65deb7c7c6314772c6ecef8feca74b458dfe769a",
+      "originalTree": "8a0c10b195514ef31b4f3e72cce630e294f0577e",
+      "compressedTree": "8a0c10b195514ef31b4f3e72cce630e294f0577e",
+      "originalParents": [
+        "9129b426efd192f45fd5072f9f682abb2b7b0864"
+      ],
+      "compressedParents": [
+        "9129b426efd192f45fd5072f9f682abb2b7b0864"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 734,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "9443e26dd1f8bf2e64836ca781a9b2f515d3d87d",
+      "compressed": "9443e26dd1f8bf2e64836ca781a9b2f515d3d87d",
+      "originalTree": "f7e574044195e16e0ec66d03b2e84808fe395a0d",
+      "compressedTree": "f7e574044195e16e0ec66d03b2e84808fe395a0d",
+      "originalParents": [
+        "65deb7c7c6314772c6ecef8feca74b458dfe769a"
+      ],
+      "compressedParents": [
+        "65deb7c7c6314772c6ecef8feca74b458dfe769a"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 734,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "682725e0d1776067725d00db90c1077fc3a60a71",
+      "compressed": "682725e0d1776067725d00db90c1077fc3a60a71",
+      "originalTree": "8f867926c3aa1e7a9bfbb29ebbb55b8b8dbe35bb",
+      "compressedTree": "8f867926c3aa1e7a9bfbb29ebbb55b8b8dbe35bb",
+      "originalParents": [
+        "9443e26dd1f8bf2e64836ca781a9b2f515d3d87d"
+      ],
+      "compressedParents": [
+        "9443e26dd1f8bf2e64836ca781a9b2f515d3d87d"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 804,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "4f6eb8c84290918de2dcf3983efb810fbc77d3a1",
+      "compressed": "4f6eb8c84290918de2dcf3983efb810fbc77d3a1",
+      "originalTree": "ad83174d1950b0df331d47bb4de4631af0b0b45a",
+      "compressedTree": "ad83174d1950b0df331d47bb4de4631af0b0b45a",
+      "originalParents": [
+        "682725e0d1776067725d00db90c1077fc3a60a71"
+      ],
+      "compressedParents": [
+        "682725e0d1776067725d00db90c1077fc3a60a71"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 804,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "c120f9d57145753cc53429bf6e4e1c3b3d9d1193",
+      "compressed": "c120f9d57145753cc53429bf6e4e1c3b3d9d1193",
+      "originalTree": "c9287bc458d2c3f0e539922b73cfb4f6b8737d04",
+      "compressedTree": "c9287bc458d2c3f0e539922b73cfb4f6b8737d04",
+      "originalParents": [
+        "4f6eb8c84290918de2dcf3983efb810fbc77d3a1"
+      ],
+      "compressedParents": [
+        "4f6eb8c84290918de2dcf3983efb810fbc77d3a1"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 805,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "8d86bb366c14c15a4d0fe3c941009993d3db6827",
+      "compressed": "8d86bb366c14c15a4d0fe3c941009993d3db6827",
+      "originalTree": "df31f8a207dcc2a055dd0e02d335acc6d092771a",
+      "compressedTree": "df31f8a207dcc2a055dd0e02d335acc6d092771a",
+      "originalParents": [
+        "c120f9d57145753cc53429bf6e4e1c3b3d9d1193"
+      ],
+      "compressedParents": [
+        "c120f9d57145753cc53429bf6e4e1c3b3d9d1193"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 805,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "256a08ae3c1d84b571fa36441ff9f9533910f412",
+      "compressed": "256a08ae3c1d84b571fa36441ff9f9533910f412",
+      "originalTree": "6c3c7af1191b7b5c866479d7975fa9f3d5e29f59",
+      "compressedTree": "6c3c7af1191b7b5c866479d7975fa9f3d5e29f59",
+      "originalParents": [
+        "8d86bb366c14c15a4d0fe3c941009993d3db6827"
+      ],
+      "compressedParents": [
+        "8d86bb366c14c15a4d0fe3c941009993d3db6827"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 811,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "cf0fed70606a388a9d2c59ebd870c2a5f826550f",
+      "compressed": "cf0fed70606a388a9d2c59ebd870c2a5f826550f",
+      "originalTree": "6ae5036a8f8e227ea5cd09ae5b26ab9675c39375",
+      "compressedTree": "6ae5036a8f8e227ea5cd09ae5b26ab9675c39375",
+      "originalParents": [
+        "256a08ae3c1d84b571fa36441ff9f9533910f412"
+      ],
+      "compressedParents": [
+        "256a08ae3c1d84b571fa36441ff9f9533910f412"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 811,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "9cc804d57a5fd9f1a3c227c33df5d6f7175df023",
+      "compressed": "9cc804d57a5fd9f1a3c227c33df5d6f7175df023",
+      "originalTree": "8c15655781ac163cc5c0d608e89d77f66f65f7ee",
+      "compressedTree": "8c15655781ac163cc5c0d608e89d77f66f65f7ee",
+      "originalParents": [
+        "cf0fed70606a388a9d2c59ebd870c2a5f826550f"
+      ],
+      "compressedParents": [
+        "cf0fed70606a388a9d2c59ebd870c2a5f826550f"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 811,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "compressed": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "originalTree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "compressedTree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "originalParents": [
+        "9cc804d57a5fd9f1a3c227c33df5d6f7175df023"
+      ],
+      "compressedParents": [
+        "9cc804d57a5fd9f1a3c227c33df5d6f7175df023"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 840,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "compressed": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "originalTree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "compressedTree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "originalParents": [
+        "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a"
+      ],
+      "compressedParents": [
+        "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 840,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "a283c1aeebb469a579d1eb90e35ab583d9e2f9c1",
+      "compressed": "a283c1aeebb469a579d1eb90e35ab583d9e2f9c1",
+      "originalTree": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+      "compressedTree": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+      "originalParents": [
+        "e50976d8a2481cdebbebdf5c74aa2505ea6c694b"
+      ],
+      "compressedParents": [
+        "e50976d8a2481cdebbebdf5c74aa2505ea6c694b"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 860,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "32f9f51e090aec560c1cbb24996497803f90f80b",
+      "compressed": "32f9f51e090aec560c1cbb24996497803f90f80b",
+      "originalTree": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+      "compressedTree": "6a8073c005ba31357008d3dc82c36ceebb5af3ad",
+      "originalParents": [
+        "a283c1aeebb469a579d1eb90e35ab583d9e2f9c1"
+      ],
+      "compressedParents": [
+        "a283c1aeebb469a579d1eb90e35ab583d9e2f9c1"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 860,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4",
+      "compressed": "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4",
+      "originalTree": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+      "compressedTree": "accabeeae7251ab5708a5b9117e3b4a6c565abea",
+      "originalParents": [
+        "32f9f51e090aec560c1cbb24996497803f90f80b"
+      ],
+      "compressedParents": [
+        "32f9f51e090aec560c1cbb24996497803f90f80b"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 860,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "5e7dfd19acd28024d13fdc00530c5abd38074c17",
+      "compressed": "5e7dfd19acd28024d13fdc00530c5abd38074c17",
+      "originalTree": "06aed2ecbf10185bab15ec256209eb98f452f1fa",
+      "compressedTree": "06aed2ecbf10185bab15ec256209eb98f452f1fa",
+      "originalParents": [
+        "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4"
+      ],
+      "compressedParents": [
+        "b5a3162c0c92ae3c5a5ab3e1746b4b06a23d03a4"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 933,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "34a0340258aa860b07947c6bf5c9935a1b6e1fdc",
+      "compressed": "34a0340258aa860b07947c6bf5c9935a1b6e1fdc",
+      "originalTree": "06aed2ecbf10185bab15ec256209eb98f452f1fa",
+      "compressedTree": "06aed2ecbf10185bab15ec256209eb98f452f1fa",
+      "originalParents": [
+        "5e7dfd19acd28024d13fdc00530c5abd38074c17"
+      ],
+      "compressedParents": [
+        "5e7dfd19acd28024d13fdc00530c5abd38074c17"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 933,
+      "changedAncestorDirectoryCount": 0,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": []
+    },
+    {
+      "original": "7cb9deed98fcd3b66522a4e6d19cf9c9355056e8",
+      "compressed": "2830359e4df7ed6852232307f8fe9c7f491e5dd8",
+      "originalTree": "ad53dceedd6332f42237bb3f0c03f069f9347e19",
+      "compressedTree": "becb985f804ad1e584a37fbb7373b181da10ab22",
+      "originalParents": [
+        "34a0340258aa860b07947c6bf5c9935a1b6e1fdc"
+      ],
+      "compressedParents": [
+        "34a0340258aa860b07947c6bf5c9935a1b6e1fdc"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 950,
+      "changedAncestorDirectoryCount": 6,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "2dc175722a616df698aef62bb9ffa5d1264d18d5",
+      "compressed": "5a75694be2e3ab35a789595545f33542a798dcb8",
+      "originalTree": "ea90e96123afff7223827c2d6a5c03a571a0adf7",
+      "compressedTree": "9d35f897e277b9ece3610416b53e0a430fd59d29",
+      "originalParents": [
+        "7cb9deed98fcd3b66522a4e6d19cf9c9355056e8"
+      ],
+      "compressedParents": [
+        "2830359e4df7ed6852232307f8fe9c7f491e5dd8"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 955,
+      "changedAncestorDirectoryCount": 6,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "0f78f23adbe4a9843db6c09fabb2116279f5398e",
+      "compressed": "b89af83118133562fd930745b46810c2deface22",
+      "originalTree": "e15297e627ebb64db29b537d7da3a7fc66f0b1e5",
+      "compressedTree": "805f550d855bcb04c078caf303a19e24c46a8108",
+      "originalParents": [
+        "2dc175722a616df698aef62bb9ffa5d1264d18d5"
+      ],
+      "compressedParents": [
+        "5a75694be2e3ab35a789595545f33542a798dcb8"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 956,
+      "changedAncestorDirectoryCount": 6,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "1de9ccd774f5d73931507a527eb3bfef461ca17c",
+      "compressed": "5eb6b7ac8f84d5ac48838958884d450783e1256f",
+      "originalTree": "7b320f6814ccf1a05c9927b963d5389502f8744f",
+      "compressedTree": "bf5de3dbf172c4720bca0f4cf34d7bb6bf2cb0ed",
+      "originalParents": [
+        "0f78f23adbe4a9843db6c09fabb2116279f5398e"
+      ],
+      "compressedParents": [
+        "b89af83118133562fd930745b46810c2deface22"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 956,
+      "changedAncestorDirectoryCount": 6,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "dc67a3374d429ed02a71482d58489ebe4f4d8be8",
+      "compressed": "1369d258ae0db3d8dbcf0a825ee2123b12640e1d",
+      "originalTree": "980e19b1402502e8545722a082c471504d0e1b15",
+      "compressedTree": "d0d64a25af681b0c04b50c7de623c0505e85085c",
+      "originalParents": [
+        "1de9ccd774f5d73931507a527eb3bfef461ca17c"
+      ],
+      "compressedParents": [
+        "5eb6b7ac8f84d5ac48838958884d450783e1256f"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 956,
+      "changedAncestorDirectoryCount": 6,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "36f90c5e37e2d7f808fd85bc0dcc382abebfe14e",
+      "compressed": "34ab0bfd5425f07a6cc17e0810e92d4f22940de8",
+      "originalTree": "b86cb55a29795285af419741c218ba38fc8132f6",
+      "compressedTree": "3a327cbc5b6cbb7d225780c63e046548a691bc52",
+      "originalParents": [
+        "dc67a3374d429ed02a71482d58489ebe4f4d8be8"
+      ],
+      "compressedParents": [
+        "1369d258ae0db3d8dbcf0a825ee2123b12640e1d"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 974,
+      "changedAncestorDirectoryCount": 8,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "f9b8c48f8e73daf6093dd0876fc652d13eb19c63",
+      "compressed": "9076f463aeaa6afb660e9727f6f7b5bdfd02131c",
+      "originalTree": "51ca3ab36419b72e744addd599615136c91b3e49",
+      "compressedTree": "d14f2e2bb92b422dfb067277447baf6fb1b37eb1",
+      "originalParents": [
+        "36f90c5e37e2d7f808fd85bc0dcc382abebfe14e"
+      ],
+      "compressedParents": [
+        "34ab0bfd5425f07a6cc17e0810e92d4f22940de8"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 975,
+      "changedAncestorDirectoryCount": 8,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "150ac5cc35a7635d821446c4c37562b38e307e17",
+      "compressed": "0a280004a6fa838e6b5c5585863a0a97de69bd53",
+      "originalTree": "42cd5ae216d25be7e7e5d1c38547f25c5cf24a1e",
+      "compressedTree": "550300c7321ab1cd1223280a168f79e844a7c90f",
+      "originalParents": [
+        "f9b8c48f8e73daf6093dd0876fc652d13eb19c63"
+      ],
+      "compressedParents": [
+        "9076f463aeaa6afb660e9727f6f7b5bdfd02131c"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 975,
+      "changedAncestorDirectoryCount": 8,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "e11353d42f743c624065a8cf403283e7be810aa1",
+      "compressed": "9a58ed9928315f1abd2573b32a85dee978359c68",
+      "originalTree": "42cd5ae216d25be7e7e5d1c38547f25c5cf24a1e",
+      "compressedTree": "550300c7321ab1cd1223280a168f79e844a7c90f",
+      "originalParents": [
+        "150ac5cc35a7635d821446c4c37562b38e307e17"
+      ],
+      "compressedParents": [
+        "0a280004a6fa838e6b5c5585863a0a97de69bd53"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 975,
+      "changedAncestorDirectoryCount": 8,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "9423ab94c5d9431bc1d5b440d5fef037827a266d",
+      "compressed": "9a391f0c0b55ebf3e4c4a2a9f6297d155323c664",
+      "originalTree": "aca1d1c226196f4ad6ccf5ea6d73232c6defefbf",
+      "compressedTree": "99766dc69717e9e2eeb08fbd61ad9cbe538818f2",
+      "originalParents": [
+        "e11353d42f743c624065a8cf403283e7be810aa1"
+      ],
+      "compressedParents": [
+        "9a58ed9928315f1abd2573b32a85dee978359c68"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 981,
+      "changedAncestorDirectoryCount": 10,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "74c28de1259e0dfe8c772d5f3b2e00e3aaab3ae1",
+      "compressed": "7c2bed2084ed7cb19d40c51b42e5b5c33ab43691",
+      "originalTree": "b8523921890cdf2806bc8530d5e61339473ca094",
+      "compressedTree": "420c833ce3d7822b681dcbbca23799c3c5e4a722",
+      "originalParents": [
+        "9423ab94c5d9431bc1d5b440d5fef037827a266d"
+      ],
+      "compressedParents": [
+        "9a391f0c0b55ebf3e4c4a2a9f6297d155323c664"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 982,
+      "changedAncestorDirectoryCount": 10,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "126e894becf658c4ab0c9d500a0e0c35e55af881",
+      "compressed": "a26a1b78d6bfc623e3d3a4dfc0b2ab24294c90d9",
+      "originalTree": "8af9efb67f2eff23346fce5fce533410fdf83a13",
+      "compressedTree": "4ebe68584853f9e169f22fd96d987e7e419ea7ce",
+      "originalParents": [
+        "74c28de1259e0dfe8c772d5f3b2e00e3aaab3ae1"
+      ],
+      "compressedParents": [
+        "7c2bed2084ed7cb19d40c51b42e5b5c33ab43691"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 982,
+      "changedAncestorDirectoryCount": 10,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "1baae2f5f1aedb5f01d70a2c2b0276cc708f82e4",
+      "compressed": "dc51c2da614157f7b7a5dca01e80826cc57ebd46",
+      "originalTree": "2b2a34e4ddbfca9c73d034b454596e591dde2475",
+      "compressedTree": "ed86b8d9046be7848d038b11577064210175cdb3",
+      "originalParents": [
+        "126e894becf658c4ab0c9d500a0e0c35e55af881"
+      ],
+      "compressedParents": [
+        "a26a1b78d6bfc623e3d3a4dfc0b2ab24294c90d9"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 983,
+      "changedAncestorDirectoryCount": 10,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "27f90f7c880595405d56c28cd99be28f21b1d813",
+      "compressed": "82455c0744a1f21bae029fd384177d4fb185774c",
+      "originalTree": "fcb5b937ce5953ea69a3d5f1ae419bb1fc705ba6",
+      "compressedTree": "10a5c6bba3859578cf42d0548ebce739906fdc9a",
+      "originalParents": [
+        "1baae2f5f1aedb5f01d70a2c2b0276cc708f82e4"
+      ],
+      "compressedParents": [
+        "dc51c2da614157f7b7a5dca01e80826cc57ebd46"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 983,
+      "changedAncestorDirectoryCount": 10,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "be5a7650f1bc109a9cee0b86b046eb8264556005",
+      "compressed": "af253d31ca813425d8f07adf9eeccf084aaddf7d",
+      "originalTree": "5f46e6dea5ccbf1c98b2e8801e785921ef290f88",
+      "compressedTree": "b24a882292c173546a97a9dd2833c19472db902e",
+      "originalParents": [
+        "27f90f7c880595405d56c28cd99be28f21b1d813"
+      ],
+      "compressedParents": [
+        "82455c0744a1f21bae029fd384177d4fb185774c"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 983,
+      "changedAncestorDirectoryCount": 10,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "a5658c44898d1e3ebbb7bae94bb5cc8427171770",
+      "compressed": "df8c126f4d118f98d6e939fb72501b30c25efbe5",
+      "originalTree": "c4fc1d5981afed1eb4414e5a694b67c5321f026d",
+      "compressedTree": "adeaa2e0bf68ea256b3ee651bb22403bf75d0381",
+      "originalParents": [
+        "be5a7650f1bc109a9cee0b86b046eb8264556005"
+      ],
+      "compressedParents": [
+        "af253d31ca813425d8f07adf9eeccf084aaddf7d"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 996,
+      "changedAncestorDirectoryCount": 12,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "4648178baf422bd651f472f767f186278663fea0",
+      "compressed": "940f2247735394820ea0e9e3241478d65ea1549e",
+      "originalTree": "d95477bad200933cab902a35f3ec20cf033b99bb",
+      "compressedTree": "133b93e2d7c690316798977ae9e679c19ba48e61",
+      "originalParents": [
+        "a5658c44898d1e3ebbb7bae94bb5cc8427171770"
+      ],
+      "compressedParents": [
+        "df8c126f4d118f98d6e939fb72501b30c25efbe5"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 996,
+      "changedAncestorDirectoryCount": 12,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "c35ca0eb40e9d3e26b44714b365f3bd7416e2fb0",
+      "compressed": "643136286f4b948f358f12219d5f89229db19708",
+      "originalTree": "60afa573fe3fc4d59818242a51452271db0593ec",
+      "compressedTree": "de871d971fc1374dd4cea97e0ac3e7f6ffcae89c",
+      "originalParents": [
+        "4648178baf422bd651f472f767f186278663fea0"
+      ],
+      "compressedParents": [
+        "940f2247735394820ea0e9e3241478d65ea1549e"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 997,
+      "changedAncestorDirectoryCount": 12,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "e52da4306ebbeaff249f20845a13abfec7c4c57b",
+      "compressed": "b7aab4a2fc90074a4e4e3c0f3dc42a2e62551d44",
+      "originalTree": "912b1ac1be931ed1f0ae684d881435d9de812805",
+      "compressedTree": "9fc220e9998ac9978536d3bcc3c8fa4c75680477",
+      "originalParents": [
+        "c35ca0eb40e9d3e26b44714b365f3bd7416e2fb0"
+      ],
+      "compressedParents": [
+        "643136286f4b948f358f12219d5f89229db19708"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 998,
+      "changedAncestorDirectoryCount": 12,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "f1722cb854eb9a73340531063084f06a5331e280",
+      "compressed": "fc46bd6a985b301c1031493db51fc05414b8a0d8",
+      "originalTree": "417ffcc3f718fdb57c5da74e9abe954fc90298c3",
+      "compressedTree": "071af7ac256accf1a4eabcdbe968482520e5d7a1",
+      "originalParents": [
+        "e52da4306ebbeaff249f20845a13abfec7c4c57b"
+      ],
+      "compressedParents": [
+        "b7aab4a2fc90074a4e4e3c0f3dc42a2e62551d44"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 998,
+      "changedAncestorDirectoryCount": 12,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "1218a18163da45f9f31380ed5c66366adad63386",
+      "compressed": "3afc9b77d89a44191898e6f1b9960dce6b0e9a03",
+      "originalTree": "2aa20fd0ae41d22639cb781e45a0650d6511e7e1",
+      "compressedTree": "94d08852dcbf24cf09fa6d1d81c24aeafb81a6be",
+      "originalParents": [
+        "f1722cb854eb9a73340531063084f06a5331e280"
+      ],
+      "compressedParents": [
+        "fc46bd6a985b301c1031493db51fc05414b8a0d8"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 999,
+      "changedAncestorDirectoryCount": 12,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    },
+    {
+      "original": "c00aee7275ff13c7e6694911c4e8982a4d905496",
+      "compressed": "02cb0e7126eb6afac97dcf78b227b0043ff3c9c0",
+      "originalTree": "8d44331ca0e6f61b0c9b5ef380bb9c0ef05dda39",
+      "compressedTree": "a7ecb2b978b6d2421d366ac85a768460e98fb639",
+      "originalParents": [
+        "1218a18163da45f9f31380ed5c66366adad63386"
+      ],
+      "compressedParents": [
+        "3afc9b77d89a44191898e6f1b9960dce6b0e9a03"
+      ],
+      "metadataExact": true,
+      "nonTargetEntriesExact": true,
+      "directoryCount": 999,
+      "changedAncestorDirectoryCount": 12,
+      "unaffectedDirectoryObjectsExact": true,
+      "replacedLogicalPaths": [
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/images/libLLVM.dll",
+        "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll"
+      ]
+    }
+  ],
+  "importedNonTargetBlobCount": 1502,
+  "gzipBlob": "9f882ef77bba8759aed86d5f1d22b0b29331dbf0",
+  "newExecution": false
+}

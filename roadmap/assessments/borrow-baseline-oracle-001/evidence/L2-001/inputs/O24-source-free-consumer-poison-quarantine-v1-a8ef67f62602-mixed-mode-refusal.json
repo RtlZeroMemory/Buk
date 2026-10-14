@@ -1,0 +1,27 @@
+{
+  "arguments": [
+    "/nologo",
+    "/Brepro",
+    "/nodefaultlib",
+    "/machine:x64",
+    "/subsystem:console",
+    "/entry:mainCRTStartup",
+    "/out:C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e87026cf29f048f3aee8775d8633dae7\\App\\consumer\\incompatible.exe",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e87026cf29f048f3aee8775d8633dae7\\App\\consumer\\incompatible.obj",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e87026cf29f048f3aee8775d8633dae7\\App\\out\\Buk.Std.Kernel.obj",
+    "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e87026cf29f048f3aee8775d8633dae7\\App\\out\\oracle-scratch.obj",
+    "C:\\Program Files\\LLVM\\lib\\clang\\21\\lib\\windows\\clang_rt.builtins-x86_64.lib",
+    "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libcmt.lib",
+    "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64\\libvcruntime.lib",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\shell32.lib",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\ucrt\\x64\\ucrt.lib"
+  ],
+  "consumerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "consumerMode": "none",
+  "linkExit": 1,
+  "linker": "C:\\Program Files\\LLVM\\bin\\lld-link.exe",
+  "producerMode": "poison-quarantine-v1",
+  "stderr": "lld-link: error: undefined symbol: buk_oracle_region_child_v1\r\n\u003E\u003E\u003E referenced by C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e87026cf29f048f3aee8775d8633dae7\\App\\out\\Buk.Std.Kernel.obj:(.Lbuk_scratch_allocator_allocate)\r\n\u003E\u003E\u003E referenced by C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e87026cf29f048f3aee8775d8633dae7\\App\\out\\oracle-scratch.obj:(.Lbuk_scratch_allocator_allocate)\r\n\r\nlld-link: error: undefined symbol: buk_oracle_resize_v1\r\n\u003E\u003E\u003E referenced by C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e87026cf29f048f3aee8775d8633dae7\\App\\out\\Buk.Std.Kernel.obj:(.Lbuk_scratch_allocator_resize)\r\n\u003E\u003E\u003E referenced by C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e87026cf29f048f3aee8775d8633dae7\\App\\out\\oracle-scratch.obj:(.Lbuk_scratch_allocator_resize)\r\n\r\nlld-link: error: undefined symbol: buk_oracle_retire_v1\r\n\u003E\u003E\u003E referenced by C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e87026cf29f048f3aee8775d8633dae7\\App\\out\\Buk.Std.Kernel.obj:(.Lbuk_scratch_allocator_resize)\r\n\u003E\u003E\u003E referenced by C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e87026cf29f048f3aee8775d8633dae7\\App\\out\\oracle-scratch.obj:(.Lbuk_scratch_allocator_resize)\r\n\r\nlld-link: error: undefined symbol: __buk_runtime_instrumentation_poison_quarantine_v1\r\n\u003E\u003E\u003E referenced by C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e87026cf29f048f3aee8775d8633dae7\\App\\out\\Buk.Std.Kernel.obj:(__buk_async_abi_9c2293f1981be2610b4c674506d62dfdea467add763aed47a22b27b27931e7be)\r\n\u003E\u003E\u003E referenced by C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\kernel-pkg-e87026cf29f048f3aee8775d8633dae7\\App\\out\\oracle-scratch.obj:(__buk_async_abi_b5863b9c929f78e4a6c222297f69ed08fe9f915349ee63ad8043a70d34787fce)\r\n",
+  "stdout": ""
+}

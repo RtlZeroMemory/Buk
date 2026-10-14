@@ -1,0 +1,30 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported current internal error MIR032 (implicit Take requires Copy), pinned by BP-R28
+// Reduced from rev-c33-sound probes c2/q1 (F5): replacing a List slot reached through GetMutChecked
+// with a taken spare. Owner: Sprint 2 TOTAL-MIR.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Move(change from: List[Resource], change into: List[Resource], take spare: Resource): bool
+{
+    let span = from.AsMutableSpan();
+    return match span.GetMutChecked(0)
+    {
+        .None => { spare.Close(); false },
+        .Some(slot) => { into.AddReserved(slot.Replace(take spare)); true },
+    };
+}
+export func Main(in storage: Allocator): i32
+{
+    return 42;
+}

@@ -1,0 +1,12 @@
+diff --git a/src/Buk.Mir/Buk.Mir.fsproj b/src/Buk.Mir/Buk.Mir.fsproj
+index ec0fb507..990a8eae 100644
+--- a/src/Buk.Mir/Buk.Mir.fsproj
++++ b/src/Buk.Mir/Buk.Mir.fsproj
+@@ -1,4 +1,7 @@
+ <Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <DefineConstants>$(DefineConstants);BUK_ORACLE_CALL_ACCESS_CONTROL</DefineConstants>
++  </PropertyGroup>
+   <ItemGroup>
+     <ProjectReference Include="..\Buk.Semantics\Buk.Semantics.fsproj" />
+   </ItemGroup>

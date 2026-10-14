@@ -1,0 +1,523 @@
+Points count=92
+PointId 0
+PointId 1
+PointId 2
+PointId 3
+PointId 4
+PointId 5
+PointId 6
+PointId 7
+PointId 8
+PointId 9
+PointId 10
+PointId 11
+PointId 12
+PointId 13
+PointId 14
+PointId 15
+PointId 16
+PointId 17
+PointId 18
+PointId 19
+PointId 20
+PointId 21
+PointId 22
+PointId 23
+PointId 24
+PointId 25
+PointId 26
+PointId 27
+PointId 28
+PointId 29
+PointId 30
+PointId 31
+PointId 32
+PointId 33
+PointId 34
+PointId 35
+PointId 36
+PointId 37
+PointId 38
+PointId 39
+PointId 40
+PointId 41
+PointId 42
+PointId 43
+PointId 44
+PointId 45
+PointId 46
+PointId 47
+PointId 48
+PointId 49
+PointId 50
+PointId 51
+PointId 52
+PointId 53
+PointId 54
+PointId 55
+PointId 56
+PointId 57
+PointId 58
+PointId 59
+PointId 60
+PointId 61
+PointId 62
+PointId 63
+PointId 64
+PointId 65
+PointId 66
+PointId 67
+PointId 68
+PointId 69
+PointId 70
+PointId 71
+PointId 72
+PointId 73
+PointId 74
+PointId 75
+PointId 76
+PointId 77
+PointId 78
+PointId 79
+PointId 80
+PointId 81
+PointId 82
+PointId 83
+PointId 84
+PointId 85
+PointId 86
+PointId 87
+PointId 88
+PointId 89
+PointId 90
+PointId 91
+
+Edges count=70
+(PointId 0, PointId 1)
+(PointId 1, PointId 2)
+(PointId 2, PointId 3)
+(PointId 3, PointId 4)
+(PointId 4, PointId 5)
+(PointId 5, PointId 6)
+(PointId 6, PointId 7)
+(PointId 7, PointId 8)
+(PointId 8, PointId 10)
+(PointId 8, PointId 17)
+(PointId 10, PointId 11)
+(PointId 11, PointId 12)
+(PointId 12, PointId 13)
+(PointId 13, PointId 14)
+(PointId 14, PointId 15)
+(PointId 15, PointId 19)
+(PointId 15, PointId 26)
+(PointId 19, PointId 20)
+(PointId 20, PointId 21)
+(PointId 21, PointId 22)
+(PointId 22, PointId 23)
+(PointId 23, PointId 24)
+(PointId 24, PointId 28)
+(PointId 24, PointId 35)
+(PointId 28, PointId 29)
+(PointId 29, PointId 30)
+(PointId 30, PointId 31)
+(PointId 31, PointId 32)
+(PointId 32, PointId 33)
+(PointId 33, PointId 37)
+(PointId 33, PointId 44)
+(PointId 37, PointId 38)
+(PointId 38, PointId 39)
+(PointId 39, PointId 40)
+(PointId 40, PointId 41)
+(PointId 41, PointId 42)
+(PointId 42, PointId 46)
+(PointId 42, PointId 53)
+(PointId 46, PointId 47)
+(PointId 47, PointId 48)
+(PointId 48, PointId 49)
+(PointId 49, PointId 50)
+(PointId 50, PointId 51)
+(PointId 51, PointId 55)
+(PointId 51, PointId 62)
+(PointId 55, PointId 56)
+(PointId 56, PointId 57)
+(PointId 57, PointId 58)
+(PointId 58, PointId 59)
+(PointId 59, PointId 60)
+(PointId 60, PointId 64)
+(PointId 60, PointId 71)
+(PointId 64, PointId 65)
+(PointId 65, PointId 66)
+(PointId 66, PointId 67)
+(PointId 67, PointId 68)
+(PointId 68, PointId 69)
+(PointId 69, PointId 73)
+(PointId 69, PointId 78)
+(PointId 73, PointId 74)
+(PointId 74, PointId 75)
+(PointId 75, PointId 76)
+(PointId 76, PointId 80)
+(PointId 76, PointId 84)
+(PointId 80, PointId 81)
+(PointId 81, PointId 82)
+(PointId 82, PointId 86)
+(PointId 82, PointId 90)
+(PointId 86, PointId 87)
+(PointId 87, PointId 88)
+
+Loans count=8
+{ Loan = LoanId 0
+  Origin = OriginId 0
+  Place = { Root = LocalId 2
+            Projections = [] }
+  Kind = SharedLoan
+  Point = PointId 6 }
+{ Loan = LoanId 1
+  Origin = OriginId 1
+  Place = { Root = LocalId 2
+            Projections = [] }
+  Kind = SharedLoan
+  Point = PointId 13 }
+{ Loan = LoanId 2
+  Origin = OriginId 2
+  Place = { Root = LocalId 2
+            Projections = [] }
+  Kind = SharedLoan
+  Point = PointId 22 }
+{ Loan = LoanId 3
+  Origin = OriginId 3
+  Place = { Root = LocalId 2
+            Projections = [] }
+  Kind = SharedLoan
+  Point = PointId 31 }
+{ Loan = LoanId 4
+  Origin = OriginId 4
+  Place = { Root = LocalId 2
+            Projections = [] }
+  Kind = SharedLoan
+  Point = PointId 40 }
+{ Loan = LoanId 5
+  Origin = OriginId 5
+  Place = { Root = LocalId 2
+            Projections = [] }
+  Kind = SharedLoan
+  Point = PointId 49 }
+{ Loan = LoanId 6
+  Origin = OriginId 6
+  Place = { Root = LocalId 2
+            Projections = [] }
+  Kind = SharedLoan
+  Point = PointId 58 }
+{ Loan = LoanId 7
+  Origin = OriginId 7
+  Place = { Root = LocalId 2
+            Projections = [] }
+  Kind = SharedLoan
+  Point = PointId 67 }
+
+LoanUses count=8
+(LoanId 0, PointId 8)
+(LoanId 1, PointId 15)
+(LoanId 2, PointId 24)
+(LoanId 3, PointId 33)
+(LoanId 4, PointId 42)
+(LoanId 5, PointId 51)
+(LoanId 6, PointId 60)
+(LoanId 7, PointId 69)
+
+LoanKills count=16
+(LoanId 0, PointId 5)
+(LoanId 1, PointId 12)
+(LoanId 2, PointId 21)
+(LoanId 3, PointId 30)
+(LoanId 4, PointId 39)
+(LoanId 5, PointId 48)
+(LoanId 6, PointId 57)
+(LoanId 7, PointId 66)
+(LoanId 0, PointId 5)
+(LoanId 1, PointId 12)
+(LoanId 2, PointId 21)
+(LoanId 3, PointId 30)
+(LoanId 4, PointId 39)
+(LoanId 5, PointId 48)
+(LoanId 6, PointId 57)
+(LoanId 7, PointId 66)
+
+ChangeReservations count=0
+
+Accesses count=44
+{ Point = PointId 5
+  Place = { Root = LocalId 2
+            Projections = [FieldProjection FieldId 2] }
+  Kind = ReadAccess }
+{ Point = PointId 7
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 8
+  Place = { Root = LocalId 12
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 8
+  Place = { Root = LocalId 3
+            Projections = [FieldProjection FieldId 1] }
+  Kind = ReadAccess }
+{ Point = PointId 10
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = WriteAccess }
+{ Point = PointId 12
+  Place = { Root = LocalId 2
+            Projections = [FieldProjection FieldId 2] }
+  Kind = ReadAccess }
+{ Point = PointId 14
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 15
+  Place = { Root = LocalId 13
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 15
+  Place = { Root = LocalId 4
+            Projections = [FieldProjection FieldId 1] }
+  Kind = ReadAccess }
+{ Point = PointId 19
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = WriteAccess }
+{ Point = PointId 21
+  Place = { Root = LocalId 2
+            Projections = [FieldProjection FieldId 2] }
+  Kind = ReadAccess }
+{ Point = PointId 23
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 24
+  Place = { Root = LocalId 14
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 24
+  Place = { Root = LocalId 5
+            Projections = [FieldProjection FieldId 1] }
+  Kind = ReadAccess }
+{ Point = PointId 28
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = WriteAccess }
+{ Point = PointId 30
+  Place = { Root = LocalId 2
+            Projections = [FieldProjection FieldId 2] }
+  Kind = ReadAccess }
+{ Point = PointId 32
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 33
+  Place = { Root = LocalId 15
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 33
+  Place = { Root = LocalId 6
+            Projections = [FieldProjection FieldId 1] }
+  Kind = ReadAccess }
+{ Point = PointId 37
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = WriteAccess }
+{ Point = PointId 39
+  Place = { Root = LocalId 2
+            Projections = [FieldProjection FieldId 2] }
+  Kind = ReadAccess }
+{ Point = PointId 41
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 42
+  Place = { Root = LocalId 16
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 42
+  Place = { Root = LocalId 7
+            Projections = [FieldProjection FieldId 1] }
+  Kind = ReadAccess }
+{ Point = PointId 46
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = WriteAccess }
+{ Point = PointId 48
+  Place = { Root = LocalId 2
+            Projections = [FieldProjection FieldId 2] }
+  Kind = ReadAccess }
+{ Point = PointId 50
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 51
+  Place = { Root = LocalId 17
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 51
+  Place = { Root = LocalId 8
+            Projections = [FieldProjection FieldId 1] }
+  Kind = ReadAccess }
+{ Point = PointId 55
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = WriteAccess }
+{ Point = PointId 57
+  Place = { Root = LocalId 2
+            Projections = [FieldProjection FieldId 2] }
+  Kind = ReadAccess }
+{ Point = PointId 59
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 60
+  Place = { Root = LocalId 18
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 60
+  Place = { Root = LocalId 9
+            Projections = [FieldProjection FieldId 1] }
+  Kind = ReadAccess }
+{ Point = PointId 64
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = WriteAccess }
+{ Point = PointId 66
+  Place = { Root = LocalId 2
+            Projections = [FieldProjection FieldId 2] }
+  Kind = ReadAccess }
+{ Point = PointId 68
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 69
+  Place = { Root = LocalId 19
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 69
+  Place = { Root = LocalId 10
+            Projections = [FieldProjection FieldId 1] }
+  Kind = ReadAccess }
+{ Point = PointId 73
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = WriteAccess }
+{ Point = PointId 75
+  Place = { Root = LocalId 1
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 76
+  Place = { Root = LocalId 20
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 82
+  Place = { Root = LocalId 21
+            Projections = [] }
+  Kind = ReadAccess }
+{ Point = PointId 88
+  Place = { Root = LocalId 11
+            Projections = [] }
+  Kind = ReadAccess }
+
+DisjointPlaces count=0
+
+AffineFacts count=0
+
+DisjointLoans count=0
+
+SameAuthorityLoans count=0
+
+SharedStrongClaims count=0
+
+SharedLoanBackings count=0
+
+SharedBackingReleases count=0
+
+LoanCarriers count=8
+(LoanId 0, { Root = LocalId 3
+             Projections = [] })
+(LoanId 1, { Root = LocalId 4
+             Projections = [] })
+(LoanId 2, { Root = LocalId 5
+             Projections = [] })
+(LoanId 3, { Root = LocalId 6
+             Projections = [] })
+(LoanId 4, { Root = LocalId 7
+             Projections = [] })
+(LoanId 5, { Root = LocalId 8
+             Projections = [] })
+(LoanId 6, { Root = LocalId 9
+             Projections = [] })
+(LoanId 7, { Root = LocalId 10
+             Projections = [] })
+
+CrossingEvidence count=0
+
+CrossingDemands count=0
+
+SuspensionResumePolicy
+SameExecutionContextSameNativeThread
+
+SuspensionDemands count=0
+
+Backings count=0
+
+PlaceBackings count=0
+
+Invalidations count=0
+
+RegionChildren count=0
+
+Marks count=0
+
+BackingsAfterMarks count=0
+
+Rewinds count=0
+
+SyntheticPoints count=0
+
+LiveLoans count=24
+(LoanId 0, PointId 6)
+(LoanId 0, PointId 7)
+(LoanId 0, PointId 8)
+(LoanId 1, PointId 13)
+(LoanId 1, PointId 14)
+(LoanId 1, PointId 15)
+(LoanId 2, PointId 22)
+(LoanId 2, PointId 23)
+(LoanId 2, PointId 24)
+(LoanId 3, PointId 31)
+(LoanId 3, PointId 32)
+(LoanId 3, PointId 33)
+(LoanId 4, PointId 40)
+(LoanId 4, PointId 41)
+(LoanId 4, PointId 42)
+(LoanId 5, PointId 49)
+(LoanId 5, PointId 50)
+(LoanId 5, PointId 51)
+(LoanId 6, PointId 58)
+(LoanId 6, PointId 59)
+(LoanId 6, PointId 60)
+(LoanId 7, PointId 67)
+(LoanId 7, PointId 68)
+(LoanId 7, PointId 69)
+
+ReservedChanges count=0
+
+ActiveChanges count=0
+
+ConflictWitnesses count=0
+
+Errors count=0
+
+Telemetry
+{ RelationCount = 52
+  EdgeSensitiveFallbackCount = 0
+  DisjointnessQueries = 24
+  AffineProofQueries = 0
+  ProofDepth = 0
+  WorklistOperations = 1560
+  CutoffCount = 0 }

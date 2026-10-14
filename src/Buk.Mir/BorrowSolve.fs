@@ -336,6 +336,59 @@ module internal BorrowSolve =
 
         backingClaimByLocal
 
+    /// The sole production RelationInput construction, after forwarding, export checks
+    /// and access generation. Raw evidence reads this owner without recreating its facts.
+    let internal relationInput
+        (recovery: BorrowRecoveryFacts)
+        (state: BorrowCollectedLoans)
+        (accessFacts: BorrowAccessFacts)
+        (generated: GeneratedAccesses)
+        : RelationInput =
+        let reserved = state.StructuredReservations |> Seq.map _.Loan |> Set.ofSeq
+
+        { Points = recovery.PointIds.Values |> Seq.toList
+          Edges = accessFacts.Edges
+          Loans =
+            state.Issues
+            |> Seq.map fst
+            |> Seq.filter (fun issue -> not (reserved.Contains issue.Loan))
+            |> Seq.toList
+          LoanUses = generated.LoanUses @ structuredSharedLoanUses generated.Pass
+          LoanKills = state.LoanKills |> Seq.toList
+          ChangeReservations = state.StructuredReservations |> Seq.toList
+          Accesses = generated.Pass.Accesses |> Seq.toList
+          DisjointPlaces = []
+          AffineFacts = accessFacts.AffineFacts
+          DisjointLoans = state.DisjointLoans |> Seq.distinct |> Seq.toList
+          SameAuthorityLoans = state.SameAuthorityLoans |> Seq.distinct |> Seq.toList
+          SharedStrongClaims = state.SharedStrongClaims |> Seq.toList
+          SharedLoanBackings = state.SharedLoanBackings |> Seq.distinct |> Seq.toList
+          SharedBackingReleases = generated.SharedBackingReleases |> Seq.distinct |> Seq.toList
+          LoanCarriers =
+            state.Issues
+            |> Seq.collect (fun (issue, carriers) -> carriers |> Seq.map (fun carrier -> issue.Loan, carrier))
+            |> Seq.distinct
+            |> Seq.toList
+          CrossingEvidence = generated.CrossingEvidence
+          CrossingDemands = generated.Pass.CrossingDemands |> Seq.toList
+          SuspensionResumePolicy = SameExecutionContextSameNativeThread
+          SuspensionDemands = generated.Pass.SuspensionDemands |> Seq.toList
+          Backings = []
+          PlaceBackings = []
+          Invalidations = []
+          RegionChildren = []
+          Marks = []
+          BackingsAfterMarks = []
+          Rewinds = []
+          SyntheticPoints =
+            recovery.PointIds
+            |> Seq.choose (fun pair ->
+                if MirFacts.isPlannedPoint pair.Key then
+                    Some pair.Value
+                else
+                    None)
+            |> Set.ofSeq }
+
     // Access construction consumes completed loan/export facts once, then freezes one
     // RelationInput. The original conditional solve and witness ordering are retained.
     let internal solveAccesses
@@ -349,17 +402,10 @@ module internal BorrowSolve =
         let accessPass = generated.Pass
         let function' = recovery.Function
         let pointIds = recovery.PointIds
-        let edges = accessFacts.Edges
-        let affineFacts = accessFacts.AffineFacts
         let recoveryProblem = recovery.Problem
         let issues = state.Issues
-        let disjointLoans = state.DisjointLoans
-        let sharedLoanBackings = state.SharedLoanBackings
-        let sharedStrongClaims = state.SharedStrongClaims
-        let loanKills = state.LoanKills
         let unprovenIndexSources = state.UnprovenIndexSources
         let structuredReservations = state.StructuredReservations
-        let accesses = accessPass.Accesses
         let crossingDemands = accessPass.CrossingDemands
         let suspensionDemands = accessPass.SuspensionDemands
         let conflicts = ResizeArray<BorrowConflict>()
@@ -384,51 +430,7 @@ module internal BorrowSolve =
                      |> Seq.map _.Loan
                      |> Seq.append state.StructuredSharedLoans
                      |> Set.ofSeq)
-                    { Points = pointIds.Values |> Seq.toList
-                      Edges = edges
-                      Loans =
-                        let reserved = structuredReservations |> Seq.map _.Loan |> Set.ofSeq
-
-                        issues
-                        |> Seq.map fst
-                        |> Seq.filter (fun issue -> not (reserved.Contains issue.Loan))
-                        |> Seq.toList
-                      LoanUses = generated.LoanUses @ structuredSharedLoanUses accessPass
-                      LoanKills = loanKills |> Seq.toList
-                      ChangeReservations = structuredReservations |> Seq.toList
-                      Accesses = accesses |> Seq.toList
-                      DisjointPlaces = []
-                      AffineFacts = affineFacts
-                      DisjointLoans = disjointLoans |> Seq.distinct |> Seq.toList
-                      SameAuthorityLoans = state.SameAuthorityLoans |> Seq.distinct |> Seq.toList
-                      SharedStrongClaims = sharedStrongClaims |> Seq.toList
-                      SharedLoanBackings = sharedLoanBackings |> Seq.distinct |> Seq.toList
-                      SharedBackingReleases = generated.SharedBackingReleases |> Seq.distinct |> Seq.toList
-                      LoanCarriers =
-                        issues
-                        |> Seq.collect (fun (issue, carriers) ->
-                            carriers |> Seq.map (fun carrier -> issue.Loan, carrier))
-                        |> Seq.distinct
-                        |> Seq.toList
-                      CrossingEvidence = generated.CrossingEvidence
-                      CrossingDemands = crossingDemands |> Seq.toList
-                      SuspensionResumePolicy = SameExecutionContextSameNativeThread
-                      SuspensionDemands = suspensionDemands |> Seq.toList
-                      Backings = []
-                      PlaceBackings = []
-                      Invalidations = []
-                      RegionChildren = []
-                      Marks = []
-                      BackingsAfterMarks = []
-                      Rewinds = []
-                      SyntheticPoints =
-                        pointIds
-                        |> Seq.choose (fun pair ->
-                            if MirFacts.isPlannedPoint pair.Key then
-                                Some pair.Value
-                            else
-                                None)
-                        |> Set.ofSeq }
+                    (relationInput recovery state accessFacts generated)
 
             RecoveryProblem.set recoveryProblem <| solvedProblem
             conflicts.AddRange solved.Borrows

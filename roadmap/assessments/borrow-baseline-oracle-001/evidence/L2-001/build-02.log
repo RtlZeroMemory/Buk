@@ -1,0 +1,38 @@
+BUILD full
+Tool 'fantomas' (version '7.0.6') was restored. Available commands: fantomas
+
+Restore was successful.
+TIMING dotnet tool (tool restore): 0.6s, exit 0
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+TIMING dotnet restore (package restore): 0.9s, exit 0
+  Buk.Client -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Client\bin\Release\net10.0\win-x64\bukc.dll
+  Buk.Base -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Base\bin\Release\net10.0\win-x64\Buk.Base.dll
+  Buk.SourceSyntax -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.SourceSyntax\bin\Release\net10.0\win-x64\Buk.SourceSyntax.dll
+  Buk.Project -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Project\bin\Release\net10.0\win-x64\Buk.Project.dll
+  Buk.Semantics -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Semantics\bin\Release\net10.0\win-x64\Buk.Semantics.dll
+  Buk.Mir -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Mir\bin\Release\net10.0\win-x64\Buk.Mir.dll
+  Buk.Codegen -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Codegen\bin\Release\net10.0\win-x64\Buk.Codegen.dll
+  Buk.Backend.Llvm -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Backend.Llvm\bin\Release\net10.0\win-x64\Buk.Backend.Llvm.dll
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\src\Buk.Compiler\bin\Release\net10.0\win-x64\bukc-host.dll
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(48,31): error FS0691: Named arguments must appear after all other arguments [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(96,9): error FS0041: A unique overload for method 'Equal' could not be determined based on type information prior to this program point. A type annotation may be needed.Known types of arguments: {| path: string; sha256: string |} list * {| path: string; sha256: string |} listCandidates: - Assert.Equal<'T>(expected: 'T seq, actual: 'T seq) : unit - Assert.Equal<'T>(expected: 'T, actual: 'T) : unit [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(120,47): error FS0717: Unexpected type arguments [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(307,9): error FS0041: A unique overload for method 'NotEqual' could not be determined based on type information prior to this program point. A type annotation may be needed.Known types of arguments: string * stringCandidates: - Assert.NotEqual<'T>(expected: 'T seq, actual: 'T seq) : unit - Assert.NotEqual<'T>(expected: 'T, actual: 'T) : unit [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(398,22): error FS0039: The value, constructor, namespace or type 'admit' is not defined. [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(400,20): error FS0039: The value, namespace, type or module 'PackageSources' is not defined. Maybe you want one of the following:   packages   PackageTests   PackageStateAudit   PackageDiagnostics [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+
+Build FAILED.
+
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(48,31): error FS0691: Named arguments must appear after all other arguments [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(96,9): error FS0041: A unique overload for method 'Equal' could not be determined based on type information prior to this program point. A type annotation may be needed.Known types of arguments: {| path: string; sha256: string |} list * {| path: string; sha256: string |} listCandidates: - Assert.Equal<'T>(expected: 'T seq, actual: 'T seq) : unit - Assert.Equal<'T>(expected: 'T, actual: 'T) : unit [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(120,47): error FS0717: Unexpected type arguments [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(307,9): error FS0041: A unique overload for method 'NotEqual' could not be determined based on type information prior to this program point. A type annotation may be needed.Known types of arguments: string * stringCandidates: - Assert.NotEqual<'T>(expected: 'T seq, actual: 'T seq) : unit - Assert.NotEqual<'T>(expected: 'T, actual: 'T) : unit [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(398,22): error FS0039: The value, constructor, namespace or type 'admit' is not defined. [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\RuntimeOracleTests.fs(400,20): error FS0039: The value, namespace, type or module 'PackageSources' is not defined. Maybe you want one of the following:   packages   PackageTests   PackageStateAudit   PackageDiagnostics [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\Buk.Tests.fsproj]
+    0 Warning(s)
+    6 Error(s)
+
+Time Elapsed 00:01:29.64
+TIMING dotnet build (full Release rebuild): 90.1s, exit 1
+buk build failed: Release rebuild failed; no build stamp was issued

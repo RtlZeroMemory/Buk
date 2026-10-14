@@ -1,0 +1,150 @@
+{
+  "phase": "compiler-free portable publication custody; originalLFS history remains unadopted and remote delivery blocked",
+  "preparedBaseCommit": "cc986362c3497fb75d055ffc65e9059917313a9e",
+  "preparedBaseTree": "949f3b1f0842d5c2c9cca644dce63628b899bda3",
+  "artifacts": [
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/publication-storage/oracle-original-history-c00aee72.bundle",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/oracle-original-history-c00aee72.bundle",
+      "sha256": "c0abd53fd369f0c576dda8c8dbb0ff97a1036f33af8c100117e7bf33953fbe30",
+      "rawBlob": "27db1807f0605bba08cf1226653976c4d0d068d1",
+      "bytes": 49998969,
+      "originalCopyHashAndLengthEqual": true
+    },
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/publication-storage/oracle-original-history-c00aee72-proof.json",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/oracle-original-history-c00aee72-proof.json",
+      "sha256": "f136e0dfa55f867f8b6654aa2980a375e2a83f48d5e37d91944535866a6784d1",
+      "rawBlob": "a07d9521b69b66f90f020d75d6e1ef94155b68c5",
+      "bytes": 1382,
+      "originalCopyHashAndLengthEqual": true
+    },
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/publication-storage/oracle-lfs-c00aee72-object-map.csv",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/oracle-lfs-c00aee72-object-map.csv",
+      "sha256": "a57d344ae82e0c087ff9ac73c5a6e7a2c08e4ab796e57b67cbe3e3c589c96c16",
+      "rawBlob": "f57ca507a5282f0b7451f7cac9cb7fe8709d102b",
+      "bytes": 4428,
+      "originalCopyHashAndLengthEqual": true
+    },
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/publication-storage/oracle-lfs-c00aee72-transport-verification.json",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/oracle-lfs-c00aee72-transport-verification.json",
+      "sha256": "bcc67c64461de867509d498cbfacf063d85d1b285c638754d01e3d42a641d7c2",
+      "rawBlob": "000c0b0a313b97fb21961049c21e845da452ccc0",
+      "bytes": 1218869,
+      "originalCopyHashAndLengthEqual": true
+    },
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/publication-storage/llvm-lfs-upload-result.json",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/llvm-lfs-upload-result.json",
+      "sha256": "e8ec6e7e708cf6ab222187440325a3bed1e34c174a333015417a852107411f03",
+      "rawBlob": "0d11ce33fb816a80cc0fd402ff00e53846b9be8e",
+      "bytes": 391,
+      "originalCopyHashAndLengthEqual": true
+    },
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/publication-storage/llvm-lfs-upload-tool-result-original.jsonl",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/llvm-lfs-upload-tool-result-original.jsonl",
+      "sha256": "4f81a052115f83de7818f38a7ffdad27fe7acb6708ee17e4801c7941889f032e",
+      "rawBlob": "ce54ee74cb82d56c61989086a731652db82d7473",
+      "bytes": 1621,
+      "originalCopyHashAndLengthEqual": true
+    },
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/visible-tooling-storage-19759963-consultation-original.md",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/visible-tooling-storage-19759963-consultation-original.md",
+      "sha256": "0d0ded960fb3a541f6387cbebc9df35a8d7ee64dc898d77a7a31af3a39964a37",
+      "rawBlob": "ffe9d3f1888fcd804e28a3beddae9f40e6b4bf4c",
+      "bytes": 15344,
+      "originalCopyHashAndLengthEqual": true
+    },
+    {
+      "originalPath": "C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/visible-tooling-storage-19759963-delivery-addendum-original.md",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/visible-tooling-storage-19759963-delivery-addendum-original.md",
+      "sha256": "ad0a1927bebdf260c97a91c9115c3b441307d6f0121c04e1448c9e415e0ab288",
+      "rawBlob": "6dd6d403e830bee24b15a9c109458e06fc421f2f",
+      "bytes": 3887,
+      "originalCopyHashAndLengthEqual": true
+    }
+  ],
+  "artifactCount": 8,
+  "originalHistory": {
+    "head": "c00aee7275ff13c7e6694911c4e8982a4d905496",
+    "tree": "8d44331ca0e6f61b0c9b5ef380bb9c0ef05dda39",
+    "advertisedRef": "refs/heads/slice/borrow-baseline-oracle-001",
+    "prerequisite": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+    "commitCount": 54,
+    "bundleRetainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/oracle-original-history-c00aee72.bundle",
+    "bundleSha256": "c0abd53fd369f0c576dda8c8dbb0ff97a1036f33af8c100117e7bf33953fbe30",
+    "bundleBytes": 49998969
+  },
+  "mappedLfsHistory": {
+    "head": "19759963c1d3189ea3e4e03ee0ade9801386def1",
+    "tree": "b19b652c30abc124c6a3304c03b4c0017f7bc49b",
+    "base": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+    "commitCount": 54,
+    "mapRetainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/oracle-lfs-c00aee72-object-map.csv",
+    "originalProofRetainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/oracle-lfs-c00aee72-transport-verification.json",
+    "materializedEvidenceCount": 2199,
+    "targetCount": 4,
+    "uniquePayloadCount": 1,
+    "adopted": false,
+    "newExecution": false
+  },
+  "llvm": [
+    {
+      "logicalPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll",
+      "rawImageSha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "rawImageBytes": 108977152,
+      "originalRawGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463",
+      "lfsOidSha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "lfsPointerGitBlob": "1dd580b28ca3c90f24839d5adc903da8612cf9fd",
+      "lfsPointerBytes": 134,
+      "pointerPurpose": "transport representation only; never image identity"
+    },
+    {
+      "logicalPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+      "rawImageSha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "rawImageBytes": 108977152,
+      "originalRawGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463",
+      "lfsOidSha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "lfsPointerGitBlob": "1dd580b28ca3c90f24839d5adc903da8612cf9fd",
+      "lfsPointerBytes": 134,
+      "pointerPurpose": "transport representation only; never image identity"
+    },
+    {
+      "logicalPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+      "rawImageSha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "rawImageBytes": 108977152,
+      "originalRawGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463",
+      "lfsOidSha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "lfsPointerGitBlob": "1dd580b28ca3c90f24839d5adc903da8612cf9fd",
+      "lfsPointerBytes": 134,
+      "pointerPurpose": "transport representation only; never image identity"
+    },
+    {
+      "logicalPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/images/libLLVM.dll",
+      "rawImageSha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "rawImageBytes": 108977152,
+      "originalRawGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463",
+      "lfsOidSha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "lfsPointerGitBlob": "1dd580b28ca3c90f24839d5adc903da8612cf9fd",
+      "lfsPointerBytes": 134,
+      "pointerPurpose": "transport representation only; never image identity"
+    }
+  ],
+  "delivery": {
+    "nativeGitLfsExit": 2,
+    "outerToolExit": 1,
+    "uploadedObjects": 0,
+    "attemptedObjects": 1,
+    "reportedReason": "repository exceeded its LFS budget",
+    "remoteDeliveryEstablished": false,
+    "gitRefsPushed": false,
+    "prOrQualificationEstablished": false,
+    "billingChanged": false,
+    "alternateRepresentationAuthorized": false
+  },
+  "meaning": "Every copied original remains exact, including historical absolute paths and original execution/report identities. Only retainedPath fields are portable read locations. Original54commit recovery archive and bijective LFS map are evidence custody, not an adopted transport or remote availability. Logical/raw image SHA256 and108977152-byte image remain distinct from134-byte Git LFS pointer1dd580b2. No gzip payload/proposal, compiler/test/consumer change, branch adoption, upload or push is included."
+}

@@ -1,0 +1,37 @@
+{
+  "filter": "FullyQualifiedName~DenseParityTests|FullyQualifiedName~overlap control refuses unrelated phase and diagnostic neighbors|(FullyQualifiedName~BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts&DisplayName~c05-overlap-control)|FullyQualifiedName~BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile|FullyQualifiedName~overlap projections keep admission and session evidence separate",
+  "assembly": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+  "executed": 21,
+  "passed": 21,
+  "failed": 0,
+  "skipped": 0,
+  "reports": [
+    {
+      "path": ".buk/test-results/7928008f3aac448f9ef3e1ddfffd877d/k3nig_NULLPTRXDE_2026-10-14_03_04_52_net10.0.trx",
+      "sha256": "41b48326a24c5b5d5a8018d16869a34c4b49769a77a47e8016ce2a7dff47f59c",
+      "passedTests": [
+        "Buk.Tests.DenseParityTests.pinned borrow cases decide and charge as at the parent commit",
+        "Buk.Tests.DenseParityTests.seeded relation solutions differ from the parent only by the DS1 error order",
+        "Buk.Tests.BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile",
+        "Buk.Tests.DenseParityTests.baseline encoding retains collection tails beyond structured format limits(count: 101)",
+        "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \"accepted\")",
+        "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
+        "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \"wrong-stage\")",
+        "Buk.Tests.BorrowBaselineLedgerTests.overlap projections keep admission and session evidence separate(surface: \"census\")",
+        "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \"wrong-admission\")",
+        "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \"compiler-invariant\")",
+        "Buk.Tests.DenseParityTests.baseline encoding covers every solution field and telemetry scalar",
+        "Buk.Tests.BorrowBaselineLedgerTests.overlap projections keep admission and session evidence separate(surface: \"member\")",
+        "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \"c05-overlap-control\")",
+        "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \"wrong-category\")",
+        "Buk.Tests.DenseParityTests.baseline encoding retains collection tails beyond structured format limits(count: 118)",
+        "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \"accepted-admission\")",
+        "Buk.Tests.DenseParityTests.baseline encoding refuses truncated nested error values",
+        "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \"wrong-count\")",
+        "Buk.Tests.DenseParityTests.baseline encoding retains collection tails beyond structured format limits(count: 99)",
+        "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \"wrong-id\")",
+        "Buk.Tests.DenseParityTests.baseline encoding retains collection tails beyond structured format limits(count: 100)"
+      ]
+    }
+  ]
+}

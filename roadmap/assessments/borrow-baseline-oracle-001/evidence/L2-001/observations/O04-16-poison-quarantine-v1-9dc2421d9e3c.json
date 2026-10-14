@@ -1,0 +1,57 @@
+{
+  "anchorId": "oracle-l2-focus-001-native",
+  "assemblySha256": "f73cf3ee57cb02521248014b8bdfb3b7c8f7d35ec9680339f59ff12537c25116",
+  "cCompilerSha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+  "caseId": "O04-16",
+  "classificationArgument": null,
+  "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|poison-quarantine-v1|unbound",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \u0027Category=RuntimeOracle\u0027",
+  "compilerSha256": "c4fb0117d41f46634789535724aa13c34a4aef06f8312e3df6b5136de61a563c",
+  "diagnosticIds": [],
+  "driverSha256": "9eb702fd9b55aa61f12946554cdb4b66a86fd648078893e3cbec5083f07ff1e2",
+  "evidencePath": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O04-16-poison-quarantine-v1-bd9a621d341447d182afbc3e541117a1",
+  "executableSha256": "0d42dc4ae9a5411f93099cf3d97c1ccd09d8085738022e0fd78de26660569d9e",
+  "exitCode": 42,
+  "identityAfter": {
+    "assemblySha256": "f73cf3ee57cb02521248014b8bdfb3b7c8f7d35ec9680339f59ff12537c25116",
+    "compilerSha256": "c4fb0117d41f46634789535724aa13c34a4aef06f8312e3df6b5136de61a563c",
+    "driverSha256": "9eb702fd9b55aa61f12946554cdb4b66a86fd648078893e3cbec5083f07ff1e2",
+    "route": "native",
+    "sourceCommit": "2e4654327295546ace3440da150daae310ae5a6e",
+    "tree": "90bb53f74090a874e1ef92e976ea59cbba85cae5",
+    "verificationPolicy": "production"
+  },
+  "identityBefore": {
+    "assemblySha256": "f73cf3ee57cb02521248014b8bdfb3b7c8f7d35ec9680339f59ff12537c25116",
+    "compilerSha256": "c4fb0117d41f46634789535724aa13c34a4aef06f8312e3df6b5136de61a563c",
+    "driverSha256": "9eb702fd9b55aa61f12946554cdb4b66a86fd648078893e3cbec5083f07ff1e2",
+    "route": "native",
+    "sourceCommit": "2e4654327295546ace3440da150daae310ae5a6e",
+    "tree": "90bb53f74090a874e1ef92e976ea59cbba85cae5",
+    "verificationPolicy": "production"
+  },
+  "identityStable": true,
+  "inputSha256": "9dc2421d9e3cc3a90f94e9cd87cada8465a10ea413ddb397f1a4378400226116",
+  "instrumentation": "poison-quarantine-v1",
+  "linkerSha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "memoryOutcome": "recorded-output",
+  "objects": [
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O04-16-poison-quarantine-v1-bd9a621d341447d182afbc3e541117a1\\buk.obj",
+      "sha256": "0baa76b4fcce53acfda2dcf44e4be454b3d31bc06437be289577a26c8f7cabdf"
+    },
+    {
+      "path": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-oracle-001\\.buk\\test-artifacts\\oracle-native-O04-16-poison-quarantine-v1-bd9a621d341447d182afbc3e541117a1\\probe.obj",
+      "sha256": "c0925f45e5337a762bbb80c90f966548e0588b3368a326e66a9595bf978ed471"
+    }
+  ],
+  "outcome": "accepted",
+  "phase": "provisional",
+  "route": "native",
+  "sourceCommit": "2e4654327295546ace3440da150daae310ae5a6e",
+  "stage": "native",
+  "stderr": "",
+  "stdout": "",
+  "tree": "90bb53f74090a874e1ef92e976ea59cbba85cae5",
+  "verificationPolicy": "production"
+}

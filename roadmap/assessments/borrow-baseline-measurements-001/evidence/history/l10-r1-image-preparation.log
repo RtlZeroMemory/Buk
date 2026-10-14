@@ -1,0 +1,9 @@
+BUILD reuse
+  R2R reuse 0; crossgen 11
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\.buk\compiler\d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48\
+TIMING dotnet publish (ReadyToRun publish): 6.1s, exit 0
+  Generating native code
+  Buk.Client -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\.buk\compiler\client-f4686dd3c0b448afb8da2194afb82a21\
+TIMING dotnet publish (NativeAOT client publish): 4.9s, exit 0
+R2R published: 11 crossgen assemblies in 6.1s
+USER COMPILER C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\.buk\compiler\d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48\bukc-host.exe

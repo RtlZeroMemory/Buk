@@ -1,0 +1,18 @@
+{
+  "lease": "L11-PREP-003",
+  "state": "RELEASED",
+  "hostPhase": "ABORTED_FOREIGN_WORK",
+  "formatterInvocations": 0,
+  "formatterExecuted": false,
+  "originalOwnedPid": 34624,
+  "originalOwnedCreationUtc": "2026-10-14T07:01:04.3453656Z",
+  "ownedCount": 0,
+  "owned": [],
+  "hostMutexAcquiredUtc": "2026-10-14T07:13:24.9025441Z",
+  "hostMutexReleasedUtc": "2026-10-14T07:13:25.2160185Z",
+  "outputPacketExists": false,
+  "foreignProcessesTouched": false,
+  "observedUtc": "2026-10-14T07:15:01.8121911Z",
+  "retry": false,
+  "buildTestCheckNativeExecuted": false
+}

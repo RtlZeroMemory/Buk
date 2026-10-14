@@ -1,0 +1,29 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Minimal reduction of SCRATCH-CLAIM-CONTAINER-ESCAPE-001 probe v11 (no scratch): One returns an owned
+// Resource (no relation to self), so returning it is sound; today it is rejected SEM351 (false rejection, BP-R22).
+module Main;
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+struct Resources
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func One(change self): Resource { return Resource { State: self.State.Retain() }; }
+}
+func Run(in storage: Allocator): Resource fails AllocError
+{
+    use state = try Shared[State].Create(State { Value: 40 });
+    use source = Resources { State: state.Retain() };
+    use item = source.One();
+    return take item;
+}
+export func Main(in storage: Allocator): i32
+{
+    use items = Run() catch { _ => trap, };
+    return 42;
+}

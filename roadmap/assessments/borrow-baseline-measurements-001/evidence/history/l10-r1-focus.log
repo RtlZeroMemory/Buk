@@ -1,0 +1,474 @@
+BUILD reuse
+R2R reuse (zero crossgen)
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:03.70]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-chain", count: 1) [FAIL]
+[xUnit.net 00:00:03.72]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-chain", count: 32) [FAIL]
+[xUnit.net 00:00:03.72]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-ring", count: 32) [FAIL]
+[xUnit.net 00:00:03.72]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-ring", count: 8) [FAIL]
+[xUnit.net 00:00:03.73]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-ring", count: 2) [FAIL]
+[xUnit.net 00:00:03.73]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-ring", count: 1) [FAIL]
+[xUnit.net 00:00:03.73]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-chain", count: 2) [FAIL]
+[xUnit.net 00:00:03.73]     Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-chain", count: 8) [FAIL]
+[xUnit.net 00:00:03.80]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 8) [FAIL]
+  Failed Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-chain", count: 1) [204 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+[xUnit.net 00:00:03.82]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 0) [FAIL]
+  Failed Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-chain", count: 32) [4 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-ring", count: 32) [3 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]
+[xUnit.net 00:00:03.83]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 1) [FAIL]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-ring", count: 8) [1 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-ring", count: 2) [1 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-ring", count: 1) [1 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-chain", count: 2) [1 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(shape: "summary-chain", count: 8) [1 ms]
+  Error Message:
+   System.Exception : expected success, got [{ Id = "SEM041"
+   Category = Semantic
+   Stage = "binding"
+   FileId = Some SourceFileId 1
+   Range = Some { Start = 42
+                  Length = 4 }
+   Message = "reserved type 'View'"
+   Related = []
+   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.SummaryProductionTests.verified(String source) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 39
+   at Buk.Tests.SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(String shape, Int32 count) in /_//tests/Buk.Tests/SummaryProductionTests.fs:line 585
+   at InvokeStub_SummaryProductionTests.measurement summary counters distinguish real SCCs from call chains(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 8) [345 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+[xUnit.net 00:00:03.85]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 32) [FAIL]
+[xUnit.net 00:00:03.87]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 64) [FAIL]
+[xUnit.net 00:00:03.88]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 0) [FAIL]
+[xUnit.net 00:00:03.89]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 8) [FAIL]
+[xUnit.net 00:00:03.90]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 32) [FAIL]
+[xUnit.net 00:00:03.91]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 8) [FAIL]
+[xUnit.net 00:00:03.93]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 64) [FAIL]
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 0) [15 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 1) [11 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 32) [20 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 64) [21 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 0) [10 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 8) [9 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+[xUnit.net 00:00:03.94]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 32) [FAIL]
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 32) [13 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 8) [11 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-sequential", count: 64) [13 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:03.96]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 1) [FAIL]
+[xUnit.net 00:00:03.97]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 0) [FAIL]
+[xUnit.net 00:00:03.98]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 1) [FAIL]
+[xUnit.net 00:00:03.99]     Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 64) [FAIL]
+[xUnit.net 00:00:04.01]     Buk.Tests.BorrowBaselineProductionTests.measurement loan fixture rejects a write while its borrowed result is live [FAIL]
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 32) [14 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-disjoint", count: 1) [15 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 0) [11 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 1) [10 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(shape: "loans-live", count: 64) [11 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM041"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 42
+                                  Length = 4 }
+                   Message = "reserved type 'View'"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width@390.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 391
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(String shape, Int32 count) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 390
+   at InvokeStub_BorrowBaselineProductionTests.measurement fixtures count materialized production loans and live width(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.BorrowBaselineProductionTests.measurement loan fixture rejects a write while its borrowed result is live [14 ms]
+  Error Message:
+   Assert.Contains() Failure: Filter not matched in collection
+Collection: [{ Id = "SEM041"
+  Category = Semantic
+  Stage = "binding"
+  FileId = Some (SourceFileId 1)
+  Range = Some { Start = 42
+                 Length = 4 }
+  Message = "reserved type 'View'"
+  Related = []
+  Notes = [] }]
+  Stack Trace:
+     at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.measurement loan fixture rejects a write while its borrowed result is live@491.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 494
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.measurement loan fixture rejects a write while its borrowed result is live() in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 491
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-measurements-001\.buk\test-results\44c9ba1c6d074d19a587a8c73aac44c2\k3nig_NULLPTRXDE_2026-10-13_22_13_43_net10.0.trx
+
+Failed!  - Failed:    24, Passed:    29, Skipped:     0, Total:    53, Duration: 2 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 8.3s, exit 1
+buk test failed: dotnet test failed

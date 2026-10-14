@@ -1,0 +1,12 @@
+{
+  "lease": "I4",
+  "releasedUtc": "2026-10-13T20:46:49.1465550Z",
+  "sourceCommit": "eac47946a626829f97e21b3a62d45a51079802ea",
+  "tree": "1128d1591f072779d460be8dccfedf23c6ab2f29",
+  "formatExit": 0,
+  "buildExit": 1,
+  "harnessExit": 1,
+  "focusAttempted": false,
+  "checkAttempted": false,
+  "ownedProcessCount": 0
+}

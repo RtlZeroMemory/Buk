@@ -1,0 +1,78 @@
+{
+  "schema": "buk.lock.v3",
+  "target": "x86_64-pc-windows-msvc",
+  "profile": "release",
+  "toolchain": "dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "root": "corpus",
+  "packages": [
+    {
+      "name": "Buk.Std.Kernel",
+      "version": "0.1.0",
+      "manifest": "../../../../lib/Std.Kernel/buk.toml",
+      "manifestHash": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83",
+      "sourceHash": "46219b70f892b9c70baf66c977fbdfa6596bc6901cd5afdd11d075129fb7134c",
+      "sources": [
+        {
+          "path": "../../../../lib/Std.Kernel/src/float-text.buk",
+          "hash": "6a643af71f4978fc85cb2792459cd30e0cbcaeb7ade59d299dc02ea542c8a2cd"
+        },
+        {
+          "path": "../../../../lib/Std.Kernel/src/float.buk",
+          "hash": "d1a06da4abdfe0495c16118c35fceb899198e0a1d1d35937825ef9c31ba5ea7f"
+        },
+        {
+          "path": "../../../../lib/Std.Kernel/src/format.buk",
+          "hash": "9c0aefbf722d59b6b2feb651a9404c71b1fc4de43079e2245ad1ed2b5e5c4f90"
+        },
+        {
+          "path": "../../../../lib/Std.Kernel/src/functions.buk",
+          "hash": "f0453cfbfd8a2a72b135e01f098ee08a6d03568272438f2dc3751767ae4c95ab"
+        },
+        {
+          "path": "../../../../lib/Std.Kernel/src/kernel.buk",
+          "hash": "31ec7766d34482622d95b0c5fac919808fd9d890984eeef357964e33c79665a1"
+        },
+        {
+          "path": "../../../../lib/Std.Kernel/src/scalars.buk",
+          "hash": "bbb682a018ca251db18e691292f9bda5d991c44a201f65c840fb2abacb6808d7"
+        },
+        {
+          "path": "../../../../lib/Std.Kernel/src/text.buk",
+          "hash": "6e5db3ae82f79093b9ba1c2088dc18b02d87e61417fdf6917d957969a89fb8e8"
+        }
+      ],
+      "identity": "c881f721acc718fa0ff3b9f81f223e168a33ebe7dac6abcd77e135ac20ec18f6",
+      "dependencies": [],
+      "nativeInputs": [],
+      "nativeResources": [],
+      "nativeOrder": [],
+      "runtime": []
+    },
+    {
+      "name": "corpus",
+      "version": "0.0.0",
+      "manifest": "buk.toml",
+      "manifestHash": "0f8c1179731cca1bb183cf7abf66ad90f1e6fdff8390ce4e9422afbc57664306",
+      "sourceHash": "f488c8ccaae89f934356d66c4aeafe56f2edaa2743b7f540ce818d6c19dfb232",
+      "sources": [
+        {
+          "path": "src/main.buk",
+          "hash": "24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd166b9efd18c4bbd"
+        }
+      ],
+      "identity": "186179d5866944fa6fc633ec7d7d7dfdf747093a573f01ad33f787fac1dd8c65",
+      "dependencies": [
+        {
+          "alias": "std_kernel",
+          "name": "Buk.Std.Kernel",
+          "version": "0.1.0",
+          "identity": "c881f721acc718fa0ff3b9f81f223e168a33ebe7dac6abcd77e135ac20ec18f6"
+        }
+      ],
+      "nativeInputs": [],
+      "nativeResources": [],
+      "nativeOrder": [],
+      "runtime": []
+    }
+  ]
+}

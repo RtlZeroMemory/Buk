@@ -1,0 +1,91 @@
+{
+  "phase": "compiler-free I4 current pin reconciliation",
+  "merge": "6e573bb8841073f713eb65373ff18ab29e8565fc",
+  "mergeTree": "a519945e2382c44dbc059fd4a06727b8d62f5ccc",
+  "sourceChanges": [
+    {
+      "path": "roadmap/slices/BORROW-BASELINE-001.md",
+      "oldSha256": "2269dbd657a37821eb4a774be1926a3e0975acfce4312c989ee93b4bc4f23d85",
+      "currentSha256": "80e66550899b5139d3dda5d290ac91095f1283ead0c7a8bb9142f22ed6369ba7"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+    }
+  ],
+  "methodChanges": [
+    {
+      "caseId": "solver-evidence/production/c05-live-self",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+    },
+    {
+      "caseId": "solver-evidence/production/c05-kill-at-write",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+    },
+    {
+      "caseId": "solver-evidence/production/c05-divergent-kill",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+    },
+    {
+      "caseId": "solver-evidence/production/c05-overlap-control",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+    },
+    {
+      "caseId": "solver-evidence/production/c20-static-field",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+    },
+    {
+      "caseId": "solver-evidence/production/c20-whole-local",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+    },
+    {
+      "caseId": "solver-evidence/production/c20-deferred-thunk",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+    },
+    {
+      "caseId": "solver-evidence/production/c20-take-callable-field",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
+      "oldSourceSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "oldInputSha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76",
+      "currentSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745"
+    }
+  ],
+  "allSourceRowsAndObservationsUnchanged": true,
+  "counts": {
+    "rows": 549,
+    "cases": 279,
+    "historicalObservations": 38,
+    "currentObservations": 0
+  },
+  "meaning": "Current catalogue source/file and method-input pins only. Original member packets, embedded sourceRecords, old observations, execution identities and original checked before-images remain unchanged. No classifier/result/status/open link changed and no new execution was claimed."
+}

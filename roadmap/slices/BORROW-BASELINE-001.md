@@ -20,6 +20,11 @@ Freeze, on the post-performance tree, the machine-readable measurements every
 later sprint is judged against, and give the test oracles the eyes they lack.
 Change no compiler verdict.
 
+Owner BR8 permits provisional implementation before the performance prerequisite
+lands. The [integration specification](BORROW-BASELINE-INTEGRATION-001.md) and
+its [all-item matrix](../assessments/borrow-baseline-integration-001/completion-matrix.md)
+preserve that authorization and the post-performance final qualification gate.
+
 ## Milestones
 
 - **M1 (ledger and gates):** T1.1–T1.3.
@@ -28,6 +33,11 @@ Change no compiler verdict.
 - **M4 (truth and decisions):** T1.9–T1.10.
 
 ## Tasks
+
+Provisional T1.2/T1.6 implementation and the measurement-method contract live in
+the linked [MEASUREMENTS member](BORROW-BASELINE-MEASUREMENTS-001.md). Its draft
+contains pending numbers; final gate freeze remains the combined integration's
+post-performance obligation.
 
 ### T1.1 One all-row census ledger
 

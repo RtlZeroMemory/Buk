@@ -1,0 +1,6 @@
+src\main.buk:14:5: SEM356 [borrow] 'Keep' does not refine its contract: it retains the receiver 'self', 's' beyond the retention permitted by the contract
+ 14 |     func Keep(change self, take s: Span[u8]) { self.Items[0] = s; }
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  note: src\main.buk:10:20: the interface contract is declared here
+  note: src\main.buk:14:5: the supplied implementation's contract is declared here
+  note: stop retaining that input, or state the retention into the receiver or Change input on the contract

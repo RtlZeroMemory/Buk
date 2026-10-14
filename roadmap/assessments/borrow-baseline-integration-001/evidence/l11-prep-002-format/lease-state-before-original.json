@@ -1,0 +1,29 @@
+{
+  "observedUtc": "2026-10-14T05:28:44.0846655Z",
+  "activeLease": "L11-PREP-002",
+  "owner": "01a13748-509c-7e13-9a48-06b42bb68019",
+  "go": true,
+  "lastLease": "L11-PREP-001 formatter FAILED",
+  "releasedUtc": "2026-10-14T04:10:45.5237762Z",
+  "releasedSource": "b2fc35e8c37516433f5f85d2f1317a6a1e16086b",
+  "releasedTree": "ad061cdb064f5153b5505b6e1cea88ad4b2a7d80",
+  "retentionCommit": "7aa0a15acb0ed7c0dc1d96f8a989e4d506ec9212",
+  "retentionTree": "04d2fc33227a828ffb3a1b38cea37844724a4370",
+  "scope": "BR41 one supported formatter retry on clean ee81/8fb functional source, raw pre/post custody, then canonical current-only pins/request/wrapper refresh and clean checkpoint. NO build/test/check/native/benchmark/grants/S3 until separate ROOT GO and settled delta review.",
+  "queue": [
+    "Same tooling reviewer independent frozen8fb source delta consultation, read-only/no heavy",
+    "L11-PREP-002 formatter, exact retention/source/current pin/request/wrapper refresh then RELEASE",
+    "Separate L11 execution GO only after actual prepared source/capture/wrapper and required current source consultation",
+    "Actual PERF landing/reconcile before authoritative measures/five final reviews/stdlib-core"
+  ],
+  "authoritative": false,
+  "priorExecutedLease": {
+    "lease": "L10-002 SSR continuation",
+    "releasedUtc": "2026-10-13T23:11:07.144126Z",
+    "source": "e1885a6fb2cd98452d498a9584b1e01bd38412e9",
+    "tree": "e723e7ecbbfba232b2e7e2d9b7a8fb36119cbd32",
+    "retentionCommit": "cc986362c3497fb75d055ffc65e9059917313a9e",
+    "retentionTree": "949f3b1f0842d5c2c9cca644dce63628b899bda3",
+    "outcome": "Historical A2 capture1/B2 ordinary21/check33 plus10locks; unchanged"
+  }
+}

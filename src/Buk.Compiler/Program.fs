@@ -315,21 +315,26 @@ module Program =
         | [ "build" ], [ manifest ] ->
             let output = required CommandLine.Flag.Out
 
-            match option CommandLine.Flag.Report with
-            | Some report ->
-                Service.buildReportedFor
-                    request
-                    (profileOr ())
-                    (CommandLine.hasSwitch CommandLine.Flag.Locked invocation)
-                    manifest
-                    output
-                    report
-            | None ->
-                if CommandLine.hasSwitch CommandLine.Flag.Locked invocation then
-                    Service.buildLockedFor request (profileOr ()) manifest output
-                else
-                    Service.buildWithOptionsFor request { Inspect = false } (profileOr ()) manifest output
-                |> Result.map _.ExecutablePath
+            let build () =
+                match option CommandLine.Flag.Report with
+                | Some report ->
+                    Service.buildReportedFor
+                        request
+                        (profileOr ())
+                        (CommandLine.hasSwitch CommandLine.Flag.Locked invocation)
+                        manifest
+                        output
+                        report
+                | None ->
+                    if CommandLine.hasSwitch CommandLine.Flag.Locked invocation then
+                        Service.buildLockedFor request (profileOr ()) manifest output
+                    else
+                        Service.buildWithOptionsFor request { Inspect = false } (profileOr ()) manifest output
+                    |> Result.map _.ExecutablePath
+
+            match option CommandLine.Flag.NativeLinkEvidence with
+            | Some evidence -> Service.withNativeLinkEvidence output evidence build
+            | None -> build ()
             |> printLine (Some manifest)
         | [ "measure"; "native" ], [ manifest ] ->
             let output = required CommandLine.Flag.Out

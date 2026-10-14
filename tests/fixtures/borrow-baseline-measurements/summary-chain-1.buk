@@ -1,0 +1,5 @@
+// corpus: check
+module Main;
+view struct BorrowScaleView { Value: i32; }
+func Node0(left: BorrowScaleView, right: BorrowScaleView, n: i32): BorrowScaleView { if n <= 0 { return left; } return left; }
+export func Main(): i32 { let value = BorrowScaleView { Value: 42 }; return Node0(value, value, 1).Value; }

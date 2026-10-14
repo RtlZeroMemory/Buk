@@ -1,0 +1,197 @@
+[
+  {
+    "caseId": "O03-c1-read",
+    "sourceCommit": "194adf24e07dcffb9cc0332adf9eebddb7ba142b",
+    "tree": "c3b45eb6cf549746620b189e7d63e5858a6a4c51",
+    "modeRequested": "none",
+    "actualCodegenIdentity": null,
+    "actualNativeArtifact": null,
+    "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control)'",
+    "outcome": "refused",
+    "stage": "syntax",
+    "diagnosticIds": [
+      "SYN004"
+    ],
+    "rejectedLexeme": "import",
+    "acceptedSource": false,
+    "nativeGuardReach": false,
+    "files": [
+      {
+        "input": "buk.toml",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O03-c1-read-failed-buk.toml",
+        "sha256": "568d7df82b89719962d052d1ac23b86ac99d6a2b31c2f585761ed6388bf53f4e"
+      },
+      {
+        "input": "src/main.buk",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O03-c1-read-failed-main.buk",
+        "sha256": "43524cfd1247d661514f6e5ca583d1c3d990324ededf30e0d11e876d902b2311"
+      },
+      {
+        "input": "probe.c",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O03-c1-read-failed-probe.c",
+        "sha256": "b53f3f956aa5be97b63c10232a0144f8c841bdc60b26f3d20cf9d2e9a6ca3455"
+      },
+      {
+        "input": "probe.obj",
+        "sha256": "c4b19b8dd945fe35e8abae952aa14dd6e51cdcac7ac22749001c71f367c9691b",
+        "retention": "private actual compiled FFI object; native program not launched"
+      }
+    ]
+  },
+  {
+    "caseId": "O09-capability-1",
+    "sourceCommit": "194adf24e07dcffb9cc0332adf9eebddb7ba142b",
+    "tree": "c3b45eb6cf549746620b189e7d63e5858a6a4c51",
+    "modeRequested": "none",
+    "actualCodegenIdentity": null,
+    "actualNativeArtifact": null,
+    "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control)'",
+    "outcome": "refused",
+    "stage": "binding",
+    "diagnosticIds": [
+      "SEM207"
+    ],
+    "rejectedLexeme": "storage",
+    "acceptedSource": false,
+    "nativeGuardReach": false,
+    "files": [
+      {
+        "input": "buk.toml",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O09-capability-1-failed-buk.toml",
+        "sha256": "70154e979da26c2ce4bc9829469978b615106a3ccf915f28d08588736557b659"
+      },
+      {
+        "input": "src/main.buk",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O09-capability-1-failed-main.buk",
+        "sha256": "558ca360df681387a3c86f49543670252bcd4f79a739a75f60ffd7e32b20a748"
+      },
+      {
+        "input": "probe.c",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O09-capability-1-failed-probe.c",
+        "sha256": "d6dd593a9016833ef0ab8fceb2c46bfde6f81622b566d143133edd65722e986f"
+      },
+      {
+        "input": "probe.obj",
+        "sha256": "5da21b6e9fbdad314b6ffac4c1f83a615d919ecedbaee14f9a7cc649df6fff08",
+        "retention": "private actual compiled FFI object; native program not launched"
+      }
+    ]
+  },
+  {
+    "caseId": "O09-capability-2",
+    "sourceCommit": "194adf24e07dcffb9cc0332adf9eebddb7ba142b",
+    "tree": "c3b45eb6cf549746620b189e7d63e5858a6a4c51",
+    "modeRequested": "none",
+    "actualCodegenIdentity": null,
+    "actualNativeArtifact": null,
+    "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control)'",
+    "outcome": "refused",
+    "stage": "binding",
+    "diagnosticIds": [
+      "SEM207"
+    ],
+    "rejectedLexeme": "storage",
+    "acceptedSource": false,
+    "nativeGuardReach": false,
+    "files": [
+      {
+        "input": "buk.toml",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O09-capability-2-failed-buk.toml",
+        "sha256": "70154e979da26c2ce4bc9829469978b615106a3ccf915f28d08588736557b659"
+      },
+      {
+        "input": "src/main.buk",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O09-capability-2-failed-main.buk",
+        "sha256": "bc961546a3bf4f4e3eb518aab3e4756bfcbcca0ef8f812d658ae698b511392b4"
+      },
+      {
+        "input": "probe.c",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O09-capability-2-failed-probe.c",
+        "sha256": "d6dd593a9016833ef0ab8fceb2c46bfde6f81622b566d143133edd65722e986f"
+      },
+      {
+        "input": "probe.obj",
+        "sha256": "d314921fca492c018cd73ee323f16db720e6fa2d754a36810cc70105776397bb",
+        "retention": "private actual compiled FFI object; native program not launched"
+      }
+    ]
+  },
+  {
+    "caseId": "O09-capability-0",
+    "sourceCommit": "194adf24e07dcffb9cc0332adf9eebddb7ba142b",
+    "tree": "c3b45eb6cf549746620b189e7d63e5858a6a4c51",
+    "modeRequested": "none",
+    "actualCodegenIdentity": null,
+    "actualNativeArtifact": null,
+    "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control)'",
+    "outcome": "refused",
+    "stage": "binding",
+    "diagnosticIds": [
+      "SEM207"
+    ],
+    "rejectedLexeme": "storage",
+    "acceptedSource": false,
+    "nativeGuardReach": false,
+    "files": [
+      {
+        "input": "buk.toml",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O09-capability-0-failed-buk.toml",
+        "sha256": "70154e979da26c2ce4bc9829469978b615106a3ccf915f28d08588736557b659"
+      },
+      {
+        "input": "src/main.buk",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O09-capability-0-failed-main.buk",
+        "sha256": "bec701bbcabd1c01cea6dd5ca97b059b93b2828cc6972fbc06f5ec3bf98cd3ce"
+      },
+      {
+        "input": "probe.c",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O09-capability-0-failed-probe.c",
+        "sha256": "d6dd593a9016833ef0ab8fceb2c46bfde6f81622b566d143133edd65722e986f"
+      },
+      {
+        "input": "probe.obj",
+        "sha256": "d314921fca492c018cd73ee323f16db720e6fa2d754a36810cc70105776397bb",
+        "retention": "private actual compiled FFI object; native program not launched"
+      }
+    ]
+  },
+  {
+    "caseId": "O09-capability-3",
+    "sourceCommit": "194adf24e07dcffb9cc0332adf9eebddb7ba142b",
+    "tree": "c3b45eb6cf549746620b189e7d63e5858a6a4c51",
+    "modeRequested": "none",
+    "actualCodegenIdentity": null,
+    "actualNativeArtifact": null,
+    "command": "pwsh ./tools/buk.ps1 test -Filter 'Category=RuntimeOracle&(FullyQualifiedName~Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards|FullyQualifiedName~Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control)'",
+    "outcome": "refused",
+    "stage": "binding",
+    "diagnosticIds": [
+      "SEM207"
+    ],
+    "rejectedLexeme": "storage",
+    "acceptedSource": false,
+    "nativeGuardReach": false,
+    "files": [
+      {
+        "input": "buk.toml",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O09-capability-3-failed-buk.toml",
+        "sha256": "70154e979da26c2ce4bc9829469978b615106a3ccf915f28d08588736557b659"
+      },
+      {
+        "input": "src/main.buk",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O09-capability-3-failed-main.buk",
+        "sha256": "6d2572515e8ef9b76970a252ea8b0a75ec54ff046f1e505b416210ec4fe3a3ec"
+      },
+      {
+        "input": "probe.c",
+        "evidencePath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/L5-002/inputs/O09-capability-3-failed-probe.c",
+        "sha256": "d6dd593a9016833ef0ab8fceb2c46bfde6f81622b566d143133edd65722e986f"
+      },
+      {
+        "input": "probe.obj",
+        "sha256": "e2d01f2d1fbbb413ad67e42bc4244732898ce7d8fa0527fa6319d5903dfd1f21",
+        "retention": "private actual compiled FFI object; native program not launched"
+      }
+    ]
+  }
+]

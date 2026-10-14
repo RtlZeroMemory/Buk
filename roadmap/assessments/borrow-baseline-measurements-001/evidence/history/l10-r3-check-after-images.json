@@ -1,0 +1,242 @@
+{
+  "sourceCommit": "48d197b637c7f8239b9759073b20f7e0c0272761",
+  "sourceTree": "93d435702c97a26053f699dc6d3bf5af5d52309d",
+  "basis": "Actual images captured after failed check before rebuilding F# delta; compared to stable L10-R2 focus images and check R2R reuse log",
+  "files": [
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/Buk.Backend.Llvm.dll",
+      "sha256": "023dfe984d1748c4d436bdad1406eb146cb16ad3ff6257ac879b2831c78da50f",
+      "bytes": 1376256
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/Buk.Base.dll",
+      "sha256": "004580db592ed3f7496f7da2f382ed62636fe1c90bc4bb35aedede8e7428e041",
+      "bytes": 606208
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/Buk.Codegen.dll",
+      "sha256": "9da4b81897ae3aee7134f6f732eb9ad23bebefb60462cf7c9b0cfb3bd5d67631",
+      "bytes": 1662976
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/Buk.Mir.dll",
+      "sha256": "850e818225236eea1b255f64e55b920f5b6e5cfcf13f8fbea3ee85fefaaada74",
+      "bytes": 10514432
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/Buk.Project.dll",
+      "sha256": "d5e82885c9b4f938a3b17d38cb0677af157181443fa94a5ba38555b7537bc44c",
+      "bytes": 438272
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/Buk.Semantics.dll",
+      "sha256": "4405c412024324be7edce5fa6d8ba689df651d7ccecc14f7abd8bbdc6f5df43e",
+      "bytes": 18542592
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/Buk.SourceSyntax.dll",
+      "sha256": "902c8302ebe0aa620d0794d8c725b72b9df28064650eba364bc6edbfd00c2a4a",
+      "bytes": 1126400
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/bukc-host.deps.json",
+      "sha256": "b113b3db6bc66d02e4dd3c056dad1a190980fca401f4e330cff939cd24f442f4",
+      "bytes": 7414
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/bukc-host.dll",
+      "sha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "bytes": 3117056
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/bukc-host.exe",
+      "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+      "bytes": 162304
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/bukc-host.runtimeconfig.json",
+      "sha256": "b6526fe7a00374b8e8003f546c2ce9149dc42d03849f5a7343220317c93f729f",
+      "bytes": 385
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/bukc.exe",
+      "sha256": "62aa30cf131534f6621b9f946d9d15ad21bbdad8d62f0b6fbe99b5afe8b5556f",
+      "bytes": 3304448
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/FSharp.Core.dll",
+      "sha256": "34240473c96a479f077d1776997dde661840de8f0905af78bb6bd58daa990a40",
+      "bytes": 4206592
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/libLLVM.dll",
+      "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "bytes": 108977152
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/LLVMSharp.dll",
+      "sha256": "3f2c2fcd161677a008373fe805d72f4ca5612a529dd925d6cd1929c6d12985c1",
+      "bytes": 180224
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/LLVMSharp.Interop.dll",
+      "sha256": "f86c4a044f193731047d319646aee7c33e9861078623b1e577b28d4643b11d2e",
+      "bytes": 737280
+    },
+    {
+      "path": ".buk/compiler/d6162629c3efd60f2a6c8eed6c9eaed3cea4917af82a0f4129d8dd751041b417-13de16fc99d2402aa94d720f0ef54c48/ready-to-run.json",
+      "sha256": "e6505e54d77aae98581455e27390dd4fb9133f66733315496c7ebf48d3fd411e",
+      "bytes": 12182
+    },
+    {
+      "path": ".buk/compiler/ready-to-run.json",
+      "sha256": "e6505e54d77aae98581455e27390dd4fb9133f66733315496c7ebf48d3fd411e",
+      "bytes": 12182
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+      "sha256": "cfa5b37f50543aa856e8a9aa16ace50eb5c82e6110773e258cb49a1c348aabe3",
+      "bytes": 562176
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+      "sha256": "4c9bc929b7a153af204db2b9798cc3b1728e7f9229b02de004b610c95c0633bf",
+      "bytes": 292864
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+      "sha256": "0dc81a31dc9a93e900f0e66cde2b2e8827c4bc55ba3380068e6981598fff02c2",
+      "bytes": 764928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+      "sha256": "4bb913c3763074b49473c8f631cf952b1bb43a8153f3407444aefe2333ddf6d6",
+      "bytes": 4622336
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+      "sha256": "1d2cc7e7de624b8d00d7f325bfeb83dbb17e54fa5c05bd8462bbf25537c041cb",
+      "bytes": 177664
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+      "sha256": "132fe64c348c33cdda68bff1f189c6691625a9d0fa5c878f5acf998884554281",
+      "bytes": 8341504
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+      "sha256": "ba9e6a5cfb628c0537a80029e5a5bda525ef2122cfc617d4ac3a5e10ec252d14",
+      "bytes": 494080
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+      "sha256": "05a2943031bed7cccdae8b47504a8612a3f89d04f8173042d76251794b3d1b7a",
+      "bytes": 7810560
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+      "sha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+      "bytes": 1373696
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+      "sha256": "f2891efb3b6cd1f45243cda1905f9e16c1bd136983b23d66a266001e72068408",
+      "bytes": 50176
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+      "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06",
+      "bytes": 2407760
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+      "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "bytes": 108977152
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+      "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3",
+      "bytes": 90840
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+      "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc",
+      "bytes": 282328
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+      "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6",
+      "bytes": 137776
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+      "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84",
+      "bytes": 98336
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+      "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab",
+      "bytes": 316960
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+      "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930",
+      "bytes": 51232
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+      "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444",
+      "bytes": 67104
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+      "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289",
+      "bytes": 17464
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+      "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a",
+      "bytes": 248352
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+      "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0",
+      "bytes": 334392
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+      "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07",
+      "bytes": 712464
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+      "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304",
+      "bytes": 49696
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+      "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c",
+      "bytes": 21928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+      "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d",
+      "bytes": 187088
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+      "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc",
+      "bytes": 70352
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+      "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b",
+      "bytes": 279760
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+      "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a",
+      "bytes": 1253376
+    }
+  ]
+}
