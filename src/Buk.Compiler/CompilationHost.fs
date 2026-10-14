@@ -200,6 +200,9 @@ module internal CompilationHost =
             Attribution: WorkAttribution
             /// Borrowed native image authority only during the owning held file scope.
             NativeImages: NativeImageScope option ref
+            /// The per-partition object cache of the owning physical route, when
+            /// this work compiles under a library store; semantic routes keep None.
+            Partitions: NativePartitionCache option ref
         }
 
         /// The request's cancellation token.
@@ -221,7 +224,8 @@ module internal CompilationHost =
               BoundAggregateWork = false
               Imports = ImportAdmission.create ()
               Attribution = WorkAttribution()
-              NativeImages = ref None })
+              NativeImages = ref None
+              Partitions = ref None })
 
     let compilationWorkMeasured (request: BuildRequest) limits measure =
         compilationWorkOn request (QueryExecutor(limits, measure = measure))

@@ -31,7 +31,7 @@ type WorkerEmissionTests() =
                    |> Helpers.get |]
 
         let emit unit =
-            Backend.emitVerifiedObject budget CancellationToken.None false unit
+            Backend.emitVerifiedObject budget jobs None CancellationToken.None false unit
             |> Helpers.get
             |> _.Objects
 
@@ -62,6 +62,90 @@ type WorkerEmissionTests() =
 
         Assert.Equal(min jobs WorkerBudget.shared.Capacity, budget.Peak)
 
+    [<Theory; InlineData(2); InlineData(8)>]
+    member _.``one multi-partition plan emits identical ordered objects at serial and parallel jobs``(jobs: int) =
+        let declarations =
+            [ for index in 0..99 -> $"func F{index:D3}(value: i32): i32 {{ return value + {index}; }}" ]
+
+        let calls = [ for index in 0..99 -> $"F{index:D3}({index})" ] |> String.concat " + "
+
+        let unit =
+            Helpers.codegenReadySource (
+                "module Main; "
+                + String.concat " " declarations
+                + $" export func Main(): i32 {{ return {calls}; }}"
+            )
+            |> Abi.planVerified Helpers.target
+            |> Helpers.get
+
+        let budget = WorkerBudget.create WorkerBudget.shared.Capacity 8
+
+        let serial =
+            Backend.emitVerifiedObject budget 1 None CancellationToken.None false unit
+            |> Helpers.get
+
+        Assert.True(NativeObjects.entries serial.Objects |> List.length >= 3)
+
+        let widened =
+            Backend.emitVerifiedObject budget jobs None CancellationToken.None false unit
+            |> Helpers.get
+
+        NativeSupport.assertObjects serial.Objects widened.Objects
+        Assert.Equal(serial.CodegenIdentity, widened.CodegenIdentity)
+        Assert.Equal(serial.LlvmTextRenderCount, widened.LlvmTextRenderCount)
+
+        Assert.Equal<CleanupWorkReceipt list>(
+            NativeObjects.entries serial.Objects |> List.map _.CleanupWork,
+            NativeObjects.entries widened.Objects |> List.map _.CleanupWork
+        )
+
+        let serialText =
+            Backend.renderVerified budget 1 CancellationToken.None false unit |> Helpers.get
+
+        let widenedText =
+            Backend.renderVerified budget jobs CancellationToken.None false unit
+            |> Helpers.get
+
+        Assert.Equal(serialText, widenedText)
+        Assert.Equal(0, budget.Active)
+
+    [<Fact>]
+    member _.``cleanup capacity failure and pre-cancelled emission match at parallel jobs``() =
+        let wrappers =
+            [ yield "struct Leaf { Value: List[i32]; }"
+              for index in 1..15 do
+                  yield $"struct Node{index} {{ Left: Node{index - 1}; Right: Node{index - 1}; }}" ]
+            |> String.concat " "
+            |> fun declarations -> declarations.Replace("Node0", "Leaf")
+
+        let unit =
+            Helpers.codegenReadySource
+                $"module Main; {wrappers} func Drop(take value: Shared[Node15]) {{ value.Release(); return; }} export func Main(): i32 {{ return 42; }}"
+            |> Abi.plan Helpers.target
+            |> Helpers.get
+
+        for jobs in [ 1; 8 ] do
+            match Backend.render WorkerBudget.shared jobs CancellationToken.None unit with
+            | Error problem -> Assert.StartsWith("LLVM003 value cleanup emission exceeds", problem)
+            | Ok _ -> failwith "exponential cleanup emission was admitted"
+
+        let budget = WorkerBudget.create 8 8
+
+        let small =
+            Helpers.codegenReadySource "module Main; export func Main(): i32 { return 42; }"
+            |> Abi.planVerified Helpers.target
+            |> Helpers.get
+
+        use cancellation = new CancellationTokenSource()
+        cancellation.Cancel()
+
+        Assert.ThrowsAny<OperationCanceledException>(fun () ->
+            Backend.emitVerifiedObject budget 8 None cancellation.Token false small
+            |> ignore)
+        |> ignore
+
+        Assert.Equal(0, budget.Active)
+
     [<Fact>]
     member _.``canceled emission never acquires a native worker and a fresh emission still succeeds``() =
         let budget = WorkerBudget.create 8 1
@@ -75,14 +159,14 @@ type WorkerEmissionTests() =
         cancellation.Cancel()
 
         Assert.ThrowsAny<OperationCanceledException>(fun () ->
-            Backend.emitVerifiedObject budget cancellation.Token false unit |> ignore)
+            Backend.emitVerifiedObject budget 1 None cancellation.Token false unit |> ignore)
         |> ignore
 
         Assert.Equal(0, budget.Active)
         Assert.Equal(0, budget.Peak)
 
         let artifact =
-            Backend.emitVerifiedObject budget CancellationToken.None false unit
+            Backend.emitVerifiedObject budget 1 None CancellationToken.None false unit
             |> Helpers.get
 
         Assert.NotEmpty(NativeObjects.entries artifact.Objects)

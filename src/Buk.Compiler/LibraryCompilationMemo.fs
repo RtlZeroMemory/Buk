@@ -202,7 +202,7 @@ module internal LibraryCompilationMemo =
 
         field
             "native-image"
-            (match CompilerBuildIdentity.nativeCurrent work.NativeImages with
+            (match CompilerBuildIdentity.nativeCurrent "memo-key" work.NativeImages with
              | Ok identity -> ContentHash.value identity
              | _ -> "unqualified-native")
 
@@ -353,8 +353,58 @@ module internal LibraryCompilationMemo =
 
     // A root receipt authenticates ordered references; every image and its actual cleanup
     // work must be independently authenticated before a stored native product can be served.
-    let private nativeCheck (work: CompilationWork) =
-        CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.map ignore
+    let private nativeCheck (site: string) (work: CompilationWork) =
+        CompilerBuildIdentity.nativeCurrent site work.NativeImages |> Result.map ignore
+
+    /// The stored leaf identity: the sliced partition identity bound to the
+    /// native image identity (never to an owning root).
+    let leafStoreIdentity nativeIdentity slicedIdentity =
+        ContentHash.ofString (
+            "buk.native-leaf.v2\n"
+            + ContentHash.value nativeIdentity
+            + "\n"
+            + ContentHash.value slicedIdentity
+        )
+
+    /// The per-partition emission cache over this memo's store (T5.5). Every
+    /// load and publish rechecks the held native scope at its own site; a
+    /// refused or unheld scope is simply a miss / a skipped publish, and the
+    /// backend re-emits. The store resolves lazily per use.
+    let partitionCache memo (work: CompilationWork) : NativePartitionCache option =
+        Some
+            { Load =
+                fun slicedIdentity ->
+                    match CompilerBuildIdentity.nativeCurrent "partition-load" work.NativeImages with
+                    | Error _ -> None
+                    | Ok nativeIdentity ->
+                        match storeFor memo work with
+                        | None
+                        | Some(LibraryArtifactStore.Disabled _) -> None
+                        | Some(LibraryArtifactStore.Enabled store) ->
+                            let stored = leafStoreIdentity nativeIdentity slicedIdentity
+
+                            match LibraryArtifactStore.lookup store LibraryArtifactStore.Partition stored with
+                            | LibraryArtifactStore.Hit entry ->
+                                match entry.Receipt with
+                                | LibraryArtifactStore.NativePartition receipt when receipt.CodegenIdentity = stored ->
+                                    let image = ImmutableBytes.ofArray entry.Object
+
+                                    if receipt.ImageIdentity = NativeObjects.imageIdentity image then
+                                        Some
+                                            { PartitionKey = receipt.PartitionKey
+                                              CodegenIdentity = slicedIdentity
+                                              ImageIdentity = receipt.ImageIdentity
+                                              Image = image
+                                              CleanupWork = receipt.CleanupWork }
+                                    else
+                                        None
+                                | _ -> None
+                            | _ -> None
+              // The memo's publishObjects, under the memo-retain gate, is the
+              // only store writer for leaves; an emission-time write would
+              // bypass retainability. Fresh leaves reach the store through
+              // that owner with the same root-independent identity.
+              Publish = fun _ -> () }
 
     let private loadObjects work store (references: NativeObjectReference list) =
         let count = references.Length - 1
@@ -373,7 +423,7 @@ module internal LibraryCompilationMemo =
 
             for reference in references do
                 if failure.IsNone then
-                    match nativeCheck work with
+                    match nativeCheck "memo-store-leaf" work with
                     | Error reason -> failure <- Some("native-current:" + reason)
                     | Ok() ->
                         match
@@ -421,7 +471,7 @@ module internal LibraryCompilationMemo =
                       Work = [] }
 
                 match
-                    nativeCheck work
+                    nativeCheck "memo-publish-leaf" work
                     |> Result.bind (fun () -> LibraryArtifactStore.publish store object.CodegenIdentity entry)
                 with
                 | Ok() -> ()
@@ -440,7 +490,7 @@ module internal LibraryCompilationMemo =
                 fun () ->
                     publishObjects work store artifact.Product.Objects
                     |> Result.bind (fun () ->
-                        nativeCheck work
+                        nativeCheck "memo-publish-root" work
                         |> Result.bind (fun () ->
                             LibraryArtifactStore.publish
                                 store
@@ -486,13 +536,14 @@ module internal LibraryCompilationMemo =
             // A Shadow compilation that wrote records is neither stored nor memoized, so a later
             // Shadow request compiles again and writes its records (PERF-VERIFY-001 F4).
             let retainable =
-                work.ShadowFindings.Value = findings && (nativeCheck work |> Result.isOk)
+                work.ShadowFindings.Value = findings
+                && (nativeCheck "memo-retain" work |> Result.isOk)
 
             match store with
             | Some store when retainable -> publish work role key store artifact
             | _ -> ()
 
-            artifact, retainable && (nativeCheck work |> Result.isOk))
+            artifact, retainable && (nativeCheck "memo-retained" work |> Result.isOk))
 
     // Produces an artifact on an in-memory miss: a stored entry that admitStored re-admits under
     // this process's trust is served with its recorded trace replayed; anything else compiles.
@@ -503,7 +554,7 @@ module internal LibraryCompilationMemo =
 
         let replay () =
             runQuery (fun () ->
-                if nativeCheck work |> Result.isOk then
+                if nativeCheck "memo-replay" work |> Result.isOk then
                     work.Queries.ReplayWork(work.Cancellation, artifact.Work)
                     |> CompilerFailure.ofQueryResult
                     |> Result.map (fun () -> artifact.Product)
@@ -514,7 +565,7 @@ module internal LibraryCompilationMemo =
                         actual.Product))
             |> Result.map (fun _ -> served)
 
-        if nativeCheck work |> Result.isError then
+        if nativeCheck "memo-serve" work |> Result.isError then
             fresh ()
         elif work.BoundAggregateWork then
             work.Attribution.Replay(artifact.Shares, mirWorkTotal work, replay)
@@ -527,7 +578,7 @@ module internal LibraryCompilationMemo =
 
         let freshArtifact () = fresh () |> Result.map fst
 
-        if nativeCheck work |> Result.isError then
+        if nativeCheck "memo-produce" work |> Result.isError then
             fresh ()
         else
             match storeFor memo work with
@@ -552,7 +603,7 @@ module internal LibraryCompilationMemo =
                     work.Queries.Measure(
                         (telemetry role "store-lookup"),
                         fun () ->
-                            match nativeCheck work with
+                            match nativeCheck "memo-store-lookup" work with
                             | Ok() -> LibraryArtifactStore.lookup store role key
                             | Error reason -> LibraryArtifactStore.Rejected("native-current:" + reason)
                     )
@@ -581,7 +632,8 @@ module internal LibraryCompilationMemo =
                             fun () ->
                                 retain { Receipt = receipt; Objects = objects } entry.Work []
                                 |> fun artifact -> serve work runQuery artifact freshArtifact
-                                |> Result.map (fun artifact -> artifact, nativeCheck work |> Result.isOk)
+                                |> Result.map (fun artifact ->
+                                    artifact, nativeCheck "memo-store-serve" work |> Result.isOk)
                         )
 
     // An in-memory hit serves a request whose enabled store may lack the entry (a host request
@@ -589,7 +641,7 @@ module internal LibraryCompilationMemo =
     // host leaves the same store contents as a one-shot build and `prepare` through the host
     // fills the request's store (PERF-PRODUCTS-001 R53).
     let private publishServed memo (work: CompilationWork) role key (artifact: LibraryArtifact) =
-        match nativeCheck work with
+        match nativeCheck "memo-publish-served" work with
         | Error _ -> ()
         | Ok() ->
             match storeFor memo work with
@@ -649,18 +701,14 @@ module internal LibraryCompilationMemo =
                 let physicalCompile prepared =
                     compile prepared
                     |> Result.bind (fun product ->
-                        // Until the total sliced catalog seam is proved, independent
-                        // leaves conservatively bind the complete physical root too.
+                        // The sliced partition identity binds every emission
+                        // read; the stored leaf identity additionally binds
+                        // the native image identity, never the owning root,
+                        // so leaves are reusable across roots (T5.5).
                         NativeObjects.entries product.Objects
                         |> List.map (fun object ->
                             { object with
-                                CodegenIdentity =
-                                    ContentHash.ofString (
-                                        "buk.native-leaf.v1\n"
-                                        + ContentHash.value key
-                                        + "\n"
-                                        + ContentHash.value object.CodegenIdentity
-                                    ) })
+                                CodegenIdentity = leafStoreIdentity nativeIdentity object.CodegenIdentity })
                         |> NativeObjects.createSet
                         |> Result.mapError InfrastructureFailure
                         |> Result.map (fun objects -> { product with Objects = objects }))
@@ -725,7 +773,7 @@ module internal LibraryCompilationMemo =
     /// Root reuse is opt-in with the host's authenticated persistent store. In-process
     /// semantic test hosts and aggregate sessions retain the ordinary compilation route.
     let executableReuseEnabled memo (work: CompilationWork) =
-        match CompilerBuildIdentity.nativeCurrent work.NativeImages with
+        match CompilerBuildIdentity.nativeCurrent "memo-executable-reuse" work.NativeImages with
         | Ok _ ->
             match storeFor memo work with
             | Some(LibraryArtifactStore.Enabled _) -> true
@@ -736,7 +784,7 @@ module internal LibraryCompilationMemo =
     /// store and policy as executable reuse, so in-process hosts and aggregate sessions always
     /// link.
     let linkStore memo (work: CompilationWork) =
-        match CompilerBuildIdentity.nativeCurrent work.NativeImages with
+        match CompilerBuildIdentity.nativeCurrent "memo-link-store" work.NativeImages with
         | Ok _ ->
             match storeFor memo work with
             | Some(LibraryArtifactStore.Enabled store) -> Some store
@@ -761,8 +809,14 @@ module internal LibraryCompilationMemo =
                 work.Cancellation,
                 compute,
                 (fun (product: PackageProduct) -> NativeObjects.identity product.Objects),
-                current = (fun _ -> CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.isOk),
-                publish = (fun () -> CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.isOk)
+                current =
+                    (fun _ ->
+                        CompilerBuildIdentity.nativeCurrent "executable-current" work.NativeImages
+                        |> Result.isOk),
+                publish =
+                    (fun () ->
+                        CompilerBuildIdentity.nativeCurrent "executable-publish" work.NativeImages
+                        |> Result.isOk)
             )
             |> CompilerFailure.ofQueryResult
 

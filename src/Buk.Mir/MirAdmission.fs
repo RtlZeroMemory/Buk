@@ -39,7 +39,12 @@ type private MirPhaseFacts =
       WorkTrace: MirWorkTrace }
 
 type MirBody<'phase> =
-    private | MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir * MirPhaseFacts * Lazy<ContentHash>
+    private | MirBody of
+        BuiltinTypes *
+        EventEffectAuthority *
+        UncheckedMir *
+        MirPhaseFacts *
+        Lazy<ContentHash * Lazy<ContentHash>>
 
 /// In Production, a VerifiedCodegenReady body was produced by admitted transforms from a verified
 /// SemanticGeneric body, with the functions Selectable at SemanticGeneric that resolved Suspending
@@ -50,10 +55,65 @@ type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReady
 module internal MirAdmission =
     let private bodyFingerprint (body: UncheckedMir) = StructuralFingerprint.ofValue body
 
+    // The declaration digest binds the type/interface catalog and every
+    // function's declaration facts with bodies stripped, and nothing the
+    // native backend never reads (binder context, source coordinates/maps,
+    // origins, unsafe evidence). A body-only edit therefore leaves it
+    // unchanged; the emission planner reads it in O(1) per sealed body.
+    let private declarationDigest (body: UncheckedMir) =
+        let declaration (function': MirFunction) =
+            { function' with
+                Blocks = []
+                AwaitPlan = [] }
+
+        StructuralFingerprint.ofValue
+            {| ModuleName = body.ModuleName
+               IdentityPackage = body.IdentityPackage
+               AuthenticatedTypes = body.AuthenticatedTypes
+               AuthenticatedProtocols = body.AuthenticatedProtocols
+               OptionRoles = body.OptionRoles
+               MainFunctionId = body.MainFunctionId
+               EntryFailureReports = body.EntryFailureReports
+               CExports = body.CExports
+               RequireExecutableEntry = body.RequireExecutableEntry
+               Types = body.Types
+               StableTypeKeys = body.StableTypeKeys
+               StableInterfaceKeys = body.StableInterfaceKeys
+               StableFunctionKeys = body.StableFunctionKeys
+               TypeTemplates = body.TypeTemplates
+               TypeApplications = body.TypeApplications
+               TypeConstructors = body.TypeConstructors
+               ConstantArguments = body.ConstantArguments
+               FixedArrays = body.FixedArrays
+               FunctionTemplates =
+                body.FunctionTemplates
+                |> List.map (fun template ->
+                    { template with
+                        Function = declaration template.Function })
+               FunctionApplications = body.FunctionApplications
+               ApplicationLocals = body.ApplicationLocals
+               ImportedFunctionTemplateIds = body.ImportedFunctionTemplateIds
+               OpaqueAccessRows = body.OpaqueAccessRows
+               ImportedFunctions = body.ImportedFunctions
+               Interfaces = body.Interfaces
+               Conformances = body.Conformances
+               SpecializationSelections = body.SpecializationSelections
+               OpaqueInterfaces = body.OpaqueInterfaces
+               ErasedInterfaces = body.ErasedInterfaces
+               CanonicalDisjointFunctionId = body.CanonicalDisjointFunctionId
+               CanonicalDisjointFunctionIds = body.CanonicalDisjointFunctionIds
+               Declarations = body.Functions |> List.map declaration |}
+
     // Facts contain lineage callbacks, so the digest belongs to this sealed root,
     // not a facts record copied into the next phase. Preserve the canonical pair.
     let private createBody (builtins, authority, body, facts) : MirBody<'phase> =
-        MirBody(builtins, authority, body, facts, lazy (StructuralFingerprint.ofValue (authority, body)))
+        MirBody(
+            builtins,
+            authority,
+            body,
+            facts,
+            lazy (StructuralFingerprint.ofValue (authority, body), lazy (declarationDigest body))
+        )
 
     // A transition's body with the work trace of the transition that produced it.
     let private withWorkTrace trace (MirBody(builtins, authority, body, facts, digest): MirBody<'phase>) =
@@ -646,9 +706,13 @@ module internal MirAdmission =
     let shadowRejections (MirBody(_, _, _, facts, _)) = facts.ShadowRejections
     let verifiedShadowRejections (VerifiedCodegenReady body) = shadowRejections body
 
-    let fingerprint (MirBody(_, _, _, _, digest)) = digest.Value
+    let fingerprint (MirBody(_, _, _, _, digest)) = fst digest.Value
 
     let verifiedFingerprint (VerifiedCodegenReady body) = fingerprint body
+
+    let declarationFingerprint (MirBody(_, _, _, _, digest)) = (snd digest.Value).Value
+
+    let verifiedDeclarationFingerprint (VerifiedCodegenReady body) = declarationFingerprint body
 
     let private boundaryConflicts checkWork select builtins contractStates (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()

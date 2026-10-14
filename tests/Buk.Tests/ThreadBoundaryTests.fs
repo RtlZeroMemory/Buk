@@ -206,6 +206,7 @@ type ThreadBoundaryTests() =
         match
             Buk.Backend.Llvm.Backend.render
                 Buk.Base.WorkerBudget.shared
+                1
                 System.Threading.CancellationToken.None
                 forgedCallback
         with

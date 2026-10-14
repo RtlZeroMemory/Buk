@@ -1125,18 +1125,28 @@ type CompilerCliTests() =
               "privateMemoryBytes" ] do
             Assert.True(report.GetProperty(field).GetInt64() > 0L, field)
 
-        let objectName = if OperatingSystem.IsWindows() then "app.obj" else "app.o"
+        let objectExtension = if OperatingSystem.IsWindows() then ".obj" else ".o"
 
-        Assert.Equal<byte[]>(
-            File.ReadAllBytes(Path.Combine(measuredOut, objectName)),
-            File.ReadAllBytes(Path.Combine(plainOut, objectName))
+        let objects directory =
+            NativeSupport.packageObjects directory "app" objectExtension
+
+        let objectBytes directory =
+            objects directory |> List.map File.ReadAllBytes
+
+        Assert.Equal<string list>(
+            objects measuredOut |> List.map Path.GetFileName,
+            objects plainOut |> List.map Path.GetFileName
         )
 
-        for name in [ objectName; (if OperatingSystem.IsWindows() then "app.exe" else "app") ] do
-            Assert.Equal<byte[]>(
-                File.ReadAllBytes(Path.Combine(unreportedOut, name)),
-                File.ReadAllBytes(Path.Combine(plainOut, name))
-            )
+        Assert.Equal<byte array list>(objectBytes measuredOut, objectBytes plainOut)
+        Assert.Equal<byte array list>(objectBytes unreportedOut, objectBytes plainOut)
+
+        let executableName = if OperatingSystem.IsWindows() then "app.exe" else "app"
+
+        Assert.Equal<byte[]>(
+            File.ReadAllBytes(Path.Combine(unreportedOut, executableName)),
+            File.ReadAllBytes(Path.Combine(plainOut, executableName))
+        )
 
     // COMPILE-SCALE-001: a library with a dependency is compiled through the same package
     // compile, so its phases are spans too, and only a library is projected (sf-projection).

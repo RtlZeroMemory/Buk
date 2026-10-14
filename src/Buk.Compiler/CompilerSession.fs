@@ -203,6 +203,7 @@ type internal CompilerSession
               Mir = mirWork }
           Workers = request.Workers
           Jobs = jobs
+          Partitions = None
           LoaderProfile = snapshot.Profile
           Target = snapshot.Target
           ToolchainIdentity = snapshot.ToolchainIdentity }
@@ -382,15 +383,21 @@ type internal CompilerSession
             let emit unit =
                 this.VerifiesEachLlvmPass()
                 |> Result.bind (fun each ->
-                    CompilerBuildIdentity.nativeCurrent inputs.Work.NativeImages |> ignore
+                    CompilerBuildIdentity.nativeCurrent "session-backend" inputs.Work.NativeImages
+                    |> ignore
 
-                    Backend.emitVerifiedObject request.Workers cancellation each unit
+                    Backend.emitVerifiedObject request.Workers jobs None cancellation each unit
                     |> Result.mapError InfrastructureFailure)
 
             match native with
             | Ok _ ->
                 let current () =
-                    CompilerBuildIdentity.nativeCurrent inputs.Work.NativeImages |> Result.isOk
+                    CompilerBuildIdentity.nativeCurrent "session-current" inputs.Work.NativeImages
+                    |> Result.isOk
+
+                let publish () =
+                    CompilerBuildIdentity.nativeCurrent "session-publish" inputs.Work.NativeImages
+                    |> Result.isOk
 
                 queries.Evaluate(
                     QueryKey.create ("ObjectFile:Main@" + identity + snapshotKey.Value),
@@ -398,17 +405,20 @@ type internal CompilerSession
                     (fun () -> this.VerifiedCodegenUnit() |> Result.bind emit),
                     (fun artifact -> NativeObjects.identity artifact.Objects),
                     current = (fun _ -> current ()),
-                    publish = current
+                    publish = publish
                 )
                 |> CompilerFailure.ofQueryResult
             | Error _ ->
                 // Keep the original demand/accounting envelope over semantic preparation,
                 // but neither retain nor replay a native artifact without image authority.
-                query
-                    "ObjectFileInput:Main@unqualified-native"
-                    this.VerifiedCodegenUnit
-                    (Abi.value >> StructuralFingerprint.ofValue)
-                |> Result.bind emit)
+                // This emit runs outside Evaluate, so it owns the same cancellation
+                // conversion the query path performs.
+                query "ObjectFileInput:Main@unqualified-native" this.VerifiedCodegenUnit EmissionPlan.inputFingerprint
+                |> Result.bind (fun unit ->
+                    try
+                        emit unit
+                    with :? System.OperationCanceledException when cancellation.IsCancellationRequested ->
+                        Error CompilationCancelled))
 
     // The public projection pipeline over the package's prepared imports, with one projection
     // entry point: the interface itself, or the interface with its emitted symbol table.

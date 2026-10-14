@@ -112,7 +112,7 @@ type FfiTests() =
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         Helpers.withArtifactRoot "use-construction-counter" (fun root ->
@@ -1573,6 +1573,8 @@ export func Main(): i32 {
             NativeObjects.entries
                 (Backend.emitInspectedObject
                     Buk.Base.WorkerBudget.shared
+                    1
+                    None
                     System.Threading.CancellationToken.None
                     codegen
                  |> Helpers.get)
@@ -1710,7 +1712,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("raw_pointer_read", llvm)
@@ -1751,7 +1753,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("span_address", llvm)
@@ -2120,7 +2122,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("uninitialized_storage", llvm)
@@ -2317,7 +2319,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("@Identity", llvm)
@@ -4157,7 +4159,7 @@ name = "{sdkName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4426,7 +4428,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4503,7 +4505,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4576,7 +4578,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4698,7 +4700,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4771,7 +4773,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4842,7 +4844,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4917,7 +4919,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =

@@ -602,10 +602,13 @@ module internal PackageCompilation =
                                 work.Queries.Measure(
                                     "llvm-emit",
                                     fun () ->
-                                        CompilerBuildIdentity.nativeCurrent work.NativeImages |> ignore
+                                        CompilerBuildIdentity.nativeCurrent "leaf-emit" work.NativeImages
+                                        |> ignore
 
                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
                                             work.Workers
+                                            work.Jobs
+                                            work.Partitions.Value
                                             work.Cancellation
                                             (VerificationPolicy.verifiesEachLlvmPass work.Verification)
                                             symbols
@@ -1013,6 +1016,7 @@ module internal PackageCompilation =
     // files and fill this call's `compiled` table.
     let libraryCompiler memo work (root: WorkspaceSnapshot) staging authorities =
         LibraryCompilationMemo.attachAdmissions memo work
+        work.Partitions.Value <- LibraryCompilationMemo.partitionCache memo work
         let scope = ContentHash.value (ContentHash.ofString staging)
 
         let cohort = projectionCohort
@@ -1222,8 +1226,14 @@ module internal PackageCompilation =
                     work.Cancellation,
                     (fun () -> compileDependency authorities snapshot),
                     (fun _ -> snapshot.Identity),
-                    current = (fun _ -> CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.isOk),
-                    publish = (fun () -> CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.isOk)
+                    current =
+                        (fun _ ->
+                            CompilerBuildIdentity.nativeCurrent "library-current" work.NativeImages
+                            |> Result.isOk),
+                    publish =
+                        (fun () ->
+                            CompilerBuildIdentity.nativeCurrent "library-publish" work.NativeImages
+                            |> Result.isOk)
                 )
                 |> CompilerFailure.ofQueryResult)
 
@@ -1240,6 +1250,13 @@ module internal PackageCompilation =
                 (fun _ -> root.Identity)
             )
             |> CompilerFailure.ofQueryResult
+
+        // Key derivation, the outer LibraryCompilation predicates and every nested
+        // memo obtain read the held native scope, so one library compile holds it
+        // for its whole demand; callers already holding a scope lend theirs. The
+        // semantic LibraryImports load stays outside it (R80).
+        let compile snapshot =
+            CompilerBuildIdentity.withNativeImages work.NativeImages (fun _ -> compile snapshot)
 
         compiled, load, compile
 

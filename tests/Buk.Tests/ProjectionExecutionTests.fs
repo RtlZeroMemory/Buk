@@ -2510,6 +2510,7 @@ export func Snapshot[T](ignored: T): i32
                 |> Result.bind (
                     Backend.renderLibrary
                         Buk.Base.WorkerBudget.shared
+                        1
                         System.Threading.CancellationToken.None
                         (producerSymbols ProjectionFixture.package)
                 )
@@ -2517,7 +2518,7 @@ export func Snapshot[T](ignored: T): i32
 
             let consumerLlvm =
                 Abi.plan host consumer.Mir
-                |> Result.bind (Backend.render Buk.Base.WorkerBudget.shared System.Threading.CancellationToken.None)
+                |> Result.bind (Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None)
                 |> ProjectionFixture.get
 
             let identitySymbol = identityContract.CodeSymbol |> Option.get
@@ -2531,6 +2532,7 @@ export func Snapshot[T](ignored: T): i32
                 |> Result.bind (
                     Backend.renderLibrary
                         Buk.Base.WorkerBudget.shared
+                        1
                         System.Threading.CancellationToken.None
                         otherSymbols
                 )
@@ -2544,6 +2546,8 @@ export func Snapshot[T](ignored: T): i32
                 |> Result.bind (
                     Backend.emitLibraryObjectWithAsyncAbiAnchors
                         Buk.Base.WorkerBudget.shared
+                        1
+                        None
                         System.Threading.CancellationToken.None
                         (producerSymbols ProjectionFixture.package)
                         target.AsyncAbiAnchors.Head
@@ -2575,18 +2579,10 @@ export func Snapshot[T](ignored: T): i32
                     |> ProjectionFixture.get
                     |> LinkPlan.value
 
-                let start =
-                    ProcessStartInfo(
-                        plan.LinkerPath,
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
-                    )
-
+                let start = ProcessStartInfo(plan.LinkerPath)
                 plan.Arguments |> List.iter start.ArgumentList.Add
-                use link = Process.Start start
-                link.WaitForExit()
-                Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+                let link = ChildProcess.run (BuildRequest.ofProcess ()) start
+                Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
 
                 use run = Process.Start(ProcessStartInfo(executablePath, UseShellExecute = false))
                 run.WaitForExit()
@@ -2605,17 +2601,9 @@ export func Snapshot[T](ignored: T): i32
                     |> ProjectionFixture.get
                     |> LinkPlan.value
 
-                let start =
-                    ProcessStartInfo(
-                        plan.LinkerPath,
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
-                    )
-
+                let start = ProcessStartInfo(plan.LinkerPath)
                 plan.Arguments |> List.iter start.ArgumentList.Add
-                use link = Process.Start start
-                link.WaitForExit()
+                let link = ChildProcess.run (BuildRequest.ofProcess ()) start
                 Assert.NotEqual(0, link.ExitCode)
 
             let staleAnchor = "__buk_async_abi_" + String.replicate 64 "f"
@@ -2626,6 +2614,8 @@ export func Snapshot[T](ignored: T): i32
                 |> Result.bind (
                     Backend.emitObjectWithAsyncAbiAnchors
                         Buk.Base.WorkerBudget.shared
+                        1
+                        None
                         System.Threading.CancellationToken.None
                         [ staleAnchor ]
                 )
@@ -2636,6 +2626,8 @@ export func Snapshot[T](ignored: T): i32
                 |> Result.bind (
                     Backend.emitLibraryObjectWithAsyncAbiAnchors
                         Buk.Base.WorkerBudget.shared
+                        1
+                        None
                         System.Threading.CancellationToken.None
                         (producerSymbols ProjectionFixture.package)
                         staleAnchor
@@ -2651,6 +2643,8 @@ export func Snapshot[T](ignored: T): i32
                 |> Result.bind (
                     Backend.emitObjectWithAsyncAbiAnchors
                         Buk.Base.WorkerBudget.shared
+                        1
+                        None
                         System.Threading.CancellationToken.None
                         [ forgedNativeThreadAnchor ]
                 )
@@ -2926,14 +2920,48 @@ export func Snapshot[T](ignored: T): i32
 
                 let anchorObject = Path.Combine(root, "anchor.obj")
 
+                // The anchor provider is a distinct unit: re-emitting the
+                // consumer unit as a library would define every consumer
+                // symbol a second time under external cross-partition linkage.
+                // A minimal unrelated library unit provides only the anchor
+                // (in its support partition) plus its own unrelated function.
+                let anchorContext = SemanticContext.create ()
+
+                let anchorBound =
+                    Text.admit
+                        (SourceFileId.create 907)
+                        (Encoding.UTF8.GetBytes "module Anchor.Core; export func AnchorValue(): i32 { return 0; }")
+                    |> ProjectionFixture.get
+                    |> Parser.parse
+                    |> Binding.bindModule anchorContext
+                    |> ProjectionFixture.get
+
+                let anchorHir =
+                    Hir.lower { Module = anchorBound; Main = None }
+                    |> Hir.verifyLibrary (SemanticContext.builtins anchorContext)
+                    |> ProjectionFixture.get
+
+                let anchorMir =
+                    anchorHir
+                    |> Pipeline.lower (SemanticContext.builtins anchorContext)
+                    |> Pipeline.instantiate
+                    |> Result.bind Pipeline.specialize
+                    |> Result.bind Pipeline.primitive
+                    |> Result.bind Pipeline.codegenReady
+                    |> ProjectionFixture.get
+
                 let anchorArtifact =
-                    Backend.emitLibraryObjectWithAsyncAbiAnchors
-                        Buk.Base.WorkerBudget.shared
-                        System.Threading.CancellationToken.None
-                        Map.empty
-                        input.Targets.Head.AsyncAbiAnchors.Head
-                        []
-                        compiled.Abi
+                    Abi.plan host anchorMir
+                    |> Result.bind (
+                        Backend.emitLibraryObjectWithAsyncAbiAnchors
+                            Buk.Base.WorkerBudget.shared
+                            1
+                            None
+                            System.Threading.CancellationToken.None
+                            Map.empty
+                            input.Targets.Head.AsyncAbiAnchors.Head
+                            []
+                    )
                     |> ProjectionFixture.get
 
                 let anchorObjects = NativeSupport.writeObjects anchorObject anchorArtifact.Objects
@@ -2964,20 +2992,10 @@ export func Snapshot[T](ignored: T): i32
                         |> ProjectionFixture.get
                         |> LinkPlan.value
 
-                    let linkStart =
-                        ProcessStartInfo(
-                            plan.LinkerPath,
-                            UseShellExecute = false,
-                            RedirectStandardOutput = true,
-                            RedirectStandardError = true
-                        )
-
+                    let linkStart = ProcessStartInfo(plan.LinkerPath)
                     plan.Arguments |> List.iter linkStart.ArgumentList.Add
-                    use link = Process.Start linkStart
-                    let output = link.StandardOutput.ReadToEnd()
-                    let error = link.StandardError.ReadToEnd()
-                    link.WaitForExit()
-                    Assert.True(link.ExitCode = 0, output + error)
+                    let link = ChildProcess.run (BuildRequest.ofProcess ()) linkStart
+                    Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
                     executable
 
                 Assert.Equal(42, Helpers.run executable)

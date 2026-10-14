@@ -263,7 +263,10 @@ module internal NativeBuild =
             work.Queries.Measure(
                 "link-store-lookup",
                 fun () ->
-                    if CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.isError then
+                    if
+                        CompilerBuildIdentity.nativeCurrent "link-lookup" work.NativeImages
+                        |> Result.isError
+                    then
                         Error "unqualified-native"
                     else
                         match LibraryArtifactStore.lookup store LibraryArtifactStore.Link key with
@@ -281,7 +284,8 @@ module internal NativeBuild =
                                         (fun (_, path) (_, expected) -> fileHolds path expected)
                                         destinations
                                         receipt.Payloads
-                                    && (CompilerBuildIdentity.nativeCurrent work.NativeImages |> Result.isOk)
+                                    && (CompilerBuildIdentity.nativeCurrent "link-current" work.NativeImages
+                                        |> Result.isOk)
                                 then
                                     Ok()
                                 else
@@ -309,7 +313,7 @@ module internal NativeBuild =
         work.Queries.Measure(
             "link-store-publish",
             fun () ->
-                CompilerBuildIdentity.nativeCurrent work.NativeImages
+                CompilerBuildIdentity.nativeCurrent "link-publish" work.NativeImages
                 |> Result.bind (fun _ ->
                     LibraryArtifactStore.publish
                         store
@@ -370,6 +374,7 @@ module internal NativeBuild =
                         BoundAggregateWork = (measure = WorkMeasure.Aggregate) }
 
                 started.Value <- Some work.Queries
+                work.Partitions.Value <- LibraryCompilationMemo.partitionCache libraries work
                 session, linker, work))
         |> Result.bind (fun (session, linker, work) ->
             CompilerBuildIdentity.withNativeImages work.NativeImages (fun _ ->
@@ -856,7 +861,7 @@ module internal NativeBuild =
                                         match receiptStore with
                                         | Some(store, executableKey, _) when
                                             LinkPlan.closed plan
-                                            && (CompilerBuildIdentity.nativeCurrent work.NativeImages
+                                            && (CompilerBuildIdentity.nativeCurrent "link-select" work.NativeImages
                                                 |> Result.isOk)
                                             ->
                                             let objects =

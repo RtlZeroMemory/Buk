@@ -25,20 +25,22 @@ module Backend =
     // The verified family is the compiler's route: its caller passes per-pass verification
     // (the request's Paranoid verification policy) from its request. Raw supplied plans are test inputs and run
     // without per-pass verification.
-    let renderVerified workers cancellation verifyEachPass unit =
-        LlvmModule.render workers cancellation verifyEachPass unit
+    let renderVerified workers jobs cancellation verifyEachPass unit =
+        LlvmModule.render workers jobs cancellation verifyEachPass unit
 
-    let emitVerifiedObject workers cancellation verifyEachPass unit =
-        LlvmModule.emitObject workers cancellation verifyEachPass unit
+    let emitVerifiedObject workers jobs cache cancellation verifyEachPass unit =
+        LlvmModule.emitObject workers jobs cache cancellation verifyEachPass unit
 
-    let emitVerifiedInspectedObject workers cancellation verifyEachPass unit =
-        LlvmModule.emitInspectedObject workers cancellation verifyEachPass unit
+    let emitVerifiedInspectedObject workers jobs cache cancellation verifyEachPass unit =
+        LlvmModule.emitInspectedObject workers jobs cache cancellation verifyEachPass unit
 
-    let emitVerifiedInspectedObjectWithAsyncAbiAnchors workers cancellation verifyEachPass required =
-        LlvmModule.emitInspectedObjectWithAsyncAbiAnchors workers cancellation verifyEachPass required
+    let emitVerifiedInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required =
+        LlvmModule.emitInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required
 
     let emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
         workers
+        jobs
+        cache
         cancellation
         verifyEachPass
         symbols
@@ -47,59 +49,90 @@ module Backend =
         =
         LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors
             workers
+            jobs
+            cache
             cancellation
             verifyEachPass
             symbols
             provided
             required
 
-    let emitVerifiedObjectWithAsyncAbiAnchors workers cancellation verifyEachPass required =
-        LlvmModule.emitObjectWithAsyncAbiAnchors workers cancellation verifyEachPass required
+    let emitVerifiedObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required =
+        LlvmModule.emitObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required
 
-    let emitVerifiedLibraryObjectWithAsyncAbiAnchors workers cancellation verifyEachPass symbols provided required =
-        LlvmModule.emitLibraryObjectWithAsyncAbiAnchors workers cancellation verifyEachPass symbols provided required
+    let emitVerifiedLibraryObjectWithAsyncAbiAnchors
+        workers
+        jobs
+        cache
+        cancellation
+        verifyEachPass
+        symbols
+        provided
+        required
+        =
+        LlvmModule.emitLibraryObjectWithAsyncAbiAnchors
+            workers
+            jobs
+            cache
+            cancellation
+            verifyEachPass
+            symbols
+            provided
+            required
 
     let private withVerified action (unit: CodegenUnit) =
         match Abi.admit unit with
         | Some verified -> action verified
         | None -> Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'"
 
-    let render workers cancellation unit =
-        withVerified (LlvmModule.render workers cancellation false) unit
+    let render workers jobs cancellation unit =
+        withVerified (LlvmModule.render workers jobs cancellation false) unit
 
-    let renderLibrary workers cancellation symbols unit =
-        withVerified (LlvmModule.renderLibrary workers cancellation false symbols) unit
+    let renderLibrary workers jobs cancellation symbols unit =
+        withVerified (LlvmModule.renderLibrary workers jobs cancellation false symbols) unit
 
-    let renderWithAsyncAbiAnchors workers cancellation required unit =
-        withVerified (LlvmModule.renderWithAsyncAbiAnchors workers cancellation false required) unit
+    let renderWithAsyncAbiAnchors workers jobs cancellation required unit =
+        withVerified (LlvmModule.renderWithAsyncAbiAnchors workers jobs cancellation false required) unit
 
-    let emitObject workers cancellation unit =
-        withVerified (LlvmModule.emitObject workers cancellation false) unit
+    let emitObject workers jobs cache cancellation unit =
+        withVerified (LlvmModule.emitObject workers jobs cache cancellation false) unit
 
-    let emitObjectWithAsyncAbiAnchors workers cancellation required unit =
-        withVerified (LlvmModule.emitObjectWithAsyncAbiAnchors workers cancellation false required) unit
+    let emitObjectWithAsyncAbiAnchors workers jobs cache cancellation required unit =
+        withVerified (LlvmModule.emitObjectWithAsyncAbiAnchors workers jobs cache cancellation false required) unit
 
-    let emitLibraryObject workers cancellation symbols unit =
-        withVerified (LlvmModule.emitLibraryObject workers cancellation false symbols) unit
+    let emitLibraryObject workers jobs cache cancellation symbols unit =
+        withVerified (LlvmModule.emitLibraryObject workers jobs cache cancellation false symbols) unit
 
-    let emitLibraryObjectWithAsyncAbiAnchors workers cancellation symbols provided required unit =
+    let emitLibraryObjectWithAsyncAbiAnchors workers jobs cache cancellation symbols provided required unit =
         withVerified
-            (LlvmModule.emitLibraryObjectWithAsyncAbiAnchors workers cancellation false symbols provided required)
+            (LlvmModule.emitLibraryObjectWithAsyncAbiAnchors
+                workers
+                jobs
+                cache
+                cancellation
+                false
+                symbols
+                provided
+                required)
             unit
 
-    let emitInspectedObject workers cancellation unit =
-        withVerified (LlvmModule.emitInspectedObject workers cancellation false) unit
+    let emitInspectedObject workers jobs cache cancellation unit =
+        withVerified (LlvmModule.emitInspectedObject workers jobs cache cancellation false) unit
 
-    let emitInspectedObjectWithAsyncAbiAnchors workers cancellation required unit =
-        withVerified (LlvmModule.emitInspectedObjectWithAsyncAbiAnchors workers cancellation false required) unit
+    let emitInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation required unit =
+        withVerified
+            (LlvmModule.emitInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation false required)
+            unit
 
-    let emitInspectedLibraryObject workers cancellation symbols unit =
-        withVerified (LlvmModule.emitInspectedLibraryObject workers cancellation false symbols) unit
+    let emitInspectedLibraryObject workers jobs cache cancellation symbols unit =
+        withVerified (LlvmModule.emitInspectedLibraryObject workers jobs cache cancellation false symbols) unit
 
-    let emitInspectedLibraryObjectWithAsyncAbiAnchors workers cancellation symbols provided required unit =
+    let emitInspectedLibraryObjectWithAsyncAbiAnchors workers jobs cache cancellation symbols provided required unit =
         withVerified
             (LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors
                 workers
+                jobs
+                cache
                 cancellation
                 false
                 symbols

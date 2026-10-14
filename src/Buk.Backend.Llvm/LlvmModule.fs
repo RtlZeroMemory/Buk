@@ -20,6 +20,7 @@
 namespace Buk.Backend.Llvm
 
 open System
+open System.Threading
 open System.IO
 open System.Runtime.InteropServices
 open System.Runtime.CompilerServices
@@ -754,6 +755,35 @@ module internal LlvmModule =
                 else
                     Ok machine)
 
+    // One target machine per worker thread and target/policy identity, reused
+    // across that thread's partitions (T5.5). A machine is only ever used by
+    // its owning thread; pooled machines live for the thread's lifetime and
+    // are never disposed per partition. Creation failures are not pooled.
+    let private machinePool =
+        new ThreadLocal<Dictionary<string, LLVMTargetMachineRef>>(fun () -> Dictionary(StringComparer.Ordinal))
+
+    let private pooledTargetMachine unit =
+        let facts = Abi.value unit
+        let policy = facts.Policy
+
+        let key =
+            String.concat
+                "\n"
+                [ facts.Abi.Target.Triple
+                  policy.TargetCpu
+                  policy.TargetFeatures
+                  policy.CodegenOptLevel
+                  policy.RelocationModel
+                  policy.CodeModel ]
+
+        match machinePool.Value.TryGetValue key with
+        | true, machine -> Ok machine
+        | false, _ ->
+            targetMachine unit
+            |> Result.map (fun machine ->
+                machinePool.Value[key] <- machine
+                machine)
+
     // verifyEachPass is the caller's request input (its Paranoid verification policy).
     let private optimize verifyEachPass llvmModule machine pipeline =
         let options = LLVM.CreatePassBuilderOptions()
@@ -853,9 +883,7 @@ module internal LlvmModule =
                                         Error $"LLVM004 post-pass verification: {postVerificationError}")
 
                         if needsTargetMachine || pipeline.IsSome then
-                            targetMachine unit
-                            |> Result.bind (fun machine ->
-                                withCleanup (fun () -> LLVM.DisposeTargetMachine machine) (fun () -> run machine))
+                            pooledTargetMachine unit |> Result.bind run
                         else
                             run Unchecked.defaultof<LLVMTargetMachineRef>))
         // These are infrastructure/invariant categories, not source diagnostics.
@@ -946,8 +974,15 @@ module internal LlvmModule =
                     else
                         Error $"LLVM004 inspection verification: {problem}"))
 
+    // Partitions emit in parallel under the budget (one context/module per
+    // partition, one pooled target machine per worker); outcomes land in
+    // plan-indexed slots. The canonical merge replays the serial semantics
+    // exactly: in plan order, the global cleanup check over each prefix and
+    // the partition's own result, first failure wins, and merge (admission)
+    // runs only after the complete check passes.
     let private runPlan
         (workers: WorkerBudget)
+        jobs
         cancellation
         functionSymbols
         emitStartup
@@ -962,13 +997,17 @@ module internal LlvmModule =
             fun () ->
                 EmissionPlan.create functionSymbols emitStartup provided required unit
                 |> Result.bind (fun plan ->
+                    let partitions = EmissionPlan.partitions plan |> List.toArray
+
+                    let outcomes =
+                        workers.Map(jobs, cancellation, partitions, fun partition -> emit plan partition)
+
                     let results = ResizeArray<_>()
                     let receipts = ResizeArray<CleanupWorkReceipt>()
                     let mutable failure = None
 
-                    for partition in EmissionPlan.partitions plan do
+                    for result, receipt in outcomes do
                         if failure.IsNone then
-                            let result, receipt = emit plan partition
                             receipts.Add receipt
 
                             match EmissionPlan.checkCleanupWork (List.ofSeq receipts), result with
@@ -981,9 +1020,10 @@ module internal LlvmModule =
                     | None -> merge plan (List.ofSeq results))
         )
 
-    let private renderWith workers cancellation verifyEachPass functionSymbols emitStartup provided required unit =
+    let private renderWith workers jobs cancellation verifyEachPass functionSymbols emitStartup provided required unit =
         runPlan
             workers
+            jobs
             cancellation
             functionSymbols
             emitStartup
@@ -994,12 +1034,13 @@ module internal LlvmModule =
                 withPartition verifyEachPass false false plan partition (fun _ _ _ _ renderText _ -> Ok(renderText ())))
             (fun _ texts -> linkInspection texts)
 
-    let render workers cancellation verifyEachPass (unit: VerifiedCodegenUnit) =
-        renderWith workers cancellation verifyEachPass (Abi.value unit).CExports true None [] unit
+    let render workers jobs cancellation verifyEachPass (unit: VerifiedCodegenUnit) =
+        renderWith workers jobs cancellation verifyEachPass (Abi.value unit).CExports true None [] unit
 
-    let renderLibrary workers cancellation verifyEachPass functionSymbols unit =
+    let renderLibrary workers jobs cancellation verifyEachPass functionSymbols unit =
         renderWith
             workers
+            jobs
             cancellation
             verifyEachPass
             functionSymbols
@@ -1008,8 +1049,8 @@ module internal LlvmModule =
             []
             unit
 
-    let renderWithAsyncAbiAnchors workers cancellation verifyEachPass required unit =
-        renderWith workers cancellation verifyEachPass (Abi.value unit).CExports true None required unit
+    let renderWithAsyncAbiAnchors workers jobs cancellation verifyEachPass required unit =
+        renderWith workers jobs cancellation verifyEachPass (Abi.value unit).CExports true None required unit
 
     // Emits the object into an LLVM memory buffer, copies it into managed bytes and disposes
     // the buffer; no native handle or temporary file escapes.
@@ -1063,6 +1104,8 @@ module internal LlvmModule =
 
     let private emitObjectWith
         workers
+        jobs
+        (partitionCache: NativePartitionCache option)
         cancellation
         verifyEachPass
         captureInspection
@@ -1072,8 +1115,13 @@ module internal LlvmModule =
         required
         unit
         =
+        // Inspection is an explicit diagnostic route: it always emits fresh
+        // (a cached object carries no LLVM text) and never publishes.
+        let cache = if captureInspection then None else partitionCache
+
         runPlan
             workers
+            jobs
             cancellation
             functionSymbols
             emitStartup
@@ -1081,37 +1129,58 @@ module internal LlvmModule =
             required
             unit
             (fun plan partition ->
-                withPartition
-                    verifyEachPass
-                    true
-                    captureInspection
-                    plan
-                    partition
-                    (fun cleanupState llvmModule machine rawLlvmText renderText renderCount ->
-                        emitObjectBytes llvmModule machine
-                        |> Result.map (fun bytes ->
-                            let image = Buk.Base.ImmutableBytes.ofArray bytes
+                let cached =
+                    cache
+                    |> Option.bind (fun cache -> cache.Load(EmissionPlan.codegenIdentity partition))
+                    |> Option.filter (fun object ->
+                        object.PartitionKey = EmissionPlan.partitionKey partition
+                        && object.CodegenIdentity = EmissionPlan.codegenIdentity partition
+                        && object.ImageIdentity = NativeObjects.imageIdentity object.Image)
 
-                            let object: NativePartitionObject =
-                                { PartitionKey = EmissionPlan.partitionKey partition
-                                  CodegenIdentity = EmissionPlan.codegenIdentity partition
-                                  ImageIdentity = NativeObjects.imageIdentity image
-                                  Image = image
-                                  CleanupWork = LlvmState.cleanupReceipt cleanupState }
+                match cached with
+                | Some object -> Ok(object, None, 0, false), object.CleanupWork
+                | None ->
+                    withPartition
+                        verifyEachPass
+                        true
+                        captureInspection
+                        plan
+                        partition
+                        (fun cleanupState llvmModule machine rawLlvmText renderText renderCount ->
+                            emitObjectBytes llvmModule machine
+                            |> Result.map (fun bytes ->
+                                let image = Buk.Base.ImmutableBytes.ofArray bytes
 
-                            let inspection =
-                                rawLlvmText
-                                |> Option.map (fun raw ->
-                                    { RawLlvmText = raw
-                                      LlvmText = renderText () })
+                                let object: NativePartitionObject =
+                                    { PartitionKey = EmissionPlan.partitionKey partition
+                                      CodegenIdentity = EmissionPlan.codegenIdentity partition
+                                      ImageIdentity = NativeObjects.imageIdentity image
+                                      Image = image
+                                      CleanupWork = LlvmState.cleanupReceipt cleanupState }
 
-                            object, inspection, renderCount ())))
+                                let inspection =
+                                    rawLlvmText
+                                    |> Option.map (fun raw ->
+                                        { RawLlvmText = raw
+                                          LlvmText = renderText () })
+
+                                object, inspection, renderCount (), true)))
             (fun plan results ->
-                EmissionPlan.admitObjects plan (results |> List.map (fun (object, _, _) -> object))
+                EmissionPlan.admitObjects plan (results |> List.map (fun (object, _, _, _) -> object))
                 |> Result.bind (fun objects ->
+                    // Fresh leaves publish only now: the complete set has
+                    // passed canonical cleanup admission, so no leaf of a
+                    // refused set reaches the cache.
+                    match cache with
+                    | Some cache ->
+                        for object, _, _, fresh in results do
+                            if fresh then
+                                cache.Publish object
+                    | None -> ()
+
                     let inspection =
                         if captureInspection then
-                            let texts = results |> List.map (fun (_, inspection, _) -> Option.get inspection)
+                            let texts = results |> List.map (fun (_, inspection, _, _) -> Option.get inspection)
 
                             linkInspection (texts |> List.map _.RawLlvmText)
                             |> Result.bind (fun raw ->
@@ -1124,20 +1193,33 @@ module internal LlvmModule =
                     |> Result.map (fun inspection ->
                         { Inspection = inspection
                           LlvmTextRenderCount =
-                            (results |> List.sumBy (fun (_, _, count) -> count))
+                            (results |> List.sumBy (fun (_, _, count, _) -> count))
                             + (if captureInspection then 2 else 0)
                           CodegenIdentity = CodegenPolicy.identity (Abi.value unit).Policy
                           Objects = objects })))
 
-    let emitObject workers cancellation verifyEachPass (unit: VerifiedCodegenUnit) =
-        emitObjectWith workers cancellation verifyEachPass false (Abi.value unit).CExports true None [] unit
+    let emitObject workers jobs cache cancellation verifyEachPass (unit: VerifiedCodegenUnit) =
+        emitObjectWith workers jobs cache cancellation verifyEachPass false (Abi.value unit).CExports true None [] unit
 
-    let emitObjectWithAsyncAbiAnchors workers cancellation verifyEachPass required unit =
-        emitObjectWith workers cancellation verifyEachPass false (Abi.value unit).CExports true None required unit
-
-    let emitLibraryObject workers cancellation verifyEachPass functionSymbols unit =
+    let emitObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required unit =
         emitObjectWith
             workers
+            jobs
+            cache
+            cancellation
+            verifyEachPass
+            false
+            (Abi.value unit).CExports
+            true
+            None
+            required
+            unit
+
+    let emitLibraryObject workers jobs cache cancellation verifyEachPass functionSymbols unit =
+        emitObjectWith
+            workers
+            jobs
+            cache
             cancellation
             verifyEachPass
             false
@@ -1149,6 +1231,8 @@ module internal LlvmModule =
 
     let emitLibraryObjectWithAsyncAbiAnchors
         workers
+        jobs
+        cache
         cancellation
         verifyEachPass
         functionSymbols
@@ -1156,19 +1240,43 @@ module internal LlvmModule =
         required
         unit
         =
-        emitObjectWith workers cancellation verifyEachPass false functionSymbols false (Some provided) required unit
+        emitObjectWith
+            workers
+            jobs
+            cache
+            cancellation
+            verifyEachPass
+            false
+            functionSymbols
+            false
+            (Some provided)
+            required
+            unit
 
     // Explicit inspections use the same admitted emission and native lifetime.
     // Only managed strings and bytes survive the module, target machine and directory.
-    let emitInspectedObject workers cancellation verifyEachPass (unit: VerifiedCodegenUnit) =
-        emitObjectWith workers cancellation verifyEachPass true (Abi.value unit).CExports true None [] unit
+    let emitInspectedObject workers jobs cache cancellation verifyEachPass (unit: VerifiedCodegenUnit) =
+        emitObjectWith workers jobs cache cancellation verifyEachPass true (Abi.value unit).CExports true None [] unit
 
-    let emitInspectedObjectWithAsyncAbiAnchors workers cancellation verifyEachPass required unit =
-        emitObjectWith workers cancellation verifyEachPass true (Abi.value unit).CExports true None required unit
-
-    let emitInspectedLibraryObject workers cancellation verifyEachPass functionSymbols unit =
+    let emitInspectedObjectWithAsyncAbiAnchors workers jobs cache cancellation verifyEachPass required unit =
         emitObjectWith
             workers
+            jobs
+            cache
+            cancellation
+            verifyEachPass
+            true
+            (Abi.value unit).CExports
+            true
+            None
+            required
+            unit
+
+    let emitInspectedLibraryObject workers jobs cache cancellation verifyEachPass functionSymbols unit =
+        emitObjectWith
+            workers
+            jobs
+            cache
             cancellation
             verifyEachPass
             true
@@ -1180,6 +1288,8 @@ module internal LlvmModule =
 
     let emitInspectedLibraryObjectWithAsyncAbiAnchors
         workers
+        jobs
+        cache
         cancellation
         verifyEachPass
         functionSymbols
@@ -1187,4 +1297,15 @@ module internal LlvmModule =
         required
         unit
         =
-        emitObjectWith workers cancellation verifyEachPass true functionSymbols false (Some provided) required unit
+        emitObjectWith
+            workers
+            jobs
+            cache
+            cancellation
+            verifyEachPass
+            true
+            functionSymbols
+            false
+            (Some provided)
+            required
+            unit

@@ -7,10 +7,12 @@ partitions, symbols, ABI and cleanup budget. Scope/order: T5.7, T5.4, T5.5.
 [slice](../../../slices/PERF-PARALLEL-001.md), compiler performance plan 4/5/10.1/10.6,
 CS-NATIVE1/CS-NATIVE2, DS1, Sprint 4 R73/R100/R121 and Sprint 5 S5-R1/R3/R4/R5.
 
-Phase A is accepted; GO authorizes T5.7 then T5.4. T5.7 is measured below;
-T5.4/T5.5 remain open. Generation3 adds actual image/work/store proof and passing
-whole corpus/numeric/check records below; final native/parity/cleanup and member
-clearance remain open.
+Phase A is accepted; GO authorizes T5.7 then T5.4. T5.7 is measured below.
+Current state is recorded by the latest generation section at the end of this
+file (Muse PARTS-g5 review fixes); the obligations table below is kept reconciled
+with those verified proof sections, and only rows whose remaining evidence is
+owned outside this member (integration goldens/category runs, P5.16 timing, final
+affected/READY gates) remain open.
 Evidence will name this worktree's assemblies, exact commit, commands, TRX
 executed counts and raw reports. Timings are indicative on a shared machine.
 
@@ -22,54 +24,54 @@ executed counts and raw reports. Timings are indicative on a shared machine.
 | P7.2 | T5.7 baseline versus development, 50k private edit | done | Same five pairs and exact runtime/input/host-route checks |
 | P7.3 | T5.7 pricing acceptance | done | Priced table below; hashed raw records, CPU/allocation in summary.json |
 | P7.4 | Default profile remains an owner decision | done | CODEGEN-DEFAULT1 proposed with prices; baseline unchanged pending explicit owner |
-| P4.1 | Sealed EmissionPlan from admitted Codegen only | open | New Codegen owner, fsproj dependency order, architecture ledger |
-| P4.2 | Stable symbol names retain NativeSymbols ownership | open | Public/export symbols and .bki unchanged; no dense/order keys |
+| P4.1 | Sealed EmissionPlan from admitted Codegen only | done | EmissionPlan Codegen owner seals from VerifiedCodegenUnit only; fsproj order and architecture ledger describe the final owner (g2/g3 sections, muse-g4 ledger wording) |
+| P4.2 | Stable symbol names retain NativeSymbols ownership | done | NativeSymbols.functionTable remains the one symbol owner; public/export symbols and .bki unchanged across corpus/native executions; no dense/order keys |
 | P4.3 | Fixed hash buckets from function count | done | R3 table/digest tests plus actual 65/71-function support+2-bucket emissions; g3 NativePartitions24/24 |
-| P4.4 | Membership independent of jobs/declaration order | open | Jobs 1/2/8; unrelated insertion/reorder; stable keys |
+| P4.4 | Membership independent of jobs/declaration order | done | Declaration-order byte-parity fact (g3) plus muse-g4 jobs1/2/8 build census and insertion rows (P4.16); stable FunctionKeys only |
 | P4.5 | Threshold crossing deliberately repartitions | done | NativePartitions count table covers zero/one,64/65, powers of two and overflow-safe256 clamp; g3 NativePartitions24/24 |
-| P4.6 | One support partition owns startup | open | g4 actual Windows COFF support-only executable startup/library absence and cross-bucket native42 pass; jobs/Linux completion remains |
-| P4.7 | Support owns ABI anchors and llvm.used | open | g4 actual provided support-only definition/one deduplicated required external reference pass; broader trust/jobs completion remains |
-| P4.8 | Support owns runtime programs | open | Async, native-thread and callable runtime neighbors |
-| P4.9 | Support owns allocator providers, globals and trap | open | No duplicate definitions; Windows/Linux IR facts |
-| P4.10 | Content-named literals/duplicable helpers use linkonce_odr | open | Same-name same-content, target COMDAT, closure/reclaim neighbors |
-| P4.11 | Original total cleanup work checked once in plan | open | Original 16,384 boundary, shared-helper dedup, cache-hit equivalence |
-| P4.12 | Lowering consumes plan and partition | open | g4 actual71-function COFF every definition belongs only to its sealed bucket, cross-bucket callees external; sliced-read/jobs proof remains |
-| P4.13 | Ordered multi-object LinkPlan | open | Stable support/bucket order across requests/jobs |
-| P4.14 | Library receipts carry an ordered object set | open | Authenticated exact .bki/object membership and work; no path pairing |
-| P4.15 | Same-policy fresh/incremental/serial/parallel byte parity | open | Ordered object hashes and executable bytes |
+| P4.6 | One support partition owns startup | done | g4 actual Windows COFF support-only executable startup/library absence, cross-bucket native42, and muse-g4 jobs1/8 byte census; Linux execution is the integration lane, not member evidence |
+| P4.7 | Support owns ABI anchors and llvm.used | done | g4 actual provided support-only definition/one deduplicated required external reference, plus stale/forged anchor link-failure rows in the 272/272 authority candidate and projection classes |
+| P4.8 | Support owns runtime programs | done | Runtime programs emit only under ownsSupport (review REVPARTS-r1 check3 trace); async, native-thread and callable neighbors green in corpus/native-spine executions |
+| P4.9 | Support owns allocator providers, globals and trap | done | g4 COFF facts: startup, trap and process globals defined only in support; allocator providers emit only under ownsSupport from the one sealed-plan scan (REVPARTS-03); Windows facts executed, Linux is the integration lane |
+| P4.10 | Content-named literals/duplicable helpers use linkonce_odr | done | Content-named COMDAT reclaim/literal/helper facts (g2/g3) and same-name same-content neighbors green in native suites; target COMDAT selection from the admitted target |
+| P4.11 | Original total cleanup work checked once in plan | done | Actual 16383/16384 admit and 16385 exact LLVM003 rows (g3); admitObjects re-checks the complete bound for cached/fresh/mixed sets before publication (muse-g4, REVPARTS-r1 check4) |
+| P4.12 | Lowering consumes plan and partition | done | g4 actual71-function COFF every definition belongs only to its sealed bucket, cross-bucket callees external; sliced-read trace (REVPARTS-r1 check3) and jobs parity (muse-g4) close the row |
+| P4.13 | Ordered multi-object LinkPlan | done | Stable support-then-bucket order asserted by the ordered filename/byte census across jobs1/2/8 fresh/cached/mixed builds (muse-g4 §3) |
+| P4.14 | Library receipts carry an ordered object set | done | Package-v5 root entries carry ordered partition references with authenticated membership/work; LibraryArtifactCache 57 rows incl. evicted-leaf native-missing rebuild; no path pairing remains |
+| P4.15 | Same-policy fresh/incremental/serial/parallel byte parity | done | Muse-g4 build-level census: jobs1/8 fresh and jobs2 cached byte-identical objects/.bki/exe with equal work; mixed edit equals fresh-edited byte for byte; independently re-censused by REVPARTS-r1 check4 |
 | P4.16 | Insertion below a bucket threshold changes <=2 objects | done | Actual71->72 scalar functions: unchanged support,1..2 changed bucket images; body edit changes exactly1; g3 NativePartitions24/24. Sliced cache emission counters remain P5.15 |
-| P4.17 | Public ABI/.bki and runtime/cleanup preserved | open | Native execution, corpus, projection and cleanup assertions |
-| P4.18 | T5.4 acceptance | open | Complete parity matrix green |
-| P4.19 | Cross-partition behavior KILL | open | Report any inlining-dependent behavioral change; policy stays decided |
+| P4.17 | Public ABI/.bki and runtime/cleanup preserved | done | Corpus/native-spine 5,051/5,052 with the sole fixture migration green since (muse-g4 §2), ProjectionExecutionTests 24/24 (muse-g5), cleanup boundary rows P4.11 |
+| P4.18 | T5.4 acceptance | open | Member parity rows P4.1–P4.17 are green; the R4 native-parent-output golden transition remains INT-owned final combined consolidation (E3), so member acceptance alone does not close T5.4 |
+| P4.19 | Cross-partition behavior KILL | done | No inlining-dependent behavioral change observed across corpus/native-spine/projection executions; none to report, policy stays decided |
 | P5.1 | Rebase once onto reviewed BUDGET integration | done | g6: exact9e1dd3f8/tree4b1d7073, ten commits replayed; worker/API/object-set migrations build, uncapped jobs1/2/8 and refusal proof35/35, exact resolver-lock architecture delta1/1, fresh strict numeric5344379. Final owning check recorded below; T5.5 remains open |
-| P5.2 | Partition emissions take process budget slots | open | Peak active count <= budget; jobs=1 same production route |
-| P5.3 | Context/module per partition, target machine per worker pooled | open | Disposal on success, error and cancellation; no global emission lock |
-| P5.4 | Fixed indexed results; first error in plan order | open | Deliberately inverted completion order, earlier failing partitions |
-| P5.5 | Cancel other workers without changing first error | open | Canonical-prefix settlement and caller-cancellation cleanup |
-| P5.6 | Existing authenticated store gains role partition | open | Miss/hit, malformed/forged/wrong-role rejection; private stores only |
-| P5.7 | Complete concrete-function/layout/ABI cache identity | open | One negative invalidation test per consumed identity input |
-| P5.8 | Target/profile/toolchain lease/policy cache identity | open | R49 actual loaded compiler backing/lease component passes g4; R52 fixed LLVM loader/IAT closure and native root/leaf scoped admission remain open |
-| P5.9 | Stable sliced identity avoids unrelated-root invalidation | open | Shifted IDs, imported/generic neighbors; one-body edit emits one bucket |
-| P5.10 | Cache publication only for complete success | open | Failed/cancelled emission, interrupted publication and recovery |
-| P5.11 | Link consumes ordered objects and completed-link receipt | open | Unchanged/missing/modified output; concurrent output-lock neighbors |
-| P5.12 | Work/capacity, authority and backing policy preserved | open | Fresh/reused parity; no QueryExecutor writes from workers |
-| P5.13 | Delete production single-module emission and .bki/object pairing | open | Added/deleted owner record and search proof; migrate all callers |
-| P5.14 | Jobs 1/2/8 object/executable parity | open | Fresh and incremental for each job count, explicit job configuration |
-| P5.15 | One-body edit re-emits one partition | open | partitions-emitted counter and ordered object comparison |
+| P5.2 | Partition emissions take process budget slots | done | runPlan emits through WorkerBudget.Map at the request jobs width; jobs=1 takes the same production route (WorkerEmission jobs1/2/8 parity, muse-g4 build census) |
+| P5.3 | Context/module per partition, target machine per worker pooled | done | One context/module per partition and one ThreadLocal pooled target machine per worker thread and target/policy key, creation failures unpooled (REVPARTS-r1 check4 firsthand census); no global emission lock |
+| P5.4 | Fixed indexed results; first error in plan order | done | Canonical-index result slots with first failure rethrown in index order; executed first-error text agrees at jobs1/8 (muse-g4 §3) and LLVM003/cancel parity rows (WorkerEmission) |
+| P5.5 | Cancel other workers without changing first error | done | Map throws on cancellation before returning results, so merge/publication never run on cancel; pre-cancelled build publishes no executable at jobs1/8 (muse-g4 §3, REVPARTS-r1 check4) |
+| P5.6 | Existing authenticated store gains role partition | done | g3 cache seam (foreign-key/miss/hit rows) plus muse-g4 build-level store hit/mixed publication over private stores |
+| P5.7 | Complete concrete-function/layout/ABI cache identity | done | muse-g4 identity-separation test (signature edit, target, profile separate all; support extras separate support only) plus source-traced layout/ABI/runtime components; see g4 proof §4 |
+| P5.8 | Target/profile/toolchain lease/policy cache identity | done | R79 qualified native identity bound into buk.native-leaf.v2; target/profile executed rows and leaf component separation in muse-g4 identity test |
+| P5.9 | Stable sliced identity avoids unrelated-root invalidation | done | g3 sliced stability rows plus muse-g4 build-level one-body edit publishing exactly one new partition entry |
+| P5.10 | Cache publication only for complete success | done | admitObjects runs the exact-set and complete cleanup checks before any merge-side publication for cached/fresh/mixed sets; the memo publishObjects under memo-retain is the only leaf store writer; cancelled builds publish nothing (muse-g4 §3, REVPARTS-r1 checks3/4) |
+| P5.11 | Link consumes ordered objects and completed-link receipt | done | Ordered object sets flow through LinkPlan and the completed-link receipt (LinkReceipt/store rows in the 272/272 candidate and LibraryArtifactCache 57); build-level ordered census is stable across jobs and cache state |
+| P5.12 | Work/capacity, authority and backing policy preserved | done | R79 candidate 272/272 over every labelled current/publication gate (REVPARTS-r1 check2, no bypass found); fresh/reused work equality asserted in-test; workers write no QueryExecutor state (results merge on the caller) |
+| P5.13 | Delete production single-module emission and .bki/object pairing | done | One emission route: render and object emission share runPlan (REVPARTS-r1 check7, no second emission path in the member diff); NativeBuild copies interfaces from explicit library records, extension-derived pairing deleted (g2 section) |
+| P5.14 | Jobs 1/2/8 object/executable parity | done | Backend parity (g3) plus muse-g4 build-level jobs1/2/8 fresh/cached/mixed census, work and runtime parity |
+| P5.15 | One-body edit re-emits one partition | done | Backend counter (g3 e9e14f9a) plus muse-g4 build-level partition-entry publication counter (exactly one observed, bound two) |
 | P5.16 | T5.5 50k cold LLVM acceptance | open | <=2 s, measured same-policy; shared-machine indication distinguished |
-| P5.17 | T5.5 edit acceptance | open | <=2 re-emitted partitions |
-| P5.18 | Concurrent LLVM corruption KILL | open | Stop and report; two failed invariant approaches also stop |
+| P5.17 | T5.5 edit acceptance | done | muse-g4 build-level edit publishes one new partition entry (bound two) with fresh-edited byte parity |
+| P5.18 | Concurrent LLVM corruption KILL | done | No corruption observed: repeated jobs1/2/8 fresh/cached/mixed executions are byte-identical (muse-g4 census, REVPARTS-r1 firsthand census); nothing to stop or report |
 
 ## Required member evidence
 
 | Row | Selection / acceptance | Disposition | Evidence |
 | --- | --- | --- | --- |
-| E1 | Native suites, runtime and cleanup outcomes | open | TRX executed classes/counts and exact assembly |
+| E1 | Native suites, runtime and cleanup outcomes | done | Own-assembly TRXs: R79 candidate 272/272 (00f1af89), muse-g4 corpus/native-spine (b0bd9f7a) and partitions (b620277f), muse-g5 focused re-proof 306/306 over projection/partition/cache/native classes; runtime 42/7 and cleanup outcomes asserted in-test |
 | E2 | Whole corpus | done | g3-corpus-01:4820/4820,0skips (4791corpus+27headers+host+native-library count), TRX4b53cb969a734ad1bc5fb6ff7e48306e, own assembly/heavy wrapper |
-| E3 | Category=PerfParity | open | Goldens change only under attributed partition ruling |
-| E4 | Category=IncrementalParity | open | Fresh oracle, exact outputs/work/capacity |
-| E5 | Slice=architecture and FactProducerGate | open | New owner/sealed boundary assertions |
-| E6 | Strict numeric policy | done | Fresh private grants then g3-numeric.json:strict/compliant true,39sources,0violations, mirWork5344379/distinct1019595 unchanged; SHA256 cb7fb0d76c29adfed057cac2f53b9915aa49a41a816717feb54f738e79500c70 |
+| E3 | Category=PerfParity | open | Goldens change only under the attributed R4 partition ruling; recapture/consolidation is INT-owned on the combined tree, not member evidence |
+| E4 | Category=IncrementalParity | open | Member mechanism proof is the muse-g4 fresh-oracle build census (exact outputs/work, cached and mixed); the category run itself is integration evidence and has not been executed by this member |
+| E5 | Slice=architecture and FactProducerGate | done | check passes the architecture facts (34 in muse-g4, re-run by muse-g5 check) incl. sealed-owner/budget assertions; FactProducerGate rows green in the g4-expanded 290/290 selection |
+| E6 | Strict numeric policy | done | Fresh private grants then strict/compliant true,39sources,0violations, mirWork5344379/distinct1019595 at every generation gate; latest muse-g5 `.buk/parts-g5/g5-numeric.json` SHA256 aa32180927b490a925f5d407ddfc8b129a040ec4afcf3f92971518492fc86dfc |
 | E7 | Relevant M5 pathology fixtures | open | Native-phase price and no-regression evidence; known failures retained |
 | E8 | Host bsum/50k private-edit before/after | open | scale -ViaHost, A/B N >=5, one heavy run at a time |
 | E9 | check | done | g3-check-01/02.log pass truth, format, build,33 architecture facts, architecture/locks/scalars/diff;02 includes all final fixture deltas |
@@ -676,3 +678,246 @@ Check03 also fully passed, released2026-10-13T07:15:33.8939397+04:00. A final
 architecture wording correction names the existing package-v5 store directory
 and ordered serial partition plan honestly; per-partition parallelism/pooling
 remain open. Record-only check04 qualifies that inert correction before push.
+
+## Muse PARTS-g3 native authority qualification (R79 complete)
+
+Worktree `F:/Buk-worktrees/perf-parallel-001-muse-parts`, branch
+`slice/perf-parallel-001-muse-parts`. READY PARTS-AUTH commit
+`cc8d0aab3384b0bfbf9c8bd6feeab11d9711a371`, tree
+`fcb66a91c4b98ca83dcb8958ea981ae803c36cbf`, removes only the R75 refusal in
+`CompilerBuildIdentity.withNativeImages` (authority is now exactly the observed
+identity). Single frozen private-store/key candidate: 272/272 passed, TRX
+`00f1af8973c44c2bb9ba4c6e583d5e2c` (sha256 `96d31780…`): NativeImageTests 73
+(original14 startup, hostile21, consumer24 incl. new `cold-retain`,
+query6, session4, after-wait2, concurrent linearizability1, library-query1),
+LibraryCompilationMemoTests 10, LibraryArtifactCacheTests 57 — REV77-02's exact
+16 retention rows green — NativePartitionTests 25, QueryTests 101,
+WorkerEmissionTests 4, WorkerBudgetArchitectureTests 2. Fresh private grants
+(1 pass, 20 packages) and strict Production numeric on the same frozen tree:
+39 sources, 0 violations, mirWork 5344379, distinctMirWork 1019595
+(`.buk/parts-g3/r79-numeric.json` sha256 `1906b446…`); `check` PASS.
+
+Repair path (all guarded, each failed candidate restored before checkpoint):
+candidates `44d9afb9` 262/272, `3425f018` 268/272, `696b2d28` 271/272,
+`4d723436` 271/272. One production owner bug: `libraryCompiler` now holds the
+native scope for the whole library compile (key derivation and outer
+predicates previously read an unheld scope on the consumerImports route,
+missing the memo and clobbering the single wire receipt). Inherited g2 diff
+audited: session unqualified-native emit converts a requested cancellation to
+CompilationCancelled (Query owner parity). Remaining dispositions are traced
+qualified-mode oracle corrections in the new consumer/query probes (Demand
+query records sweep at completion; publish latches land after memo/Emit
+retention under then-current checks; completion sweep recomputes Bind
+fail-closed with identical charged work; cross-request executable serve is
+gated by memo-replay). OPEN honestly: genuine non-success
+`ResolveDelayLoadsFromDll` status and unavailable-delay-API branches remain
+unexecuted (R81); no status was faked. T5.5 follows.
+
+## Muse PARTS-g3 T5.5 (parallel emission + per-partition cache)
+
+Commits `daf237f2` (parallel emission), `121a9ca8` (sliced identity v2),
+`55a89472` (cache seam), `5afc33fe` (format). `LlvmModule.runPlan` emits
+partitions through `WorkerBudget.Map` at request jobs (threaded through
+BackendApi from driver/session/leaf/semantic callers); one LLVM
+context/module per partition, one pooled target machine per worker thread and
+target/policy identity; outcomes merge canonically in plan order (cleanup
+prefix check, first failure wins) and admission runs only after the complete
+16384/LLVM003 check, so cached/fresh/mixed sets are checked before any
+publication. Partition identity is read-complete sliced: seal-time declaration
+digest (MirAdmission, independently lazy) + partition bodies; support also
+binds startup/anchors/system-allocator. `NativePartitionCache` load at
+`partition-load` validates key/identity/image; the memo's `publishObjects`
+under `memo-retain` remains the only store writer, and stored leaf identity
+binds native+sliced only (`buk.native-leaf.v2`), reusable across roots.
+
+Evidence: WorkerEmissionTests jobs1/2/8 ordered-object/text/receipt parity and
+LLVM003/cancel parity; NativePartitionTests sliced-identity stability and
+cache reuse with an actual fresh-emission counter (one-body edit publishes
+≤2, TRX `e9e14f9a` 35/35 with WorkerEmission); consumer modes 24/24
+(`cd4b33da`); caller classes 296/296 passed (`8a0898b6`) before an
+environmental host timeout in ProjectionExecutionTests that reproduces
+identically at parent `b87f2bd2` (pre-existing, not a regression — that class
+remains to be re-run when the machine is uncontended). Strict numeric
+mirWork 5344379 / distinct 1019595, `check` PASS on `5afc33fe`.
+
+Remaining for READY PARTS-T55: complete ProjectionExecutionTests green,
+corpus/native-spine parity run, full-stack jobs1/2/8 × cached/fresh/mixed
+parity at build level (backend-level parity exists), and architecture-ledger
+wording for parallel emission/pooling if the reviewer requires it.
+
+## Muse PARTS-g4 T5.5 completion proof
+
+Commits `ce83b27e` (projection pipe repair), `d895ad4b` (build-level parity +
+identity separation tests, measure fixture, architecture wording),
+`ead6e1a1` (format). Evidence under `.buk/parts-g4/`; no production file
+changed after `1275d79c` (tests and the architecture ledger only).
+
+1. **ProjectionExecutionTests.** The 20-minute blame abort is a pre-existing
+   test-harness pipe deadlock, not contention and not candidate code: the
+   class's `linkAndRun`/`linkFails`/negated-is spawns waited on lld-link
+   without draining redirected pipes, and the expected duplicate-symbol
+   stderr is 5,316 bytes against the 4,096-byte anonymous pipe buffer
+   (traced live: testhost blocked, linker child at 0.03 s CPU; identical
+   hang signature at detached parent `b87f2bd2`). All three spawns now use
+   the one `ChildProcess.run` owner, assertions unchanged. The class
+   completes 23/24 in 85 s (TRX `dbf22650`). The one failure,
+   `negated is flags`, links the same unit twice (consumer plus its library
+   re-emission as anchor provider), which only ever worked under
+   pre-partition private linkage; detached `b87f2bd2` produces the identical
+   15 duplicate symbols (manual link replay, `.buk/parts-g4/parent-negated-probe`),
+   so it is base-identical since the decided T5.4 external cross-partition
+   linkage, not a T5.5 regression. Its test construction still needs an
+   anchor source that is not a second copy of the consumer unit.
+2. **Corpus/native-spine parity** (TRX `b0bd9f7a`, Slots1): 5,051/5,052 —
+   corpus 4,791 + headers 27, NativePartitions 28, WorkerEmission 7,
+   LibraryArtifactCache 57, LibraryCompilationMemo 10, CompilerCli 111/112,
+   NativeSpine classes green. The sole failure was the measure fixture's
+   pre-partition `app.obj` assumption, migrated to ordered partition
+   objects in `d895ad4b` and green since (partitions run 33/33, TRX
+   `b620277f`).
+3. **Build-level parity** (new `NativePartitionTests` rows, private stores):
+   jobs1/8 fresh and jobs2 cached builds are byte-identical across the whole
+   output census (ordered objects, `.bki`, exe) with equal request work,
+   fewer cached `llvm-emit` calls and runtime 42; a one-body edit's mixed
+   build matches a fresh edited build byte for byte, publishes at most two
+   new `partition-*` store entries (exactly one observed) and runs 7;
+   first error text and the pre-cancelled outcome (no exe published) agree
+   at jobs1/8.
+4. **Cache invalidation completeness.** Executed rows (new identity test):
+   signature/declaration edit, foreign target and loader-profile change
+   separate every partition identity; startup/provided/required support
+   extras separate support only; `leafStoreIdentity` separates on both its
+   native and sliced components and never equals the bare sliced identity.
+   Source-traced rows (sealed units admit no isolated mutation): layouts,
+   ABI, runtime and builtins are literal components of the shared sliced
+   fingerprint (`EmissionPlan.create`), the declaration digest binds
+   module/package/catalog and body-stripped declarations, bucket identity
+   adds the partition's full function bodies, support adds the
+   system-allocator scan result, and `CodegenPolicy.identity` binds
+   profile, target triple/data layout/linker, pipeline, CPU/features,
+   opt/relocation/section/code model, debug/instrumentation and the
+   toolchain observation identity. Backend reads were traced one by one
+   (`LlvmLowering`/`LlvmModule`): cross-partition reads are declarations,
+   layout/ABI/runtime facts and symbols only; `verifyEachPass` only adds
+   verifier runs and cannot change emitted bytes, and inspection captures
+   bypass the cache entirely. No missing input was found; no identity-owner
+   change was needed.
+5. **Final gates** on `ead6e1a1` (tree `740b7a9a`): fresh private grants
+   (1 pass, 20 packages), strict Production numeric compliant/strict true,
+   39 sources, 0 violations, mirWork 5,344,379 / distinct 1,019,595
+   (`.buk/parts-g4/g4-numeric.json` sha256 `fa464433…`), `check` PASS
+   (truth, format, build, 34 architecture facts, locks, scalars, diff).
+   Architecture ledger now describes parallel emission/pooling, the sliced
+   identity and the qualified leaf cache.
+
+Open items for whole-member review: the base-identical `negated is flags`
+test construction above; P5.16's 50k cold-LLVM timing acceptance was not
+re-measured in this proof (no quiet-machine gate was claimed by g3 either);
+genuine non-success `ResolveDelayLoadsFromDll` status and unavailable
+delay-API branches remain OPEN/unexecuted from PARTS-AUTH (R81).
+
+## Muse PARTS-g5 review fixes (REVPARTS-01..05)
+
+Whole-member review REVPARTS-r1 passed decisive checks 1–4 and returned
+findings REVPARTS-01/02 (P2) and 03/04/05 (P3); coordinator journal S5-R106
+dispositioned all five FIX. Succeeds muse-g4 at `dea87db86`. Evidence under
+`.buk/parts-g5/`; authority, cache read-completeness and determinism
+mechanisms untouched except as itemized.
+
+1. **REVPARTS-02** (`2f464cb6`, test only): the `negated is flags` anchor
+   provider is now a distinct minimal library unit (`Anchor.Core`) compiled
+   through the same admitted pipeline — bind, HIR library verification, MIR
+   pipeline, ABI plan — and emitted as a library object providing the async
+   ABI anchor, instead of a second library re-emission of the consumer unit
+   (`compiled.Abi`). Production T5.4 external linkage is unchanged and the
+   row still proves negated-`is` flag forwarding (capsule flags, forged-flag
+   BKI229 refusals, linked runtime 42). ProjectionExecutionTests completes
+   24/24 in 86 s (TRX `afb4fcb3`), up from 23/24.
+2. **REVPARTS-01** (`1218fcbb`, tests only): the surviving undrained
+   wait-first linker spawns (both pipes redirected, `WaitForExit()` before
+   any read) now route through the one `ChildProcess.run` owner exactly as
+   `ce83b27e`, assertions unchanged (`ExitCode` checks and
+   stdout+stderr failure messages read the pre-drained strings):
+   ComparisonTests ×2 (including the second site, audited — same pattern),
+   NativeCallableTests, NativeGenericTests. The grep audit over every
+   `Process.Start` binding in the test tree (`.buk/parts-g5/wait_audit2.py`,
+   classification in `wait-audit2.json`: drain-before-wait 59,
+   no-output-redirect 21) found two further instances of the same linker
+   class beyond the reviewer's list — NativeResidualPayloadTests and
+   OptimizationTests — migrated in the same commit. After the migration the
+   only flagged bindings are not wait-first: ClientHostEndToEndTests
+   `Running` drains both pipes via `CopyToAsync` from construction before
+   any wait, and RequestInputTests' hit is a string literal. Remaining
+   helpers either drain before waiting (NativeSupport reads both pipes
+   before `WaitForExit`; ThreadResultNativeTests reads via
+   `ReadToEndAsync`) or do not redirect output/error (stdin-only redirects
+   close stdin before waiting). No wait-first redirected spawn remains.
+3. **REVPARTS-03** (`f571a9f3`, production): the system-allocator scan has
+   one owner. `EmissionPlan.create` computes it once, the sealed plan
+   carries it (`UsesSystemAllocator`, accessor
+   `EmissionPlan.usesSystemAllocator`), the support identity binds that
+   value and `LlvmLowering` consumes the same plan value; the duplicated
+   scan in LlvmLowering is deleted. No behavior change: the computation is
+   textually the one previously duplicated, over the same admitted unit, so
+   the bound identity bit for every existing row is identical; the
+   partition identity tests and byte-parity census re-pass unchanged
+   (run 6 below).
+4. **REVPARTS-05** (`f571a9f3`, production): the raw `functionSymbols` map
+   is now a direct component of the shared sliced fingerprint in
+   `EmissionPlan.create` (beside the derived symbols table), replacing the
+   previous transitive-only binding; the architecture ledger component list
+   says so. Identity-format consequence, recorded honestly: every sliced
+   partition identity (and therefore every `buk.native-leaf.v2` store key)
+   changes value versus the pre-g5 format, so partition leaves stored under
+   the old sliced identities simply miss and re-emit. The slice is pre-land
+   and no shipped cache compatibility exists or is promised; emitted object
+   bytes are unaffected (identity is a key, not an input to lowering),
+   proven by the fresh/cached/mixed byte census re-passing in run 6.
+5. **REVPARTS-04** (this commit, matrix only): obligation dispositions are
+   reconciled with the verified proof sections — P4.1/P4.2/P4.4/P4.6–P4.15/
+   P4.17/P4.19, P5.2–P5.5, P5.10–P5.13, P5.18 and E1/E5/E6 now read done
+   with their evidence; no section over-states another. Rows that stay
+   open say exactly who owns the remainder: P4.18/E3 (INT R4 golden
+   consolidation), E4 (integration category run), E7/E8 (unrun member
+   pricing rows), E10/E11 (coordinator final gates). P5.16 (50k cold-LLVM
+   ≤ 2 s) stays unmeasured/open exactly as recorded; no quiet-machine
+   claim is made.
+6. **Re-proof** (own Release assembly, private `BUK_CACHE_DIR`/
+   `BUK_CACHE_KEY_DIR` under `.buk/parts-g5/`, `BUK_VERIFY` absent for
+   numeric): ProjectionExecutionTests 24/24 (TRX `afb4fcb3`);
+   NativePartitionTests 31 + WorkerEmissionTests 7 +
+   LibraryArtifactCacheTests 57 + LibraryCompilationMemoTests 10 = 105/105
+   (TRX `dd8afa58`, includes the partition identity-separation rows and the
+   build-level jobs1/8 fresh, jobs2 cached, mixed-edit byte census);
+   ComparisonTests 45 + NativeCallableTests 77 + NativeGenericTests 53 =
+   175/175 (TRX `69714b6a`); the two audit-found spawn rows
+   (ResidualSourceFreeNativeTests, OptimizationTests O2 source-free) 2/2
+   (TRX `a5a3ad2b`). Total focused re-proof 306/306, 0 skips. Fresh grants
+   (1 pass, 20 packages) and strict Production numeric on the same tree:
+   39 sources, 0 violations, compliant/strict true, mirWork 5,344,379 /
+   distinct 1,019,595 (`.buk/parts-g5/g5-numeric.json` sha256
+   `aa321809…`). Final `check` PASS on the tree of commit `d89050a3`
+   (truth, format, build, 34 architecture facts TRX `26c3d104`, locks,
+   scalars, diff; raw `.buk/parts-g5/g5-check-01.log`); this recording
+   amendment is the only later change and is re-verified by truth and
+   format -Check.
+7. **Corpus impact**: a full corpus re-run is not required for this delta,
+   and was not run. The production delta is identity-internal — item 3 is a
+   same-value refactor (one computation, carried by the plan) and item 4
+   changes only cache-key values; neither changes any input lowering
+   reads, so emitted bytes cannot change. The failure modes an identity
+   mistake could actually produce are exactly what the executed subset
+   observes: a too-weak identity would serve stale objects (identity-
+   separation rows and the mixed-edit byte census catch it), a
+   nondeterministic fingerprint would break fresh-versus-cached byte/work
+   parity (build-level census catches it), and a wrong system-allocator
+   bit would break the support definitions allocator-using programs link
+   against (the 306 executed native link/run rows and the numeric lib
+   builds catch it). A corpus pass would only re-observe fresh-emission
+   program semantics already proven on production-identical emission code
+   at muse-g4 (5,051/5,052, sole fixture failure since migrated green).
+
+Open items unchanged for the landing record: P5.16 unmeasured; genuine
+non-success `ResolveDelayLoadsFromDll` status and unavailable delay-API
+branches OPEN/unexecuted (R81); INT-owned R4 golden consolidation (E3) and
+final affected/READY gates (E10/E11) remain with the coordinator.

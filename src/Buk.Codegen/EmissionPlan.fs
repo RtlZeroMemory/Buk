@@ -28,6 +28,7 @@ type EmissionPlan =
           Symbols: Map<FunctionId, string>
           FunctionSymbols: Map<FunctionId, string>
           EmitStartup: bool
+          UsesSystemAllocator: bool
           ProvidedAnchor: string option
           RequiredAnchors: string list
           OrderedFunctions: MirFunction list
@@ -36,7 +37,7 @@ type EmissionPlan =
 [<RequireQualifiedAccess>]
 module EmissionPlan =
     [<Literal>]
-    let PolicyVersion = "buk.native.partition.v1"
+    let PolicyVersion = "buk.native.partition.v2"
 
     [<Literal>]
     let CleanupWorkLimit = 16384
@@ -85,19 +86,36 @@ module EmissionPlan =
             for function' in orderedFunctions do
                 buckets[bucketOf count function'.StableKey].Add function'
 
-            // This complete Codegen input binds every physical read. The cache's sliced
-            // input owner may later narrow it only with exact read/translation evidence.
-            let input =
+            // Read-complete sliced identity (T5.5): the sealed declaration
+            // fingerprint binds the catalog and body-stripped declarations
+            // the backend reads; each partition adds its own full bodies, so
+            // a one-body edit changes only its owning bucket (and support
+            // when the edit flips the system-allocator fact only support
+            // emission reads). This scan is the one owner of that fact: the
+            // sealed plan carries it to both the support identity below and
+            // backend lowering, so the two can never disagree.
+            let usesSystemAllocator =
+                mir.Functions
+                |> List.exists (fun function' ->
+                    (function'.Parameters
+                     |> List.exists (fun parameter -> parameter.Type = facts.Builtins.Allocator))
+                    || (function'.Blocks
+                        |> List.exists (fun block ->
+                            match block.Terminator with
+                            | Some(MirSystemBoxAllocate _)
+                            | Some(MirSystemListReserve _) -> true
+                            | _ -> false)))
+
+            let shared =
                 StructuralFingerprint.ofValue (
-                    Pipeline.verifiedFingerprint facts.Mir,
+                    Pipeline.verifiedDeclarationFingerprint facts.Mir,
                     facts.Layout,
                     facts.Abi,
                     facts.Runtime,
+                    facts.Builtins,
                     CodegenPolicy.identity facts.Policy,
                     symbols,
-                    emitStartup,
-                    provided,
-                    required,
+                    functionSymbols,
                     PolicyVersion,
                     count
                 )
@@ -105,12 +123,24 @@ module EmissionPlan =
             let partition key functions =
                 { Key = key
                   Functions = functions
-                  Identity = StructuralFingerprint.ofValue (input, key) }
+                  Identity =
+                    if key = "support" then
+                        StructuralFingerprint.ofValue (
+                            shared,
+                            key,
+                            emitStartup,
+                            provided,
+                            required,
+                            usesSystemAllocator
+                        )
+                    else
+                        StructuralFingerprint.ofValue (shared, key, functions) }
 
             { Unit = unit
               Symbols = symbols
               FunctionSymbols = functionSymbols
               EmitStartup = emitStartup
+              UsesSystemAllocator = usesSystemAllocator
               ProvidedAnchor = provided
               RequiredAnchors = required
               OrderedFunctions = orderedFunctions
@@ -120,10 +150,32 @@ module EmissionPlan =
                     |> Array.mapi (fun index functions -> partition $"bucket-{index:D3}" (List.ofSeq functions))
                     |> Array.toList) })
 
+    /// The complete admitted-codegen input identity of one verified unit, for
+    /// consumers that must fingerprint the unit without walking it structurally:
+    /// the raw value carries verified-MIR closures the structural fingerprinter
+    /// refuses, so the MIR enters through its own verified fingerprint exactly
+    /// as in create's input above. Builtins are fixed compiler facts within a
+    /// process and need no component; create extends this same component set
+    /// with its symbols, anchors and partition policy.
+    let inputFingerprint (unit: VerifiedCodegenUnit) =
+        let facts = Abi.value unit
+
+        StructuralFingerprint.ofValue (
+            facts.ModuleName,
+            Pipeline.verifiedFingerprint facts.Mir,
+            facts.CExports,
+            facts.Layout,
+            facts.Abi,
+            facts.Runtime,
+            CodegenPolicy.identity facts.Policy,
+            facts.ToolchainObservation |> Option.map ToolchainObservation.value
+        )
+
     let unit plan = plan.Unit
     let symbols plan = plan.Symbols
     let functionSymbols plan = plan.FunctionSymbols
     let emitStartup plan = plan.EmitStartup
+    let usesSystemAllocator plan = plan.UsesSystemAllocator
     let providedAnchor plan = plan.ProvidedAnchor
     let requiredAnchors plan = plan.RequiredAnchors
     let orderedFunctions plan = plan.OrderedFunctions
