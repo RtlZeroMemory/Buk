@@ -2,6 +2,8 @@
 // The lowering of MIR control transfers and checked operations.
 // What it does:
 // Prepares invoke result storage and emits returns, invokes, branches and checked allocation/arithmetic outcomes.
+// Under the runtime oracle every return, failure and panic exit first ends the function's live scratch
+// regions through LlvmStorage.endOracleFunctionScratch, the owner of the scratch-context layout.
 // Why and how:
 // Storage preparation precedes block emission. The explicit owning LLVM function supplies return parameters and new blocks, while FunctionState supplies that function's builder and local maps.
 namespace Buk.Backend.Llvm
@@ -222,10 +224,7 @@ module internal LlvmTerminators =
             let returned = emitValue functionState value
 
             if LlvmStorage.oracleEnabled unit then
-                let scratchContextType =
-                    context.GetStructType([| pointerType; context.Int64Type; context.Int64Type |], false)
-
-                LlvmStorage.endOracleFunctionScratch context scratchContextType functionState
+                LlvmStorage.endOracleFunctionScratch context functionState
 
             if suspending then
                 completeAsync asyncCompletion.Success (Some returned)
@@ -269,10 +268,7 @@ module internal LlvmTerminators =
                 let failure = emitValue functionState value
 
                 if LlvmStorage.oracleEnabled unit then
-                    let scratchContextType =
-                        context.GetStructType([| pointerType; context.Int64Type; context.Int64Type |], false)
-
-                    LlvmStorage.endOracleFunctionScratch context scratchContextType functionState
+                    LlvmStorage.endOracleFunctionScratch context functionState
 
                 if suspending then
                     completeAsync asyncCompletion.Failure (Some failure)
@@ -306,10 +302,7 @@ module internal LlvmTerminators =
                 builder.PositionAtEnd panicBlock
 
                 if LlvmStorage.oracleEnabled unit then
-                    let scratchContextType =
-                        context.GetStructType([| pointerType; context.Int64Type; context.Int64Type |], false)
-
-                    LlvmStorage.endOracleFunctionScratch context scratchContextType functionState
+                    LlvmStorage.endOracleFunctionScratch context functionState
 
                 let exit = exits[function'.FunctionId]
                 let exitType = exitTypes[function'.FunctionId]
@@ -328,10 +321,7 @@ module internal LlvmTerminators =
             | _ -> emitFailure ()
         | Some MirPanic ->
             if LlvmStorage.oracleEnabled unit then
-                let scratchContextType =
-                    context.GetStructType([| pointerType; context.Int64Type; context.Int64Type |], false)
-
-                LlvmStorage.endOracleFunctionScratch context scratchContextType functionState
+                LlvmStorage.endOracleFunctionScratch context functionState
 
             if suspending then
                 completeAsync asyncCompletion.Panic None

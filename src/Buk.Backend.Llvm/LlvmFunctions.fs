@@ -560,7 +560,7 @@ module internal LlvmFunctions =
                     | MirSuspendPoint _ -> ()
                     | MirStorageDead local ->
                         if LlvmStorage.oracleEnabled unit then
-                            LlvmStorage.endOracleScratch context scratchContextType functionState local
+                            LlvmStorage.endOracleScratch context functionState local
                     | MirReserveArgument _
                     | MirReleaseArgument _ -> invalidOp "argument window reached LLVM emission"
                     | MirStorageReclaim place ->

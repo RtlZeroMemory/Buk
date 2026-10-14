@@ -17,6 +17,11 @@
 // the corpus file's own 1-based line and column; a package case is copied whole and its positions
 // name a member file relative to the package root. Dependencies point at lib/ and receive the same
 // resolved authority grant as the native suites; tests/corpus/README.md is the format reference.
+// Every executed corpus case builds under the runtime oracle (NativeSupport.oracleRequest). The
+// separate F# facts below that build their own packages through Service.build (generated
+// producers, repaired copies, exact output bytes and startup reports) keep the ordinary request on
+// purpose: they check ordinary-build bytes, and each corpus file they read also runs as a corpus
+// case under the oracle (BORROW-BASELINE-001 T1.4, REV-BB-GATE final r1 F4).
 namespace Buk.Tests
 
 open System

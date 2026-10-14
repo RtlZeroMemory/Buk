@@ -960,7 +960,16 @@ module internal LlvmStorage =
             "scratch_physical_reservation"
         )
 
-    let endOracleScratch (context: LLVMContextRef) scratchContextType (state: FunctionState) local =
+    /// The one layout of a lexical scratch context: { reservation pointer, cursor, capacity }.
+    let scratchContextType (context: LLVMContextRef) =
+        context.GetStructType(
+            [| LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
+               context.Int64Type
+               context.Int64Type |],
+            false
+        )
+
+    let endOracleScratch (context: LLVMContextRef) (state: FunctionState) local =
         match state.ScratchSlots.TryGetValue local with
         | false, _ -> ()
         | true, (slot, _, _) ->
@@ -968,7 +977,7 @@ module internal LlvmStorage =
             let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
 
             let address =
-                builder.BuildStructGEP2(scratchContextType, slot, 0u, "scratch_end_address")
+                builder.BuildStructGEP2(scratchContextType context, slot, 0u, "scratch_end_address")
 
             let backing = builder.BuildLoad2(pointerType, address, "scratch_ended_reservation")
             let ty = LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
@@ -983,9 +992,9 @@ module internal LlvmStorage =
 
             builder.BuildStore(LLVMValueRef.CreateConstNull(pointerType), address) |> ignore
 
-    let endOracleFunctionScratch context scratchContextType (state: FunctionState) =
+    let endOracleFunctionScratch context (state: FunctionState) =
         for local in state.ScratchSlots.Keys do
-            endOracleScratch context scratchContextType state local
+            endOracleScratch context state local
 
     let authenticatedAllocatorProvider
         (context: LLVMContextRef)
@@ -1531,8 +1540,7 @@ module internal LlvmStorage =
                 allocatorReclaimType
             )
 
-        let scratchContextType =
-            context.GetStructType([| pointerType; context.Int64Type; context.Int64Type |], false)
+        let scratchContextType = scratchContextType context
 
         let mutable scratchAllocate =
             llvmModule.AddFunction(

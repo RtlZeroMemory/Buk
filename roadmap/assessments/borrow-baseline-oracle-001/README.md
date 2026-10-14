@@ -506,3 +506,13 @@ otherwise stand.
   handlers (an OS-level crash or fault, a foreign call to the process exit, or a target whose trap
   is the bare `llvm.trap` because it has no process-exit ABI) gets no exit sweep, and a stale write
   that happens before such an exit is not reported.
+- Detection limits (REV-BB-GATE final r1 F2):
+  - Wrong-provider reclaim. Heap records and region children share one address index, and
+    `retire` matches any live record. A scratch child passed to the System reclaim therefore
+    retires cleanly under the oracle, while the same call in an ordinary build would free a
+    non-heap address. A compiler bug of that shape is hidden, not caught. The records keep no
+    provenance, so the oracle cannot refuse a mismatched reclaim.
+  - Raw foreign allocations. Storage a package obtains directly from the platform (for example
+    the `HeapAlloc`/`HeapFree` pair in `lib/Std.Sys.Sync.RwLock`) never passes the oracle's
+    allocate and retire helpers. It is neither quarantined nor poisoned, and a use after its
+    release is not detected.

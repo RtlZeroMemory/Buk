@@ -1,7 +1,9 @@
 // What this file is:
 // The module symbol and callable-signature declaration owner.
 // What it does:
-// Declares local/imported functions, async initializer companions and ABI anchor globals.
+// Declares local/imported functions, async initializer companions and ABI anchor globals,
+// including the runtime-instrumentation mode anchors every partition of a build requires or defines
+// (requireAnchors, declarePartitionMode), so objects of mixed oracle modes fail to link.
 // Why and how:
 // Declarations precede bodies so calls share one symbol identity. Imported native symbols are reused only with the same LLVM signature.
 namespace Buk.Backend.Llvm

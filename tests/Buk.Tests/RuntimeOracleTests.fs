@@ -55,6 +55,15 @@ type RuntimeOracleTests() =
         let exit, output, error = nativeToolResult tool arguments
         Assert.True((exit = 0), output + error)
 
+    // The execution identity every observation record binds: compiler image, test assembly,
+    // this driver file and the native tools.
+    let executionImages () =
+        {| compiler = digest (Encoding.UTF8.GetBytes(CompilerBuildIdentity.currentPhysicalImage ()))
+           assembly = digest (File.ReadAllBytes typeof<RuntimeOracleTests>.Assembly.Location)
+           driver = digest (File.ReadAllBytes(Path.Combine(repository, "tests/Buk.Tests/RuntimeOracleTests.fs")))
+           linker = digest (File.ReadAllBytes(Helpers.nativeLinker ()))
+           cCompiler = digest (File.ReadAllBytes(Helpers.nativeCCompiler ())) |}
+
     let observe
         (root: string)
         (case: string)
@@ -65,12 +74,7 @@ type RuntimeOracleTests() =
         (objectPaths: string list)
         (executable: string)
         =
-        let images () =
-            {| compiler = digest (Encoding.UTF8.GetBytes(CompilerBuildIdentity.currentPhysicalImage ()))
-               assembly = digest (File.ReadAllBytes typeof<RuntimeOracleTests>.Assembly.Location)
-               driver = digest (File.ReadAllBytes(Path.Combine(repository, "tests/Buk.Tests/RuntimeOracleTests.fs")))
-               linker = digest (File.ReadAllBytes(Helpers.nativeLinker ()))
-               cCompiler = digest (File.ReadAllBytes(Helpers.nativeCCompiler ())) |}
+        let images = executionImages
 
         let objects () =
             objectPaths
@@ -1775,7 +1779,7 @@ type RuntimeOracleTests() =
             Assert.Equal(42, result)
 
     [<Fact>]
-    member _.``abrupt trap preserves fatal exit without promising a canary sweep``() =
+    member _.``abrupt trap keeps its fatal exit after the oracle sweep``() =
         if OperatingSystem.IsWindows() then
             let source = "module Main; export func Main(): i32 { scratch 4 as temp { trap; } }"
 
@@ -1920,6 +1924,128 @@ type RuntimeOracleTests() =
             if NativeSupport.hasRuntimeOracleViolation stderr then
                 assertViolation (result, stderr)
 
+    // BP-R32: two confirmed contract violations stay open in Sprint 1, which changes no verdict.
+    // C06 coincident liveness accepts a read through a span whose list reallocated, and the oracle
+    // run returns the poison word. Join(a) aggregate-local forms publish Committed(Eat) on the
+    // failure path where Eat never ran (p-let is rejected first, SEM149). The repairs
+    // COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 must flip these assertions.
+    // Each case writes one bp-r32-observation.json that the census anchors.
+    [<Theory>]
+    [<InlineData("bp-r32-c06-coincident-uaf")>]
+    [<InlineData("join-a-p-assign")>]
+    [<InlineData("join-a-p-let")>]
+    [<InlineData("join-a-p-letty")>]
+    [<InlineData("join-a-p-match")>]
+    [<InlineData("join-a-p-nested")>]
+    [<InlineData("join-a-p-struct")>]
+    [<InlineData("join-a-p-tuple")>]
+    [<InlineData("join-a-p-var")>]
+    member _.``BP-R32 confirmed soundness probes retain today's outcome``(case: string) =
+        let caseId =
+            if case.StartsWith("bp-r32-", StringComparison.Ordinal) then
+                "roadmap/assessments/borrow-baseline-integration-001/probes/" + case + ".buk"
+            else
+                "roadmap/assessments/borrow-baseline-001/fallible-probes/" + case + ".buk"
+
+        let source = File.ReadAllText(Path.Combine(repository, caseId))
+        let before = executionImages ()
+
+        let runs =
+            [ for mode in [ "none"; "poison-quarantine-v1" ] do
+                  let root = Helpers.tempKernelSourcePackage source
+                  let output = Path.Combine(root, "out")
+
+                  let result =
+                      captureLink output (fun () ->
+                          Service.buildWithOptionsFor
+                              (request mode)
+                              { Inspect = true }
+                              "baseline"
+                              (Path.Combine(root, "buk.toml"))
+                              output)
+
+                  match result with
+                  | Ok artifact ->
+                      assertMode mode artifact
+                      let exit = observeSource mode ("BP-R32-" + case) source artifact
+                      let directory = Path.GetDirectoryName artifact.ObjectPaths.Head
+
+                      use record =
+                          JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "observation.json")))
+
+                      yield
+                          {| mode = mode
+                             outcome = "accepted"
+                             diagnosticIds = List.empty<string>
+                             exitCode = System.Nullable<int> exit
+                             stdout = record.RootElement.GetProperty("stdout").GetString()
+                             stderr = record.RootElement.GetProperty("stderr").GetString()
+                             observation = Path.Combine(directory, "observation.json") |}
+                  | Error(UserDiagnostics diagnostics) ->
+                      yield
+                          {| mode = mode
+                             outcome = "rejected"
+                             diagnosticIds = diagnostics |> List.map _.Id |> List.distinct
+                             exitCode = System.Nullable<int>()
+                             stdout = ""
+                             stderr = ""
+                             observation = "" |}
+                  | Error failure -> failwith $"{case} {mode}: internal failure %A{failure}" ]
+
+        let facts =
+            let root = Helpers.tempKernelSourcePackage source
+
+            match Service.semanticReport "failure" (Path.Combine(root, "buk.toml")) with
+            | Ok report ->
+                report.Facts
+                |> List.filter (fun fact -> fact.Kind = "failure" && fact.Subject = "Save")
+                |> List.collect (fun fact ->
+                    fact.Properties
+                    |> List.filter (fun (name, _) -> name = "fallible-take-dispositions")
+                    |> List.map (fun (name, value) -> fact.Subject + ": " + name + " = " + value))
+            | Error _ -> []
+
+        let after = executionImages ()
+        let directory = Helpers.testArtifactRoot ("bp-r32-" + case)
+        Directory.CreateDirectory directory |> ignore
+
+        File.WriteAllText(
+            Path.Combine(directory, "bp-r32-observation.json"),
+            JsonSerializer.Serialize(
+                {| caseId = caseId
+                   sourceSha256 = digest (File.ReadAllBytes(Path.Combine(repository, caseId)))
+                   anchorId = Environment.GetEnvironmentVariable "BUK_ORACLE_ANCHOR"
+                   sourceCommit = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMIT"
+                   tree = Environment.GetEnvironmentVariable "BUK_ORACLE_TREE"
+                   command = Environment.GetEnvironmentVariable "BUK_ORACLE_COMMAND"
+                   imagesBefore = before
+                   imagesAfter = after
+                   failureFacts = facts
+                   runs = runs |},
+                JsonSerializerOptions(WriteIndented = true)
+            )
+        )
+
+        Assert.Equal(before, after)
+
+        if case = "join-a-p-let" then
+            for run in runs do
+                Assert.Equal("rejected", run.outcome)
+                Assert.Contains("SEM149", run.diagnosticIds)
+        elif case.StartsWith("join-a-", StringComparison.Ordinal) then
+            Assert.Equal<string list>([ "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)" ], facts)
+
+            for run in runs do
+                Assert.Equal("accepted", run.outcome)
+                Assert.Equal(System.Nullable<int> 42, run.exitCode)
+                Assert.False(NativeSupport.hasRuntimeOracleViolation run.stderr, run.stderr)
+        else
+            for run in runs do
+                Assert.Equal("accepted", run.outcome)
+            // The ordinary run reads freed heap bytes (no stable golden); the oracle run reads poison.
+            let oracle = runs |> List.find (fun run -> run.mode = "poison-quarantine-v1")
+            Assert.Equal(System.Nullable<int> 0xDDDDDDDD, oracle.exitCode)
+
     [<Fact>]
     member _.``C33 read through escaped scratch claim authentic paired control``() =
         if OperatingSystem.IsWindows() then
@@ -2020,6 +2146,8 @@ type RuntimeOracleTests() =
     // BP-R20: deep recursive teardown under the oracle stays linear in depth. Before the
     // address index every retirement scanned the whole quarantine, so doubling the depth
     // quadrupled the oracle time; the bound below leaves margin for timing noise only.
+    // This is a wall-clock cost regression (a quadratic owner fails it), not a measurement:
+    // gate-table timings come only from the D protocol (REV-BB-GATE final r1 F5).
     [<Fact>]
     member _.``oracle deep cons list teardown grows linearly with depth``() =
         let source (depth: int) =
@@ -2039,6 +2167,7 @@ type RuntimeOracleTests() =
 
     // BP-R23: a scratch exit retires only its own region's records; it no longer sweeps the
     // whole quarantine, which made many scratch exits over a large quarantine quadratic.
+    // A wall-clock cost regression like the teardown test above, never measurement evidence.
     [<Fact>]
     member _.``oracle scratch exits over a growing quarantine grow linearly``() =
         let source (depth: int) =
