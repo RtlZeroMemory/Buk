@@ -167,7 +167,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "ed4d42d5e8cf7ea9303e6031041b38dc209471da4133a557721994379c0831f7"
+      "sha256": "17868a3e8cbfaf13ac3b03256191b8d6e2f92531bf44869213a720cb4e0a812b"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
@@ -175,11 +175,11 @@
     },
     {
       "path": "tests/Buk.Tests/ModeParityTests.fs",
-      "sha256": "77acef4ace4c6a82cc6e5ed5849da36f0f360f12d4e65fa5b503318ef3e3ce41"
+      "sha256": "6bd52cc5fe2ef67e90c98be9ee6fd12ef56b4ae8e6f9607dae419879ad83fe15"
     },
     {
       "path": "tests/Buk.Tests/ProjectionExecutionTests.fs",
-      "sha256": "87858af87a949332c0f6bd1bf048f2d832f3d7fe04a6dd0206a0585a2de5b307"
+      "sha256": "85e6dbcd99f202e753cb8fefbb5235370c11daf3033c2441599a45f2b2a3ffa6"
     },
     {
       "path": "language/borrowing.md",
@@ -219,7 +219,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
-      "sha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b"
+      "sha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe"
     },
     {
       "path": "tests/Buk.Tests/CallableIdentityTests.fs",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "ed4d42d5e8cf7ea9303e6031041b38dc209471da4133a557721994379c0831f7",
-      "sourceSha256": "ed4d42d5e8cf7ea9303e6031041b38dc209471da4133a557721994379c0831f7",
+      "inputSha256": "17868a3e8cbfaf13ac3b03256191b8d6e2f92531bf44869213a720cb4e0a812b",
+      "sourceSha256": "17868a3e8cbfaf13ac3b03256191b8d6e2f92531bf44869213a720cb4e0a812b",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -3206,8 +3206,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/ModeParityTests.fs",
       "variant": "a closure in a generic payload across an await is an internal compiler error in both policies",
-      "inputSha256": "77acef4ace4c6a82cc6e5ed5849da36f0f360f12d4e65fa5b503318ef3e3ce41",
-      "sourceSha256": "77acef4ace4c6a82cc6e5ed5849da36f0f360f12d4e65fa5b503318ef3e3ce41",
+      "inputSha256": "6bd52cc5fe2ef67e90c98be9ee6fd12ef56b4ae8e6f9607dae419879ad83fe15",
+      "sourceSha256": "6bd52cc5fe2ef67e90c98be9ee6fd12ef56b4ae8e6f9607dae419879ad83fe15",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ModeParityTests.a closure in a generic payload across an await is an internal compiler error in both policies\"",
       "route": "source",
@@ -3218,8 +3218,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/ProjectionExecutionTests.fs",
       "variant": "real bound package projects and compiles source-free through stable contracts",
-      "inputSha256": "87858af87a949332c0f6bd1bf048f2d832f3d7fe04a6dd0206a0585a2de5b307",
-      "sourceSha256": "87858af87a949332c0f6bd1bf048f2d832f3d7fe04a6dd0206a0585a2de5b307",
+      "inputSha256": "85e6dbcd99f202e753cb8fefbb5235370c11daf3033c2441599a45f2b2a3ffa6",
+      "sourceSha256": "85e6dbcd99f202e753cb8fefbb5235370c11daf3033c2441599a45f2b2a3ffa6",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ProjectionExecutionTests.real bound package projects and compiles source-free through stable contracts\"",
       "route": "source-free",
@@ -7017,8 +7017,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-live-self",
-      "inputSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
-      "sourceSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
+      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7043,8 +7043,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-kill-at-write",
-      "inputSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
-      "sourceSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
+      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7069,8 +7069,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-divergent-kill",
-      "inputSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
-      "sourceSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
+      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7095,8 +7095,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-overlap-control",
-      "inputSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
-      "sourceSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
+      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7121,8 +7121,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-static-field",
-      "inputSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
-      "sourceSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
+      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7147,8 +7147,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-whole-local",
-      "inputSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
-      "sourceSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
+      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7173,8 +7173,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-deferred-thunk",
-      "inputSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
-      "sourceSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
+      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7199,8 +7199,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-take-callable-field",
-      "inputSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
-      "sourceSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
+      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {

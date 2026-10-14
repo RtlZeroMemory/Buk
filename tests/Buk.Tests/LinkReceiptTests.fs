@@ -85,7 +85,7 @@ module internal LinkReceiptFixture =
     let addSdkOccurrences root =
         File.AppendAllText(
             Path.Combine(root, "app", "buk.toml"),
-            $"\n[native.system.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"sdk\" }}, {{ group = [\"sdk\"] }}, {{ whole_archive = \"sdk\" }}]\n[native.system.targets.\"{Helpers.target.Triple}\".inputs.sdk]\nkind = \"system-library\"\nname = \"user32.lib\"\n"
+            $"\n[native.system.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"sdk\" }}, {{ input = \"sdk\" }}, {{ input = \"sdk\" }}]\n[native.system.targets.\"{Helpers.target.Triple}\".inputs.sdk]\nkind = \"system-library\"\nname = \"user32.lib\"\n"
         )
 
     let manifest root = Path.Combine(root, "app", "buk.toml")
@@ -483,8 +483,10 @@ type LinkReceiptTests() =
 
             Assert.Equal<string list>(List.replicate 3 sdkId, completed.SdkLibraries |> List.map _.InputId)
 
+            // Group and whole-archive directives admit only static archives (PRJ003), so an
+            // SDK library recurs as three ordinary input occurrences.
             Assert.Equal<string list>(
-                [ "input"; "group"; "whole-archive" ],
+                [ "input"; "input"; "input" ],
                 completed.NativeOrder
                 |> List.filter (fun item -> List.contains sdkId item.InputIds)
                 |> List.map _.Kind

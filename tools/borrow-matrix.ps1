@@ -515,16 +515,25 @@ function Get-NativeRunWitness([string] $File, [string] $Executable) {
     $row = @($rows | Where-Object { $_.State -cin @('completed', 'receipt-reused') })[-1]
     if (-not $row -or -not $row.CodegenIdentity.Contains('|poison-quarantine-v1|') -or -not @($row.Objects).Count) { throw 'native evidence has no captured oracle completion' }
     $paths = [Collections.Generic.List[string]]::new()
+    # A Buk package links as one native partition set (stem.<partition>.ext); only its support
+    # partition declares the oracle anchor, so the anchor is required once per set with code.
+    $sets = [ordered]@{}
     foreach ($object in @($row.Objects)) {
         $actual = (Get-FileHash -LiteralPath $object.PublishedPath -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($actual -cne $object.PublishedSha256 -or $actual -cne $object.LinkedSha256) { throw 'native object differs from the actual link witness' }
         $ffi = @($row.NativeInputs | Where-Object { $_.Kind -ceq 'object' -and $_.Path -ceq $object.PublishedPath }).Count
         if (-not $ffi) {
+            $stem = [IO.Path]::GetFileNameWithoutExtension($object.PublishedPath)
+            $set = $object.PublishedPath; $partition = 'support'
+            if ($stem -match '^(?<set>.+)\.(?<partition>support|bucket-[0-9]{3})$') { $set = Join-Path ([IO.Path]::GetDirectoryName($object.PublishedPath)) $Matches.set; $partition = $Matches.partition }
+            if (-not $sets.Contains($set)) { $sets[$set] = [pscustomobject]@{ code = $false; anchored = $false } }
             $bytes = [IO.File]::ReadAllBytes($object.PublishedPath)
-            if ($bytes.Length -and -not [Text.Encoding]::ASCII.GetString($bytes).Contains('__buk_runtime_instrumentation_poison_quarantine_v1')) { throw 'Buk object lacks captured oracle anchor' }
+            if ($bytes.Length) { $sets[$set].code = $true }
+            if ($partition -ceq 'support' -and [Text.Encoding]::ASCII.GetString($bytes).Contains('__buk_runtime_instrumentation_poison_quarantine_v1')) { $sets[$set].anchored = $true }
         }
         $paths.Add($object.PublishedPath)
     }
+    foreach ($set in $sets.Values) { if ($set.code -and -not $set.anchored) { throw 'Buk object lacks captured oracle anchor' } }
     foreach ($input in @($row.NativeInputs)) {
         if ($input.Path) {
             $actual = (Get-FileHash -LiteralPath $input.Path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -561,6 +570,8 @@ function Get-NativeRunWitness([string] $File, [string] $Executable) {
 }
 
 function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environment, [Diagnostics.Stopwatch] $Compile, [switch] $Explain) {
+    # A case overlays the oracle on its own copy; a caller without an overlay passes none.
+    $Environment = if ($Environment) { $Environment.Clone() } else { @{} }
     $Environment['BUK_RUNTIME_ORACLE'] = 'poison-quarantine-v1'
     $linkEvidence = Join-Path $Directory 'native-link-evidence.json'
     if ($Case.kind -ceq 'published-artifact') { $linkEvidence = Join-Path $Directory 'consumer-native-link.json' }

@@ -374,7 +374,21 @@ type BorrowBaselineReplayConsumerTests() =
 
                 let cases =
                     [ for corrupt in [ false; true ] do
-                          let root = Helpers.tempKernelSourcePackage source
+                          // The runner copies a package case alone and adds its header deps from
+                          // lib/, so the case declares Std.Kernel by header, not by a sibling path.
+                          let root = Helpers.testArtifactRoot "marker125-case"
+                          Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+                          File.WriteAllText(Path.Combine(root, "src", "main.buk"), "// deps: Std.Kernel\n" + source)
+
+                          let kernel =
+                              Path
+                                  .GetRelativePath(root, Path.Combine(BorrowMatrixTools.root, "lib", "Std.Kernel"))
+                                  .Replace('\\', '/')
+
+                          File.WriteAllText(
+                              Path.Combine(root, "buk.toml"),
+                              "[package]\nname = \"test\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+                          )
 
                           let native =
                               "#include <stddef.h>\ntypedef unsigned long long U; struct Table { U kind, allocate, resize, reclaim; }; struct Control { U strong, weak, provider, context; }; _Static_assert(sizeof(struct Control)==32, \"captured Shared header\"); void Corrupt(const void* value) { struct Control* c=(struct Control*)((const unsigned char*)value-32); struct Table* t=(struct Table*)c->provider;"
@@ -389,6 +403,14 @@ type BorrowBaselineReplayConsumerTests() =
                           File.AppendAllText(
                               Path.Combine(root, "buk.toml"),
                               $"\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n[native.marker.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"control\" }}]\n[native.marker.targets.\"{Helpers.target.Triple}\".inputs.control]\nkind = \"object-file\"\npath = \"probe.obj\"\n"
+                          )
+
+                          let caseManifest = File.ReadAllText(Path.Combine(root, "buk.toml"))
+
+                          // The in-test witness build names the same lib/ dependency the runner adds.
+                          File.AppendAllText(
+                              Path.Combine(root, "buk.toml"),
+                              $"[dependencies]\nstd_kernel = {{ path = \"{kernel}\" }}\n"
                           )
 
                           Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel"; "test" ]
@@ -411,6 +433,9 @@ type BorrowBaselineReplayConsumerTests() =
                               Path.Combine(root, "actual-layout.ll"),
                               witness.RawLlvmText.Value |> Helpers.get
                           )
+
+                          File.WriteAllText(Path.Combine(root, "buk.toml"), caseManifest)
+                          Directory.Delete(Path.Combine(root, "witness"), true)
 
                           yield root, corrupt ]
 

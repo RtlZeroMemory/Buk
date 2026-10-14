@@ -523,7 +523,7 @@ type RuntimeOracleTests() =
             require (
                 "^"
                 + Regex.Escape control.Groups["cell"].Value
-                + @" = type \{ (?<array>%buk_type_[0-9]+) \}$"
+                + @" = type \{ (?<array>%[A-Za-z0-9_.]+) \}$"
             )
 
         let array =
@@ -553,8 +553,10 @@ type RuntimeOracleTests() =
 
         let captureActivation = activationAt capture
 
+        // Native partitions give every Buk function a keyed external symbol, so the helper's
+        // linkage is no longer private; its scalar signature is what this witness needs.
         let captureHeader =
-            Regex.Match(captureActivation, @"^define private i32 @(?<symbol>[A-Za-z0-9_]+)\(")
+            Regex.Match(captureActivation, @"^define (?:[a-z_]+ )*i32 @(?<symbol>[A-Za-z0-9_]+)\(")
 
         Assert.True(captureHeader.Success, "capture helper lacks its actual emitted scalar signature")
         Assert.DoesNotContain("@buk_oracle_region_end_v1(", captureActivation)
@@ -696,6 +698,9 @@ type RuntimeOracleTests() =
             )
         )
 
+    // Inspection text concatenates the native partition modules of one LLVM context, so a
+    // structurally emitted type may print under a uniqued (`.N`) or shared name; the witness
+    // binds each use to its definition by name, not to one naming scheme.
     let observedScratch mode source =
         // LayoutPlan represents Shared as one address; Resource's sole field is at zero.
         // AbiPlan/LlvmTypes put State's i32 payload after the four i64 control words.
@@ -724,14 +729,14 @@ type RuntimeOracleTests() =
 
         let live =
             require
-                @"(?<value>%list_address_live[0-9]*) = getelementptr(?: inbounds)? (?<type>%buk_type_[0-9]+), ptr (?<backing>%list_address_backing[0-9]*), i64 (?<cursor>%list_address_cursor[0-9]*)"
+                @"(?<value>%list_address_live[0-9]*) = getelementptr(?: inbounds)? (?<type>%[A-Za-z0-9_.]+), ptr (?<backing>%list_address_backing[0-9]*), i64 (?<cursor>%list_address_cursor[0-9]*)"
 
         let resource = definition live.Groups["type"].Value @"\{ ptr \}"
 
         let backing =
             require (
                 Regex.Escape live.Groups["backing"].Value
-                + @" = extractvalue (?<type>%buk_type_[0-9]+) [^\r\n]+, 0"
+                + @" = extractvalue (?<type>%[A-Za-z0-9_.]+) [^\r\n]+, 0"
             )
 
         let list =
@@ -747,7 +752,7 @@ type RuntimeOracleTests() =
 
         let spanAddress =
             require (
-                @"(?<value>%list_span_address[0-9]*) = insertvalue (?<type>%buk_type_[0-9]+) undef, ptr "
+                @"(?<value>%list_span_address[0-9]*) = insertvalue (?<type>%[A-Za-z0-9_.]+) undef, ptr "
                 + Regex.Escape live.Groups["value"].Value
                 + ", 0"
             )
@@ -981,8 +986,15 @@ type RuntimeOracleTests() =
             for row, saved in Array.zip rows retained do
                 let executable = if OperatingSystem.IsWindows() then "test.exe" else "test"
                 Assert.Equal(AbsolutePath.normalize (Path.Combine(output root, executable)), row.OutputPath)
-                Assert.Single row.Objects |> ignore
-                Assert.Equal(row.Objects.Head.PublishedSha256, row.Objects.Head.LinkedSha256)
+                // One package links as its native partition set: support first, then buckets.
+                Assert.NotEmpty row.Objects
+
+                Assert.Equal("test.support", Path.GetFileNameWithoutExtension row.Objects.Head.PublishedPath)
+
+                for object in row.Objects do
+                    Assert.StartsWith("test.", Path.GetFileName object.PublishedPath)
+                    Assert.Equal(object.PublishedSha256, object.LinkedSha256)
+
                 Assert.Equal(17, saved.EnumerateObject() |> Seq.length)
                 Assert.Equal(row.SystemLibraries.Length, saved.GetProperty("SystemLibraries").GetArrayLength())
                 Assert.Equal(row.SdkLibraries.Length, saved.GetProperty("SdkLibraries").GetArrayLength())
@@ -999,14 +1011,15 @@ type RuntimeOracleTests() =
                 Assert.Equal(row.CodegenIdentity, saved.GetProperty("CodegenIdentity").GetString())
                 Assert.Equal(row.OutputPath, saved.GetProperty("OutputPath").GetString())
 
-                let savedObject =
-                    Assert.Single<JsonElement>(saved.GetProperty("Objects").EnumerateArray())
+                let savedObjects = saved.GetProperty("Objects").EnumerateArray() |> Seq.toList
+                Assert.Equal(row.Objects.Length, savedObjects.Length)
 
-                Assert.Equal(4, savedObject.EnumerateObject() |> Seq.length)
-                Assert.Equal(row.Objects.Head.PublishedPath, savedObject.GetProperty("PublishedPath").GetString())
-                Assert.Equal(row.Objects.Head.LinkedPath, savedObject.GetProperty("LinkedPath").GetString())
-                Assert.Equal(row.Objects.Head.PublishedSha256, savedObject.GetProperty("PublishedSha256").GetString())
-                Assert.Equal(row.Objects.Head.LinkedSha256, savedObject.GetProperty("LinkedSha256").GetString())
+                for object, savedObject in List.zip row.Objects savedObjects do
+                    Assert.Equal(4, savedObject.EnumerateObject() |> Seq.length)
+                    Assert.Equal(object.PublishedPath, savedObject.GetProperty("PublishedPath").GetString())
+                    Assert.Equal(object.LinkedPath, savedObject.GetProperty("LinkedPath").GetString())
+                    Assert.Equal(object.PublishedSha256, savedObject.GetProperty("PublishedSha256").GetString())
+                    Assert.Equal(object.LinkedSha256, savedObject.GetProperty("LinkedSha256").GetString())
 
                 use state =
                     JsonDocument.Parse(
