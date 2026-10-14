@@ -184,6 +184,9 @@ module internal CompilationHost =
             /// The request this work compiles for; every environment, directory, temporary-path
             /// and child-process input of the compilation is read from it.
             Request: BuildRequest
+            /// One process-wide counting owner and this request's scheduling width.
+            Workers: WorkerBudget
+            Jobs: int
             /// The request's verification policy (BUK_VERIFY, decision VC1), parsed once when the
             /// work is created; every phase, key and backend switch of this work reads it here.
             Verification: VerificationPolicy
@@ -195,6 +198,11 @@ module internal CompilationHost =
             Imports: ImportAdmission.Session
             /// Per-(package, target) attribution of aggregate mir-work (aggregate sessions only).
             Attribution: WorkAttribution
+            /// Borrowed native image authority only during the owning held file scope.
+            NativeImages: NativeImageScope option ref
+            /// The per-partition object cache of the owning physical route, when
+            /// this work compiles under a library store; semantic routes keep None.
+            Partitions: NativePartitionCache option ref
         }
 
         /// The request's cancellation token.
@@ -204,15 +212,20 @@ module internal CompilationHost =
     /// every route), never a default policy.
     let compilationWorkOn (request: BuildRequest) (queries: QueryExecutor) =
         BuildRequest.verification request
+        |> Result.bind (fun verification -> BuildRequest.jobs request |> Result.map (fun jobs -> verification, jobs))
         |> Result.mapError InfrastructureFailure
-        |> Result.map (fun verification ->
+        |> Result.map (fun (verification, jobs) ->
             { Request = request
+              Workers = request.Workers
+              Jobs = jobs
               Verification = verification
               ShadowFindings = ShadowFindingCount()
               Queries = queries
               BoundAggregateWork = false
               Imports = ImportAdmission.create ()
-              Attribution = WorkAttribution() })
+              Attribution = WorkAttribution()
+              NativeImages = ref None
+              Partitions = ref None })
 
     let compilationWorkMeasured (request: BuildRequest) limits measure =
         compilationWorkOn request (QueryExecutor(limits, measure = measure))
@@ -240,6 +253,27 @@ module internal CompilationHost =
 
     let checkInferenceWork work () =
         work.Queries.CheckWork(work.Cancellation, "inference-work", work.Queries.Limits.MaxInferenceWork)
+
+    /// The body execution of a request on one executor (T5.2): the canonical check and
+    /// the canonical replay of worker charges stay on the calling thread's evaluation;
+    /// workers record against the same `inference-work` limit and never touch the executor.
+    let bodyExecutionOn
+        (queries: QueryExecutor)
+        cancellation
+        (workers: WorkerBudget)
+        (jobs: int)
+        (checkWork: unit -> unit)
+        : BodyExecutionInputs =
+        { Workers = workers
+          Jobs = jobs
+          Cancellation = cancellation
+          CheckWork = checkWork
+          WorkerWork = BodyExecutionInputs.workerWork "inference-work" queries.Limits.MaxInferenceWork cancellation
+          ReplayWork = fun charges -> queries.ReplayWorkOrRaise(cancellation, charges) }
+
+    /// The body execution of one compilation work.
+    let bodyExecution (work: CompilationWork) =
+        bodyExecutionOn work.Queries work.Cancellation work.Workers work.Jobs (checkInferenceWork work)
 
     // Times this process ran the projection authority's factory (at most once).
     let private projectionAuthorityCreations = ref 0

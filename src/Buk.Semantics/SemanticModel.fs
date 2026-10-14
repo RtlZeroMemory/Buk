@@ -2493,10 +2493,11 @@ type SemanticConstraint =
       Arguments: TypeId list }
 
 /// The type parameters a `requires T: Copy` in scope proves Copy (decision GC4), as the one
-/// required bound argument of every Copy query (BA4). Only the admission owners build it:
+/// required bound argument of every Copy query (BA4). Only the admission owners prove it:
 /// GenericBounds from constraint rows, and the projection verifiers from their key rows;
 /// `concrete` states a monomorphic context, where no type parameter is in scope.
-/// OwnershipDefinitionGateTests keeps both constructors to their allowlisted call sites.
+/// Identity transport maps the complete admitted set injectively; it cannot add proof.
+/// OwnershipDefinitionGateTests keeps constructors and transport at exact owning call sites.
 type CopyBounds<'typeId when 'typeId: comparison> = private CopyBounds of Set<'typeId>
 
 
@@ -2508,6 +2509,16 @@ module CopyBounds =
     let proven (subjects: Set<'typeId>) = CopyBounds subjects
 
     let proves typeId (CopyBounds subjects) = subjects.Contains typeId
+
+    /// Identity transport preserves the complete admitted set; it grants no new Copy proof.
+    /// The caller supplies a total validated mapping. Collapsing distinct subjects refuses.
+    let map mapping (CopyBounds subjects) =
+        let mapped = subjects |> Seq.map mapping |> Set.ofSeq
+
+        if mapped.Count <> subjects.Count then
+            invalidOp "Copy bound identity transport is not injective"
+
+        CopyBounds mapped
 
 // GenericBounds reads the builtin predicate rows of a constraint list (decision GC4). A
 // `requires T: Copy` row makes T proven-Copy wherever that list is in scope; every Copy check
@@ -2783,6 +2794,9 @@ type DeclarationModuleTable =
       // The origin of every closure and defer thunk, and of every closure environment type
       // (decision ID1); their stable keys and names derive from it, never from an offset or an ID.
       GeneratedFunctions: Map<FunctionId, GeneratedOrigin>
+      // Explicit ordinary source-body spans from the binder's existing lexical owner.
+      // Unknown, imported and header-affecting bodies have no representable entry here.
+      SourceBodies: Map<FunctionId, int * int>
       ClosureEnvironments: Map<TypeId, GeneratedOrigin>
       // Each generative domain's allocating declaration and call site; a domain is keyed by its
       // declaration and its site's order among that declaration's sites.

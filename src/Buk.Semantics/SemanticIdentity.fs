@@ -60,10 +60,7 @@ module internal SemanticIdentity =
             Local = localId maps }
 
     let callable maps (value: CallableContract) =
-        { value with
-            ParameterTypes = List.map (typeId maps) value.ParameterTypes
-            ResultType = typeId maps value.ResultType
-            FailureType = Option.map (typeId maps) value.FailureType }
+        BoundRewrite.callable (mapping maps) value
 
     let borrowView maps =
         function
@@ -194,23 +191,8 @@ module internal SemanticIdentity =
             ElementTypeId = typeId maps value.ElementTypeId
             Length = extent maps value.Length }
 
-    let associatedSelection maps =
-        BoundRewrite.associatedSelection (mapping maps)
-
-    let unary maps = BoundRewrite.unary (mapping maps)
-
-    let binary maps = BoundRewrite.binary (mapping maps)
-
-    let rec scalarTerm maps (value: ScalarConstantTerm) =
-        { ValueType = typeId maps value.ValueType
-          Expression =
-            match value.Expression with
-            | ScalarValue value -> ScalarValue value
-            | ScalarParameter value -> ScalarParameter(typeId maps value)
-            | ScalarAssociatedConstant value -> ScalarAssociatedConstant(associatedSelection maps value)
-            | ScalarUnary(operation, value) -> ScalarUnary(unary maps operation, scalarTerm maps value)
-            | ScalarBinary(left, operation, right) ->
-                ScalarBinary(scalarTerm maps left, binary maps operation, scalarTerm maps right) }
+    let scalarTerm maps value =
+        BoundRewrite.scalarTerm (mapping maps) value
 
     let constantArgument maps (value: SemanticConstantArgument) =
         { TypeId = typeId maps value.TypeId

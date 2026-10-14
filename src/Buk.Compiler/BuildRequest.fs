@@ -2,8 +2,8 @@
 // BuildRequest, the inputs of one compiler request and the only reader of the compiler process.
 // What it does:
 // Carries a command's arguments, working directory, environment snapshot, output and error
-// writers, warning sink, cancellation token and whether the user's persistent library store
-// applies. `ofCommandLine` (the one-shot CLI) and `ofProcess` (in-process hosts such as the
+// writers, warning sink, cancellation token, parent console association and whether the user's
+// persistent library store applies. `ofCommandLine` (the one-shot CLI) and `ofProcess` (in-process hosts such as the
 // test suite) build a request from this process; the compile host builds one from the pipe.
 // The accessors derive request-dependent values (variables, temporary directory, argument
 // paths) from the request alone.
@@ -24,13 +24,18 @@
 // process running in that directory would; a Windows drive-relative path (`D:x`) depends on a
 // per-drive directory that no environment block carries and stays as written (the host refuses
 // such a request, PERF-PRODUCTS-001 R27).
+// Windows console association is captured here, including a pseudoconsole's hidden message
+// window. Children use that request snapshot; redirected streams do not imply detachment.
+// An unavailable console API selects hidden children. This transport input is not a product key.
 namespace Buk.Compiler
 
 open System
 open System.Collections.Frozen
 open System.Collections.Generic
 open System.IO
+open System.Runtime.InteropServices
 open System.Threading
+open Buk.Base
 
 /// Warning lines a request prints at most once each (for example the disabled persistent
 /// cache), on its error writer in human mode and nowhere in JSON mode.
@@ -58,6 +63,14 @@ type BuildRequest =
         Error: TextWriter
         Warnings: RequestWarnings
         Cancellation: CancellationToken
+        /// The serving process's captured console association, independent of stream redirection.
+        ParentHasConsole: bool
+        /// The host's shared counting owner, independent of this request's configured jobs width.
+        Workers: WorkerBudget
+        /// The parsed build option; None leaves BUK_JOBS and the host default in control.
+        JobsOverride: string option
+        /// CLI/host defaults to logical CPUs; in-process requests keep one even when using a store.
+        DefaultJobs: int
         /// True for the CLI and the compile host, whose builds use the user's persistent
         /// library store; in-process hosts (tests, the borrow-matrix engine) do not.
         UserStore: bool
@@ -65,6 +78,21 @@ type BuildRequest =
 
 [<RequireQualifiedAccess>]
 module BuildRequest =
+    [<DllImport("kernel32.dll")>]
+    extern nativeint private GetConsoleWindow()
+
+    /// Console observation at request construction; unsupported platforms and unavailable APIs
+    /// keep the safe hidden-child default. Other failures retain their original classification.
+    let internal consoleAssociation windows observe =
+        if not windows then
+            false
+        else
+            try
+                observe () <> 0n
+            with
+            | :? DllNotFoundException
+            | :? EntryPointNotFoundException -> false
+
     /// How environment variable names compare on this platform.
     let environmentComparer =
         if OperatingSystem.IsWindows() then
@@ -118,12 +146,17 @@ module BuildRequest =
           Error = Console.Error
           Warnings = RequestWarnings Console.Error
           Cancellation = CancellationToken.None
+          ParentHasConsole = consoleAssociation (OperatingSystem.IsWindows()) GetConsoleWindow
+          Workers = WorkerBudget.shared
+          JobsOverride = None
+          DefaultJobs = 1
           UserStore = false }
 
     /// The one-shot CLI request: this process's command line, directory, environment and console.
     let ofCommandLine (arguments: string array) =
         { ofProcess () with
             Arguments = List.ofArray arguments
+            DefaultJobs = WorkerBudget.shared.Capacity
             UserStore = true }
 
     /// Moves this process's current directory to the compiler image directory. A compile host
@@ -141,6 +174,15 @@ module BuildRequest =
         match request.Environment.TryGetValue name with
         | true, value -> value
         | false, _ -> null
+
+    /// Request configuration only: CLI/host defaults to the process ceiling, in-process tests to one.
+    /// This never changes the shared owner, and the selected invalid setting is an error.
+    let jobs request =
+        WorkerBudget.resolveJobs
+            WorkerBudget.shared.Capacity
+            request.DefaultJobs
+            request.JobsOverride
+            (variable "BUK_JOBS" request |> Option.ofObj)
 
     /// The request's verification policy (BUK_VERIFY; decisions VC1, CORPUS1). An unknown value
     /// is an error: a mistyped setting never selects a weaker policy.

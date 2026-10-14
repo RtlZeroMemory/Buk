@@ -169,29 +169,6 @@ type PhaseRecord =
       CallCount: int64
       Disposition: string }
 
-// WorkCharge is one ordered run of request-work charges observed by CaptureWork.
-// Consecutive unit charges (CheckWork) of one limit coalesce into a run whose Amount
-// equals its Calls; any other charge stays a single call. Keeping order and unit runs
-// lets ReplayWork latch the same first capacity crossing a recomputation would. Distinct
-// names a charge made through ChargeDistinctWork: it is always recorded, and it accumulates
-// only the first time its limit and identity occur in a request.
-type WorkCharge =
-    { Limit: string
-      Maximum: int
-      Amount: int64
-      Calls: int64
-      Distinct: string option }
-
-// An active CaptureWork trace. The open unit run is kept in mutable fields so the
-// hot CheckWork path extends it without allocating; it is flushed into Charges before
-// any different charge and when the capture closes.
-[<ReferenceEquality>]
-type private WorkCapture =
-    { Charges: ResizeArray<WorkCharge>
-      mutable RunLimit: string
-      mutable RunMaximum: int
-      mutable RunCalls: int64 }
-
 // A retained recipe separates a query's own charges from child demands. Children resolve
 // their current recipe after a fingerprint cutoff; an unchanged value can have new work.
 [<ReferenceEquality>]
@@ -207,7 +184,7 @@ and private QueryWorkStep =
     | ScopedWork of QueryIdentity * QueryWorkStep list
 
 type private QueryWorkCapture =
-    { OwnWork: WorkCapture
+    { OwnWork: QueryWorkRecorder
       Steps: ResizeArray<QueryWorkStep>
       mutable Cacheable: bool
       // Set by MarkTransient (ruling R95): the result is not cached and its steps fold into the
@@ -399,7 +376,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
     let counters = Dictionary<string, int64>(StringComparer.Ordinal)
     let spanStack = ResizeArray<MeasurementSpan>()
     // Active CaptureWork traces, innermost last. They live only for their compute call.
-    let workCaptures = ResizeArray<WorkCapture * HashSet<QueryWorkTrace>>()
+    let workCaptures = ResizeArray<QueryWorkRecorder * HashSet<QueryWorkTrace>>()
     let queryWorkCaptures = ResizeArray<QueryWorkCapture>()
     let appliedQueryWork = HashSet<QueryWorkTrace>(HashIdentity.Reference)
     let mutable replayingQueryWork = false
@@ -416,57 +393,20 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
     let isUnitRun (charge: WorkCharge) =
         charge.Distinct.IsNone && charge.Amount = charge.Calls
 
-    let flushRun (capture: WorkCapture) =
-        if capture.RunCalls > 0L then
-            capture.Charges.Add
-                { Limit = capture.RunLimit
-                  Maximum = capture.RunMaximum
-                  Amount = capture.RunCalls
-                  Calls = capture.RunCalls
-                  Distinct = None }
-
-            capture.RunCalls <- 0L
-
-    let recordCapture (capture: WorkCapture) limit maximum amount calls distinct =
-        if Option.isNone distinct && amount = calls then
-            if
-                not (
-                    capture.RunCalls > 0L
-                    && capture.RunLimit = limit
-                    && capture.RunMaximum = maximum
-                )
-            then
-                flushRun capture
-                capture.RunLimit <- limit
-                capture.RunMaximum <- maximum
-
-            capture.RunCalls <- capture.RunCalls + calls
-        else
-            flushRun capture
-
-            capture.Charges.Add
-                { Limit = limit
-                  Maximum = maximum
-                  Amount = amount
-                  Calls = calls
-                  Distinct = distinct }
-
     // Explicit captures observe all work, including nested queries and replay. A query
     // records only its own charges: each child contributes a demand, never a flattened copy.
     let recordWork limit maximum amount calls distinct =
         if not replayingQueryWork then
             for capture, _ in workCaptures do
-                recordCapture capture limit maximum amount calls distinct
+                capture.Record(limit, maximum, amount, calls, distinct)
 
         if not replayingQueryWork && queryWorkCaptures.Count > 0 then
-            recordCapture queryWorkCaptures[queryWorkCaptures.Count - 1].OwnWork limit maximum amount calls distinct
+            queryWorkCaptures[queryWorkCaptures.Count - 1].OwnWork.Record(limit, maximum, amount, calls, distinct)
 
     let flushQueryWork capture =
-        flushRun capture.OwnWork
-
-        if capture.OwnWork.Charges.Count > 0 then
-            capture.Steps.Add(Charges(List.ofSeq capture.OwnWork.Charges))
-            capture.OwnWork.Charges.Clear()
+        match capture.OwnWork.Take() with
+        | [] -> ()
+        | charges -> capture.Steps.Add(Charges charges)
 
     let recordDemand trace fingerprint cacheable =
         if queryWorkCaptures.Count > 0 then
@@ -539,7 +479,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                 | ReplayStep(Charges charges) ->
                     for charge in charges do
                         cancellation.ThrowIfCancellationRequested()
-                        recordCapture capture charge.Limit charge.Maximum charge.Amount charge.Calls charge.Distinct
+                        capture.Record(charge.Limit, charge.Maximum, charge.Amount, charge.Calls, charge.Distinct)
                 | ReplayStep(Demand(key, fingerprint)) -> pending.Push(EnterWork(currentWork key fingerprint))
                 | ReplayStep(RetainedDemand _) -> ()
                 | ReplayStep(ScopedWork(_, steps)) ->
@@ -868,11 +808,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
     /// Runs compute while recording, in order, the request work it charges to this executor.
     /// The trace is returned only when compute returns; exceptions discard it.
     member _.CaptureWork<'T>(compute: unit -> 'T) =
-        let capture =
-            { Charges = ResizeArray<WorkCharge>()
-              RunLimit = ""
-              RunMaximum = 0
-              RunCalls = 0L }
+        let capture = QueryWorkRecorder()
 
         let retained = capture, HashSet<QueryWorkTrace>(HashIdentity.Reference)
         workCaptures.Add retained
@@ -883,8 +819,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
             finally
                 workCaptures.Remove retained |> ignore
 
-        flushRun capture
-        value, List.ofSeq capture.Charges
+        value, capture.Take()
 
     /// Charges a captured trace to the current request in its original order. A unit run
     /// stops at the first unit beyond its maximum, exactly where the original CheckWork
@@ -1347,6 +1282,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
             ?accounting: QueryAccounting,
             ?transience: QueryTransience,
             ?current: 'T -> bool,
+            ?publish: unit -> bool,
             ?ownsWork: bool
         ) =
         let key = { Name = name; ResultType = typeof<'T> }
@@ -1464,11 +1400,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                         workOwners.Add key
 
                     let capture =
-                        { OwnWork =
-                            { Charges = ResizeArray()
-                              RunLimit = ""
-                              RunMaximum = 0
-                              RunCalls = 0L }
+                        { OwnWork = QueryWorkRecorder()
                           Steps = ResizeArray()
                           Cacheable = true
                           Transient = false
@@ -1498,8 +1430,19 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                                         elif lastCapacity.IsSome then
                                             Error(Capacity lastCapacity.Value)
                                         else
-                                            completedFingerprint <- Some resultFingerprint
-                                            Ok(value, resultFingerprint)
+                                            // Physical authority can fail while computing. Use
+                                            // the existing uncached-child closure before work
+                                            // finalization so no parent retains an absent demand.
+                                            if publish |> Option.exists (fun check -> not (check ())) then
+                                                capture.Cacheable <- false
+
+                                            if cancellation.IsCancellationRequested then
+                                                Error Cancelled
+                                            elif lastCapacity.IsSome then
+                                                Error(Capacity lastCapacity.Value)
+                                            else
+                                                completedFingerprint <- Some resultFingerprint
+                                                Ok(value, resultFingerprint)
                             with
                             | :? OperationCanceledException when cancellation.IsCancellationRequested -> Error Cancelled
                             | QueryWorkCapacityExceeded capacity ->
@@ -1640,7 +1583,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
             compute: unit -> 'T,
             fingerprint: 'T -> ContentHash,
             accounting: QueryAccounting,
-            transience: QueryTransience
+            transience: QueryTransience,
+            ?current: 'T -> bool
         ) : 'T =
         match
             this.Evaluate<'T, string>(
@@ -1649,7 +1593,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                 (fun () -> Ok(compute ())),
                 fingerprint,
                 accounting,
-                transience
+                transience,
+                ?current = current
             )
         with
         | Ok value -> value

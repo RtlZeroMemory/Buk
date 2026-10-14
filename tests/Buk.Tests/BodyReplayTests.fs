@@ -248,13 +248,21 @@ type BodyReplayTests() =
         result, counter "bodies-bound", counter "bodies-replayed"
 
     let fresh (text: string) =
-        Binding.bindPackageModuleObserving
-            (fun _ _ -> ())
-            None
-            "Buk.Std.Kernel"
-            (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
-            (Helpers.semanticContext ())
-            (Helpers.parse (kernel text))
+        let queries = QueryExecutor(measure = true, retained = true)
+        Assert.Equal(0, queries.Statistics().CacheEntries)
+        let result, bound, replayed = request queries text
+        Assert.Equal(0L, replayed)
+        Assert.Equal(0L, queries.Statistics().CacheHits)
+
+        let demanded =
+            queries.Counters()
+            |> List.tryFind (fst >> (=) "bodies-demanded")
+            |> Option.map snd
+            |> Option.defaultValue 0L
+
+        Assert.Equal(demanded, bound)
+        queries.Release()
+        result
 
     let outcome (result: Result<BoundModule, Diagnostic list>) =
         match result with
@@ -271,6 +279,71 @@ type BodyReplayTests() =
             + (problems
                |> List.map (fun problem -> $"{problem.Id} {problem.Range} {problem.Message}")
                |> String.concat "; ")
+
+    // One retained executor at `width` binding source, source, edited, edited: each request's
+    // outcome, bodies bound and replayed, and charged `inference-work` (INT-3).
+    let retainedSteps (width: int) (source: string) (edited: string) =
+        let queries = QueryExecutor(QueryLimits.defaults, true, true)
+
+        let execution =
+            Buk.Compiler.CompilationHost.bodyExecutionOn
+                queries
+                CancellationToken.None
+                WorkerBudget.shared
+                width
+                (fun () -> queries.CheckWork(CancellationToken.None, "inference-work", queries.Limits.MaxInferenceWork))
+
+        let mutable request = 0
+
+        let run text =
+            queries.ResetStatistics()
+            queries.BeginRequest()
+            request <- request + 1
+
+            let reuse: BodyReuseInputs =
+                { Queries = queries
+                  Cancellation = CancellationToken.None
+                  Package = "Buk.Std.Kernel"
+                  Environment = "retained-shared-jobs" }
+
+            // The driver binds inside its phase evaluation, which owns the charged
+            // `inference-work`; a request-unique key keeps every request's bind live.
+            let result =
+                queries.Evaluate(
+                    QueryKey.create<Result<BoundModule, Diagnostic list>> $"bind-phase#{request}",
+                    CancellationToken.None,
+                    (fun () ->
+                        Ok(
+                            Binding.bindPackageModuleWithWork
+                                (Some reuse)
+                                execution
+                                "Buk.Std.Kernel"
+                                None
+                                None
+                                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                                (Helpers.semanticContext ())
+                                (Helpers.parse (kernel text))
+                        )),
+                    (fun _ -> ContentHash.ofString $"bind-phase#{request}")
+                )
+                |> function
+                    | Ok bound -> bound
+                    | Error(failure: QueryError<string>) -> failwithf "bind phase failed: %A" failure
+
+            let charged = queries.RequestWorkTotal "inference-work"
+            queries.RetainCurrent()
+
+            let counter name =
+                queries.Counters()
+                |> List.tryFind (fst >> (=) name)
+                |> Option.map snd
+                |> Option.defaultValue 0L
+
+            outcome result, counter "bodies-bound", counter "bodies-replayed", charged
+
+        let steps = [ run source; run source; run edited; run edited ]
+        queries.Release()
+        steps
 
     let corpus () =
         let root =
@@ -496,6 +569,347 @@ type BodyReplayTests() =
 
         Assert.True(compared > 400, $"only {compared} corpus programs compared")
         Assert.True(reused * 10 > compared * 9, $"only {reused} of {compared} programs replayed a body; ")
+
+    [<Theory; InlineData(-1); InlineData(0); InlineData(1)>]
+    [<Trait("Category", "ConstantWorkCapture")>]
+    member _.``retained body constant work rejects before replay and matches a fresh middle crossing``(delta: int) =
+        let text =
+            "module Main; func Prefix(): i32 { return 1; } func Middle(): i32 { let values: [u8; 2] = [1, 2]; return 42; } func Suffix(): i32 { return 3; } export func Main(): i32 { return Middle(); }"
+
+        let request (queries: QueryExecutor) available =
+            queries.BeginRequest()
+            let mutable middleWork = None
+            let mutable balance = None
+            let mutable beforeMiddle = None
+
+            let observe (state: DeclarationCompletion.State) (product: BinderNodes.BodyProduct) =
+                let budget = ConstantBinding.budget state.ConstantState
+
+                if product.Header.Name = "Prefix" then
+                    Assert.True(Meta.trySpendConstantWork budget (budget.Remaining - available))
+                    beforeMiddle <- Some budget.Remaining
+                elif product.Header.Name = "Middle" then
+                    middleWork <- Some(beforeMiddle.Value - budget.Remaining)
+
+                balance <- Some budget.Remaining
+
+            let reuse =
+                { Queries = queries
+                  Cancellation = CancellationToken.None
+                  Package = "Buk.Std.Kernel"
+                  Environment = "constant-work-middle-crossing" }
+
+            let result =
+                Binding.bindPackageModuleObserving
+                    observe
+                    (Some reuse)
+                    "Buk.Std.Kernel"
+                    (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                    (Helpers.semanticContext ())
+                    (Helpers.parse (kernel text))
+
+            queries.RetainCurrent()
+            result, middleWork, balance
+
+        let retained = QueryExecutor(measure = true, retained = true)
+        let warm, work, _ = request retained 65536
+        warm |> Helpers.get |> ignore
+        let work = work.Value
+        Assert.True(work > 1)
+        let available = work + delta
+        let reused, _, reusedBalance = request retained available
+
+        let replayed =
+            retained.Counters() |> List.find (fst >> (=) "bodies-replayed") |> snd
+
+        Assert.True(replayed >= 1L)
+
+        let fresh = QueryExecutor(measure = true, retained = true)
+        Assert.Equal(0, fresh.Statistics().CacheEntries)
+        let expected, _, freshBalance = request fresh available
+        Assert.Equal(0L, fresh.Statistics().CacheHits)
+        Assert.True((reusedBalance = freshBalance))
+
+        match expected, reused with
+        | Ok expected, Ok reused ->
+            Assert.True(delta >= 0)
+            Assert.Equal(StructuralFingerprint.ofValue expected, StructuralFingerprint.ofValue reused)
+        | Error expected, Error reused ->
+            Assert.Equal(-1, delta)
+            Assert.True((expected = reused))
+            Assert.Contains(expected, fun problem -> problem.Id = "SEM324")
+            let bound = retained.Counters() |> List.find (fst >> (=) "bodies-bound") |> snd
+            Assert.True(bound >= 1L)
+        | _ -> failwith "retained constant current check differs from independent fresh binding"
+
+        let recovered, _, _ = request retained 65536
+
+        Assert.Equal(
+            StructuralFingerprint.ofValue (Helpers.get warm),
+            StructuralFingerprint.ofValue (Helpers.get recovered)
+        )
+
+        fresh.Release()
+        retained.Release()
+
+    [<Fact>]
+    member _.``a body that consults crossing facts rebinds instead of replaying``() =
+        // Cross holds a MustDrop owner across a suspension, so binding it consults the
+        // package-wide crossing memo and its cumulative edge/work gates, which no kept
+        // product captures: its product refuses replay (the containment pattern). The
+        // control consumes the owner before the suspension and never consults them.
+        let across =
+            "module Main; @must_drop @no_suspend struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { } } func Consume(take value: Resource): i32 { use held = take value; return held.Value; } func Add(value: i32): i32 suspends [noalloc, no_panic, no_trap] { return value; } func Cross(take held: Resource): i32 { let step = await Add(2); return step + Consume(take held); } export func Main(): i32 { return Cross(Resource { Value: 40 }); }"
+
+        let before =
+            "module Main; @must_drop @no_suspend struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { } } func Consume(take value: Resource): i32 { use held = take value; return held.Value; } func Add(value: i32): i32 suspends [noalloc, no_panic, no_trap] { return value; } func Cross(take held: Resource): i32 { let base = Consume(take held); let step = await Add(2); return step + base; } export func Main(): i32 { return Cross(Resource { Value: 40 }); }"
+
+        let secondRequest (text: string) =
+            let queries = QueryExecutor(QueryLimits.defaults, true, true)
+            let first, _, _ = request queries text
+            let first = first |> Helpers.get
+            let second, bound, replayed = request queries text
+            let second = second |> Helpers.get
+            queries.Release()
+            Assert.Equal(StructuralFingerprint.ofValue first, StructuralFingerprint.ofValue second)
+            bound, replayed
+
+        let bound, replayed = secondRequest across
+        Assert.Equal(1L, bound)
+        Assert.True(replayed > 0L)
+
+        let bound, replayed = secondRequest before
+        Assert.Equal(0L, bound)
+        Assert.True(replayed > 0L)
+
+    [<Theory; InlineData(1); InlineData(2); InlineData(8)>]
+    member _.``retained binding is job-count invariant across requests and a one-body edit``(jobs: int) =
+        // The retained route at width (T5.2): private precomputes feed the Body query
+        // compute on the canonical caller; Evaluate/current/counters keep their serial
+        // shape, so warm requests replay and a one-body edit binds one body at any width.
+        let source =
+            "module Main; export union Never {} export union Result[T,E] { Ok(T), Err(E) } enum ReadError { Missing } "
+            + "const Count: usize = 2; func Keep[T](take value: T): T { return value; } "
+            + "func ReadA(code: i32): i32 fails ReadError { if code < 0 { fail ReadError.Missing; } return code; } "
+            + "func Pair(code: i32): (i64, bool) { return (1, code < 0); } "
+            + "func First(): i32 { let values = [Keep(20); Count]; return values[0]; } "
+            + "func H(code: i32): i32 fails ReadError { let pair: (i64, bool) = Pair(code); return try ReadA(code) + First(); } "
+            + "export func Main(): i32 { return H(-1) catch { error: ReadError => 42, }; }"
+
+        let edited = source.Replace("return values[0];", "return values[0] + 0;")
+
+        let queries = QueryExecutor(QueryLimits.defaults, true, true)
+
+        // Counting work closures: the bind runs outside a phase evaluation here, so the
+        // canonical accounting is the counters; the driver's executor replay path is
+        // covered by the corpus jobs matrix.
+        let mutable charged = 0L
+
+        let execution: BodyExecutionInputs =
+            { Workers = WorkerBudget.shared
+              Jobs = jobs
+              Cancellation = CancellationToken.None
+              CheckWork = fun () -> charged <- charged + 1L
+              WorkerWork =
+                BodyExecutionInputs.workerWork "inference-work" queries.Limits.MaxInferenceWork CancellationToken.None
+              ReplayWork =
+                fun charges ->
+                    for charge in charges do
+                        charged <- charged + charge.Amount }
+
+        let run text =
+            queries.ResetStatistics()
+            queries.BeginRequest()
+
+            let reuse: BodyReuseInputs =
+                { Queries = queries
+                  Cancellation = CancellationToken.None
+                  Package = "Buk.Std.Kernel"
+                  Environment = "retained-jobs" }
+
+            let result =
+                Binding.bindPackageModuleWithWork
+                    (Some reuse)
+                    execution
+                    "Buk.Std.Kernel"
+                    None
+                    None
+                    (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                    (Helpers.semanticContext ())
+                    (Helpers.parse (kernel text))
+
+            queries.RetainCurrent()
+
+            let counter name =
+                queries.Counters()
+                |> List.tryFind (fst >> (=) name)
+                |> Option.map snd
+                |> Option.defaultValue 0L
+
+            outcome result, counter "bodies-bound", counter "bodies-replayed", counter "bodies-demanded"
+
+        let first = run source
+        let firstCharged = charged
+        charged <- 0L
+        let warm = run source
+        let warmCharged = charged
+        let afterEdit = run edited
+        queries.Release()
+
+        let firstOutcome, firstBound, firstReplayed, demanded = first
+        let warmOutcome, warmBound, warmReplayed, _ = warm
+        let editOutcome, editBound, editReplayed, _ = afterEdit
+        Assert.Equal(demanded, firstBound)
+        Assert.Equal(0L, firstReplayed)
+        Assert.Equal(firstOutcome, warmOutcome)
+        Assert.Equal(0L, warmBound)
+        Assert.Equal(demanded, warmReplayed)
+        Assert.Equal(1L, editBound)
+        Assert.Equal(demanded - 1L, editReplayed)
+        // A warm request charges no body work again at any width: the precompute is
+        // discarded and only the declaration layer's own checks recur.
+        Assert.True(warmCharged < firstCharged, $"warm {warmCharged} !< first {firstCharged} at jobs {jobs}")
+
+        // The edited binding at this width is the fresh serial binding of the edit.
+        let freshEdited = fresh edited
+        Assert.Equal(outcome freshEdited, editOutcome)
+
+    [<Theory; InlineData(2); InlineData(8)>]
+    member _.``bodies sharing created entries reuse and charge as at jobs 1 after a one-body edit``(jobs: int) =
+        // INT-3: several bodies create the same shared entries (generic applications and a
+        // tuple shape). On a worker each body creates them in its private fork; the merge
+        // maps every later creation onto the earlier body's entry. The kept product must
+        // then read that entry, as the serial bind's does, or the next request finds its
+        // sharing broken and rebinds every such body at width.
+        let source =
+            "module Main; "
+            + "func Same[T](value: T): T requires T: Copy { return value; } "
+            + "func Pair(code: i32): (i64, bool) { return (1, code < 0); } "
+            + "func Alpha(): i32 { let flag = Same(true); let pair: (i64, bool) = Pair(1); return Same(10); } "
+            + "func Beta(): i32 { let flag = Same(false); let pair: (i64, bool) = Pair(2); return Same(11); } "
+            + "func Gamma(): i32 { let flag = Same(true); return Same(12); } "
+            + "func Delta(): i32 { let pair: (i64, bool) = Pair(3); return Same(9); } "
+            + "export func Main(): i32 { return Alpha() + Beta() + Gamma() + Delta(); }"
+
+        let edited = source.Replace("return Same(11);", "return Same(5 + 6);")
+
+        let serial = retainedSteps 1 source edited
+        let wide = retainedSteps jobs source edited
+        let firstOutcome, demanded, _, _ = serial.Head
+        Assert.StartsWith("ok ", firstOutcome)
+        Assert.True(demanded >= 6L, $"the initial build bound {demanded} bodies")
+
+        let counters steps =
+            steps
+            |> List.map (fun (_, bound, replayed, charged) -> bound, replayed, charged)
+
+        // The serial shape: warm replays all, the edit binds its one body, a warm edit none.
+        let _, editBound, editReplayed, _ = serial[2]
+        Assert.Equal((1L, demanded - 1L), (editBound, editReplayed))
+        Assert.Equal<(int64 * int64 * int64) list>(counters serial, counters wide)
+
+        for (serialOutcome, _, _, _), (wideOutcome, _, _, _) in List.zip serial wide do
+            Assert.Equal(serialOutcome, wideOutcome)
+
+    [<Theory; InlineData(2); InlineData(8)>]
+    member _.``a body reading its own earlier creation replays at width as at jobs 1``(jobs: int) =
+        // INT-3b: one body creates a failure set (ErrB | ErrA) and then the application of
+        // Read[ErrB] whose creation reads it. The merge copies the body's created entries and
+        // registers them only after the walk, so that read must name the failure set's copy,
+        // never the worker-fork entry; otherwise the kept product spells a foreign identity,
+        // its sharing passes on the wrong key and the next request crashed with BND003.
+        // An earlier body allocates first, so fork and canonical identities differ.
+        let source =
+            "module Main; "
+            + "export union Never {} enum ErrA { One } enum ErrB { Two } "
+            + "func Read[E](): i32 fails E | ErrA { fail ErrA.One; } "
+            + "func Alpha(): i32 { let pair: (i32, bool) = (1, true); return pair.0; } "
+            + "func Beta(): i32 { return Read[ErrB]() catch { error: ErrB => 1, error: ErrA => 2, }; } "
+            + "func Gamma(): i32 { return 3; } "
+            + "export func Main(): i32 { return Alpha() + Beta() + Gamma(); }"
+
+        let edited = source.Replace("return 3;", "return 1 + 2;")
+        let serial = retainedSteps 1 source edited
+        let wide = retainedSteps jobs source edited
+        let firstOutcome, demanded, _, _ = serial.Head
+        Assert.StartsWith("ok ", firstOutcome)
+
+        let counters steps =
+            steps
+            |> List.map (fun (_, bound, replayed, charged) -> bound, replayed, charged)
+
+        let _, editBound, editReplayed, _ = serial[2]
+        Assert.Equal((1L, demanded - 1L), (editBound, editReplayed))
+        Assert.Equal<(int64 * int64 * int64) list>(counters serial, counters wide)
+
+        for (serialOutcome, _, _, _), (wideOutcome, _, _, _) in List.zip serial wide do
+            Assert.Equal(serialOutcome, wideOutcome)
+
+    [<Fact>]
+    member _.``a commit maps everything under a held entry onto the target or refuses``() =
+        // DET-F2: a shared entry the target holds is the target's own, with everything its
+        // creation created. Committing a product that names an unheld entry under it would
+        // allocate identities nothing backs, so the commit raises BND003 instead.
+        let mutable captured = None
+
+        Binding.bindPackageModuleObserving
+            (fun _ product ->
+                if captured.IsNone then
+                    captured <- Some product)
+            None
+            "Buk.Std.Kernel"
+            (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+            (Helpers.semanticContext ())
+            (Helpers.parse (kernel "module Main; export func Main(): i32 { return 42; }"))
+        |> ignore
+
+        let real = captured.Value
+        let frontier = real.Before
+
+        let typeClaim offset =
+            { Domain = TypeDomain
+              Value = SemanticContext.next TypeDomain frontier + offset }
+
+        let product childKey =
+            let parent = OverlayEntry ShapeKey
+            let child = OverlayEntry childKey
+            child.Events.Add(Claimed(typeClaim 1))
+            parent.Events.Add(Claimed(typeClaim 0))
+            parent.Events.Add(Created child)
+
+            let spelled =
+                dict
+                    [ parent, "shape:held"
+                      if childKey <> OwnedKey "owned" then
+                          child, "shape:child" ]
+
+            { real with
+                Touches = [| Referenced parent |] },
+            (fun (entry: OverlayEntry) ->
+                match spelled.TryGetValue entry with
+                | true, key -> Some key
+                | _ -> None)
+
+        let target () =
+            let target = BinderNodes.commitTarget (SemanticContext.shifted 50 frontier)
+            target.Assigned["shape:held"] <- [ typeClaim 40 ]
+            target.Assigned["shape:child"] <- [ typeClaim 41 ]
+            target
+
+        // Positive control: a held child maps onto the target's identities.
+        let heldProduct, heldSpell = product ShapeKey
+        let map = BinderNodes.replayCommit (target ()) heldSpell heldProduct
+        Assert.Equal(typeClaim 41, map[typeClaim 1])
+
+        // An owned (unheld) entry under the held one refuses.
+        let ownedProduct, ownedSpell = product (OwnedKey "owned")
+
+        let failure =
+            Assert.Throws<InvalidOperationException>(fun () ->
+                BinderNodes.replayCommit (target ()) ownedSpell ownedProduct |> ignore)
+
+        Assert.Contains("BND003", failure.Message)
+        Assert.Contains("not held by the target", failure.Message)
 
     [<Fact>]
     member _.``a comment in the first body moves every later body and replay stays exact``() =

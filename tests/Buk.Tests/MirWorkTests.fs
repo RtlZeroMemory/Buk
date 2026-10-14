@@ -96,6 +96,7 @@ module internal MirWorkCheck =
                             queries
                             CancellationToken.None
                             "test"
+                            true
                             (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
                             ignore
                         |> wrap
@@ -129,9 +130,13 @@ module internal MirWorkCheck =
         { work with
             Families =
                 { new IMirFamilies with
-                    member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
+                    member _.Retained = work.Families.Retained
+
+                    member _.Product<'T>
+                        (key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash, ?current: 'T -> bool)
+                        =
                         demands.Value <- demands.Value + 1
-                        work.Families.Product(key, compute, fingerprint)
+                        work.Families.Product(key, compute, fingerprint, ?current = current)
 
                     member _.MarkTransient() = work.Families.MarkTransient()
                     member _.Count name = work.Families.Count name } }
@@ -143,9 +148,31 @@ module internal MirWorkCheck =
     /// lowering under a request capped at `maximum` (a replay keeps the cap it was recorded under,
     /// so a seed and its reuse share the request limits, as one host's requests do, R74).
     let seeded source =
-        let bound = Helpers.bind source |> Helpers.get
+        let binder = QueryExecutor(retained = true)
+        binder.BeginRequest()
+        let context = Helpers.semanticContext ()
+
+        let reuse: BodyReuseInputs =
+            { Queries = binder
+              Cancellation = CancellationToken.None
+              Package = "mir-work-tests"
+              Environment = "fresh-observed-hir" }
+
+        let bound =
+            try
+                Assert.Empty(binder.Records())
+                Assert.Equal(0L, binder.Statistics().CacheHits)
+
+                Helpers.parse source
+                |> Binding.bindPackageModuleObserving (fun _ _ -> ()) (Some reuse) "" None context
+                |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+                |> Helpers.get
+            finally
+                binder.Release()
+
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        Assert.NotEmpty((Hir.value hir).SourceCoordinates.Own)
         let retained = retainedExecutor maximum
 
         lowering maximum 0L (Some retained) builtins hir
@@ -355,7 +382,8 @@ type MirWorkTests() =
             QueryKey.create<int> "nested",
             CancellationToken.None,
             (fun () ->
-                let work = MirWork.ofExecutor queries CancellationToken.None "test" check ignore
+                let work =
+                    MirWork.ofExecutor queries CancellationToken.None "test" true check ignore
 
                 let (), phase =
                     MirWork.phase work (fun recorder ->
@@ -391,3 +419,294 @@ type MirWorkTests() =
         Assert.Equal<MirWorkOwner list>([ ProgramWork "outer" ], trace.Segments |> List.map _.Owner)
         Assert.Equal(4L, MirWorkCheck.total "mir-work" trace.Segments.Head.Charges)
         Assert.Equal(4L, MirWorkCheck.total "mir-work" trace.Phase)
+
+    // One batch under a request capped at `maximum`, dispatched at `jobs`: its outcome, phase
+    // trace and terminal request work. Input n charges n units, so the serial prefix totals are
+    // 1, 3, 6, 10, 15, 21 and a cap of 7 crosses inside the fourth input.
+    static member private batch maximum jobs =
+        let queries = MirWorkCheck.executor maximum
+        queries.BeginRequest()
+        let mutable trace = MirWork.empty
+
+        let result =
+            queries.Evaluate(
+                QueryKey.create<int list> "batch",
+                CancellationToken.None,
+                (fun () ->
+                    let work =
+                        { MirWork.ofExecutor
+                              queries
+                              CancellationToken.None
+                              "test"
+                              true
+                              (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
+                              ignore with
+                            Jobs = jobs }
+
+                    let values, phase =
+                        MirWork.phase work (fun recorder ->
+                            MirWork.segment recorder (ProgramWork "batch") (fun () ->
+                                MirWork.mapCanonical work [ 1..6 ] (fun worker n ->
+                                    for _ in 1..n do
+                                        worker.Check()
+
+                                    n * 10)))
+
+                    trace <- phase
+                    (Ok values: Result<int list, string>)),
+                ContentHash.ofString << string
+            )
+
+        let requestWork =
+            queries.Statistics().RequestWork
+            |> Map.tryFind "mir-work"
+            |> Option.defaultValue 0L
+
+        result, trace, requestWork
+
+    [<Fact>]
+    member _.``a parallel batch replays its charges canonically at every job width``() =
+        let expected, expectedTrace, expectedWork = MirWorkTests.batch 1000 1
+        Assert.Equal("Ok [10; 20; 30; 40; 50; 60]", sprintf "%A" expected)
+        Assert.Equal(21L, expectedWork)
+
+        for jobs in [ 2; 8 ] do
+            let actual, trace, work = MirWorkTests.batch 1000 jobs
+            Assert.Equal(sprintf "%A" expected, sprintf "%A" actual)
+            Assert.Equal(expectedWork, work)
+
+            Assert.Equal<WorkCharge list>(MirWorkCheck.coalesce expectedTrace.Phase, MirWorkCheck.coalesce trace.Phase)
+
+            Assert.Equal<MirWorkOwner list>([ ProgramWork "batch" ], trace.Segments |> List.map _.Owner)
+
+            Assert.Equal(21L, MirWorkCheck.total "mir-work" trace.Segments.Head.Charges)
+
+    [<Fact>]
+    member _.``INT-1 cancellation-only work charges nothing at any job width``() =
+        // A physical compile outside an aggregate session checks cancellation only, so its
+        // serial execution charges no mir-work. Dispatch must not invent charges the caller
+        // then replays: results stay, request work and traces stay empty at every width.
+        for jobs in [ 1; 2; 8 ] do
+            let queries = MirWorkCheck.executor 1000
+            queries.BeginRequest()
+
+            let result =
+                queries.Evaluate(
+                    QueryKey.create<int list * int list> "int1-cancellation-only",
+                    CancellationToken.None,
+                    (fun () ->
+                        let work =
+                            { MirWork.ofExecutor queries CancellationToken.None "test" false ignore ignore with
+                                Jobs = jobs }
+
+                        let batched, _ =
+                            MirWork.phase work (fun _ ->
+                                MirWork.mapCanonical work [ 1..6 ] (fun worker n ->
+                                    for _ in 1..n do
+                                        worker.Check()
+
+                                    n * 10))
+
+                        let speculated =
+                            MirWorkSpeculation.map work [ 1..6 ] (fun worker n ->
+                                for _ in 1..n do
+                                    worker.Check()
+
+                                n * 10)
+
+                        for speculation in speculated do
+                            Assert.Empty speculation.Charges
+                            work.Traces.Replay speculation.Charges
+
+                        let speculated =
+                            speculated
+                            |> List.map (fun speculation ->
+                                match speculation.Outcome with
+                                | Choice1Of2 value -> value
+                                | Choice2Of2 failure ->
+                                    failure.Throw()
+                                    0)
+
+                        (Ok(batched, speculated): Result<int list * int list, string>)),
+                    ContentHash.ofString << string
+                )
+
+            Assert.Equal("Ok ([10; 20; 30; 40; 50; 60], [10; 20; 30; 40; 50; 60])", sprintf "%A" result)
+            Assert.Empty(queries.Statistics().RequestWork)
+
+    [<Fact>]
+    member _.``a capacity crossing inside a parallel batch is the serial crossing at every job width``() =
+        let expected, _, expectedWork = MirWorkTests.batch 7 1
+
+        match expected with
+        | Error(Capacity _) -> ()
+        | other -> Assert.Fail(sprintf "expected a capacity crossing, got %A" other)
+
+        // The cap is 7 and the crossing unit is the eighth charged unit, inside input four.
+        Assert.Equal(8L, expectedWork)
+
+        for jobs in [ 2; 8 ] do
+            let actual, _, work = MirWorkTests.batch 7 jobs
+            Assert.Equal(sprintf "%A" expected, sprintf "%A" actual)
+            Assert.Equal(expectedWork, work)
+
+    // One speculation over the same inputs as `batch` (input n charges n units), dispatched at
+    // `jobs` under a request capped at `maximum`: its outcomes in canonical order, each
+    // outcome's charge total, the phase trace, and the terminal request work. With `replay`,
+    // the caller replays every outcome's charges in input order before collecting the values,
+    // as a validated contract batch does inside its product; without it, nothing is charged.
+    static member private speculate maximum jobs replay =
+        let queries = MirWorkCheck.executor maximum
+        queries.BeginRequest()
+        let mutable trace = MirWork.empty
+
+        let result =
+            queries.Evaluate(
+                QueryKey.create<int list * int64 list> "speculation",
+                CancellationToken.None,
+                (fun () ->
+                    let work =
+                        { MirWork.ofExecutor
+                              queries
+                              CancellationToken.None
+                              "test"
+                              true
+                              (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
+                              ignore with
+                            Jobs = jobs }
+
+                    let values, phase =
+                        MirWork.phase work (fun recorder ->
+                            MirWork.segment recorder (ProgramWork "speculation") (fun () ->
+                                let speculations =
+                                    MirWorkSpeculation.map work [ 1..6 ] (fun worker n ->
+                                        for _ in 1..n do
+                                            worker.Check()
+
+                                        n * 10)
+
+                                let totals =
+                                    speculations
+                                    |> List.map (fun speculation ->
+                                        MirWorkCheck.total "mir-work" speculation.Charges)
+
+                                if replay then
+                                    for speculation in speculations do
+                                        work.Traces.Replay speculation.Charges
+
+                                let values =
+                                    speculations
+                                    |> List.map (fun speculation ->
+                                        match speculation.Outcome with
+                                        | Choice1Of2 value -> value
+                                        | Choice2Of2 failure ->
+                                            failure.Throw()
+                                            0)
+
+                                values, totals))
+
+                    trace <- phase
+                    (Ok values: Result<int list * int64 list, string>)),
+                ContentHash.ofString << string
+            )
+
+        let requestWork =
+            queries.Statistics().RequestWork
+            |> Map.tryFind "mir-work"
+            |> Option.defaultValue 0L
+
+        result, trace, requestWork
+
+    [<Fact>]
+    member _.``speculation returns canonical outcomes and charges and replays nothing at every job width``() =
+        for jobs in [ 1; 2; 8 ] do
+            let actual, trace, work = MirWorkTests.speculate 1000 jobs false
+            Assert.Equal("Ok ([10; 20; 30; 40; 50; 60], [1L; 2L; 3L; 4L; 5L; 6L])", sprintf "%A" actual)
+            Assert.Equal(0L, work)
+            Assert.Equal(0L, MirWorkCheck.total "mir-work" trace.Phase)
+            Assert.Equal(0L, MirWorkCheck.total "mir-work" trace.Segments.Head.Charges)
+
+    [<Fact>]
+    member _.``replaying accepted speculation charges crosses capacity at the serial unit at every job width``() =
+        let expected, _, expectedWork = MirWorkTests.batch 7 1
+
+        let expectedCapacity =
+            match expected with
+            | Error(Capacity capacity) -> capacity
+            | other -> failwithf "expected the serial batch to cross capacity, got %A" other
+
+        for jobs in [ 1; 2; 8 ] do
+            let actual, _, work = MirWorkTests.speculate 7 jobs true
+
+            match actual with
+            | Error(Capacity capacity) ->
+                // The helpers' query keys differ by name; the crossing itself (limit,
+                // maximum, observed unit) and the terminal work are the shared contract.
+                Assert.Equal<QueryCapacity>(
+                    { expectedCapacity with
+                        Key = capacity.Key },
+                    capacity
+                )
+            | other -> Assert.Fail(sprintf "expected a capacity crossing, got %A" other)
+
+            Assert.Equal(expectedWork, work)
+
+    [<Fact>]
+    member _.``speculation captures a failure with its charges and charges nothing for it at every job width``() =
+        for jobs in [ 1; 2; 8 ] do
+            let queries = MirWorkCheck.executor 1000
+            queries.BeginRequest()
+
+            let speculations =
+                queries.Evaluate(
+                    QueryKey.create<MirWorkSpeculation<int> list> "speculation-failure",
+                    CancellationToken.None,
+                    (fun () ->
+                        let work =
+                            { MirWork.ofExecutor
+                                  queries
+                                  CancellationToken.None
+                                  "test"
+                                  true
+                                  (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", 1000))
+                                  ignore with
+                                Jobs = jobs }
+
+                        (Ok(
+                            MirWorkSpeculation.map work [ 1; 2; 3 ] (fun worker n ->
+                                worker.Check()
+                                worker.Check()
+
+                                if n = 2 then invalidOp "speculative failure" else n * 10)
+                        )
+                        : Result<MirWorkSpeculation<int> list, string>)),
+                    (fun _ -> ContentHash.ofString "speculation-failure")
+                )
+
+            match speculations with
+            | Ok [ first; second; third ] ->
+                match first.Outcome with
+                | Choice1Of2 value -> Assert.Equal(10, value)
+                | Choice2Of2 _ -> Assert.Fail("expected the first outcome to succeed")
+
+                Assert.Equal(2L, MirWorkCheck.total "mir-work" first.Charges)
+
+                match second.Outcome with
+                | Choice2Of2 failure ->
+                    Assert.Contains("speculative failure", failure.SourceException.Message)
+                    Assert.Equal(2L, MirWorkCheck.total "mir-work" second.Charges)
+                | Choice1Of2 value -> Assert.Fail(sprintf "expected a captured failure, got %A" value)
+
+                match third.Outcome with
+                | Choice1Of2 value -> Assert.Equal(30, value)
+                | Choice2Of2 _ -> Assert.Fail("expected the third outcome to succeed")
+
+                Assert.Equal(2L, MirWorkCheck.total "mir-work" third.Charges)
+            | other -> Assert.Fail(sprintf "expected three speculation outcomes, got %A" other)
+
+            let requestWork =
+                queries.Statistics().RequestWork
+                |> Map.tryFind "mir-work"
+                |> Option.defaultValue 0L
+
+            Assert.Equal(0L, requestWork)

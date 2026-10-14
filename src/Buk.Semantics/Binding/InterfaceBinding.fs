@@ -78,6 +78,18 @@ module internal InterfaceBinding =
           Active = HashSet<InterfaceId>()
           InProgressAssociated = Dictionary<InterfaceId, (string * TypeId * TypeId option) list>() }
 
+    /// The worker-private interface-completion state (T5.2): headers are an immutable
+    /// map and shared; drafts, results, and the active/in-progress sets are copies (the
+    /// by-id and owner-type maps are immutable values carried over).
+    let fork (state: State) : State =
+        { Headers = state.Headers
+          Drafts = ResizeArray(state.Drafts)
+          ById = state.ById
+          OwnerTypeIds = state.OwnerTypeIds
+          Results = Dictionary(state.Results)
+          Active = HashSet(state.Active)
+          InProgressAssociated = Dictionary(state.InProgressAssociated) }
+
     let beginCompletion state tree (header: InterfaceHeader) =
         match state.Results.TryGetValue header.InterfaceId with
         | true, result -> Some result

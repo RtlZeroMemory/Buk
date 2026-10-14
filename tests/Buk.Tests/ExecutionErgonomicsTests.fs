@@ -133,7 +133,7 @@ type ExecutionErgonomicsTests() =
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(output, "source-free"))
 
@@ -209,7 +209,7 @@ type ExecutionErgonomicsTests() =
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(output, "source-free"))
 

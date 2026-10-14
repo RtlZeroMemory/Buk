@@ -1103,7 +1103,22 @@ function Invoke-NativeRun {
     New-Item -ItemType Directory -Path $output | Out-Null
     # --locked: validation never rewrites the fixture's tracked lock.
     Invoke-BukCompiler @('build', (Join-Path $script:RepositoryRoot 'tests/fixtures/native-spine/basic/buk.toml'), '--out', $output, '--locked')
-    if (-not (Test-Path -LiteralPath (Join-Path $output $(if ($IsWindows) { 'native-spine-basic.obj' } else { 'native-spine-basic.o' })))) { throw 'native object was not emitted' }
+    # CS-NATIVE2 (S5-R133): the package's objects are exactly its partition set: one support
+    # object and contiguous buckets 000..N-1 with N a power of two, and no single stem object.
+    $extension = if ($IsWindows) { '.obj' } else { '.o' }
+    $objects = @(Get-ChildItem -LiteralPath $output -File | Where-Object { $_.Name.StartsWith('native-spine-basic', [StringComparison]::Ordinal) -and $_.Name.EndsWith($extension, [StringComparison]::Ordinal) } | ForEach-Object Name)
+    if (-not $objects.Count) { throw 'native object was not emitted' }
+    $support = @($objects | Where-Object { $_ -ceq "native-spine-basic.support$extension" })
+    $buckets = @($objects | Where-Object { $_ -cmatch ('\Anative-spine-basic\.bucket-[0-9]{3}' + [regex]::Escape($extension) + '\z') } | Sort-Object -CaseSensitive)
+    $other = @($objects | Where-Object { $_ -cne "native-spine-basic.support$extension" -and $_ -cnotin $buckets })
+    if ($support.Count -ne 1) { throw "native partition set has $($support.Count) support objects: $($objects -join ', ')" }
+    if ($other.Count) { throw "native partition set has unexpected objects: $($other -join ', ')" }
+    $count = $buckets.Count
+    if ($count -lt 1 -or ($count -band ($count - 1)) -ne 0) { throw "native partition set has $count buckets, not a power of two: $($objects -join ', ')" }
+    for ($index = 0; $index -lt $count; $index++) {
+        $expected = 'native-spine-basic.bucket-{0:D3}{1}' -f $index, $extension
+        if ($buckets[$index] -cne $expected) { throw "native partition buckets are not contiguous: $($buckets -join ', ')" }
+    }
     $executable = Join-Path $output $(if ($IsWindows) { 'native-spine-basic.exe' } else { 'native-spine-basic' })
     if (-not (Test-Path -LiteralPath $executable)) { throw 'native executable was not linked' }
     Add-HarnessCommand $executable @()

@@ -10,6 +10,8 @@
 // it while the linker runs (Linux locks are advisory, so there the tuple check before launch is the
 // guard). No handle outlives its scope. Concurrent observations of one path are serialized, so
 // concurrent first uses hash a file once.
+// A loaded-image observation additionally compares the actual image mapping with a read-only
+// view of that same held stream. A renamed/replaced path cannot reidentify old loaded code.
 // Why and how:
 // A native build hashed the 69 MB linker and the system import libraries twice per build. The
 // tuple must change on any write an unprivileged writer can make: a replaced file shows a new file
@@ -28,6 +30,7 @@ open System
 open System.Collections.Concurrent
 open System.Collections.Generic
 open System.IO
+open System.IO.MemoryMappedFiles
 open System.Runtime.InteropServices
 open System.Text
 open Microsoft.Win32.SafeHandles
@@ -95,6 +98,9 @@ module internal ToolchainFileLease =
     // exports `fstat`). A host without it has no tuple and always rehashes.
     [<DllImport("libc.so.6", EntryPoint = "fstat", SetLastError = true)>]
     extern int private fstat(int descriptor, byte[] buffer)
+
+    [<DllImport("ntdll.dll")>]
+    extern int private NtAreMappedFilesTheSame(nativeint image, nativeint file)
 
     let private fileIdInfoClass = 18
     let private fileBasicInfoClass = 0
@@ -274,14 +280,23 @@ module internal ToolchainFileLease =
     // Revalidates `path` through `stream`, an open read-share handle of it. The tuple is read
     // before and after hashing; a hash is recorded only for a tuple that held across it.
     // Observations of one path are serialized, so a concurrent one reuses the recorded hash.
-    let private observe (path: string) (stream: FileStream) =
+    // How many file observations (tuple reads, with a hash when the record is stale) ran on
+    // this thread: the per-check cost a held scope avoids (INT-5), read by tests.
+    let private threadObservations = new Threading.ThreadLocal<int64>()
+
+    let observationsOnThread () = threadObservations.Value
+
+    // Returns the hash with the tuple it is valid for: the tuple a trusted record matched, or
+    // the tuple that held across this hashing; None when the tuple was unavailable or moved.
+    let private observeValidated (path: string) (stream: FileStream) =
         let canonical = AbsolutePath.normalize path
+        threadObservations.Value <- threadObservations.Value + 1L
 
         lock (gates.GetOrAdd(canonical, (fun _ -> obj ()))) (fun () ->
             let before = tuple canonical stream
 
             match before, records.TryGetValue canonical with
-            | Some current, (true, record) when record.Trusted && record.Tuple = current -> record.Hash
+            | Some current, (true, record) when record.Trusted && record.Tuple = current -> record.Hash, before
             | _ ->
                 let started = DateTime.UtcNow.Ticks
                 stream.Position <- 0L
@@ -294,9 +309,24 @@ module internal ToolchainFileLease =
                         { Tuple = current
                           Hash = hash
                           Trusted = max current.LastWrite current.Change < started - RacyWindow.Ticks }
-                | _ -> records.TryRemove canonical |> ignore
 
-                hash)
+                    hash, before
+                | _ ->
+                    records.TryRemove canonical |> ignore
+                    hash, None)
+
+    let private observe (path: string) (stream: FileStream) = observeValidated path stream |> fst
+
+    /// The SHA-256 of `path` with the identity tuple it was validated under (None when the
+    /// tuple was unavailable or changed while hashing), through a transient read-share handle.
+    let internal validatedIdentity (path: string) =
+        use stream = openShared path
+        observeValidated path stream
+
+    /// The current identity tuple of `path` (None when the file or volume has none).
+    let internal currentTuple (path: string) =
+        use stream = openShared path
+        tuple (AbsolutePath.normalize path) stream
 
     /// The SHA-256 of `path`, observed through a transient read-share handle.
     let identity (path: string) =
@@ -322,8 +352,37 @@ module internal ToolchainFileLease =
     type Scope() =
         let gate = obj ()
         let held = Dictionary<string, FileStream>(comparer)
+        // One read-only view per held stream: every LoadedIdentity of a path compares the
+        // loaded base with the same mapping of the same held stream (INT-5).
+        let views =
+            Dictionary<string, MemoryMappedFile * MemoryMappedViewAccessor>(comparer)
+
+        // The file tuple and content identity each held stream had when this scope first
+        // observed it. A held stream cannot be opened for writing, renamed or deleted until
+        // Dispose, but a writable mapping created before the scope could still change its
+        // bytes; so a later LoadedIdentity re-reads the tuple (the file system advances its
+        // update sequence on such a write) and refuses a differing one, and reuses the
+        // identity without rehashing only for an identical tuple (INT-5, REV-LLVM F1).
+        let observedIdentities = Dictionary<string, FileTuple * ContentHash>(comparer)
+
         let retained = HashSet<string>(comparer)
         let mutable disposed = false
+
+        let streamFor path =
+            if disposed then
+                raise (ObjectDisposedException "ToolchainFileLease.Scope")
+
+            let canonical = AbsolutePath.normalize path
+
+            let stream =
+                match held.TryGetValue canonical with
+                | true, stream -> stream
+                | false, _ ->
+                    let stream = openShared canonical
+                    held[canonical] <- stream
+                    stream
+
+            canonical, stream
 
         /// Keeps the records of `paths` (toolchain and SDK files) after this scope ends.
         member _.Retain(paths: string seq) =
@@ -333,25 +392,108 @@ module internal ToolchainFileLease =
 
         member _.Identity(path: string) =
             lock gate (fun () ->
+                let canonical, stream = streamFor path
+                observe canonical stream)
+
+        /// Binds bytes to the actual loaded image's backing, rather than its possibly stale
+        /// filename. Only Windows' exact success status admits that relation; other platforms
+        /// and mappings remain ordinary fresh inputs without physical native cache authority.
+        member _.LoadedIdentity(path: string, loadedAddress: nativeint) =
+            lock gate (fun () ->
                 if disposed then
                     raise (ObjectDisposedException "ToolchainFileLease.Scope")
 
+                if not (OperatingSystem.IsWindows()) then
+                    Error "loaded image backing is not qualified on this platform"
+                elif loadedAddress = 0n || loadedAddress = -1n then
+                    Error "loaded image has no verifiable base address"
+                else
+                    try
+                        let canonical, stream = streamFor path
+
+                        if stream.Length = 0L then
+                            Error "loaded image file is empty"
+                        else
+                            let view =
+                                match views.TryGetValue canonical with
+                                | true, (_, view) -> view
+                                | false, _ ->
+                                    let mapping =
+                                        MemoryMappedFile.CreateFromFile(
+                                            stream,
+                                            null,
+                                            0L,
+                                            MemoryMappedFileAccess.Read,
+                                            HandleInheritability.None,
+                                            true
+                                        )
+
+                                    try
+                                        let view = mapping.CreateViewAccessor(0L, 0L, MemoryMappedFileAccess.Read)
+                                        views[canonical] <- (mapping, view)
+                                        view
+                                    with _ ->
+                                        mapping.Dispose()
+                                        reraise ()
+
+                            let status =
+                                NtAreMappedFilesTheSame(
+                                    loadedAddress,
+                                    view.SafeMemoryMappedViewHandle.DangerousGetHandle()
+                                )
+
+                            if status = 0 then
+                                match observedIdentities.TryGetValue canonical with
+                                | true, (recorded, identity) ->
+                                    if tuple canonical stream = Some recorded then
+                                        Ok identity
+                                    else
+                                        Error "held loaded image file changed since this scope observed it"
+                                | false, _ ->
+                                    // Exactly the tuple the hash was validated under (S5-R132): a
+                                    // later re-read could pair a newer tuple with an older hash.
+                                    let identity, validated = observeValidated canonical stream
+
+                                    match validated with
+                                    | Some observed -> observedIdentities[canonical] <- (observed, identity)
+                                    | None -> ()
+
+                                    Ok identity
+                            else
+                                Error $"loaded image backing refused with status {status}"
+                    with
+                    | :? EntryPointNotFoundException -> Error "loaded image backing comparison is unavailable"
+                    | :? DllNotFoundException -> Error "loaded image backing comparison is unavailable"
+                    | :? IOException as problem -> Error $"loaded image file: {problem.Message}"
+                    | :? UnauthorizedAccessException as problem -> Error $"loaded image file: {problem.Message}")
+
+        /// Test seam: perturbs the tuple recorded for `path`, as a write through a mapping
+        /// created before this scope would, so the next LoadedIdentity must refuse it.
+        member internal _.PerturbRecordedTuple(path: string) =
+            lock gate (fun () ->
                 let canonical = AbsolutePath.normalize path
 
-                let stream =
-                    match held.TryGetValue canonical with
-                    | true, stream -> stream
-                    | false, _ ->
-                        let stream = openShared canonical
-                        held[canonical] <- stream
-                        stream
+                match observedIdentities.TryGetValue canonical with
+                | true, (recorded, identity) ->
+                    observedIdentities[canonical] <-
+                        ({ recorded with
+                            Sequence = recorded.Sequence + 1L },
+                         identity)
 
-                observe canonical stream)
+                    true
+                | false, _ -> false)
 
         interface IDisposable with
             member _.Dispose() =
                 lock gate (fun () ->
                     disposed <- true
+
+                    for KeyValue(_, (mapping, view)) in views do
+                        view.Dispose()
+                        mapping.Dispose()
+
+                    views.Clear()
+                    observedIdentities.Clear()
 
                     for KeyValue(canonical, stream) in held do
                         stream.Dispose()

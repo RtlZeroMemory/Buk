@@ -137,6 +137,98 @@ module internal BinderNodes =
           Templates = ResizeArray()
           SyntheticHeaders = ResizeArray() }
 
+    /// The worker-private module over the current declaration layer (T5.2): every layered
+    /// store is its `LayerScope.Fork` counterpart at the same locator, every plain owner
+    /// is its owner's fork seeded with the canonical contents (constant depths, active
+    /// chains, containment and crossing caches and cumulative work included), mutable
+    /// drafts are cloned by their owners, and the initializer producer and the
+    /// normalization Copy predicate are the same producers rebound to the private module.
+    /// Diagnostics start empty and the allocation cursor starts at the canonical cursor;
+    /// the canonical merge owns both from there. A snapshot is taken only between nodes,
+    /// never inside an active constant schedule.
+    let forkModule (checkWork: unit -> unit) (moduleState: BodyBinding.ModuleState) =
+        let state = moduleState.Declaration
+
+        if state.ConstantScheduling then
+            invalidOp "BND008 a body snapshot cannot fork an active constant schedule"
+
+        let layers = state.Layers.Fork()
+        let catalog = SemanticTypeCatalog.fork layers state.TypeCatalog
+        let scope = ModuleScope.fork layers state.Scope
+
+        let declaration: DeclarationCompletion.State =
+            { state with
+                CheckInferenceWork = checkWork
+                Layers = layers
+                NormalizationSites =
+                    System.Collections.Generic.Stack<DeclarationCompletion.NormalizationSite>(
+                        state.NormalizationSites |> Seq.rev
+                    )
+                TypeApplicationOrigins = layers.Forked state.TypeApplicationOrigins
+                FunctionApplicationOrigins = layers.Forked state.FunctionApplicationOrigins
+                TypeGrowth = InstantiationGrowth.fork layers state.TypeGrowth
+                GrowingApplications = layers.Forked state.GrowingApplications
+                Scope = scope
+                Names = DeclarationIndex.forkNames scope state.Names
+                Errors = ResizeArray<Diagnostic>()
+                Headers = ResizeArray(state.Headers)
+                ConstantDeclarations = DeclarationIndex.forkConstantSources state.ConstantDeclarations
+                ConstantState = ConstantBinding.fork layers state.ConstantState
+                ConstantScheduling = false
+                ConstantPending = Stack()
+                ConstantQueued = HashSet()
+                ConstantWaiting = Dictionary()
+                SourceApplications = DeclarationIndex.forkApplications layers state.SourceApplications
+                SourceTemplates = DeclarationIndex.forkTemplates layers state.SourceTemplates
+                TypeCatalog = catalog
+                Normalization = TypeNormalization.fork layers catalog state.Normalization
+                TypeSyntax = TypeSyntaxBinding.fork layers state.TypeSyntax
+                FunctionApplications = FunctionApplications.fork layers state.FunctionApplications
+                ApplicationDefinitions = TypeDefinitions.forkApplications layers state.ApplicationDefinitions
+                TypeDefinitions = TypeDefinitions.fork layers state.TypeDefinitions
+                FunctionSignatures = FunctionSignatures.fork layers state.FunctionSignatures
+                ExternCompletions = FunctionSignatures.forkExtern layers state.ExternCompletions
+                TypeContainment = TypeDefinitions.forkContainment state.TypeContainment
+                CollectionCleanupHeaders = layers.Forked state.CollectionCleanupHeaders
+                CollectionCleanupFunctions = layers.Forked state.CollectionCleanupFunctions
+                OwnedConstantNames = HashSet(state.OwnedConstantNames)
+                FiniteScalarFunctions = layers.Forked state.FiniteScalarFunctions
+                SyntheticTypes = layers.Forked state.SyntheticTypes
+                InterfaceCompletions = InterfaceBinding.fork state.InterfaceCompletions
+                BoundaryContracts = DeclarationContracts.forkBoundaries layers state.BoundaryContracts
+                ConformanceDeclarations = ConformanceDeclarations.fork layers state.ConformanceDeclarations
+                CrossingState = Concurrency.forkCrossingState state.CrossingState }
+
+        let forked: BodyBinding.ModuleState =
+            { Declaration = declaration
+              CompletedCleanupHeaders = DeclarationContracts.forkCleanupIndex moduleState.CompletedCleanupHeaders
+              AuthenticatedProtocols = moduleState.AuthenticatedProtocols
+              OwnedConstantNames = declaration.OwnedConstantNames
+              CanonicalFixCandidates = layers.Forked moduleState.CanonicalFixCandidates
+              ClosureAuthorityFacts = layers.Forked moduleState.ClosureAuthorityFacts
+              ExpressionInferenceFacts = layers.Forked moduleState.ExpressionInferenceFacts
+              UnsafeOperations = layers.Forked moduleState.UnsafeOperations
+              PatternCallChecks = layers.Forked moduleState.PatternCallChecks
+              SyntheticTypeTemplates = layers.Forked moduleState.SyntheticTypeTemplates
+              SuspensionHolds = layers.Forked moduleState.SuspensionHolds
+              CancellationEdges = layers.Forked moduleState.CancellationEdges
+              GeneratedFunctions = layers.Forked moduleState.GeneratedFunctions
+              GeneratedEnvironments = layers.Forked moduleState.GeneratedEnvironments
+              GenerativeSites = layers.Forked moduleState.GenerativeSites }
+
+        // The same prepared initializer producer, rebound to the private module (the sole
+        // reverse edge from declaration completion into bodies), and the same structural
+        // Copy predicate over the private declaration state.
+        let rec bindInitializer (request: InitializerRequest) : InitializerBindingResult =
+            let run = BodyBinding.prepareInitializer forked bindInitializer request
+            run ()
+
+        TypeNormalization.registerCopyProof
+            declaration.Normalization
+            (DeclarationCompletion.isStructurallyCopy declaration bindInitializer)
+
+        forked, bindInitializer
+
     /// Node `HeaderBodyScc` (R44: one node over every private bare-`fails` body). Each round
     /// rebinds every inferred body under the current provisional contracts in a discarded
     /// frame; members only accumulate, so the rounds reach a fixed point for recursive and
@@ -213,20 +305,24 @@ module internal BinderNodes =
 
         sliceSince errors first
 
-    /// Node `Body(declaration key)`: one ordinary body bound against the declaration layer in
-    /// its own body frame. The frame journals nothing (phase 1 binds serially and commits every
-    /// body); it records the touch sequence and fails closed on an unkeyed allocation (BND002)
-    /// and on an overlay identity the product names but its touch closure does not claim (BND003).
-    let body (moduleState: BodyBinding.ModuleState) bindInitializer (header: FunctionHeader) =
+    /// Node `Body(declaration key)`: one ordinary body bound against the declaration layer.
+    /// Retained products and the explicit re-commit observer capture its touch sequence;
+    /// ordinary requests need neither replay metadata nor its BND002/BND003 claim walks.
+    /// Speculative store journals remain independent of this commit-only capture.
+    let body capture (moduleState: BodyBinding.ModuleState) bindInitializer (header: FunctionHeader) =
         let state = moduleState.Declaration
         let before = state.Context
-        state.Layers.BeginBody()
+
+        if capture then
+            state.Layers.BeginBody()
 
         let bound =
             try
                 runPrepared (BodyBinding.prepareFunction moduleState bindInitializer) header
             with _ ->
-                state.Layers.AbandonBody()
+                if capture then
+                    state.Layers.AbandonBody()
+
                 reraise ()
 
         match bound with
@@ -238,7 +334,11 @@ module internal BinderNodes =
                   Function = function'
                   Thunks = thunks
                   Context = next
-                  Touches = state.Layers.EndBody(before, after)
+                  Touches =
+                    if capture then
+                        state.Layers.EndBody(before, after)
+                    else
+                        [||]
                   Before = before
                   After = after }
 
@@ -250,10 +350,14 @@ module internal BinderNodes =
 
             Ok product
         | Ok(ConstantInitializerBinding _, _, _) ->
-            state.Layers.AbandonBody()
+            if capture then
+                state.Layers.AbandonBody()
+
             invalidOp "function binding returned a constant initializer"
         | Error problems ->
-            state.Layers.AbandonBody()
+            if capture then
+                state.Layers.AbandonBody()
+
             Error problems
 
     /// Commits one body product: its function or template, its thunks and its identities.
@@ -321,7 +425,10 @@ module internal BinderNodes =
             target.Cursor <- next
             map[claim] <- fresh
 
-        let rec ensure (entry: OverlayEntry) =
+        // `held`: the entry is reached from an entry the target already holds. Everything
+        // such an entry's creation created or read is the target's own as well, so it must
+        // be held too: an unheld entry there would receive identities nothing backs (DET-F2).
+        let rec ensure (held: bool) (entry: OverlayEntry) =
             if visited.Add entry then
                 let key = spell entry
 
@@ -350,16 +457,18 @@ module internal BinderNodes =
                     for event in entry.Events do
                         match event with
                         | Created child
-                        | Referenced child -> ensure child
+                        | Referenced child -> ensure true child
                         | Claimed _
                         | Wrote _ -> ()
+                | None when held ->
+                    invalidOp "BND003 an overlay entry under an entry the target holds is not held by the target"
                 | None ->
                     for event in entry.Events do
                         match event with
                         | Claimed claim when bodyOrdinal claim.Domain -> ordinals.Add claim
                         | Claimed claim -> allocate claim
                         | Created child
-                        | Referenced child -> ensure child
+                        | Referenced child -> ensure false child
                         | Wrote _ -> ()
 
                     key |> Option.iter (fun key -> assignedLater.Add((key, ownClaims entry)))
@@ -367,7 +476,7 @@ module internal BinderNodes =
         for event in product.Touches do
             match event with
             | Created entry
-            | Referenced entry -> ensure entry
+            | Referenced entry -> ensure false entry
             | Claimed _ -> invalidOp "BND003 a body touch sequence claims an identity outside an entry"
             | Wrote _ -> ()
 
@@ -492,9 +601,9 @@ module internal BinderNodes =
             Created: HashSet<OverlayEntry>
             /// The declaration-layer objects the product holds by reference, by function identity.
             Declared: Dictionary<obj, FunctionId>
-            /// The package constant-evaluation budget the bind spent: a replay needs that much left
-            /// (a fresh bind with less would fail) and spends it.
-            ConstantSpend: int
+            /// Actual ordered constant visits/spends on the original module budget. Current
+            /// refuses an exhausted trace; replay charges through that same budget owner.
+            ConstantWork: ConstantWorkReceipt
             Refused: string option
         }
 
@@ -540,13 +649,39 @@ module internal BinderNodes =
         | MapMutated(store, _, _, _) -> store
 
     // Copies the entries a product created, mapping their claims and keys and their logged
-    // writes; an entry it only read is kept as it is (`existing` may name its counterpart).
+    // writes; an entry it only read is kept as it is (`existing` names its counterpart).
+    // A created entry the target already `held` is a read there: a bind at the target's
+    // position would have touched the held entry, never created it, so it becomes a
+    // reference to its counterpart and nothing of it is copied (INT-3). A read of an entry
+    // the product itself creates (a later entry's creation reading it) names that entry's
+    // copy, whatever the walk order: the target registers the copies only after the walk,
+    // so `existing` cannot resolve them, and the product must hold one object per entry or
+    // its spelling and sharing would name a foreign identity (INT-3b).
     let private copyCreated
         (claim: IdentityClaim -> IdentityClaim)
         (write: LayerWrite -> LayerWrite)
         (existing: OverlayEntry -> OverlayEntry)
+        (held: OverlayEntry -> bool)
         (touches: OverlayEvent array)
         =
+        let creations = HashSet<OverlayEntry>(HashIdentity.Reference)
+
+        let rec collect (entry: OverlayEntry) =
+            if not (held entry) && creations.Add entry then
+                for event in entry.Events do
+                    match event with
+                    | Created child -> collect child
+                    | Referenced _
+                    | Claimed _
+                    | Wrote _ -> ()
+
+        for event in touches do
+            match event with
+            | Created entry -> collect entry
+            | Referenced _
+            | Claimed _
+            | Wrote _ -> ()
+
         let copies = Dictionary<OverlayEntry, OverlayEntry>(HashIdentity.Reference)
 
         let rec copy (entry: OverlayEntry) =
@@ -569,7 +704,9 @@ module internal BinderNodes =
         and event' =
             function
             | Claimed value -> Claimed(claim value)
+            | Created child when held child -> Referenced(existing child)
             | Created child -> Created(copy child)
+            | Referenced child when creations.Contains child -> Referenced(copy child)
             | Referenced child -> Referenced(existing child)
             | Wrote value -> Wrote(write value)
 
@@ -638,6 +775,7 @@ module internal BinderNodes =
         (spans: BodyReuse.Spans)
         (own: (int * int) option)
         (product: BodyProduct)
+        (constantWork: ConstantWorkReceipt)
         =
         let frontier = state.Layers.Frontier.Value
         let mutable refused = state.Layers.Unreplayable
@@ -667,7 +805,8 @@ module internal BinderNodes =
         let value = ValueRewrite.value translation
 
         state.Layers.Detached(fun () ->
-            let touches, copies = copyCreated id (translateWrite value) id product.Touches
+            let touches, copies =
+                copyCreated id (translateWrite value) id (fun _ -> false) product.Touches
 
             let fn = BoundRewrite.function' mapping product.Function
 
@@ -707,7 +846,7 @@ module internal BinderNodes =
               Spelled = spelled
               Created = HashSet(copies.Values, HashIdentity.Reference)
               Declared = declared
-              ConstantSpend = 0
+              ConstantWork = constantWork
               Refused = refused })
 
     /// Registers the shared entries a freshly bound product created in the commit target, so a
@@ -715,6 +854,61 @@ module internal BinderNodes =
     let registerCreated (target: CommitTarget) (kept: KeptBody) =
         for KeyValue(entry, key) in kept.Spelled do
             if kept.Created.Contains entry then
+                target.Assigned[key] <- ownClaims entry
+
+    /// Spells a product's shared entries and collects the entries it created, in its own
+    /// snapshot. Spelling memoizes stable keys in the catalog, so it runs in a discarded
+    /// frame (as in `keep`); the created set follows only creation edges of the touch
+    /// sequence, exactly the entries a replay would copy.
+    let private spellProduct (state: DeclarationCompletion.State) (product: BodyProduct) =
+        let frontier = state.Layers.Frontier.Value
+        let spelled = Dictionary<OverlayEntry, string>(HashIdentity.Reference)
+        let created = HashSet<OverlayEntry>(HashIdentity.Reference)
+
+        state.Layers.Speculate(fun () ->
+            let spell = spellEntries state.TypeCatalog frontier product
+            let visited = HashSet<OverlayEntry>(HashIdentity.Reference)
+
+            let rec walk (entry: OverlayEntry) =
+                if visited.Add entry then
+                    spell entry |> Option.iter (fun key -> spelled[entry] <- key)
+
+                    for event in entry.Events do
+                        match event with
+                        | Created child
+                        | Referenced child -> walk child
+                        | Claimed _
+                        | Wrote _ -> ()
+
+            let rec createdWalk (entry: OverlayEntry) =
+                if created.Add entry then
+                    for event in entry.Events do
+                        match event with
+                        | Created child -> createdWalk child
+                        | Referenced _
+                        | Claimed _
+                        | Wrote _ -> ()
+
+            for event in product.Touches do
+                match event with
+                | Created entry ->
+                    createdWalk entry
+                    walk entry
+                | Referenced entry -> walk entry
+                | Claimed _
+                | Wrote _ -> ())
+
+        spelled, created
+
+    /// `registerCreated` for a product spelled in place (a fresh canonical bind beside
+    /// merged worker products): its created shared entries become the merge targets of
+    /// later products, at this binding's own identities.
+    let private registerFresh
+        (target: CommitTarget)
+        (spelled: Dictionary<OverlayEntry, string>, created: HashSet<OverlayEntry>)
+        =
+        for KeyValue(entry, key) in spelled do
+            if created.Contains entry then
                 target.Assigned[key] <- ownClaims entry
 
     /// Whether a kept product's sharing matches the target: every shared entry it created is new
@@ -749,30 +943,37 @@ module internal BinderNodes =
             | Claimed _
             | Wrote _ -> true)
 
-    /// Replays a kept product into this binding (T4.7 d): `replayCommit` maps its overlay
-    /// identities (declaration-layer identities are equal by the layer fingerprint), its logged
-    /// writes are applied in their original order, its created entries are registered for later
-    /// bodies, and its positions are decoded against this binding's spans. Returns the product in
-    /// this binding's identities, as a fresh bind would have produced it.
-    let replay
+    /// Commits one captured product into this binding through the one replay core:
+    /// `replayCommit` maps its overlay identities onto the target (declaration-layer
+    /// identities are the binding's own), its logged writes are applied in their original
+    /// order, its created entries are registered for later bodies, and its values are
+    /// rewritten through the identity map and `range`. `skipWrites` names the created
+    /// entries the target already holds: a fresh bind at this position would only have
+    /// read them, so their creation writes are not applied and the returned product
+    /// references them instead of creating them. Returns the product in this binding's
+    /// identities, as a fresh bind would have produced it, its touch writes included, so
+    /// the product kept from a merge replays in a later request exactly as the serial
+    /// bind's would (INT-3).
+    let private replayCore
+        (range: TextRange -> TextRange)
+        (skipWrites: OverlayEntry -> bool)
+        (references: System.Collections.Generic.IReadOnlyDictionary<System.Type, obj -> obj option>)
         (state: DeclarationCompletion.State)
-        (layer: DeclaredLayer)
         (target: CommitTarget)
-        (spans: BodyReuse.Spans)
-        (own: (int * int) option)
         (header: FunctionHeader)
-        (kept: KeptBody)
+        (product: BodyProduct)
+        (spelled: Dictionary<OverlayEntry, string>)
         =
         let frontier = state.Layers.Frontier.Value
         let before = state.Context
         target.Cursor <- before
 
         let spell (entry: OverlayEntry) =
-            match kept.Spelled.TryGetValue entry with
+            match spelled.TryGetValue entry with
             | true, key -> Some key
             | _ -> None
 
-        let map = replayCommit target spell kept.Product
+        let map = replayCommit target spell product
         state.Context <- SemanticContext.merge state.Context target.Cursor
 
         let claim (value: IdentityClaim) =
@@ -797,61 +998,217 @@ module internal BinderNodes =
               Cleanup = through IdentityClaim.ofCleanup IdentityClaim.cleanupId
               Interface = through IdentityClaim.ofInterface IdentityClaim.interfaceId
               Conformance = through IdentityClaim.ofConformance IdentityClaim.conformanceId
-              Range =
-                fun value ->
-                    let start = BodyReuse.decode spans own value.Start
-                    let finish = BodyReuse.decode spans own value.Length
+              Range = range }
 
-                    { Start = start
-                      Length = finish - start } }
-
-        let translation =
-            ValueTranslation.create mapping state.Layers (replayingReferences layer kept.Declared)
+        let translation = ValueTranslation.create mapping state.Layers references
 
         let value = ValueRewrite.value translation
 
         state.Layers.Detached(fun () ->
-            let rec apply (events: OverlayEvent seq) =
-                for event in events do
-                    match event with
-                    | Wrote write -> state.Layers.Resolve(writeStore write, value).Replay(write, value)
+            // A held entry (and everything its creation created) is the target's own: the
+            // product only reads it, so none of its creation writes replay.
+            let rec applyEntry (entry: OverlayEntry) =
+                if not (skipWrites entry) then
+                    for event in entry.Events do
+                        match event with
+                        | Wrote write -> state.Layers.Resolve(writeStore write, value).Replay(write, value)
+                        | Created child -> applyEntry child
+                        | Referenced _
+                        | Claimed _ -> ()
 
-                    | Created entry -> apply entry.Events
-                    | Referenced _
-                    | Claimed _ -> ()
-
-            apply kept.Product.Touches
+            for event in product.Touches do
+                match event with
+                | Wrote write -> state.Layers.Resolve(writeStore write, value).Replay(write, value)
+                | Created entry -> applyEntry entry
+                | Referenced _
+                | Claimed _ -> ()
 
             let existing (entry: OverlayEntry) =
                 let found =
-                    match Seq.tryHead entry.Events, entry.Key with
-                    | Some(Claimed primary), _ -> state.Layers.TryEntry(claim primary)
+                    match entry.PrimaryClaim, entry.Key with
+                    | Some primary, _ -> state.Layers.TryEntry(claim primary)
                     | _, DerivedKey(role, subjects) -> state.Layers.TryDerived(role, List.map claim subjects)
                     | _ -> None
 
-                found |> Option.defaultValue entry
+                match found with
+                | Some counterpart -> counterpart
+                | None ->
+                    invalidOp
+                        $"BND003 replayed body '{header.Name}' reads an overlay entry ({entry.Key}) this binding does not hold"
 
-            let touches, copies = copyCreated claim id existing kept.Product.Touches
+            let touches, copies =
+                copyCreated claim (translateWrite value) existing skipWrites product.Touches
 
             for copy in copies.Values do
                 state.Layers.Adopt copy
 
             let thunks =
-                kept.Product.Thunks
+                product.Thunks
                 |> List.map (fun thunk ->
                     unbox<BoundFunction * SemanticGenericParameter list * FunctionHeader> (value (box thunk)))
 
             { Header = header
-              Function = BoundRewrite.function' mapping kept.Product.Function
+              Function = BoundRewrite.function' mapping product.Function
               Thunks = thunks
               Context = target.Cursor
               Touches = touches
               Before = before
               After = state.Context })
 
+    /// Replays a kept product into this binding (T4.7 d): the replay core with its
+    /// positions decoded against this binding's spans and its recorded declaration-layer
+    /// objects resolved to this binding's headers. Sharing was checked current, so no
+    /// creation write is skipped.
+    let replay
+        (state: DeclarationCompletion.State)
+        (layer: DeclaredLayer)
+        (target: CommitTarget)
+        (spans: BodyReuse.Spans)
+        (own: (int * int) option)
+        (header: FunctionHeader)
+        (kept: KeptBody)
+        =
+        let range (value: TextRange) =
+            let start = BodyReuse.decode spans own value.Start
+            let finish = BodyReuse.decode spans own value.Length
+
+            { Start = start
+              Length = finish - start }
+
+        replayCore
+            range
+            (fun _ -> false)
+            (replayingReferences layer kept.Declared)
+            state
+            target
+            header
+            kept.Product
+            kept.Spelled
+
+    /// One worker's private attempt at one ordinary body (T5.2): the outcome it bound
+    /// against its forked declaration snapshot (absent when the attempt was incomplete or
+    /// failed), its shared entries spelled in that snapshot, the constant work it
+    /// captured on its private budget, the inference work it recorded, the diagnostics
+    /// it appended to its private error list, and why the canonical merge must refuse it,
+    /// if it must. The fork itself is discarded once the merge has decided.
+    type private BodyTask =
+        { Outcome: Result<BodyProduct, Diagnostic list> option
+          Spelled: Dictionary<OverlayEntry, string>
+          ConstantWork: ConstantWorkReceipt option
+          Charges: WorkCharge list
+          Errors: Diagnostic list
+          Refused: string option }
+
+    /// Binds one ordinary body on a worker-private fork of the frozen declaration layer,
+    /// under a private work capture. An incomplete or failed attempt is a task the merge
+    /// refuses, never a partial result; cancellation propagates as in a serial bind.
+    let private bodyTask
+        (execution: BodyExecutionInputs)
+        (moduleState: BodyBinding.ModuleState)
+        (header: FunctionHeader)
+        : BodyTask =
+        let capture = execution.WorkerWork()
+
+        let attempt () =
+            let forked, bindInitializer = forkModule capture.Check moduleState
+            let privateState = forked.Declaration
+            privateState.Layers.LogWrites <- true
+            let headers = privateState.Headers.Count
+            let budget = ConstantBinding.budget privateState.ConstantState
+
+            let result, constantWork =
+                Meta.captureConstantWork budget (fun () -> body true forked bindInitializer header)
+
+            // A synthesized header lives only in the fork's copied header list, which no
+            // touch sequence captures: its body binds fresh through the canonical owner.
+            let refused =
+                if privateState.Headers.Count <> headers then
+                    Some "synthesized headers"
+                else
+                    privateState.Layers.Unreplayable
+
+            let spelled =
+                match result with
+                | Ok product when refused.IsNone -> fst (spellProduct privateState product)
+                | _ -> Dictionary<OverlayEntry, string>(HashIdentity.Reference)
+
+            { Outcome = Some result
+              Spelled = spelled
+              ConstantWork = Some constantWork
+              Charges = capture.Charges()
+              Errors = List.ofSeq privateState.Errors
+              Refused = refused }
+
+        let refused reason =
+            { Outcome = None
+              Spelled = Dictionary<OverlayEntry, string>(HashIdentity.Reference)
+              ConstantWork = None
+              Charges = capture.Charges()
+              Errors = []
+              Refused = Some reason }
+
+        try
+            attempt ()
+        with
+        | :? System.OperationCanceledException -> reraise ()
+        | BodyWorkIncomplete -> refused "worker work incomplete"
+        | error -> refused $"worker failure: {error.Message}"
+
+    /// Merges one worker task into the canonical binding, on the canonical caller, in
+    /// header order. A refused, incomplete, failed or no-longer-current task merges
+    /// nothing: its body binds fresh through the same serial owner. An accepted task
+    /// replays its recorded work first (a capacity crossing raises exactly as the serial
+    /// bind's work check would, before any of its writes are applied), then its constant
+    /// work against the canonical budget, then its writes through the replay core,
+    /// skipping the creation writes of entries the target already holds. Returns the
+    /// merged product in canonical identities and its canonical constant-work receipt.
+    let private mergeTask
+        (execution: BodyExecutionInputs)
+        (state: DeclarationCompletion.State)
+        (layer: DeclaredLayer)
+        (target: CommitTarget)
+        (task: BodyTask)
+        : (BodyProduct * ConstantWorkReceipt) option =
+        match task.Outcome, task.ConstantWork with
+        | Some(Ok product), Some receipt when task.Refused.IsNone ->
+            let budget = ConstantBinding.budget state.ConstantState
+
+            if not (Meta.constantWorkCurrent budget receipt) then
+                None
+            else
+                execution.ReplayWork task.Charges
+
+                let merged, constantWork =
+                    Meta.captureConstantWork budget (fun () ->
+                        if not (Meta.tryReplayConstantWork budget receipt) then
+                            invalidOp "BND007 a merged body's constant budget was checked current"
+
+                        let assignedBefore = HashSet<string>(target.Assigned.Keys)
+
+                        let skipWrites (entry: OverlayEntry) =
+                            match task.Spelled.TryGetValue entry with
+                            | true, key -> assignedBefore.Contains key
+                            | _ -> false
+
+                        replayCore
+                            id
+                            skipWrites
+                            (keepingReferences layer (Dictionary<obj, FunctionId>(HashIdentity.Reference)))
+                            state
+                            target
+                            product.Header
+                            product
+                            task.Spelled)
+
+                state.Errors.AddRange task.Errors
+                Some(merged, constantWork)
+        | _ -> None
+
     /// The inputs of the `Body` family in one binding (stage 1 of the dependency rule, R93).
     type private ReuseFrame =
         { Inputs: BodyReuseInputs
+          Execution: BodyExecutionInputs
+          Tasks: Map<FunctionId, BodyTask>
           Spans: BodyReuse.Spans
           Lexemes: Lexeme array
           Layer: string
@@ -931,7 +1288,9 @@ module internal BinderNodes =
                         Some "after-failure"
                     elif kept.Refused.IsSome then
                         kept.Refused
-                    elif (ConstantBinding.budget state.ConstantState).Remaining < kept.ConstantSpend then
+                    elif
+                        not (Meta.constantWorkCurrent (ConstantBinding.budget state.ConstantState) kept.ConstantWork)
+                    then
                         Some "constant budget"
                     elif not (sharingHolds frame.Target kept) then
                         Some "sharing"
@@ -949,13 +1308,33 @@ module internal BinderNodes =
             frame.Target.Cursor <- state.Context
 
             let budget = ConstantBinding.budget state.ConstantState
-            let remaining = budget.Remaining
 
-            match body moduleState bindInitializer header with
+            // A worker's private precompute of this body feeds the compute (T5.2): the
+            // merge decides on this canonical caller, inside the same query evaluation,
+            // so its replayed work charges this query's trace exactly as a fresh bind's
+            // checks would. A refused task falls back to the same fresh owner below.
+            // After an earlier body failed, its partial writes are unregistered and a
+            // merge could replay into them, so the merge refuses with replay itself.
+            let merged =
+                if replayable then
+                    frame.Tasks
+                    |> Map.tryFind header.FunctionId
+                    |> Option.bind (mergeTask frame.Execution state frame.Declared frame.Target)
+                else
+                    None
+
+            let result, constantWork =
+                match merged with
+                | Some(product, constantWork) -> Ok product, constantWork
+                | None ->
+                    let result, constantWork =
+                        Meta.captureConstantWork budget (fun () -> body true moduleState bindInitializer header)
+
+                    result, constantWork
+
+            match result with
             | Ok product ->
-                let kept =
-                    { keep state frame.Declared frame.Spans own product with
-                        ConstantSpend = remaining - budget.Remaining }
+                let kept = keep state frame.Declared frame.Spans own product constantWork
 
                 registerCreated frame.Target kept
                 frame.Target.Cursor <- state.Context
@@ -982,7 +1361,7 @@ module internal BinderNodes =
         | Ok(KeptBody kept) when not bound ->
             frame.Inputs.Queries.Count "bodies-replayed"
 
-            if not (Meta.trySpendConstantWork (ConstantBinding.budget state.ConstantState) kept.ConstantSpend) then
+            if not (Meta.tryReplayConstantWork (ConstantBinding.budget state.ConstantState) kept.ConstantWork) then
                 invalidOp "BND007 a replayed body's constant budget was checked current"
 
             Ok(replay state frame.Declared frame.Target frame.Spans own header kept)
@@ -998,12 +1377,16 @@ module internal BinderNodes =
     /// have no source body. With `reuse`, each body is the Internal query `Body` on the driver's
     /// retained executor (R93): its key binds the body text and the declaration-layer fingerprint,
     /// and a kept product is current only while its sharing holds and no earlier body of this
-    /// binding failed (a failed body's partial writes are unrecorded).
+    /// binding failed (a failed body's partial writes are unrecorded). When the execution's
+    /// width allows it, every body first binds privately on a worker fork of the frozen
+    /// declaration layer (T5.2); the canonical caller merges or refuses each task in header
+    /// order, so committed products, diagnostics, work and capacity are the serial bind's.
     let ordinaryBodies
         (moduleState: BodyBinding.ModuleState)
         bindInitializer
+        (execution: BodyExecutionInputs)
         (reuse: BodyReuseInputs option)
-        (observe: DeclarationCompletion.State -> BodyProduct -> unit)
+        (observe: (DeclarationCompletion.State -> BodyProduct -> unit) option)
         (synthesized: Set<FunctionId>)
         (bodies: BoundBodies)
         =
@@ -1023,14 +1406,65 @@ module internal BinderNodes =
                     |> not))
             |> Seq.toList
 
-        match reuse with
+        // Workers run only at a real width over real fan-out. The re-commit observer's
+        // route supplies a serial execution, so its products stay a serial bind's own;
+        // an observer at width reads the committed canonical (merged) products.
+        let concurrent = execution.Jobs > 1 && headers.Length > 1
+
+        let privateTasks () =
+            let inputs = Array.ofList headers
+
+            execution.Workers.Map(
+                execution.Jobs,
+                execution.Cancellation,
+                inputs,
+                fun header -> bodyTask execution moduleState header
+            )
+            |> Array.zip inputs
+            |> Array.map (fun (header, task) -> header.FunctionId, task)
+            |> Map.ofArray
+
+        match reuse |> Option.filter (fun inputs -> inputs.Queries.Retained) with
         | None ->
-            for header in headers do
-                match body moduleState bindInitializer header with
-                | Ok product ->
-                    commit state bodies product
-                    observe state product
-                | Error problems -> errors.AddRange problems
+            if concurrent then
+                let target = commitTarget state.Context
+                let layer = declaredLayer state
+                let tasks = privateTasks ()
+
+                // A failed body's partial canonical writes are unregistered, so no later
+                // worker product may merge (its private copies of those creations would
+                // replay into entries the target cannot name): it binds fresh, exactly
+                // as retained replay refuses after a failure.
+                let mutable failed = false
+
+                for header in headers do
+                    let merged =
+                        if failed then
+                            None
+                        else
+                            tasks |> Map.find header.FunctionId |> mergeTask execution state layer target
+
+                    match merged with
+                    | Some(product, _) ->
+                        commit state bodies product
+                        observe |> Option.iter (fun observer -> observer state product)
+                    | None ->
+                        match body true moduleState bindInitializer header with
+                        | Ok product ->
+                            commit state bodies product
+                            observe |> Option.iter (fun observer -> observer state product)
+                            registerFresh target (spellProduct state product)
+                            target.Cursor <- state.Context
+                        | Error problems ->
+                            failed <- true
+                            errors.AddRange problems
+            else
+                for header in headers do
+                    match body observe.IsSome moduleState bindInitializer header with
+                    | Ok product ->
+                        commit state bodies product
+                        observe |> Option.iter (fun observer -> observer state product)
+                    | Error problems -> errors.AddRange problems
         | Some inputs ->
             let lexemes = BodyReuse.lexemes state.Tree
 
@@ -1042,8 +1476,12 @@ module internal BinderNodes =
                 |> List.choose (fun header -> BodyReuse.span lexemes header.Syntax)
                 |> BodyReuse.spans
 
+            let keyed = stableKeys inputs.Package state headers
+
             let frame =
                 { Inputs = inputs
+                  Execution = execution
+                  Tasks = if concurrent then privateTasks () else Map.empty
                   Spans = spans
                   Lexemes = lexemes
                   Layer = BodyReuse.layerFingerprint lexemes state.Tree spans inputs.Environment
@@ -1054,11 +1492,11 @@ module internal BinderNodes =
             state.Layers.LogWrites <- true
 
             try
-                for keyed in stableKeys inputs.Package state headers do
+                for keyed in keyed do
                     match demandBody moduleState bindInitializer frame replayable keyed with
                     | Ok product ->
                         commit state bodies product
-                        observe state product
+                        observe |> Option.iter (fun observer -> observer state product)
                     | Error problems ->
                         replayable <- false
                         errors.AddRange problems

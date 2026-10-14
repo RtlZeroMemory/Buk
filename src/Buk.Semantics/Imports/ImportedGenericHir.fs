@@ -1256,6 +1256,27 @@ module ImportedGenericHir =
                         None)
                 |> Set.ofList
 
+            // Application aliases relocate only applications. Keep descriptors on the actual
+            // declaration/generated headers, then derive completed applications from templates.
+            let sourceCoordinates =
+                if hir.SourceCoordinates.Own.IsEmpty then
+                    BodyReuse.emptySourceCoordinates
+                else
+                    let declarations =
+                        hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body)
+                        |> List.map _.FunctionId
+                        |> Set.ofList
+
+                    { hir.SourceCoordinates with
+                        Own =
+                            hir.SourceCoordinates.Own
+                            |> Map.filter (fun identity _ -> declarations.Contains identity) }
+                    |> BodyReuse.withApplications (
+                        applications
+                        |> Seq.filter (fun application -> templatesById.ContainsKey application.TemplateFunctionId)
+                        |> Seq.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+                    )
+
             { hir with
                 Context = applicationContext
                 Types = hir.Types @ (generatedTypes |> Seq.toList) |> List.distinctBy _.TypeId
@@ -1268,6 +1289,12 @@ module ImportedGenericHir =
                         (fun keys id key -> Map.add id key keys)
                         hir.StableInterfaceKeys
                         prepared.Imports.DeclarationKeys.Interfaces
+                StableFunctionKeys =
+                    // Aliases relocate application requests, including IDs that collide with
+                    // declarations. Declaration headers keep their IDs; their keys do too.
+                    importedHirTemplates
+                    |> Seq.map (fun template -> template.Body.FunctionId, template.Body.StableKey)
+                    |> fun keys -> FunctionKeys.withFunctionKeys keys hir.StableFunctionKeys
                 TypeApplications = typeApplications
                 Bodies = hir.Bodies
                 FunctionTemplates =
@@ -1277,6 +1304,7 @@ module ImportedGenericHir =
                             Body = body template.Body })
                 ImportedFunctionTemplateBodyIds = Set.union importedTemplateBodyIds importedTemplateApplicationIds
                 FunctionApplications = applications
+                SourceCoordinates = sourceCoordinates
                 ConstantArguments = constantArguments.Values |> Seq.toList
                 FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) }
             |> Hir.extendPrimitiveAuthority

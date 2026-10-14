@@ -257,6 +257,10 @@ module Program =
         // store makes it unavailable the build proceeds without it and human output says why
         // (the request's warnings); JSON mode keeps stderr one document.
         let request =
+            let request =
+                { request with
+                    JobsOverride = option CommandLine.Flag.Jobs }
+
             match format with
             | CommandLine.DiagnosticFormat.Human -> request
             | CommandLine.DiagnosticFormat.Json ->

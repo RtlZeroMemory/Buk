@@ -10,7 +10,7 @@
 | Unblocks | the Std rewrite's compile-time budget; LSP work |
 | Decisions | CS-NATIVE1 (ratified), CS-NATIVE2 (partition half), DS1 (decided; plan §7 and §10.6) |
 | Profile | stdlib-core |
-| Status | queued (sprint of the accepted [compiler performance plan](../compiler-performance-plan.md); read its §10 rulings first) |
+| Status | lands through owner merge of [PR #78](https://github.com/RtlZeroMemory/Buk/pull/78); [sprint record](../assessments/perf-parallel-001/README.md) (last sprint of the accepted [compiler performance plan](../compiler-performance-plan.md)) |
 | Supersedes | [COMPILE-SCALE-003](COMPILE-SCALE-003.md) items 5 and 6 (the ReadyToRun self-test stays with lane H) |
 
 Line numbers are those of `8c1767cb`; re-anchor by function name.

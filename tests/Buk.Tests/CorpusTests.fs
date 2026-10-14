@@ -1033,7 +1033,7 @@ type EntryFailureNativeTests() =
             let executable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    compiled.Artifact.ObjectBytes
+                    compiled.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
 

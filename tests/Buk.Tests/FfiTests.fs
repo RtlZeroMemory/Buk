@@ -112,7 +112,7 @@ type FfiTests() =
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         Helpers.withArtifactRoot "use-construction-counter" (fun root ->
@@ -120,7 +120,7 @@ type FfiTests() =
             let cSource = Path.Combine(root, "counter.c")
             let cObject = Path.Combine(root, "counter.obj")
             let executable = Path.Combine(root, "counter.exe")
-            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+            let bukObjects = NativeObjects.write bukObject artifact.Objects
 
             let termination =
                 if OperatingSystem.IsWindows() then
@@ -168,7 +168,7 @@ type FfiTests() =
                 Service.createLinkPlanMany
                     (Target.admittedHost () |> Helpers.get)
                     (Helpers.nativeLinker ())
-                    [ bukObject; cObject ]
+                    (bukObjects @ [ cObject ])
                     executable
                 |> Service.verifyLinkPlan
                 |> Helpers.get
@@ -245,16 +245,22 @@ type FfiTests() =
             queries.BeginRequest()
 
             let work =
-                MirWork.ofExecutor queries System.Threading.CancellationToken.None "test" ignore ignore
+                MirWork.ofExecutor queries System.Threading.CancellationToken.None "test" true ignore ignore
 
             let counted =
                 { work with
                     Families =
                         { new IMirFamilies with
+                            member _.Retained = work.Families.Retained
+
                             member _.Product<'T>
-                                (key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash)
-                                =
-                                work.Families.Product(key, compute, fingerprint)
+                                (
+                                    key: unit -> string,
+                                    compute: unit -> 'T,
+                                    fingerprint: 'T -> ContentHash,
+                                    ?current: 'T -> bool
+                                ) =
+                                work.Families.Product(key, compute, fingerprint, ?current = current)
 
                             member _.MarkTransient() = work.Families.MarkTransient()
 
@@ -1562,7 +1568,18 @@ export func Main(): i32 {
         let foreign = Assert.Single codegen.Abi.ForeignFunctions
         Assert.Equal(Some "test", foreign.NativeDependency)
         Assert.Equal(CAbiDirect [ "integer" ], foreign.Return.Passing)
-        Assert.NotEmpty((Backend.emitInspectedObject codegen |> Helpers.get).ObjectBytes)
+
+        Assert.NotEmpty(
+            NativeObjects.entries
+                (Backend.emitInspectedObject
+                    Buk.Base.WorkerBudget.shared
+                    1
+                    None
+                    System.Threading.CancellationToken.None
+                    codegen
+                 |> Helpers.get)
+                    .Objects
+        )
 
     [<Fact>]
     member _.``Windows C layouts keep long wchar and size identities exact``() =
@@ -1695,7 +1712,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("raw_pointer_read", llvm)
@@ -1736,7 +1753,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("span_address", llvm)
@@ -2105,7 +2122,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("uninitialized_storage", llvm)
@@ -2302,7 +2319,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.render
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
             |> Helpers.get
 
         Assert.Contains("@Identity", llvm)
@@ -4142,7 +4159,7 @@ name = "{sdkName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4154,7 +4171,7 @@ name = "{sdkName}"
         let cObject = Path.Combine(root, "caller.obj")
         let header = Path.Combine(root, "main.h")
         let executable = Path.Combine(root, "roundtrip.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
         File.WriteAllText(header, FfiHeader.generate program.Module |> Helpers.get)
         File.WriteAllText(cSource, "#include \"main.h\"\nint call_identity(void) { return Identity(42); }\n")
 
@@ -4174,7 +4191,7 @@ name = "{sdkName}"
             Buk.Compiler.Service.createLinkPlanMany
                 (Target.admittedHost () |> Helpers.get)
                 (Helpers.nativeLinker ())
-                [ bukObject; cObject ]
+                (bukObjects @ [ cObject ])
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
@@ -4411,7 +4428,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4424,7 +4441,7 @@ path = "vendor/{objectName}"
             let cSource = Path.Combine(root, "failure.c")
             let cObject = Path.Combine(root, "failure.obj")
             let executable = Path.Combine(root, "failure.exe")
-            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+            let bukObjects = NativeObjects.write bukObject artifact.Objects
 
             File.WriteAllText(
                 cSource,
@@ -4450,7 +4467,7 @@ path = "vendor/{objectName}"
                 Buk.Compiler.Service.createLinkPlanMany
                     (Target.admittedHost () |> Helpers.get)
                     (Helpers.nativeLinker ())
-                    [ bukObject; cObject ]
+                    (bukObjects @ [ cObject ])
                     executable
                 |> Buk.Compiler.Service.verifyLinkPlan
                 |> Helpers.get
@@ -4488,7 +4505,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4501,7 +4518,7 @@ path = "vendor/{objectName}"
             let cSource = Path.Combine(root, "cleanup.c")
             let cObject = Path.Combine(root, "cleanup-c.obj")
             let executable = Path.Combine(root, "cleanup.exe")
-            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+            let bukObjects = NativeObjects.write bukObject artifact.Objects
 
             File.WriteAllText(
                 cSource,
@@ -4523,7 +4540,7 @@ path = "vendor/{objectName}"
             Buk.Compiler.Service.createLinkPlanMany
                 (Target.admittedHost () |> Helpers.get)
                 (Helpers.nativeLinker ())
-                [ bukObject; cObject ]
+                (bukObjects @ [ cObject ])
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
@@ -4561,7 +4578,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4593,16 +4610,16 @@ path = "vendor/{objectName}"
 
             run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
 
-            let linkAndRun name artifact =
+            let linkAndRun name (artifact: BackendArtifact) =
                 let bukObject = Path.Combine(root, name + ".obj")
                 let executable = Path.Combine(root, name + ".exe")
-                File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+                let bukObjects = NativeObjects.write bukObject artifact.Objects
 
                 let plan =
                     Buk.Compiler.Service.createLinkPlanMany
                         (Target.admittedHost () |> Helpers.get)
                         (Helpers.nativeLinker ())
-                        [ bukObject; cObject ]
+                        (bukObjects @ [ cObject ])
                         executable
                     |> Buk.Compiler.Service.verifyLinkPlan
                     |> Helpers.get
@@ -4683,7 +4700,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4694,7 +4711,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "shapes.c")
         let cObject = Path.Combine(root, "shapes.obj")
         let executable = Path.Combine(root, "shapes.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
 
         File.WriteAllText(
             cSource,
@@ -4716,7 +4733,7 @@ path = "vendor/{objectName}"
         Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
@@ -4756,7 +4773,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4767,7 +4784,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "integers.c")
         let cObject = Path.Combine(root, "integers.obj")
         let executable = Path.Combine(root, "integers.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
 
         File.WriteAllText(
             cSource,
@@ -4789,7 +4806,7 @@ path = "vendor/{objectName}"
         Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
@@ -4827,7 +4844,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4839,7 +4856,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "caller.c")
         let cObject = Path.Combine(root, "caller.obj")
         let executable = Path.Combine(root, "exports.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
         File.WriteAllText(header, FfiHeader.generate program.Module |> Helpers.get)
 
         File.WriteAllText(
@@ -4862,7 +4879,7 @@ path = "vendor/{objectName}"
         Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
@@ -4902,7 +4919,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitInspectedObject
+            |> Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
             |> Helpers.get
 
         let root =
@@ -4913,7 +4930,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "callback.c")
         let cObject = Path.Combine(root, "callback.obj")
         let executable = Path.Combine(root, "callback.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
         File.WriteAllText(cSource, "int invoke_callback(int (*callback)(int), int value) { return callback(value); }\n")
 
         let run tool arguments =
@@ -4931,7 +4948,7 @@ path = "vendor/{objectName}"
         Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
-            [ bukObject; cObject ]
+            (bukObjects @ [ cObject ])
             executable
         |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
@@ -5190,7 +5207,7 @@ path = "vendor/{objectName}"
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 [ cObject ]
                 (Path.Combine(app, "source-free"))
 

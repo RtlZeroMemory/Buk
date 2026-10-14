@@ -208,7 +208,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -321,7 +321,7 @@ export func Main(): i32 {{
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -401,7 +401,7 @@ export func Main(): i32 {{
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -571,7 +571,7 @@ path = "vendor/counter{extension}"
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 [ nativeObject ]
                 (Path.Combine(root, "source-free"))
 

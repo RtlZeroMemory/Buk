@@ -81,31 +81,154 @@ module internal MirLowering =
     open MirFacts
     open MirRelationInference
 
-    // These are the actual immutable inputs of lowerFunction and its callbacks,
-    // after global HIR preparation. Context frontiers do not describe their meaning.
+    // Only these interface facts reach lowerFunction's slot-passing and failure conversion
+    // helpers. Their lending callback reads the complete type/array/parameter tables below.
+    type private LoweringInterfaceInput =
+        { Self: TypeId
+          Parameters: TypeId list
+          FailureConversion: bool
+          HasReceiver: bool
+          Modes: PassingMode list
+          Types: TypeId list
+          Relations: RelationDescriptor }
+
+    // Complete retained read projection. Lists preserve actual table iteration/selection
+    // order; normalizing keys must not silently sort a first/candidate lookup differently.
     type private LoweringEnvironment =
-        { UnresolvedTypes: Set<TypeId>
+        { UnresolvedTypes: TypeId list
           CopyBound: CopyBounds<TypeId>
-          Builtins: BuiltinTypes
+          Builtins: (BuiltinTypeIdentity * TypeId) list
           NeverType: TypeId option
-          StableTypeKeys: Map<TypeId, string>
-          FixedArrays: Map<TypeId, HirFixedArray>
-          Types: Map<TypeId, HirTypeDefinition>
-          Applications: Map<TypeId, HirTypeApplication>
-          ApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>
-          Fields: Map<FieldId, HirFieldDefinition>
-          Cases: Map<CaseId, HirCaseDefinition>
-          ExactCleanupOwners: Set<TypeId>
-          CleanupFunctions: Map<TypeId, FunctionId>
-          TypeParameters: Set<TypeId>
-          InterfaceParameters: Set<TypeId>
-          FunctionPassing: Map<FunctionId, MirParameterPassing list>
-          PanicFunctions: Set<FunctionId>
-          PanicInterfaceMethods: Set<FunctionId>
-          InterfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>
-          ViewTypeIds: Set<TypeId>
-          ViewTypes: Set<TypeId>
-          RuntimeHostRoles: Map<FunctionId, RuntimeHostSemanticRoles> }
+          StableTypeKeys: (TypeId * string) list
+          FixedArrays: (TypeId * HirFixedArray) list
+          Types: (TypeId * HirTypeDefinition) list
+          Applications: (TypeId * HirTypeApplication) list
+          ApplicationsByKey: ((TypeId * TypeId list) * HirTypeApplication) list
+          Fields: (FieldId * HirFieldDefinition) list
+          Cases: (CaseId * HirCaseDefinition) list
+          ExactCleanupOwners: TypeId list
+          CleanupFunctions: (TypeId * FunctionId) list
+          TypeParameters: TypeId list
+          InterfaceParameters: TypeId list
+          FunctionPassing: (FunctionId * MirParameterPassing list) list
+          PanicFunctions: FunctionId list
+          PanicInterfaceMethods: FunctionId list
+          InterfaceMethods: (FunctionId * (InterfaceId * LoweringInterfaceInput)) list
+          ViewTypeIds: TypeId list
+          ViewTypes: TypeId list
+          RuntimeHostRoles: (FunctionId * RuntimeHostSemanticRoles) list }
+
+    let private rewriteEnvironment (mapping: IdentityMapping) (value: LoweringEnvironment) =
+        let typeRows rewrite =
+            List.map (fun (identity, value) -> mapping.Type identity, rewrite value)
+
+        let functionRows rewrite =
+            List.map (fun (identity, value) -> mapping.Function identity, rewrite value)
+
+        { UnresolvedTypes = List.map mapping.Type value.UnresolvedTypes
+          CopyBound = CopyBounds.map mapping.Type value.CopyBound
+          Builtins =
+            value.Builtins
+            |> List.map (fun (identity, typeId) -> identity, mapping.Type typeId)
+          NeverType = Option.map mapping.Type value.NeverType
+          StableTypeKeys = typeRows id value.StableTypeKeys
+          FixedArrays = typeRows (HirIdentityRewrite.fixedArray mapping) value.FixedArrays
+          Types = typeRows (HirIdentityRewrite.typeDefinition mapping) value.Types
+          Applications = typeRows (HirIdentityRewrite.typeApplication mapping) value.Applications
+          ApplicationsByKey =
+            value.ApplicationsByKey
+            |> List.map (fun ((template, arguments), application) ->
+                (mapping.Type template, List.map mapping.Type arguments),
+                HirIdentityRewrite.typeApplication mapping application)
+          Fields =
+            value.Fields
+            |> List.map (fun (identity, field) ->
+                mapping.Field identity, HirIdentityRewrite.fieldDefinition mapping field)
+          Cases =
+            value.Cases
+            |> List.map (fun (identity, case) -> mapping.Case identity, HirIdentityRewrite.caseDefinition mapping case)
+          ExactCleanupOwners = List.map mapping.Type value.ExactCleanupOwners
+          CleanupFunctions = typeRows mapping.Function value.CleanupFunctions
+          TypeParameters = List.map mapping.Type value.TypeParameters
+          InterfaceParameters = List.map mapping.Type value.InterfaceParameters
+          FunctionPassing = functionRows id value.FunctionPassing
+          PanicFunctions = List.map mapping.Function value.PanicFunctions
+          PanicInterfaceMethods = List.map mapping.Function value.PanicInterfaceMethods
+          InterfaceMethods =
+            functionRows
+                (fun (interfaceId, signature) ->
+                    mapping.Interface interfaceId,
+                    { signature with
+                        Self = mapping.Type signature.Self
+                        Parameters = List.map mapping.Type signature.Parameters
+                        Types = List.map mapping.Type signature.Types })
+                value.InterfaceMethods
+          ViewTypeIds = List.map mapping.Type value.ViewTypeIds
+          ViewTypes = List.map mapping.Type value.ViewTypes
+          RuntimeHostRoles = functionRows (MirIdentityRename.runtimeHost mapping) value.RuntimeHostRoles }
+
+    type private LoweredBodyProduct =
+        | FreshLoweredBody of (MirFunction * MirSourcePoint list)
+        | RetainedLoweredBody of
+            input: ContentHash *
+            locals: (LocalId * IdentityLocalDeclaration) list *
+            blocks: BlockId list *
+            references: HirIdentityCatalog.ObservedReferences *
+            normalized: (MirFunction * MirSourcePoint list) *
+            fingerprint: ContentHash
+
+    // Numeric locals/blocks belong to the explicit output function. The complete normalized
+    // input includes LocalNumbering.Ranks, so a current hit cannot infer MIR ranks from HIR slots.
+    let private outputDeclarations (function': MirFunction) (points: MirSourcePoint list) =
+        let facts = (MirFacts.functionStructures ()) function'
+
+        let locals =
+            facts.LocalEntries
+            |> List.mapi (fun index (local, _, _) ->
+                local,
+                if index < function'.Parameters.Length then
+                    IdentityLocalDeclaration.ParameterValue
+                else
+                    IdentityLocalDeclaration.DefinedValue)
+
+        let blocks = function'.Blocks |> List.map _.Id
+        let localIds = locals |> List.map fst |> Set.ofList
+        let blockIds = Set.ofList blocks
+        let mutable valid = localIds.Count = locals.Length && blockIds.Count = blocks.Length
+
+        let local identity =
+            valid <- valid && localIds.Contains identity
+            identity
+
+        let block identity =
+            valid <- valid && blockIds.Contains identity
+            identity
+
+        let cloned =
+            MirIdentityRename.function'
+                { BoundRewrite.identity with
+                    Local = local }
+                block
+                function'
+
+        for point in points do
+            valid <- valid && point.FunctionId = function'.FunctionId
+
+            match Map.tryFind point.BlockId facts.BlocksById with
+            | Some owner -> valid <- valid && point.Index >= 0 && point.Index <= owner.Instructions.Length
+            | None -> valid <- false
+
+        // The first product refuses sharing. The ordinary producer already clones value roots;
+        // comparing the sole sharing owner also covers aliases crossing roots within the body.
+        valid <-
+            valid
+            && MirFacts.sharingDigest [ function' ] = MirFacts.sharingDigest [ cloned ]
+
+        if valid then Some(locals, blocks) else None
+
+    let private rewriteLowered mapping (function', points) =
+        MirIdentityRename.functionWithSharing mapping id function',
+        points |> List.map (MirIdentityRename.sourcePoint mapping id)
 
     // The local at the root of a place expression (fields and fixed-array elements).
     let rec private placeRoot (expression: HirExpression) =
@@ -422,11 +545,16 @@ module internal MirLowering =
         let guardCopyBlocks = ResizeArray<BlockDraft list>()
 
         let renameBlocks (blocks: BlockDraft list) local cleanup =
+            let mapping =
+                { BoundRewrite.identity with
+                    Local = local
+                    Cleanup = cleanup }
+
             for block in blocks do
                 for index in 0 .. block.Instructions.Count - 1 do
-                    block.Instructions[index] <- MirIdentityRename.instruction local cleanup block.Instructions[index]
+                    block.Instructions[index] <- MirIdentityRename.instruction mapping id block.Instructions[index]
 
-                block.Terminator <- block.Terminator |> Option.map (MirIdentityRename.terminator local cleanup)
+                block.Terminator <- block.Terminator |> Option.map (MirIdentityRename.terminator mapping id)
 
         // Gives a later guard copy fresh locals for everything it declares; returns the
         // original local -> (copy, type) map so the caller can join its pattern bindings.
@@ -5031,25 +5159,20 @@ module internal MirLowering =
                 | _ -> ()
 
         // The complete function in its own local numbering (T4.5).
-        let local = LocalNumbering.local numbering
+        let mapping =
+            { BoundRewrite.identity with
+                Local = LocalNumbering.local numbering }
 
         { function' with
-            Parameters =
-                function'.Parameters
-                |> List.map (fun parameter ->
-                    { parameter with
-                        LocalId = local parameter.LocalId })
             Blocks =
                 drafts
                 |> Seq.map (fun draft ->
                     ({ Id = draft.Id
-                       Instructions =
-                         draft.Instructions
-                         |> Seq.map (MirIdentityRename.instruction local id)
-                         |> List.ofSeq
-                       Terminator = draft.Terminator |> Option.map (MirIdentityRename.terminator local id) }
+                       Instructions = List.ofSeq draft.Instructions
+                       Terminator = draft.Terminator }
                     : MirBlock))
-                |> Seq.toList },
+                |> Seq.toList }
+        |> MirIdentityRename.function' mapping id,
         (sourcePoints |> Seq.toList)
 
     let lowerWithWork (recorder: MirWorkRecorder) builtins (verifiedHir: VerifiedHir) =
@@ -5614,35 +5737,70 @@ module internal MirLowering =
 
         let runtimeHostRoles = HirPrimitiveAuthority.runtimeHosts hir.PrimitiveAuthority
 
-        // Everything a body's lowering reads besides the body (MirLowered's input, T4.8).
+        let families = (MirWork.work recorder).Families
+
+        let catalog =
+            if families.Retained then
+                Some(lazy (HirIdentityCatalog.prepareHirWithMembers builtins hir allTypes))
+            else
+                None
+
+        // Complete actual lowering reads, prepared only for retained products.
         let environment =
-            { UnresolvedTypes = unresolvedTypes
-              CopyBound = copyBound
-              Builtins = builtins
-              NeverType = neverType
-              StableTypeKeys = hir.StableTypeKeys
-              FixedArrays = fixedArrays
-              Types = typeDefinitions
-              Applications = applications
-              ApplicationsByKey = applicationsByKey
-              Fields = fieldDefinitions
-              Cases = cases
-              ExactCleanupOwners = exactCleanupOwners
-              CleanupFunctions = cleanupFunctions
-              TypeParameters = typeParameters
-              InterfaceParameters = interfaceParameters
-              FunctionPassing = functionPassing
-              PanicFunctions = panicFunctions
-              PanicInterfaceMethods = panicInterfaceMethods
-              InterfaceMethods = interfaceMethods
-              ViewTypeIds = viewTypeIds
-              ViewTypes = viewTypes
-              RuntimeHostRoles = runtimeHostRoles }
+            if families.Retained then
+                Some(
+                    lazy
+                        { UnresolvedTypes = Set.toList unresolvedTypes
+                          CopyBound = copyBound
+                          Builtins =
+                            BuiltinTypeIdentity.all
+                            |> List.map (fun (identity, _) -> identity, BuiltinTypes.id builtins identity)
+                          NeverType = neverType
+                          StableTypeKeys = Map.toList hir.StableTypeKeys
+                          FixedArrays = Map.toList fixedArrays
+                          Types = Map.toList typeDefinitions
+                          Applications = Map.toList applications
+                          ApplicationsByKey = Map.toList applicationsByKey
+                          Fields = Map.toList fieldDefinitions
+                          Cases = Map.toList cases
+                          ExactCleanupOwners = Set.toList exactCleanupOwners
+                          CleanupFunctions = Map.toList cleanupFunctions
+                          TypeParameters = Set.toList typeParameters
+                          InterfaceParameters = Set.toList interfaceParameters
+                          FunctionPassing = Map.toList functionPassing
+                          PanicFunctions = Set.toList panicFunctions
+                          PanicInterfaceMethods = Set.toList panicInterfaceMethods
+                          InterfaceMethods =
+                            interfaceMethods
+                            |> Map.toList
+                            |> List.map (fun (identity, (interfaceId, interface', method')) ->
+                                identity,
+                                (interfaceId,
+                                 { Self = interface'.SelfTypeId
+                                   Parameters = interface'.Parameters |> List.map _.TypeId
+                                   FailureConversion = interface'.FailureConversion
+                                   HasReceiver = method'.HasReceiver
+                                   Modes = method'.ParameterModes
+                                   Types = method'.ParameterTypes
+                                   Relations = method'.Relations }))
+                          ViewTypeIds = Set.toList viewTypeIds
+                          ViewTypes = Set.toList viewTypes
+                          RuntimeHostRoles = Map.toList runtimeHostRoles }
+                )
+            else
+                None
 
-        // Spelled only by a retained product's key (MirWork.IMirFamilies).
-        let environmentDigest =
-            lazy (StructuralFingerprint.ofValue environment |> ContentHash.value)
-
+        // The environment is body-independent: it is walked and fingerprinted once per
+        // lowering, and each body input binds its fingerprint (HirIdentityCatalog.captureWithin).
+        let sharedEnvironment =
+            match catalog, environment with
+            | Some catalog, Some environment ->
+                Some(
+                    lazy
+                        (families.Count "mir-lowered-environment-captures"
+                         HirIdentityCatalog.captureShared catalog.Value rewriteEnvironment environment.Value)
+                )
+            | _ -> None
 
         let failureCatalog = SemanticTypeCatalog.create [] [] []
 
@@ -5683,36 +5841,174 @@ module internal MirLowering =
                 runtimeHostRoles
                 body
 
-        let families = (MirWork.work recorder).Families
-        let unit = hir.IdentityPackage + "@" + (MirWork.work recorder).Unit
+        let unit =
+            if families.Retained then
+                hir.IdentityPackage + "@" + (MirWork.work recorder).Unit
+            else
+                ""
 
-        // MirLowered(function) (PERF-IDENTITY-001 T4.8): a lowered body depends only on its HIR
-        // body and the lowering environment, and its locals are numbered in its own space (T4.5),
-        // so an equal body under an equal environment is the retained product wherever the
-        // package's other bodies moved. The key binds both (dense IDs included: a shift misses,
-        // never hits stale, ruling R94); each body's lowering is its own work segment, and a
-        // reused product replays the work its lowering charged (R11).
+        // Preparation is retained-only. The normalized body/read projection binds actual
+        // reference meaning and the full HIR-local -> MIR-number relation. Current resolves
+        // every output reference and validates declarations before Query replays any work.
         let lowerBody (body: HirBody) =
-            let input =
-                lazy
-                    (StructuralFingerprint.ofValue (environmentDigest.Value, body)
-                     |> ContentHash.value)
+            let fresh () =
+                families.Count "functions-lowered"
+                lowerBodyFresh body
 
             MirWork.segment recorder (FunctionWork body.StableKey) (fun () ->
-                families.Product(
-                    (fun () ->
-                        "MirLowered:"
-                        + unit
-                        + "/"
-                        + FunctionKeys.digest body.StableKey
-                        + "@"
-                        + input.Value),
-                    (fun () ->
-                        families.Count "functions-lowered"
-                        lowerBodyFresh body),
-                    // The product is a function of its key's input.
-                    (fun _ -> ContentHash.ofString input.Value)
-                ))
+                match catalog, environment, sharedEnvironment with
+                | Some catalog, Some environment, Some sharedEnvironment ->
+                    let catalog = catalog.Value
+
+                    // The complete input: normalized raw HIR, the full LocalNumbering relation and
+                    // the complete environment, with stable reference meaning. The joint form binds
+                    // the once-captured environment by fingerprint (one walk and hash per lowering,
+                    // INT-2); a body naming a reference the environment lacks captures body and
+                    // environment together.
+                    let preparation =
+                        HirIdentityCatalog.hirScope catalog body
+                        |> Result.bind (fun scope ->
+                            let numbering =
+                                (numberingOf body.FunctionId).Ranks
+                                |> Map.toList
+                                |> List.map (fun (local, rank) -> local, LocalId.value rank)
+
+                            let numbered mapping =
+                                List.map (fun (local, rank) -> (mapping: IdentityMapping).Local local, rank)
+
+                            let together () =
+                                families.Count "mir-lowered-environment-captures"
+
+                                let walk mapping (body, numbering, environment) =
+                                    HirIdentityRewrite.body mapping body,
+                                    numbered mapping numbering,
+                                    rewriteEnvironment mapping environment
+
+                                HirIdentityCatalog.capture scope walk (body, numbering, environment.Value)
+                                |> Result.map (fun (normalized, references) ->
+                                    StructuralFingerprint.ofValue (
+                                        "buk.mir.lowered.input.v1",
+                                        normalized,
+                                        HirIdentityCatalog.referenceFingerprint references
+                                    ))
+
+                            match sharedEnvironment.Value with
+                            | Ok shared ->
+                                let walk mapping (body, numbering) =
+                                    HirIdentityRewrite.body mapping body, numbered mapping numbering
+
+                                HirIdentityCatalog.captureWithin shared scope walk (body, numbering)
+                                |> Result.bind (function
+                                    | Some(normalized, references) ->
+                                        Ok(
+                                            StructuralFingerprint.ofValue (
+                                                "buk.mir.lowered.input.joint.v1",
+                                                normalized,
+                                                references
+                                            )
+                                        )
+                                    | None -> together ())
+                            // The environment names no local, cleanup or range, so its own
+                            // refusal is the refusal of every joint capture.
+                            | Error refusal -> Error refusal)
+
+                    match preparation with
+                    | Error _ ->
+                        families.Count "mir-lowered-refused"
+                        fresh ()
+                    | Ok input ->
+                        let cleanups = ResizeArray<CleanupId * IdentityCleanupDeclaration>()
+
+                        let declarations =
+                            { Local = fun _ _ -> ()
+                              Cleanup = fun identity role -> cleanups.Add(identity, role) }
+
+                        HirIdentityRewrite.bodyWithDeclarations (Some declarations) BoundRewrite.identity body
+                        |> ignore
+
+                        let scope locals =
+                            HirIdentityCatalog.bodyScope catalog body.FunctionId body.BodyId locals cleanups
+
+                        let restore product =
+                            match product with
+                            | FreshLoweredBody _ -> Error HirIdentityCatalog.UnsupportedOwner
+                            | RetainedLoweredBody(previous, locals, blocks, references, normalized, _) when
+                                previous = input
+                                ->
+                                scope locals
+                                |> Result.bind (fun scope ->
+                                    HirIdentityCatalog.recommit scope rewriteLowered normalized references)
+                                |> Result.bind (fun ((function', points) as value) ->
+                                    match outputDeclarations function' points with
+                                    | Some(currentLocals, currentBlocks) when
+                                        currentLocals = locals && currentBlocks = blocks
+                                        ->
+                                        Ok value
+                                    | _ -> Error HirIdentityCatalog.UnsupportedOwner)
+                            | RetainedLoweredBody _ -> Error HirIdentityCatalog.UnsupportedOwner
+
+                        let compute () =
+                            let ((function', points) as value) = fresh ()
+
+                            let captured =
+                                match outputDeclarations function' points with
+                                | None -> Error HirIdentityCatalog.UnsupportedOwner
+                                | Some(locals, blocks) ->
+                                    scope locals
+                                    |> Result.bind (fun scope -> HirIdentityCatalog.capture scope rewriteLowered value)
+                                    |> Result.bind (fun (normalized, references) ->
+                                        let fingerprint =
+                                            StructuralFingerprint.ofValue (
+                                                "buk.mir.lowered.output.v1",
+                                                normalized,
+                                                HirIdentityCatalog.referenceFingerprint references,
+                                                locals,
+                                                blocks,
+                                                MirFacts.sharingDigest [ fst normalized ]
+                                            )
+
+                                        let product =
+                                            RetainedLoweredBody(
+                                                input,
+                                                locals,
+                                                blocks,
+                                                references,
+                                                normalized,
+                                                fingerprint
+                                            )
+
+                                        restore product |> Result.map (fun _ -> product))
+
+                            match captured with
+                            | Ok product -> product
+                            | Error _ ->
+                                families.Count "mir-lowered-refused"
+                                families.MarkTransient()
+                                FreshLoweredBody value
+
+                        let product =
+                            families.Product(
+                                (fun () ->
+                                    "MirLowered:"
+                                    + unit
+                                    + "/"
+                                    + FunctionKeys.digest body.StableKey
+                                    + "@"
+                                    + ContentHash.value input),
+                                compute,
+                                (function
+                                | RetainedLoweredBody(_, _, _, _, _, fingerprint) -> fingerprint
+                                | FreshLoweredBody value -> StructuralFingerprint.ofValue value),
+                                current = (restore >> Result.isOk)
+                            )
+
+                        match product with
+                        | FreshLoweredBody value -> value
+                        | RetainedLoweredBody _ ->
+                            restore product
+                            |> Result.defaultWith (fun _ ->
+                                invalidOp "validated MirLowered product lost its current identity owner")
+                | _ -> fresh ())
 
         let loweredTemplates =
             hir.FunctionTemplates
@@ -6095,11 +6391,13 @@ module internal MirLowering =
 
         let lowered =
             { Context = hir.Context
+              SourceCoordinates = hir.SourceCoordinates
               Phase = SemanticGeneric
               ModuleName = hir.ModuleName
               IdentityPackage = hir.IdentityPackage
               StableTypeKeys = hir.StableTypeKeys
               StableInterfaceKeys = hir.StableInterfaceKeys
+              StableFunctionKeys = hir.StableFunctionKeys
               AuthenticatedTypes = hir.AuthenticatedTypes
               AuthenticatedProtocols = hir.AuthenticatedProtocols
               OptionRoles = HirPrimitiveAuthority.options hir.PrimitiveAuthority

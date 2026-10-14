@@ -101,8 +101,13 @@ type ThreadResultNativeTests() =
             let objectExtension = if OperatingSystem.IsWindows() then ".obj" else ".o"
 
             for package in packages do
-                for extension in [ ".bki"; objectExtension ] do
-                    File.Copy(Path.Combine(published, package + extension), Path.Combine(isolated, package + extension))
+                let bundle = package + ".bki"
+                File.Copy(Path.Combine(published, bundle), Path.Combine(isolated, bundle))
+                let objects = NativeSupport.packageObjects published package objectExtension
+                Assert.NotEmpty objects
+
+                for object in objects do
+                    File.Copy(object, Path.Combine(isolated, Path.GetFileName object))
 
             Assert.Empty(Directory.EnumerateFiles(isolated, "*.buk", SearchOption.AllDirectories))
             let target = Target.admittedHost () |> Helpers.get
@@ -121,15 +126,17 @@ type ThreadResultNativeTests() =
 
             let consumerObject = Path.Combine(isolated, "consumer.obj")
             let executable = Path.Combine(isolated, "consumer.exe")
-            File.WriteAllBytes(consumerObject, compilation.Artifact.ObjectBytes)
+
+            let consumerObjects =
+                Buk.Codegen.NativeObjects.write consumerObject compilation.Artifact.Objects
 
             let plan =
                 Buk.Compiler.Service.createLinkPlanMany
                     target
                     (Helpers.nativeLinker ())
-                    (consumerObject
-                     :: (packages
-                         |> List.map (fun package -> Path.Combine(isolated, package + objectExtension))))
+                    (consumerObjects
+                     @ (packages
+                        |> List.collect (fun package -> NativeSupport.packageObjects isolated package objectExtension)))
                     executable
                 |> Buk.Compiler.Service.verifyLinkPlan
                 |> Helpers.get

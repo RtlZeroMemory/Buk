@@ -247,14 +247,23 @@ type RuntimeOracleTests() =
             |> Abi.admit
             |> Option.get
 
-        let artifact = Backend.emitVerifiedInspectedObject false planned |> Helpers.get
+        let artifact =
+            Backend.emitVerifiedInspectedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                planned
+            |> Helpers.get
+
         Assert.Contains("|" + mode + "|", artifact.CodegenIdentity)
         let root = Helpers.testArtifactRoot ("oracle-native-" + name + "-" + mode)
         let bukObject = Path.Combine(root, "buk.obj")
         let cObject = Path.Combine(root, "probe.obj")
         let cSource = Path.Combine(root, "probe.c")
         let executable = Path.Combine(root, "probe.exe")
-        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
 
         let declarations =
             "typedef unsigned long long U; __declspec(dllimport) void* GetProcessHeap(void); __declspec(dllimport) void* HeapAlloc(void*,unsigned int,U); __declspec(dllimport) void* HeapReAlloc(void*,unsigned int,void*,U); __declspec(dllimport) int HeapFree(void*,unsigned int,void*);\n"
@@ -278,7 +287,7 @@ type RuntimeOracleTests() =
         runNativeTool (Helpers.nativeCCompiler ()) cArguments
 
         let plan =
-            Service.createLinkPlanMany Helpers.target (Helpers.nativeLinker ()) [ bukObject; cObject ] executable
+            Service.createLinkPlanMany Helpers.target (Helpers.nativeLinker ()) (bukObjects @ [ cObject ]) executable
             |> Service.verifyLinkPlan
             |> Helpers.get
             |> LinkPlan.value
@@ -297,7 +306,7 @@ type RuntimeOracleTests() =
         runNativeTool plan.LinkerPath plan.Arguments
 
         let exit =
-            observe root name mode "native" nativeSource artifact.CodegenIdentity [ bukObject; cObject ] executable
+            observe root name mode "native" nativeSource artifact.CodegenIdentity (bukObjects @ [ cObject ]) executable
 
         use record =
             JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "observation.json")))
@@ -316,7 +325,7 @@ type RuntimeOracleTests() =
     // The canonical plan and actual start witness order and published/staged byte equality.
     // Never infer this order from directory enumeration or retag an old partial observation.
     let sourceObjects (artifact: BuildArtifact) =
-        let directory = Path.GetDirectoryName artifact.ObjectPath
+        let directory = Path.GetDirectoryName artifact.ObjectPaths.Head
 
         let objects state =
             use record =
@@ -409,11 +418,16 @@ type RuntimeOracleTests() =
             Assert.Equal<(string * string)>(planned, objects "completed")
 
         Assert.NotEmpty planned
-        Assert.Equal(AbsolutePath.normalize artifact.ObjectPath, planned.Head |> fst)
+        // The root's native partition set links first, in set order (NativeObjects.write).
+        Assert.Equal<string list>(
+            artifact.ObjectPaths |> List.map AbsolutePath.normalize,
+            planned |> List.truncate artifact.ObjectPaths.Length |> List.map fst
+        )
+
         planned |> List.map fst
 
     let observeSource mode case source (artifact: BuildArtifact) =
-        let directory = Path.GetDirectoryName artifact.ObjectPath
+        let directory = Path.GetDirectoryName artifact.ObjectPaths.Head
         let objects = sourceObjects artifact
         File.WriteAllText(Path.Combine(directory, "emitted.ll"), artifact.RawLlvmText.Value |> Helpers.get)
         let sourceRoot = Path.GetDirectoryName directory
@@ -451,7 +465,7 @@ type RuntimeOracleTests() =
             |> Helpers.get
 
         let objects = sourceObjects artifact
-        let directory = Path.GetDirectoryName artifact.ObjectPath
+        let directory = Path.GetDirectoryName artifact.ObjectPaths.Head
         Assert.Contains(AbsolutePath.normalize nativeObject, objects)
 
         // observe owns the actual source execution's native pre/post witness.
@@ -475,7 +489,7 @@ type RuntimeOracleTests() =
         "__declspec(dllimport) void* GetStdHandle(unsigned int); __declspec(dllimport) int WriteFile(void*,const void*,unsigned int,unsigned int*,void*); static int report_byte(const char* label,unsigned int value) { if(value>255) return -2; char text[32]; unsigned int size=0; while(label[size]) { text[size]=label[size]; ++size; } const char hex[]=\"0123456789abcdef\"; text[size++]=hex[(value>>4)&15]; text[size++]=hex[value&15]; text[size++]='\\n'; unsigned int written=0; if(!WriteFile(GetStdHandle((unsigned int)-11),text,size,&written,0) || written!=size) return -3; return (int)value; }\n"
 
     let sourceNativeResult mode case source native (artifact: BuildArtifact) objects =
-        let directory = Path.GetDirectoryName artifact.ObjectPath
+        let directory = Path.GetDirectoryName artifact.ObjectPaths.Head
 
         let exit =
             observe
@@ -594,7 +608,7 @@ type RuntimeOracleTests() =
             Assert.Empty ends
 
         File.WriteAllText(
-            Path.Combine(Path.GetDirectoryName artifact.ObjectPath, "boundary-witness.json"),
+            Path.Combine(Path.GetDirectoryName artifact.ObjectPaths.Head, "boundary-witness.json"),
             JsonSerializer.Serialize(
                 {| boundary = boundary
                    instrumentation = mode
@@ -661,7 +675,7 @@ type RuntimeOracleTests() =
         )
 
         File.WriteAllText(
-            Path.Combine(Path.GetDirectoryName artifact.ObjectPath, "count-witness.json"),
+            Path.Combine(Path.GetDirectoryName artifact.ObjectPaths.Head, "count-witness.json"),
             JsonSerializer.Serialize(
                 {| instrumentation = mode
                    expectedCountAfterSharedRelease = if retainLeak then 1 else 0
@@ -789,7 +803,7 @@ type RuntimeOracleTests() =
         Assert.False(connected disconnected, "c1 witness admitted a disconnected argument load")
 
         File.WriteAllText(
-            Path.Combine(Path.GetDirectoryName artifact.ObjectPath, "c1-layout.json"),
+            Path.Combine(Path.GetDirectoryName artifact.ObjectPaths.Head, "c1-layout.json"),
             JsonSerializer.Serialize(
                 {| sourceSha256 = digest (Encoding.UTF8.GetBytes source)
                    nativeSourceSha256 = digest (Encoding.UTF8.GetBytes observer)
@@ -1014,27 +1028,48 @@ type RuntimeOracleTests() =
         let poisoned = build "poison-quarantine-v1" source
 
         Assert.True(
-            NativeBuild.verifyDependencyInstrumentation "none" [ ordinary.ObjectPath ]
+            NativeBuild.verifyDependencyInstrumentation "none" [ ordinary.ObjectPaths ]
             |> Result.isOk
         )
 
         Assert.True(
-            NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ poisoned.ObjectPath ]
+            NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ poisoned.ObjectPaths ]
             |> Result.isOk
         )
 
-        match NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ ordinary.ObjectPath ] with
+        match NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ ordinary.ObjectPaths ] with
         | Error(InfrastructureFailure message) ->
             Assert.StartsWith("ORC002 dependency object lacks oracle identity:", message)
         | _ -> Assert.Fail("an ordinary Buk object was admitted as a poisoned dependency")
 
-        let empty = Path.Combine(Path.GetDirectoryName ordinary.ObjectPath, "empty.obj")
+        let empty =
+            Path.Combine(Path.GetDirectoryName ordinary.ObjectPaths.Head, "empty.obj")
+
         File.WriteAllBytes(empty, [||])
 
         Assert.True(
-            NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ empty ]
+            NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ [ empty ] ]
             |> Result.isOk
         )
+
+        // Partition sets: only the support partition declares the anchor. A poisoned set
+        // without its support partition, or with an ordinary one, is refused.
+        let isSupport (path: string) =
+            Path.GetFileNameWithoutExtension(path).EndsWith(".support", StringComparison.Ordinal)
+
+        let support paths = paths |> List.filter isSupport
+        let buckets paths = paths |> List.filter (isSupport >> not)
+        Assert.Single(support poisoned.ObjectPaths) |> ignore
+        Assert.Single(support ordinary.ObjectPaths) |> ignore
+
+        for set in
+            [ support ordinary.ObjectPaths @ buckets poisoned.ObjectPaths
+              buckets poisoned.ObjectPaths ] do
+            if set |> List.exists (fun path -> FileInfo(path).Length > 0L) then
+                match NativeBuild.verifyDependencyInstrumentation "poison-quarantine-v1" [ set ] with
+                | Error(InfrastructureFailure message) ->
+                    Assert.StartsWith("ORC002 dependency object lacks oracle identity:", message)
+                | _ -> Assert.Fail("a partition set without a poisoned support partition was admitted")
     // FFI inputs belong to the actual link/native-input witness, not this Buk-only guard.
 
     [<Fact>]
@@ -1127,7 +1162,9 @@ type RuntimeOracleTests() =
             let dependencies =
                 (NativeSupport.linkedObservation (Path.Combine(output, "native-link-evidence.json"))).Objects
                 |> List.map _.PublishedPath
-                |> List.filter (fun path -> path <> artifact.ObjectPath)
+                |> List.filter (fun path ->
+                    artifact.ObjectPaths
+                    |> List.forall (fun root -> AbsolutePath.normalize root <> AbsolutePath.normalize path))
 
             let producerStable =
                 NativeSupport.recordRuntimeInstrumentation
@@ -1145,7 +1182,7 @@ type RuntimeOracleTests() =
                     "source"
                     (producer + librarySource)
                     artifact.CodegenIdentity
-                    (artifact.ObjectPath :: dependencies)
+                    (artifact.ObjectPaths @ dependencies)
                     artifact.ExecutablePath
             )
 
@@ -1181,7 +1218,7 @@ type RuntimeOracleTests() =
             let directory = Path.Combine(root, "consumer")
             Directory.CreateDirectory directory |> ignore
             let objectPath = Path.Combine(directory, "consumer" + extension)
-            File.WriteAllBytes(objectPath, compiled.Artifact.ObjectBytes)
+            let objectPaths = NativeObjects.write objectPath compiled.Artifact.Objects
 
             let executable =
                 Path.Combine(
@@ -1196,7 +1233,7 @@ type RuntimeOracleTests() =
                 Service.createLinkPlanMany
                     Helpers.target
                     (Helpers.nativeLinker ())
-                    (objectPath :: dependencies)
+                    (objectPaths @ dependencies)
                     executable
                 |> Service.verifyLinkPlan
                 |> Helpers.get
@@ -1221,7 +1258,7 @@ type RuntimeOracleTests() =
                     "source-free"
                     consumer
                     compiled.Artifact.CodegenIdentity
-                    (objectPath :: dependencies)
+                    (objectPaths @ dependencies)
                     executable
             )
 
@@ -1239,7 +1276,7 @@ type RuntimeOracleTests() =
                 |> Helpers.get
 
             let wrongObject = Path.Combine(directory, "incompatible" + extension)
-            File.WriteAllBytes(wrongObject, incompatible.Artifact.ObjectBytes)
+            let wrongObjects = NativeObjects.write wrongObject incompatible.Artifact.Objects
 
             let wrongExecutable =
                 Path.Combine(
@@ -1254,7 +1291,7 @@ type RuntimeOracleTests() =
                 Service.createLinkPlanMany
                     Helpers.target
                     (Helpers.nativeLinker ())
-                    (wrongObject :: dependencies)
+                    (wrongObjects @ dependencies)
                     wrongExecutable
                 |> Service.verifyLinkPlan
                 |> Helpers.get
@@ -1551,7 +1588,7 @@ type RuntimeOracleTests() =
 
                       yield
                           observe
-                              (Path.GetDirectoryName artifact.ObjectPath)
+                              (Path.GetDirectoryName artifact.ObjectPaths.Head)
                               ("O09-capability-" + string fault)
                               mode
                               "source"
@@ -1585,7 +1622,7 @@ type RuntimeOracleTests() =
 
                       yield
                           observe
-                              (Path.GetDirectoryName artifact.ObjectPath)
+                              (Path.GetDirectoryName artifact.ObjectPaths.Head)
                               "O11-null-resize"
                               mode
                               "source"
@@ -1795,7 +1832,7 @@ type RuntimeOracleTests() =
             [ for mode in [ "none"; "poison-quarantine-v1" ] do
                   let artifact = build mode source
                   assertMode mode artifact
-                  let directory = Path.GetDirectoryName artifact.ObjectPath
+                  let directory = Path.GetDirectoryName artifact.ObjectPaths.Head
                   let result = observeSource mode ("O20-O21-" + case) source artifact
 
                   use record =
@@ -1857,7 +1894,7 @@ type RuntimeOracleTests() =
             assertMode "poison-quarantine-v1" oracle
 
             let run mode objects (artifact: BuildArtifact) =
-                let directory = Path.GetDirectoryName artifact.ObjectPath
+                let directory = Path.GetDirectoryName artifact.ObjectPaths.Head
 
                 let exit =
                     observe

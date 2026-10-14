@@ -786,13 +786,12 @@ module internal SemanticOperations =
     let semanticDocumentExplanation subject (document: SemanticDocument) =
         let version, snapshot = document.Capture()
 
-        explainWithRepairs
-            subject
-            (sessionFromSnapshot
-                LibraryCompilationMemo.shared
-                (BuildRequest.ofProcess ())
-                (QueryExecutor(document.Limits))
-                snapshot)
+        sessionFromSnapshot
+            LibraryCompilationMemo.shared
+            (BuildRequest.ofProcess ())
+            (QueryExecutor(document.Limits))
+            snapshot
+        |> Result.bind (explainWithRepairs subject)
         |> Result.map (fun report -> version, report)
 
     let applySemanticDocumentRepair (document: SemanticDocument) expectedVersion request =
@@ -801,13 +800,12 @@ module internal SemanticOperations =
         if version <> expectedVersion then
             Error(InfrastructureFailure "SVC016 document version is stale")
         else
-            applySemanticRepairInSession
-                (sessionFromSnapshot
-                    LibraryCompilationMemo.shared
-                    (BuildRequest.ofProcess ())
-                    (QueryExecutor(document.Limits))
-                    snapshot)
-                request
+            sessionFromSnapshot
+                LibraryCompilationMemo.shared
+                (BuildRequest.ofProcess ())
+                (QueryExecutor(document.Limits))
+                snapshot
+            |> Result.bind (fun session -> applySemanticRepairInSession session request)
             |> Result.bind (fun repaired -> document.Update(expectedVersion, repaired.Source))
 
     let emitHirSingle request manifestPath =
@@ -919,7 +917,12 @@ module internal SemanticOperations =
             session.VerifiedCodegenUnit()
             |> Result.bind (fun unit ->
                 session.VerifiesEachLlvmPass()
-                |> Result.bind (fun each -> Backend.renderVerified each unit |> Result.mapError InfrastructureFailure)))
+                |> Result.bind (fun each ->
+                    BuildRequest.jobs request
+                    |> Result.mapError InfrastructureFailure
+                    |> Result.bind (fun jobs ->
+                        Backend.renderVerified request.Workers jobs request.Cancellation each unit
+                        |> Result.mapError InfrastructureFailure))))
 
     let emitLlvmWithOptimization request (profile: string) raw manifestPath =
         let loaderProfile =
@@ -933,8 +936,11 @@ module internal SemanticOperations =
             |> Result.bind (fun unit ->
                 session.VerifiesEachLlvmPass()
                 |> Result.bind (fun each ->
-                    Backend.emitVerifiedInspectedObject each unit
-                    |> Result.mapError InfrastructureFailure))
+                    BuildRequest.jobs request
+                    |> Result.mapError InfrastructureFailure
+                    |> Result.bind (fun jobs ->
+                        Backend.emitVerifiedInspectedObject request.Workers jobs None request.Cancellation each unit
+                        |> Result.mapError InfrastructureFailure)))
             |> Result.map (fun artifact ->
                 let texts = artifact.Inspection.Value in if raw then texts.RawLlvmText else texts.LlvmText))
 
@@ -1257,60 +1263,69 @@ module internal SemanticOperations =
                     |> Result.bind (fun () ->
                         let snapshot = editedSnapshot.Value |> Result.toOption |> Option.get
 
-                        let control =
-                            sessionFromSnapshot
-                                LibraryCompilationMemo.shared
-                                session.Request
-                                (QueryExecutor(session.Queries.Limits, measure = true))
-                                snapshot
+                        sessionFromSnapshot
+                            LibraryCompilationMemo.shared
+                            session.Request
+                            (QueryExecutor(session.Queries.Limits, measure = true))
+                            snapshot
+                        |> Result.bind (fun control ->
 
-                        try
-                            session.WithCandidate(
-                                snapshot,
-                                session.Queries.Limits,
-                                true,
-                                fun seeded ->
-                                    let mutable freshBytes = None
+                            try
+                                session.WithCandidate(
+                                    snapshot,
+                                    session.Queries.Limits,
+                                    true,
+                                    fun seeded ->
+                                        let mutable freshBytes = None
 
-                                    measureRequest control "edited-fresh-codegen" control.CodegenUnit (record control)
-                                    |> Result.bind (fun () ->
-                                        measureRequest
-                                            seeded
-                                            "edited-reused-codegen"
-                                            seeded.CodegenUnit
-                                            (record seeded))
-                                    |> Result.bind (fun () ->
                                         measureRequest
                                             control
-                                            "edited-fresh-object"
-                                            (fun () ->
-                                                control.ObjectFile()
-                                                |> Result.map (fun artifact ->
-                                                    freshBytes <- Some artifact.ObjectBytes))
-                                            (record control))
-                                    |> Result.bind (fun () ->
-                                        measureRequest
-                                            seeded
-                                            "edited-reused-object"
-                                            (fun () ->
-                                                seeded.ObjectFile()
-                                                |> Result.bind (fun artifact ->
-                                                    if freshBytes = Some artifact.ObjectBytes then
-                                                        codegenIdentity <-
-                                                            ContentHash.value (
-                                                                ContentHash.ofBytes artifact.ObjectBytes
+                                            "edited-fresh-codegen"
+                                            control.CodegenUnit
+                                            (record control)
+                                        |> Result.bind (fun () ->
+                                            measureRequest
+                                                seeded
+                                                "edited-reused-codegen"
+                                                seeded.CodegenUnit
+                                                (record seeded))
+                                        |> Result.bind (fun () ->
+                                            measureRequest
+                                                control
+                                                "edited-fresh-object"
+                                                (fun () ->
+                                                    control.ObjectFile()
+                                                    |> Result.map (fun artifact ->
+                                                        freshBytes <-
+                                                            Some(NativeObjects.identity artifact.Objects)))
+                                                (record control))
+                                        |> Result.bind (fun () ->
+                                            measureRequest
+                                                seeded
+                                                "edited-reused-object"
+                                                (fun () ->
+                                                    seeded.ObjectFile()
+                                                    |> Result.bind (fun artifact ->
+                                                        if
+                                                            freshBytes = Some(
+                                                                NativeObjects.identity artifact.Objects
                                                             )
+                                                        then
+                                                            codegenIdentity <-
+                                                                ContentHash.value (
+                                                                    NativeObjects.identity artifact.Objects
+                                                                )
 
-                                                        Ok()
-                                                    else
-                                                        Error(
-                                                            InfrastructureFailure
-                                                                "MEASURE001 edited fresh/reused object bytes differ"
-                                                        )))
-                                            (record seeded))
-                            )
-                        finally
-                            control.Queries.Release()))
+                                                            Ok()
+                                                        else
+                                                            Error(
+                                                                InfrastructureFailure
+                                                                    "MEASURE001 edited fresh/reused object bytes differ"
+                                                            )))
+                                                (record seeded))
+                                )
+                            finally
+                                control.Queries.Release())))
 
             let result =
                 if requests then

@@ -79,6 +79,7 @@ type BorrowBaselineProductionTests() =
         let materialized, _, _, _ =
             MirMaterialization.materializeFunctionsWithWork
                 ignore
+                None
                 builtins
                 constantFailures
                 false

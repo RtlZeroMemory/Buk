@@ -28,9 +28,9 @@ module Binding =
     let derivationFixCandidates tree = (CompilerDerivation.expand tree).Fixes
 
     let private bindModuleCore
-        (observeBody: DeclarationCompletion.State -> BinderNodes.BodyProduct -> unit)
+        (observeBody: (DeclarationCompletion.State -> BinderNodes.BodyProduct -> unit) option)
         (reuse: BodyReuseInputs option)
-        (checkInferenceWork: unit -> unit)
+        (execution: BodyExecutionInputs)
         (imports: BindingImports)
         (rawFfiPackage: string)
         (rawFfiAuthority: RawFfiAuthority option)
@@ -91,7 +91,8 @@ module Binding =
                 let errors = ResizeArray<Diagnostic>()
                 // The frames of this package binding over every layered binder store.
                 let layers = LayerScope()
-                // The bottom layer (R23, R49): the imports' frontier the declaration layer starts from.
+                // Imported identities define the bottom frontier. Prepared catalog stores below
+                // it share immutable backing; declaration writes detach through LayerTable.
                 layers.FreezeImports context
                 let canonicalFixCandidates = LayerList<CanonicalFixCandidate>(layers).Owned()
                 let patternCallChecks = LayerList<FunctionId * Diagnostic>(layers).Owned()
@@ -180,7 +181,10 @@ module Binding =
                 let applicationsById = DeclarationIndex.applicationsById sourceApplications
 
                 let typeCatalog =
-                    SemanticTypeCatalog.createIn layers importedTypes importedFixedArrays importedTypeConstructors
+                    match imports.TypeLayer with
+                    | Some bottom -> SemanticTypeCatalog.createFromImports layers bottom
+                    | None ->
+                        SemanticTypeCatalog.createIn layers importedTypes importedFixedArrays importedTypeConstructors
 
                 let normalization = TypeNormalization.createIn layers typeCatalog
 
@@ -470,7 +474,7 @@ module Binding =
                       GrowingApplications = LayerSet<TypeId>(layers)
                       DefaultNoopEvidence = None
                       CallableIdentitiesSealed = false
-                      CheckInferenceWork = checkInferenceWork
+                      CheckInferenceWork = execution.CheckWork
                       Tree = tree
                       Builtins = builtins
                       RawFfiPackage = rawFfiPackage
@@ -842,7 +846,7 @@ module Binding =
                                   rule) ]
 
                     CompilerDerivation.synthesizeRequirements
-                        checkInferenceWork
+                        execution.CheckWork
                         typeCatalog
                         (fun bindings typeId -> DeclarationCompletion.substituteType declarationState bindings typeId)
                         deriveRules
@@ -1422,6 +1426,7 @@ module Binding =
                             BinderNodes.ordinaryBodies
                                 bodyModule
                                 bindInitializer
+                                execution
                                 reuse
                                 observeBody
                                 synthesizedFunctionIds
@@ -1695,6 +1700,7 @@ module Binding =
                                           Aliases = Map.empty
                                           Constants = Map.empty
                                           GeneratedFunctions = Map.empty
+                                          SourceBodies = Map.empty
                                           ClosureEnvironments = Map.empty
                                           GenerativeSites = Map.empty }
                                       AuthenticatedTypes = authenticatedTypes
@@ -1922,6 +1928,21 @@ module Binding =
                                                 generatedFunctions
                                                 |> Seq.filter (fst >> published.Contains)
                                                 |> Map.ofSeq
+                                              SourceBodies =
+                                                match reuse with
+                                                | Some inputs when inputs.Queries.Retained ->
+                                                    let lexemes = BodyReuse.lexemes tree
+                                                    let generated = generatedFunctions |> Seq.map fst |> Set.ofSeq
+
+                                                    Seq.append headers syntheticHeaders
+                                                    |> Seq.filter (fun header ->
+                                                        header.Syntax.InferredFailure.IsNone
+                                                        && not (generated.Contains header.FunctionId))
+                                                    |> Seq.choose (fun header ->
+                                                        BodyReuse.span lexemes header.Syntax
+                                                        |> Option.map (fun span -> header.FunctionId, span))
+                                                    |> Map.ofSeq
+                                                | _ -> Map.empty
                                               ClosureEnvironments =
                                                 let published =
                                                     bound.Types @ (bound.TypeTemplates |> List.map _.Definition)
@@ -1958,15 +1979,39 @@ module Binding =
                                 else
                                     Error recursionDiagnostics
 
-    let private ignoreBody (_: DeclarationCompletion.State) (_: BinderNodes.BodyProduct) = ()
-
     /// The package binding route with an observer of each committed body product: the
     /// re-commit oracle's seam (R67 iii). The observer never changes the binding.
     let internal bindPackageModuleObserving observeBody reuse rawFfiPackage canonicalStdAuthority context tree =
         bindModuleCore
-            observeBody
+            (Some observeBody)
             reuse
-            ignore
+            (BodyExecutionInputs.serial ignore)
+            BindingImports.empty
+            rawFfiPackage
+            None
+            None
+            canonicalStdAuthority
+            context
+            tree
+
+    /// The observing route under a caller-supplied body execution: the observer reads each
+    /// committed product and the canonical state behind it at whatever width the execution
+    /// binds the bodies, so canonical balances can be asserted job-independent (T5.2).
+    /// Products observed at width are the canonical merged products, not a serial bind's
+    /// own; the re-commit oracle keeps the serial route above.
+    let internal bindPackageModuleObservingWithWork
+        observeBody
+        reuse
+        execution
+        rawFfiPackage
+        canonicalStdAuthority
+        context
+        tree
+        =
+        bindModuleCore
+            (Some observeBody)
+            reuse
+            execution
             BindingImports.empty
             rawFfiPackage
             None
@@ -1976,16 +2021,26 @@ module Binding =
             tree
 
     let bindModule context tree =
-        bindModuleCore ignoreBody None ignore BindingImports.empty "" None None None context tree
+        bindModuleCore None None (BodyExecutionInputs.serial ignore) BindingImports.empty "" None None None context tree
 
     let bindFfiModule package authority context tree =
-        bindModuleCore ignoreBody None ignore BindingImports.empty package (Some authority) None None context tree
+        bindModuleCore
+            None
+            None
+            (BodyExecutionInputs.serial ignore)
+            BindingImports.empty
+            package
+            (Some authority)
+            None
+            None
+            context
+            tree
 
     let bindPackageModule rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree =
         bindModuleCore
-            ignoreBody
             None
-            ignore
+            None
+            (BodyExecutionInputs.serial ignore)
             BindingImports.empty
             rawFfiPackage
             rawFfiAuthority
@@ -2004,9 +2059,9 @@ module Binding =
         tree
         =
         bindModuleCore
-            ignoreBody
             None
-            ignore
+            None
+            (BodyExecutionInputs.serial ignore)
             imports
             rawFfiPackage
             rawFfiAuthority
@@ -2016,11 +2071,11 @@ module Binding =
             tree
 
     // Host requests share one work counter across modules and nested expressions.
-    // The callback throws only the existing typed query interruption; no partial
-    // module escapes this boundary and interruption is never a source diagnostic.
+    // The execution's canonical check throws only the existing typed query interruption;
+    // no partial module escapes this boundary and interruption is never a source diagnostic.
     let bindPackageModuleWithWork
         reuse
-        checkWork
+        execution
         rawFfiPackage
         rawFfiAuthority
         trustedAuthority
@@ -2029,9 +2084,9 @@ module Binding =
         tree
         =
         bindModuleCore
-            ignoreBody
+            None
             reuse
-            checkWork
+            execution
             BindingImports.empty
             rawFfiPackage
             rawFfiAuthority
@@ -2042,7 +2097,7 @@ module Binding =
 
     let bindModuleWithImportsWithWork
         reuse
-        checkWork
+        execution
         imports
         rawFfiPackage
         rawFfiAuthority
@@ -2052,9 +2107,9 @@ module Binding =
         tree
         =
         bindModuleCore
-            ignoreBody
+            None
             reuse
-            checkWork
+            execution
             imports
             rawFfiPackage
             rawFfiAuthority

@@ -345,7 +345,7 @@ type ProjectionExecutionTests() =
             let executable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    sourceFree.Artifact.ObjectBytes
+                    sourceFree.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
 
@@ -559,7 +559,7 @@ type ProjectionExecutionTests() =
             let sourceFreeExecutable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    sourceFree.Artifact.ObjectBytes
+                    sourceFree.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
 
@@ -644,7 +644,7 @@ type ProjectionExecutionTests() =
             let executable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    sourceFree.Artifact.ObjectBytes
+                    sourceFree.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
 
@@ -1498,7 +1498,7 @@ type ProjectionExecutionTests() =
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(output, "source-free"))
 
@@ -1507,7 +1507,7 @@ type ProjectionExecutionTests() =
         let droppedFree =
             NativeSupport.linkPublishedConsumer
                 artifact
-                (compile 3 drops |> Helpers.get).Artifact.ObjectBytes
+                (compile 3 drops |> Helpers.get).Artifact.Objects
                 []
                 (Path.Combine(output, "source-free-drops"))
 
@@ -2118,7 +2118,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty pairConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries pairConsumer.Artifact.Objects)
 
             let bumpConsumer =
                 Service.compileSourceFreeConsumer
@@ -2129,7 +2129,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty bumpConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries bumpConsumer.Artifact.Objects)
 
             let noopConsumer =
                 Service.compileSourceFreeConsumer
@@ -2140,7 +2140,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty noopConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries noopConsumer.Artifact.Objects)
 
             let bumpGenericConsumer =
                 Service.compileSourceFreeConsumer
@@ -2248,7 +2248,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty wrapperConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries wrapperConsumer.Artifact.Objects)
 
             let unwrapConsumer =
                 Service.compileSourceFreeConsumer
@@ -2259,7 +2259,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty unwrapConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries unwrapConsumer.Artifact.Objects)
 
             let expectedResultConsumer =
                 Service.compileSourceFreeConsumer
@@ -2286,7 +2286,7 @@ export func Snapshot[T](ignored: T): i32
                 fun function' -> function'.FunctionId = inferredApplication.FunctionId
             )
 
-            Assert.NotEmpty expectedResultConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries expectedResultConsumer.Artifact.Objects)
 
             let dispositionConsumer =
                 Service.compileSourceFreeConsumer
@@ -2297,7 +2297,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty dispositionConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries dispositionConsumer.Artifact.Objects)
 
             let genericDispositionConsumer =
                 Service.compileSourceFreeConsumer
@@ -2308,7 +2308,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty genericDispositionConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries genericDispositionConsumer.Artifact.Objects)
 
             let copyTakeConsumer =
                 Service.compileSourceFreeConsumer
@@ -2319,7 +2319,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty copyTakeConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries copyTakeConsumer.Artifact.Objects)
 
             for fileId, source in
                 [ 26,
@@ -2334,7 +2334,7 @@ export func Snapshot[T](ignored: T): i32
                         dependency
                     |> ProjectionFixture.get
 
-                Assert.NotEmpty fixedArrayConsumer.Artifact.ObjectBytes
+                Assert.NotEmpty(NativeObjects.entries fixedArrayConsumer.Artifact.Objects)
 
             let genericAccessConsumer =
                 Service.compileSourceFreeConsumer
@@ -2366,7 +2366,7 @@ export func Snapshot[T](ignored: T): i32
                 |> List.find (fun function' -> function'.FunctionId = accessApplication.FunctionId)
 
             Assert.Equal(expectedGenericAccess, instantiatedAccess.AccessSummary)
-            Assert.NotEmpty genericAccessConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries genericAccessConsumer.Artifact.Objects)
 
             let consumer =
                 Service.compileSourceFreeConsumer
@@ -2382,7 +2382,7 @@ export func Snapshot[T](ignored: T): i32
                 fun body -> body.FunctionId = (Hir.value consumer.Hir).MainFunctionId.Value
             )
 
-            Assert.NotEmpty consumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries consumer.Artifact.Objects)
 
             let addressConsumer =
                 Service.compileSourceFreeConsumer
@@ -2393,7 +2393,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty addressConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries addressConsumer.Artifact.Objects)
 
             let nestedBorrowConsumer =
                 Service.compileSourceFreeConsumer
@@ -2404,7 +2404,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty nestedBorrowConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries nestedBorrowConsumer.Artifact.Objects)
 
             let nestedInvokeConsumer =
                 Service.compileSourceFreeConsumer
@@ -2415,7 +2415,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty nestedInvokeConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries nestedInvokeConsumer.Artifact.Objects)
 
             let cleanupConsumer =
                 Service.compileSourceFreeConsumer
@@ -2426,7 +2426,7 @@ export func Snapshot[T](ignored: T): i32
                     dependency
                 |> ProjectionFixture.get
 
-            Assert.NotEmpty cleanupConsumer.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries cleanupConsumer.Artifact.Objects)
 
             match
                 Service.compileSourceFreeConsumer
@@ -2507,12 +2507,18 @@ export func Snapshot[T](ignored: T): i32
 
             let producerLlvm =
                 Abi.plan host producerMir
-                |> Result.bind (Backend.renderLibrary (producerSymbols ProjectionFixture.package))
+                |> Result.bind (
+                    Backend.renderLibrary
+                        Buk.Base.WorkerBudget.shared
+                        1
+                        System.Threading.CancellationToken.None
+                        (producerSymbols ProjectionFixture.package)
+                )
                 |> ProjectionFixture.get
 
             let consumerLlvm =
                 Abi.plan host consumer.Mir
-                |> Result.bind Backend.render
+                |> Result.bind (Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None)
                 |> ProjectionFixture.get
 
             let identitySymbol = identityContract.CodeSymbol |> Option.get
@@ -2523,7 +2529,13 @@ export func Snapshot[T](ignored: T): i32
 
             let otherLlvm =
                 Abi.plan host producerMir
-                |> Result.bind (Backend.renderLibrary otherSymbols)
+                |> Result.bind (
+                    Backend.renderLibrary
+                        Buk.Base.WorkerBudget.shared
+                        1
+                        System.Threading.CancellationToken.None
+                        otherSymbols
+                )
                 |> ProjectionFixture.get
 
             Assert.DoesNotContain($"@{identitySymbol}", otherLlvm)
@@ -2533,6 +2545,10 @@ export func Snapshot[T](ignored: T): i32
                 Abi.plan host producerMir
                 |> Result.bind (
                     Backend.emitLibraryObjectWithAsyncAbiAnchors
+                        Buk.Base.WorkerBudget.shared
+                        1
+                        None
+                        System.Threading.CancellationToken.None
                         (producerSymbols ProjectionFixture.package)
                         target.AsyncAbiAnchors.Head
                         []
@@ -2540,7 +2556,8 @@ export func Snapshot[T](ignored: T): i32
                 |> ProjectionFixture.get
 
             let producerObject = Path.Combine(root, "model.obj")
-            File.WriteAllBytes(producerObject, producerArtifact.ObjectBytes)
+
+            let producerObjects = NativeObjects.write producerObject producerArtifact.Objects
 
             let linker =
                 Helpers.executableOnPath (
@@ -2550,58 +2567,42 @@ export func Snapshot[T](ignored: T): i32
                         "clang"
                 )
 
-            let linkAndRun stem (objectBytes: byte array) expected =
+            let linkAndRun stem (objects: NativeObjectSet) expected =
                 let objectPath = Path.Combine(root, stem + ".obj")
                 let executablePath = Path.Combine(root, stem + ".exe")
-                File.WriteAllBytes(objectPath, objectBytes)
+                let objectPaths = NativeObjects.write objectPath objects
 
                 let plan =
-                    Buk.Compiler.Service.createLinkPlanMany host linker [ objectPath; producerObject ] executablePath
+                    Buk.Compiler.Service.createLinkPlanMany host linker (objectPaths @ producerObjects) executablePath
                     |> Buk.Compiler.Service.verifyLinkPlan
                     |> ProjectionFixture.get
                     |> LinkPlan.value
 
-                let start =
-                    ProcessStartInfo(
-                        plan.LinkerPath,
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
-                    )
-
+                let start = ProcessStartInfo(plan.LinkerPath)
                 plan.Arguments |> List.iter start.ArgumentList.Add
-                use link = Process.Start start
-                link.WaitForExit()
-                Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+                let link = ChildProcess.run (BuildRequest.ofProcess ()) start
+                Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
 
                 use run = Process.Start(ProcessStartInfo(executablePath, UseShellExecute = false))
                 run.WaitForExit()
                 Assert.Equal(expected, run.ExitCode)
 
-            let linkFails stem (consumerBytes: byte array) (providerBytes: byte array) =
+            let linkFails stem (consumerObjects: NativeObjectSet) (providerObjects: NativeObjectSet) =
                 let objectPath = Path.Combine(root, stem + ".obj")
                 let providerPath = Path.Combine(root, stem + "-provider.obj")
                 let executablePath = Path.Combine(root, stem + ".exe")
-                File.WriteAllBytes(objectPath, consumerBytes)
-                File.WriteAllBytes(providerPath, providerBytes)
+                let objectPaths = NativeObjects.write objectPath consumerObjects
+                let providerPaths = NativeObjects.write providerPath providerObjects
 
                 let plan =
-                    Buk.Compiler.Service.createLinkPlanMany host linker [ objectPath; providerPath ] executablePath
+                    Buk.Compiler.Service.createLinkPlanMany host linker (objectPaths @ providerPaths) executablePath
                     |> Buk.Compiler.Service.verifyLinkPlan
                     |> ProjectionFixture.get
                     |> LinkPlan.value
 
-                let start =
-                    ProcessStartInfo(
-                        plan.LinkerPath,
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
-                    )
-
+                let start = ProcessStartInfo(plan.LinkerPath)
                 plan.Arguments |> List.iter start.ArgumentList.Add
-                use link = Process.Start start
-                link.WaitForExit()
+                let link = ChildProcess.run (BuildRequest.ofProcess ()) start
                 Assert.NotEqual(0, link.ExitCode)
 
             let staleAnchor = "__buk_async_abi_" + String.replicate 64 "f"
@@ -2609,32 +2610,50 @@ export func Snapshot[T](ignored: T): i32
 
             let staleConsumer =
                 Abi.plan host consumer.Mir
-                |> Result.bind (Backend.emitObjectWithAsyncAbiAnchors [ staleAnchor ])
+                |> Result.bind (
+                    Backend.emitObjectWithAsyncAbiAnchors
+                        Buk.Base.WorkerBudget.shared
+                        1
+                        None
+                        System.Threading.CancellationToken.None
+                        [ staleAnchor ]
+                )
                 |> ProjectionFixture.get
 
             let staleProvider =
                 Abi.plan host producerMir
                 |> Result.bind (
                     Backend.emitLibraryObjectWithAsyncAbiAnchors
+                        Buk.Base.WorkerBudget.shared
+                        1
+                        None
+                        System.Threading.CancellationToken.None
                         (producerSymbols ProjectionFixture.package)
                         staleAnchor
                         []
                 )
                 |> ProjectionFixture.get
 
-            linkFails "stale-projection-new-object" staleConsumer.ObjectBytes producerArtifact.ObjectBytes
-            linkFails "new-projection-stale-object" consumer.Artifact.ObjectBytes staleProvider.ObjectBytes
+            linkFails "stale-projection-new-object" staleConsumer.Objects producerArtifact.Objects
+            linkFails "new-projection-stale-object" consumer.Artifact.Objects staleProvider.Objects
 
             let forgedNativeThreadConsumer =
                 Abi.plan host consumer.Mir
-                |> Result.bind (Backend.emitObjectWithAsyncAbiAnchors [ forgedNativeThreadAnchor ])
+                |> Result.bind (
+                    Backend.emitObjectWithAsyncAbiAnchors
+                        Buk.Base.WorkerBudget.shared
+                        1
+                        None
+                        System.Threading.CancellationToken.None
+                        [ forgedNativeThreadAnchor ]
+                )
                 |> ProjectionFixture.get
 
-            linkFails "forged-native-thread-abi" forgedNativeThreadConsumer.ObjectBytes producerArtifact.ObjectBytes
+            linkFails "forged-native-thread-abi" forgedNativeThreadConsumer.Objects producerArtifact.Objects
 
-            linkAndRun "consumer" consumer.Artifact.ObjectBytes 41
-            linkAndRun "address" addressConsumer.Artifact.ObjectBytes 41
-            linkAndRun "cleanup" cleanupConsumer.Artifact.ObjectBytes 42
+            linkAndRun "consumer" consumer.Artifact.Objects 41
+            linkAndRun "address" addressConsumer.Artifact.Objects 41
+            linkAndRun "cleanup" cleanupConsumer.Artifact.Objects 42
 
             let linkedRead fileNumber stem argument expected =
                 let compiled =
@@ -2646,7 +2665,7 @@ export func Snapshot[T](ignored: T): i32
                         dependency
                     |> ProjectionFixture.get
 
-                linkAndRun stem compiled.Artifact.ObjectBytes expected
+                linkAndRun stem compiled.Artifact.Objects expected
 
             linkedRead 4 "failure" 0 42
             linkedRead 5 "panic" 1 101
@@ -2687,7 +2706,7 @@ export func Snapshot[T](ignored: T): i32
                         dependency
                     |> ProjectionFixture.get
 
-                linkAndRun stem compiled.Artifact.ObjectBytes expected
+                linkAndRun stem compiled.Artifact.Objects expected
 
             Assert.False(File.Exists sourcePath)
         finally
@@ -2900,25 +2919,63 @@ export func Snapshot[T](ignored: T): i32
 
                 let anchorObject = Path.Combine(root, "anchor.obj")
 
-                let anchorArtifact =
-                    Backend.emitLibraryObjectWithAsyncAbiAnchors
-                        Map.empty
-                        input.Targets.Head.AsyncAbiAnchors.Head
-                        []
-                        compiled.Abi
+                // The anchor provider is a distinct unit: re-emitting the
+                // consumer unit as a library would define every consumer
+                // symbol a second time under external cross-partition linkage.
+                // A minimal unrelated library unit provides only the anchor
+                // (in its support partition) plus its own unrelated function.
+                let anchorContext = SemanticContext.create ()
+
+                let anchorBound =
+                    Text.admit
+                        (SourceFileId.create 907)
+                        (Encoding.UTF8.GetBytes "module Anchor.Core; export func AnchorValue(): i32 { return 0; }")
+                    |> ProjectionFixture.get
+                    |> Parser.parse
+                    |> Binding.bindModule anchorContext
                     |> ProjectionFixture.get
 
-                File.WriteAllBytes(anchorObject, anchorArtifact.ObjectBytes)
+                let anchorHir =
+                    Hir.lower { Module = anchorBound; Main = None }
+                    |> Hir.verifyLibrary (SemanticContext.builtins anchorContext)
+                    |> ProjectionFixture.get
+
+                let anchorMir =
+                    anchorHir
+                    |> Pipeline.lower (SemanticContext.builtins anchorContext)
+                    |> Pipeline.instantiate
+                    |> Result.bind Pipeline.specialize
+                    |> Result.bind Pipeline.primitive
+                    |> Result.bind Pipeline.codegenReady
+                    |> ProjectionFixture.get
+
+                let anchorArtifact =
+                    Abi.plan host anchorMir
+                    |> Result.bind (
+                        Backend.emitLibraryObjectWithAsyncAbiAnchors
+                            Buk.Base.WorkerBudget.shared
+                            1
+                            None
+                            System.Threading.CancellationToken.None
+                            Map.empty
+                            input.Targets.Head.AsyncAbiAnchors.Head
+                            []
+                    )
+                    |> ProjectionFixture.get
+
+                let anchorObjects = NativeObjects.write anchorObject anchorArtifact.Objects
 
                 let executable =
                     let consumerObject = Path.Combine(root, "consumer.obj")
                     let executable = Path.Combine(root, "source-free-run.exe")
-                    File.WriteAllBytes(consumerObject, compiled.Artifact.ObjectBytes)
+
+                    let consumerObjects = NativeObjects.write consumerObject compiled.Artifact.Objects
 
                     let dependencyObjects =
-                        Directory.GetFiles(Path.GetDirectoryName runtimeArtifact.ObjectPath, "*.obj")
+                        Directory.GetFiles(Path.GetDirectoryName runtimeArtifact.ObjectPaths.Head, "*.obj")
                         |> Array.filter (fun path ->
-                            Path.GetFullPath path <> Path.GetFullPath runtimeArtifact.ObjectPath)
+                            runtimeArtifact.ObjectPaths
+                            |> List.forall (fun root -> Path.GetFullPath path <> Path.GetFullPath root))
                         |> Array.toList
 
                     Assert.NotEmpty dependencyObjects
@@ -2927,26 +2984,16 @@ export func Snapshot[T](ignored: T): i32
                         Service.createLinkPlanMany
                             host
                             (Helpers.nativeLinker ())
-                            (consumerObject :: dependencyObjects @ [ anchorObject ])
+                            (consumerObjects @ dependencyObjects @ (anchorObjects @ []))
                             executable
                         |> Service.verifyLinkPlan
                         |> ProjectionFixture.get
                         |> LinkPlan.value
 
-                    let linkStart =
-                        ProcessStartInfo(
-                            plan.LinkerPath,
-                            UseShellExecute = false,
-                            RedirectStandardOutput = true,
-                            RedirectStandardError = true
-                        )
-
+                    let linkStart = ProcessStartInfo(plan.LinkerPath)
                     plan.Arguments |> List.iter linkStart.ArgumentList.Add
-                    use link = Process.Start linkStart
-                    let output = link.StandardOutput.ReadToEnd()
-                    let error = link.StandardError.ReadToEnd()
-                    link.WaitForExit()
-                    Assert.True(link.ExitCode = 0, output + error)
+                    let link = ChildProcess.run (BuildRequest.ofProcess ()) linkStart
+                    Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
                     executable
 
                 Assert.Equal(42, Helpers.run executable)
@@ -3645,7 +3692,7 @@ export func Snapshot[T](ignored: T): i32
             let executable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    sourceFree.Artifact.ObjectBytes
+                    sourceFree.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
 

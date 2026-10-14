@@ -110,6 +110,7 @@ module private DriverFixture =
                 (BuildRequest.ofProcess ())
                 (QueryExecutor(limits, measure = true))
                 session.Snapshot
+            |> Helpers.get
 
         NativeBuild.buildWithSessionMeasured
             (LibraryCompilationMemo.create 0)
@@ -278,6 +279,7 @@ type CompilationDriverTests() =
                 (BuildRequest.withCancellation cancellation.Token (BuildRequest.ofProcess ()))
                 queries
                 template.Snapshot
+            |> Helpers.get
 
         cancelled.Hir() |> Helpers.get |> ignore
         cancellation.Cancel()
@@ -300,6 +302,7 @@ type CompilationDriverTests() =
                 (BuildRequest.ofProcess ())
                 queries
                 template.Snapshot
+            |> Helpers.get
 
         resumed.Mir() |> Helpers.get |> ignore
         let records = queries.Records()
@@ -351,6 +354,7 @@ type CompilationDriverTests() =
                 (BuildRequest.ofProcess ())
                 queries
                 template.Snapshot
+            |> Helpers.get
 
         let first =
             match capped.TypecheckModule() with
@@ -575,6 +579,7 @@ type CompilationDriverTests() =
                 (BuildRequest.ofProcess ())
                 queries
                 template.Snapshot
+            |> Helpers.get
 
         opened().TypecheckModule() |> Helpers.get |> Helpers.get |> ignore
         File.Delete grant

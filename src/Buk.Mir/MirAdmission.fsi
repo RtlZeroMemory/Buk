@@ -86,6 +86,8 @@ module internal MirAdmission =
     val nativeThreadTemplates: VerifiedCodegenReady -> NativeThreadTemplateAuthority
     val fingerprint: MirBody<'phase> -> ContentHash
     val verifiedFingerprint: VerifiedCodegenReady -> ContentHash
+    val declarationFingerprint: MirBody<'phase> -> ContentHash
+    val verifiedDeclarationFingerprint: VerifiedCodegenReady -> ContentHash
     val reuseCounts: MirBody<'phase> -> (string * int64) list
 
     /// The work of the transition that produced this body: its whole trace and its segments by

@@ -83,7 +83,8 @@ receipts, generated inputs, and origin DAGs; content-addressed artifacts persist
 only through build-graph references.
 
 Parallelism may use file/body/module/call-graph/codegen-unit partitions but
-preserves deterministic output/diagnostics. Generic MIR is canonicalized once;
+preserves deterministic output/diagnostics. The delivered routes are body binding,
+MIR stages and native partitions (see the Sprint 5 boundary below). Generic MIR is canonicalized once;
 instances key on body and type/value arguments.
 
 Instance identity also includes normalized constructors/holes, associated
@@ -293,6 +294,17 @@ and request-work trace. A library receipt holds exact producer-verified `.bki`
 bytes; an executable receipt holds only CodegenIdentity; ordinary object emission never renders LLVM text.
 An interface and an object from different entries can
 therefore never be paired, and an entry renamed to another key is rejected.
+
+Native physical reuse additionally requires a complete loaded-image observation.
+One root-owned ToolchainFileLease spans dependency/root emission, global cleanup
+admission, object/root receipt publication and linking; nested memo, driver Emit
+and session ObjectFile consumers borrow its status. Link inputs use that same
+scope. Refusal keeps semantic preparation and demand/work accounting, emits fresh
+native objects, and serves/publishes no retained native artifact or link receipt.
+File hashes alone cannot certify a same-provider export rebind, so the witness
+also binds typed IAT and delay-module slot relations (S5-R63/R71). Native
+partition objects are cached per partition under a read-complete sliced
+identity (`buk.native-leaf.v2`); the root receipt keeps its complete-input key.
 Entries are published by atomic rename from a private temporary file in the
 store directory and read once with bounds into a private array. A missing key
 is generated once. A key store that cannot be used (no location, an unreadable,
@@ -477,6 +489,14 @@ reuses unchanged assembly images behind exact IL, outgoing reference-catalog, to
 pack and publisher guards. R2R preserves module MVIDs, so physical compilation
 keys also bind the actual loaded compiler/FSharp images; authority identities
 continue to bind the unchanged IL contract.
+Native physical identities additionally bind the fixed resolver's actual image
+closure, import target RVAs and delay-module slot relations through one live
+observation and the same held file lease. Current checks precede physical hits,
+work replay and publication. A late refusal suppresses native query retention and
+dependent physical ancestors through existing cacheability, retaining independent
+semantic products. Physical authority is exactly the observed identity; the
+interim unconditional refusal (S5-R75) was removed after the complete Windows
+startup, hostile and all-consumer qualification (S5-R79).
 The [frozen Windows comparison](../roadmap/assessments/compiler-performance-r2r-2026-10-05.md)
 measures JIT/R2R bsum private edits at 4.047/2.508 s and unchanged builds at
 1.011/0.729 s, with strict native/BKI parity. The leaf compiler edit recrosses
@@ -693,3 +713,54 @@ Body HIR granularity, fine lookup-answer dependencies, stable MIR translation,
 substitution products, instance reuse and cross-target receipt dedup are priced
 in [PERF-PARALLEL-001](../roadmap/slices/PERF-PARALLEL-001.md). Explain-borrow has
 a separate [second-carry slice](../roadmap/slices/EXPLAIN-BORROW-QUERY-001.md).
+
+## Sprint 5 parallel and partitioned boundary
+
+PERF-PARALLEL-001 adds parallel execution without changing any product. Every
+result (diagnostics, `.bki` bytes, objects, executables, work counters and
+capacity outcomes) is identical for every job count and between fresh and
+incremental builds; jobs never enter a key or an output (JOBS1).
+
+- **One worker budget.** `Buk.Base.WorkerBudget.shared` is the process-wide
+  counting ceiling (logical CPUs). A request chooses its width from
+  `bukc build --jobs`, then `BUK_JOBS`, then the default (logical CPUs for the
+  CLI and the compile host, 1 for in-process tests), clamped to the ceiling.
+  Concurrent requests of one compile host share the ceiling. Waits surrender the
+  waiter's permit; `Map` returns results in canonical input order.
+- **Work capture and replay.** Workers never touch the request's
+  `QueryExecutor`. Each worker task records into its own `QueryWorkRecorder`; the
+  canonical caller replays the captured charges through
+  `QueryExecutor.ReplayWorkOrRaise` in canonical order, so the first capacity
+  crossing, terminal work and diagnostics (DS1) equal the serial execution.
+  Production numeric-policy mirWork stays 5,344,379.
+- **Bodies.** Ordinary bodies of a frozen declaration layer bind on private
+  worker forks and merge in header order through the one replay/commit owner;
+  a failed body stops later merges. Retained `Body` products keep their Sprint 4
+  keys and replay rules.
+- **MIR.** Contract components, Production verification, instantiation, and the
+  primitive and codegen-ready stages dispatch per function or component through
+  `MirWork.mapCanonical` and `MirWorkSpeculation.map`; speculation is accepted only
+  when it wrote nothing and otherwise reruns serially in canonical order.
+- **Native partitions.** Objects are emitted per stable partition in parallel
+  and cached per partition (see [LLVM backend](llvm-backend.md#emission-plan-and-native-partitions));
+  a one-body edit re-emits one partition and the link consumes the ordered set.
+- **Imports.** The frozen whole-closure import bottom layer is wired: the
+  memo's bounded single-flight `Layers` role holds the consumer import layer
+  keyed by the ordered admitted closure, cohort, target, compiler and root
+  authority, and binding shares its immutable lower stores
+  (`BindingImports.TypeLayer`), detaching on first write.
+- **Identity transport.** Stable function keys (STABLE-FUNCTION-TRANSPORT1),
+  source coordinates for retained inputs (SOURCE-COORDINATE-TRANSPORT1), the
+  immutable `HirIdentityCatalog` and `HirIdentityRewrite` walker
+  (HIR-IDENTITY-CATALOG1) and MIR value/metadata translation
+  (MIR-VALUE-TRANSLATION1, MIR-METADATA-TRANSPORT1) let `MirLowered` products
+  survive identity shifts (MIR-LOWERED-TRANSPORT1). Unmapped or unsupported
+  references refuse reuse and recompute.
+
+Still conservative after Sprint 5: HIR remains package-wide; Body validity binds
+the complete declaration layer (no fine lookup answers); MIR contract and
+verification products still miss on dense/range shifts and shared-catalog
+verification stays transient; substitution, per-instance products and keyed
+work receipts are not implemented. The compile host's retained heap still grows
+after cycle 10 of the 50-cycle workload. These remainders are priced with owners
+in the [sprint record](../roadmap/assessments/perf-parallel-001/README.md).

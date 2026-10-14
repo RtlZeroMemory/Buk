@@ -2319,7 +2319,8 @@ type ProjectionHostileTests() =
         try
             compile "valid" projected
             |> ProjectionFixture.get
-            |> _.Artifact.ObjectBytes
+            |> _.Artifact.Objects
+            |> NativeObjects.entries
             |> Assert.NotEmpty
 
             let rec swapSite (node: GenericHirNode) =

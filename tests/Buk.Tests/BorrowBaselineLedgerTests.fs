@@ -1314,7 +1314,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                                     ("observation raw oracle " + id)
 
                             for problem in collectedObservationProblems record observation status do
-                                problems.Add(problem + " " + id)
+                                errors.Add(problem + " " + id)
 
                     if rawFailed || field "replayResult" observation = "failed" then
                         check (status = "open" || status = "ejected") ("failed replay closure " + id)

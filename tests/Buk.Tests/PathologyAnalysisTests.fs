@@ -356,6 +356,42 @@ type PathologyAnalysisTests() =
                 Assert.Equal(walkCell.Rule, memoCell.Rule)
 
     [<Fact>]
+    member _.``speculative forks and write watches see plain registration overwrites at equal size``() =
+        let conformance = ConformanceId.create 7
+        let interfaceId = InterfaceId.create 3
+
+        let registered () =
+            let state = TypeNormalization.create (SemanticTypeCatalog.create [] [] [])
+            TypeNormalization.completeAssociatedConstants state conformance []
+            TypeNormalization.registerAssociatedConstantDefaults state interfaceId []
+            state
+
+        let overwrites: (TypeNormalization.State -> unit) list =
+            [ fun state -> TypeNormalization.completeAssociatedConstants state conformance []
+              fun state -> TypeNormalization.registerAssociatedConstantDefaults state interfaceId [] ]
+
+        for overwrite in overwrites do
+            let state = registered ()
+
+            let forked, changed =
+                TypeNormalization.forkSpeculative (SemanticTypeCatalog.create [] [] []) state
+                |> Option.get
+
+            Assert.False(changed ())
+            overwrite forked
+            Assert.True(changed ())
+
+            let watched = registered ()
+            let watchChanged = TypeNormalization.watchWrites watched
+
+            try
+                Assert.False(watchChanged ())
+                overwrite watched
+                Assert.True(watchChanged ())
+            finally
+                TypeNormalization.endWatch watched
+
+    [<Fact>]
     member _.``interface buckets list each origin's rules of one interface in registration order``() =
         let random = Random(20261014)
 

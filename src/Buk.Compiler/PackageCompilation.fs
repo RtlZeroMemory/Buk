@@ -515,8 +515,8 @@ module internal PackageCompilation =
 
                 Ok(Projection.targetOverlayWithAsyncContracts snapshot.Target.Triple 64 layouts asyncAbis abiAnchors))
 
-    // A build places each dependency's package interface and object side by side in its
-    // private staging directory; the linker receives the object path from this pair.
+    // The interface location and native filename prefix in private staging. Materialization
+    // returns the actual ordered object paths; no object implies an interface by extension.
     let libraryPaths outputRoot (snapshot: WorkspaceSnapshot) =
         Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki"),
         Path.Combine(
@@ -602,7 +602,14 @@ module internal PackageCompilation =
                                 work.Queries.Measure(
                                     "llvm-emit",
                                     fun () ->
+                                        CompilerBuildIdentity.nativeCurrent "leaf-emit" work.NativeImages
+                                        |> ignore
+
                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
+                                            work.Workers
+                                            work.Jobs
+                                            work.Partitions.Value
+                                            work.Cancellation
                                             (VerificationPolicy.verifiesEachLlvmPass work.Verification)
                                             symbols
                                             (Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
@@ -638,7 +645,7 @@ module internal PackageCompilation =
                                             verifiedBundleBytes work trust package cohort bundlePath
                                             |> Result.map (fun bundle ->
                                                 { LibraryCompilationMemo.Bundle = bundle
-                                                  LibraryCompilationMemo.Object = artifact.ObjectBytes }))))))))))
+                                                  LibraryCompilationMemo.Objects = artifact.Objects }))))))))))
 
     // Why a module of a source dependency does not export a member: a declaration it declares
     // without `export` is reported with its declaring file.
@@ -858,7 +865,14 @@ module internal PackageCompilation =
                         work.Queries.Measure(
                             "sf-import-prepare",
                             fun () ->
-                                prepareConsumerImports reuse work.Cancellation work.Queries snapshot.Target imports
+                                prepareConsumerImports
+                                    work.Workers
+                                    reuse
+                                    work.Cancellation
+                                    work.Queries
+                                    snapshot.Target
+                                    (raw, trusted, canonical)
+                                    imports
                         )
                         |> Result.mapError sourceFreeFailure)
                     |> Result.map (DriverImportProduct.consumer raw trusted canonical)),
@@ -931,7 +945,7 @@ module internal PackageCompilation =
                             verifiedBundleBytes work trust package cohort bundlePath
                             |> Result.map (fun bundle ->
                                 { LibraryCompilationMemo.Bundle = bundle
-                                  LibraryCompilationMemo.Object = compilation.Artifact.ObjectBytes }))))))
+                                  LibraryCompilationMemo.Objects = compilation.Artifact.Objects }))))))
 
     /// Runs compile and then rereads the authority inputs (grant and receipt content identities)
     /// that were read before it: a product compiled while they changed fails closed, so it is
@@ -955,7 +969,7 @@ module internal PackageCompilation =
     /// vector of its admitted image, which the keys of its dependents bind (decision ECUT1).
     type CompiledLibrary =
         { BundlePath: string
-          ObjectPath: string
+          ObjectPaths: string list
           Vector: InterfaceVector }
 
     /// A package's transitive dependency closure in load order: its direct dependencies in
@@ -1002,6 +1016,7 @@ module internal PackageCompilation =
     // files and fill this call's `compiled` table.
     let libraryCompiler memo work (root: WorkspaceSnapshot) staging authorities =
         LibraryCompilationMemo.attachAdmissions memo work
+        work.Partitions.Value <- LibraryCompilationMemo.partitionCache memo work
         let scope = ContentHash.value (ContentHash.ofString staging)
 
         let cohort = projectionCohort
@@ -1187,11 +1202,11 @@ module internal PackageCompilation =
                         |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
                         |> Result.map (fun vector ->
                             let bundlePath, objectPath = libraryPaths staging snapshot
-                            LibraryCompilationMemo.materialize artifact bundlePath objectPath
+                            let objectPaths = LibraryCompilationMemo.materialize artifact bundlePath objectPath
 
                             let library =
                                 { BundlePath = bundlePath
-                                  ObjectPath = objectPath
+                                  ObjectPaths = objectPaths
                                   Vector = vector }
 
                             compiled.Add(snapshot.ManifestPath, library)
@@ -1210,7 +1225,15 @@ module internal PackageCompilation =
                     ),
                     work.Cancellation,
                     (fun () -> compileDependency authorities snapshot),
-                    (fun _ -> snapshot.Identity)
+                    (fun _ -> snapshot.Identity),
+                    current =
+                        (fun _ ->
+                            CompilerBuildIdentity.nativeCurrent "library-current" work.NativeImages
+                            |> Result.isOk),
+                    publish =
+                        (fun () ->
+                            CompilerBuildIdentity.nativeCurrent "library-publish" work.NativeImages
+                            |> Result.isOk)
                 )
                 |> CompilerFailure.ofQueryResult)
 
@@ -1227,6 +1250,13 @@ module internal PackageCompilation =
                 (fun _ -> root.Identity)
             )
             |> CompilerFailure.ofQueryResult
+
+        // Key derivation, the outer LibraryCompilation predicates and every nested
+        // memo obtain read the held native scope, so one library compile holds it
+        // for its whole demand; callers already holding a scope lend theirs. The
+        // semantic LibraryImports load stays outside it (R80).
+        let compile snapshot =
+            CompilerBuildIdentity.withNativeImages work.NativeImages (fun _ -> compile snapshot)
 
         compiled, load, compile
 
@@ -1284,10 +1314,12 @@ module internal PackageCompilation =
                         )
                         |> Result.bind (fun imports ->
                             prepareConsumerImports
+                                work.Workers
                                 (LibraryCompilationMemo.importReuse libraries)
                                 request.Cancellation
                                 queries
                                 snapshot.Target
+                                (FfiBindgen.authoritiesFor authorities snapshot)
                                 imports
                             |> Result.map (fun prepared -> authorities, prepared)
                             |> Result.mapError sourceFreeFailure)))
@@ -1302,17 +1334,21 @@ module internal PackageCompilation =
     /// resolving/locking a graph does not bind it or disturb physical-build error precedence.
     let sessionFromSnapshot libraries (request: BuildRequest) (queries: QueryExecutor) snapshot =
         let limits = queries.Limits
-        CompilerSession(snapshot, queries, request, consumerImports libraries request limits)
+
+        BuildRequest.jobs request
+        |> Result.mapError InfrastructureFailure
+        |> Result.map (fun jobs ->
+            CompilerSession(snapshot, queries, request, jobs, consumerImports libraries request limits))
 
     let private sessionFromLoaded request limits measure loaded =
         loaded
-        |> Result.map (fun (snapshot, linker) ->
+        |> Result.bind (fun (snapshot, linker) ->
             sessionFromSnapshot
                 LibraryCompilationMemo.shared
                 request
                 (QueryExecutor(limits, measure = measure))
-                snapshot,
-            linker)
+                snapshot
+            |> Result.map (fun session -> session, linker))
 
     let createSessionWithLoaderProfileMeasuredAtLinker request limits manifestPath loaderProfile measure linker =
         loadWorkspaceAtLinker request limits manifestPath loaderProfile linker

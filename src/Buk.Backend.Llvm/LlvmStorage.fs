@@ -1201,6 +1201,8 @@ module internal LlvmStorage =
         (llvmModule: LLVMModuleRef)
         (unit: CodegenUnit)
         emitStartup
+        ownsSupport
+        (naming: HelperNaming)
         (systemContextType: LLVMTypeRef)
         =
         let trapType = LLVMTypeRef.CreateFunction(context.VoidType, Array.empty, false)
@@ -1391,32 +1393,50 @@ module internal LlvmStorage =
             LLVMTypeRef.CreateFunction(context.Int1Type, [| context.Int64Type; pointerType |], false)
 
         let mutable systemAllocate =
-            llvmModule.AddFunction("buk_system_allocator_allocate", allocatorAllocateType)
+            llvmModule.AddFunction(
+                (NativeSymbols.helper naming.Package "support" "buk_system_allocator_allocate" naming.PolicyIdentity),
+                allocatorAllocateType
+            )
 
         let mutable systemResize =
-            llvmModule.AddFunction("buk_system_allocator_resize", allocatorResizeType)
+            llvmModule.AddFunction(
+                (NativeSymbols.helper naming.Package "support" "buk_system_allocator_resize" naming.PolicyIdentity),
+                allocatorResizeType
+            )
 
         let mutable systemReclaim =
-            llvmModule.AddFunction("buk_system_allocator_reclaim", allocatorReclaimType)
+            llvmModule.AddFunction(
+                (NativeSymbols.helper naming.Package "support" "buk_system_allocator_reclaim" naming.PolicyIdentity),
+                allocatorReclaimType
+            )
 
         let scratchContextType =
             context.GetStructType([| pointerType; context.Int64Type; context.Int64Type |], false)
 
         let mutable scratchAllocate =
-            llvmModule.AddFunction("buk_scratch_allocator_allocate", allocatorAllocateType)
+            llvmModule.AddFunction(
+                (NativeSymbols.helper naming.Package "support" "buk_scratch_allocator_allocate" naming.PolicyIdentity),
+                allocatorAllocateType
+            )
 
         let mutable scratchResize =
-            llvmModule.AddFunction("buk_scratch_allocator_resize", allocatorResizeType)
+            llvmModule.AddFunction(
+                (NativeSymbols.helper naming.Package "support" "buk_scratch_allocator_resize" naming.PolicyIdentity),
+                allocatorResizeType
+            )
 
         let mutable scratchReclaim =
-            llvmModule.AddFunction("buk_scratch_allocator_reclaim", allocatorReclaimType)
+            llvmModule.AddFunction(
+                (NativeSymbols.helper naming.Package "support" "buk_scratch_allocator_reclaim" naming.PolicyIdentity),
+                allocatorReclaimType
+            )
 
-        systemAllocate.Linkage <- LLVMLinkage.LLVMPrivateLinkage
-        systemResize.Linkage <- LLVMLinkage.LLVMPrivateLinkage
-        systemReclaim.Linkage <- LLVMLinkage.LLVMPrivateLinkage
-        scratchAllocate.Linkage <- LLVMLinkage.LLVMPrivateLinkage
-        scratchResize.Linkage <- LLVMLinkage.LLVMPrivateLinkage
-        scratchReclaim.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+        systemAllocate.Linkage <- LLVMLinkage.LLVMExternalLinkage
+        systemResize.Linkage <- LLVMLinkage.LLVMExternalLinkage
+        systemReclaim.Linkage <- LLVMLinkage.LLVMExternalLinkage
+        scratchAllocate.Linkage <- LLVMLinkage.LLVMExternalLinkage
+        scratchResize.Linkage <- LLVMLinkage.LLVMExternalLinkage
+        scratchReclaim.Linkage <- LLVMLinkage.LLVMExternalLinkage
 
         // Allocator keeps the provider table address and its opaque context in its two words.
         // The leading ABI word authenticates the table shape without selecting System: every
@@ -1425,34 +1445,42 @@ module internal LlvmStorage =
             context.GetStructType([| context.Int64Type; pointerType; pointerType; pointerType |], false)
 
         let mutable systemProvider =
-            llvmModule.AddGlobal(allocatorProviderType, "buk_system_allocator_provider")
+            llvmModule.AddGlobal(
+                allocatorProviderType,
+                (NativeSymbols.helper naming.Package "support" "buk_system_allocator_provider" naming.PolicyIdentity)
+            )
 
-        systemProvider.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+        systemProvider.Linkage <- LLVMLinkage.LLVMExternalLinkage
         systemProvider.IsGlobalConstant <- true
 
-        systemProvider.Initializer <-
-            LLVMValueRef.CreateConstNamedStruct(
-                allocatorProviderType,
-                [| LLVMValueRef.CreateConstInt(context.Int64Type, system.ProviderWord, false)
-                   systemAllocate
-                   systemResize
-                   systemReclaim |]
-            )
+        if ownsSupport then
+            systemProvider.Initializer <-
+                LLVMValueRef.CreateConstNamedStruct(
+                    allocatorProviderType,
+                    [| LLVMValueRef.CreateConstInt(context.Int64Type, system.ProviderWord, false)
+                       systemAllocate
+                       systemResize
+                       systemReclaim |]
+                )
 
         let mutable scratchProvider =
-            llvmModule.AddGlobal(allocatorProviderType, "buk_scratch_allocator_provider")
+            llvmModule.AddGlobal(
+                allocatorProviderType,
+                (NativeSymbols.helper naming.Package "support" "buk_scratch_allocator_provider" naming.PolicyIdentity)
+            )
 
-        scratchProvider.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+        scratchProvider.Linkage <- LLVMLinkage.LLVMExternalLinkage
         scratchProvider.IsGlobalConstant <- true
 
-        scratchProvider.Initializer <-
-            LLVMValueRef.CreateConstNamedStruct(
-                allocatorProviderType,
-                [| LLVMValueRef.CreateConstInt(context.Int64Type, system.ProviderWord, false)
-                   scratchAllocate
-                   scratchResize
-                   scratchReclaim |]
-            )
+        if ownsSupport then
+            scratchProvider.Initializer <-
+                LLVMValueRef.CreateConstNamedStruct(
+                    allocatorProviderType,
+                    [| LLVMValueRef.CreateConstInt(context.Int64Type, system.ProviderWord, false)
+                       scratchAllocate
+                       scratchResize
+                       scratchReclaim |]
+                )
 
         let authenticatedAllocatorProvider =
             authenticatedAllocatorProvider context trapType trapFunction pointerType system zero64 allocatorProviderType

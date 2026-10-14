@@ -679,6 +679,15 @@ module internal ModuleScope =
             |> Seq.map _.Value
             |> Seq.toList)
 
+    /// The worker-private scope (T5.2): the membership and name views are immutable and
+    /// shared; only the reported-problems store is replaced by its fork counterpart, so a
+    /// private binding records its visibility problems as logged writes the merge replays.
+    /// Both routes into the store (the declaration state and `DeclarationIndex.Names`)
+    /// must name this one forked scope.
+    let fork (layers: LayerScope) (scope: Scope) : Scope =
+        { scope with
+            Reported = layers.Forked scope.Reported }
+
     /// The representation (fields, cases, construction, patterns) of a module-private type used
     /// from another module; names both files.
     let representationDiagnostic scope (typeName: string) (owner: TextRange) (range: TextRange) =

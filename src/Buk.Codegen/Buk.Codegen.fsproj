@@ -19,6 +19,8 @@
     <Compile Include="RuntimePlan.fs" />
     <Compile Include="Codegen.fsi" />
     <Compile Include="Codegen.fs" />
+    <Compile Include="NativeObjects.fs" />
+    <Compile Include="EmissionPlan.fs" />
     <Compile Include="LinkPlan.fsi" />
     <Compile Include="LinkPlan.fs" />
   </ItemGroup>

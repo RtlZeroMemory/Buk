@@ -116,7 +116,7 @@ module internal LlvmDeclarations =
             llvmModule.AddFunction(asyncCompanionSymbol symbol asyncAbiDigest, type')
 
         if privateLinkage then
-            value.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+            value.Linkage <- LLVMLinkage.LLVMExternalLinkage
 
         asyncInitializerTypes.Add(functionId, type')
         asyncInitializers.Add(functionId, value)
@@ -289,7 +289,7 @@ module internal LlvmDeclarations =
             let mutable functionValue = llvmModule.AddFunction(symbol, functionType)
 
             if exportedSymbol.IsNone then
-                functionValue.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                functionValue.Linkage <- LLVMLinkage.LLVMExternalLinkage
 
             let attributes =
                 exportedPlan
@@ -456,7 +456,7 @@ module internal LlvmDeclarations =
                     )
 
                 if exportedSymbol.IsNone then
-                    cancel.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                    cancel.Linkage <- LLVMLinkage.LLVMExternalLinkage
 
                 asyncCancelFunctions.Add(function'.FunctionId, cancel)
 

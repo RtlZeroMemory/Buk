@@ -466,7 +466,7 @@ path = "vendor/{objectName}"
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 [ cObject ]
                 (Path.Combine(app, "source-free"))
 
@@ -987,7 +987,8 @@ export func Main(): i32
         let llvm = Service.emitLlvm manifest |> Helpers.get
         let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
 
-        Assert.Contains("%buk_string_view = type { ptr, i64 }", llvm)
+        // Linked modules may suffix an identified type while retaining its exact layout.
+        Assert.Matches(@"%buk_string_view(?:\.[0-9]+)? = type \{ ptr, i64 \}", llvm)
         // Content-named (CS-NATIVE2): a linkonce_odr constant in an exactmatch COMDAT of its name.
         Assert.Matches(
             @"\$(__buk_lit_[0-9a-f]{64}) = comdat exactmatch[\s\S]*@\1 = linkonce_odr constant \[5 x i8\] c""B\\C3\\BCk\\0A"", comdat, align 1",

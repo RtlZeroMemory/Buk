@@ -87,7 +87,11 @@ module internal MirSummaryScheduler =
           // The captured parameters a structured-scope body's recovery reads (from its creators'
           // bodies), None for other bodies.
           ScopeCaptures: FunctionId -> Set<LocalId> option
-          Recovery: BorrowBoundaryFacts -> MirFunction -> BorrowRecoveryFacts }
+          Recovery: BorrowBoundaryFacts -> MirFunction -> BorrowRecoveryFacts
+          // A recovery over a fresh private copy-query memo (the shared one's complete-root
+          // answers are pure and uncharged): what a speculative contract task runs, so no
+          // worker touches the shared memo (T5.3).
+          RecoveryPrivate: unit -> (BorrowBoundaryFacts -> MirFunction -> BorrowRecoveryFacts) }
 
     // The facts one member's latest inference read: every callee row it probed, found or
     // absent, and the slot contracts and conformances it read. A member is inferred from
@@ -197,6 +201,23 @@ module internal MirSummaryScheduler =
               Conformances = conformanceIndex conformances
               CallReadings = BorrowModel.callReadings () }
 
+        let recoveryWith (copy: MirCopyQueries) (boundary: BorrowBoundaryFacts) (function': MirFunction) =
+            let scopeCaptures = scopeCaptures function'.FunctionId
+
+            BorrowRecovery.createFacts
+                builtins
+                recoveryParameters
+                copyBound
+                copy
+                catalog
+                canHoldCallable
+                body.CanonicalDisjointFunctionId
+                scopeCaptures
+                boundary
+                (structureFor function').MutableLocals
+                function'
+                (RecoveryProblem.create (MirDiagnosticOrder.pointOrder body function'))
+
         { Builtins = builtins
           TypeDefinitions = typeDefinitions
           FixedArrays = fixedArrays
@@ -214,23 +235,8 @@ module internal MirSummaryScheduler =
           Templates = body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
           Boundary = boundary
           ScopeCaptures = scopeCaptures
-          Recovery =
-            fun boundary function' ->
-                let scopeCaptures = scopeCaptures function'.FunctionId
-
-                BorrowRecovery.createFacts
-                    builtins
-                    recoveryParameters
-                    copyBound
-                    copy
-                    catalog
-                    canHoldCallable
-                    body.CanonicalDisjointFunctionId
-                    scopeCaptures
-                    boundary
-                    (structureFor function').MutableLocals
-                    function'
-                    (RecoveryProblem.create (MirDiagnosticOrder.pointOrder body function')) }
+          Recovery = recoveryWith copy
+          RecoveryPrivate = fun () -> recoveryWith (MirFacts.copyQueries builtins typeDefinitions fixedArrays copyBound) }
 
     // A body's result needs a relation contract when it can carry a borrow or its
     // allocation backing depends on an input, and some path returns it.
@@ -1369,6 +1375,36 @@ module internal MirSummaryScheduler =
         { Contracts: (FunctionId * RelationDescriptor * ContractState) list
           Elisions: int64 }
 
+    // The mutable schedule a component solve runs against: the production's own state on the
+    // caller (serial), or one speculative task's private rows over a caller-frozen snapshot
+    // (T5.3). The solve algorithm is one; only this environment differs.
+    type private SolveEnv =
+        { Check: unit -> unit
+          Program: RelationProgram
+          Current: FunctionId -> MirFunction
+          SetCurrent: FunctionId -> MirFunction -> unit
+          SetState: FunctionId -> ContractState -> unit
+          FunctionsNow: unit -> Map<FunctionId, MirFunction>
+          SlotsNow: unit -> Map<FunctionId, bool * RelationDescriptor>
+          ConformancesNow: unit -> MirConformance list
+          // One inference pass with its member evaluations (measurement counts only).
+          CountPass: int64 -> unit }
+
+    // A speculative component solve's result, consumed by `contractsProduct` on the caller
+    // after its reads validate: the inferred members' final rows and states, every read its
+    // passes made, its pass count (the application elisions its passes count) and the charges
+    // it recorded, replayed only on acceptance.
+    type private PrecomputedComponent =
+        { Rows: Map<FunctionId, MirFunction>
+          States: Map<FunctionId, ContractState>
+          Reads: ResizeArray<ContractReads>
+          Passes: int
+          Charges: WorkCharge list
+          // The solve's measurement counts, added to the production's only on acceptance.
+          InferencePasses: int64
+          InferenceEvaluations: int64
+          InferenceWork: int64 }
+
     let private header (function': MirFunction) = { function' with Blocks = [] }
 
     // The rows a component's inference may read outside its members, as its key binds them: each
@@ -1786,27 +1822,48 @@ module internal MirSummaryScheduler =
                 if changed then
                     conformances <- derived
 
-        let inferPass latest reads inferred =
-            inferencePasses <- inferencePasses + 1L
-            let functions = functionsNow ()
-            let slots = slotsNow ()
+        // A converged or budget-exhausted solve's members' states: the ceiling when the
+        // component still changed at its budget, else each member is Verified exactly when its
+        // latest inference is its final contract.
+        let solveStates
+            (env: SolveEnv)
+            (inferred: FunctionId list)
+            (latest: Dictionary<FunctionId, RelationDescriptor option>)
+            changed
+            =
+            if changed then
+                for id in inferred do
+                    let function' = env.Current id
 
-            let updates, evaluations =
-                componentPass checkWork program slots functions conformances originals latest reads inferred
+                    match ceiling env.Program function' with
+                    | Ok relations ->
+                        env.SetCurrent id { function' with Relations = relations }
+                        env.SetState id Explicit
+                    | Error _ -> env.SetState id Unavailable
+            else
+                // The former confirming pass also visited the applications, which spends
+                // the shared constant budget of a budget-sensitive catalog. Retain that
+                // visit, as deriveReadyConformances does; it charges no MIR work.
+                if not constantFreeCatalog then
+                    env.FunctionsNow() |> ignore
 
-            inferenceEvaluations <- inferenceEvaluations + evaluations
-            updates
+                for id in inferred do
+                    env.SetState
+                        id
+                        (match latest[id] with
+                         | Some relations when relations = (env.Current id).Relations -> Verified
+                         | _ -> Unavailable)
 
         // One component's inference (P3, P3b ceiling): bottom, passes to the fixed point or the
         // budget, then the members' states. Returns every read its passes made.
-        let solve (inferred: FunctionId list) budget =
+        let solve (env: SolveEnv) (inferred: FunctionId list) budget =
             for id in inferred do
-                let function' = Map.find id current
+                let function' = env.Current id
 
-                setCurrent
+                env.SetCurrent
                     id
                     { function' with
-                        Relations = bottom program function' }
+                        Relations = bottom env.Program function' }
 
             let mutable changed = not inferred.IsEmpty
             let mutable passes = 0
@@ -1820,39 +1877,121 @@ module internal MirSummaryScheduler =
             while changed && passes <= budget do
                 changed <- false
                 passes <- passes + 1
+                let functions = env.FunctionsNow()
+                let slots = env.SlotsNow()
 
-                for id, relations in inferPass latest reads inferred do
-                    let function' = Map.find id current
+                let updates, evaluations =
+                    componentPass
+                        env.Check
+                        env.Program
+                        slots
+                        functions
+                        (env.ConformancesNow())
+                        originals
+                        latest
+                        reads
+                        inferred
+
+                env.CountPass evaluations
+
+                for id, relations in updates do
+                    let function' = env.Current id
 
                     if relations <> function'.Relations then
-                        setCurrent id { function' with Relations = relations }
+                        env.SetCurrent id { function' with Relations = relations }
                         changed <- true
 
                 allReads.AddRange reads.Values
 
-            if changed then
-                for id in inferred do
-                    let function' = Map.find id current
-
-                    match ceiling program function' with
-                    | Ok relations ->
-                        setCurrent id { function' with Relations = relations }
-                        states[id] <- Explicit
-                    | Error _ -> states[id] <- Unavailable
-            else
-                // The former confirming pass also visited the applications, which spends
-                // the shared constant budget of a budget-sensitive catalog. Retain that
-                // visit, as deriveReadyConformances does; it charges no MIR work.
-                if not constantFreeCatalog then
-                    functionsNow () |> ignore
-
-                for id in inferred do
-                    states[id] <-
-                        match latest[id] with
-                        | Some relations when relations = (Map.find id current).Relations -> Verified
-                        | _ -> Unavailable
-
+            solveStates env inferred latest changed
             allReads
+
+        // The caller's own schedule: the serial environment every non-speculative solve runs in.
+        let serialEnv: SolveEnv =
+            { Check = checkWork
+              Program = program
+              Current = fun id -> Map.find id current
+              SetCurrent = setCurrent
+              SetState = fun id state -> states[id] <- state
+              FunctionsNow = functionsNow
+              SlotsNow = slotsNow
+              ConformancesNow = fun () -> conformances
+              CountPass =
+                fun evaluations ->
+                    inferencePasses <- inferencePasses + 1L
+                    inferenceEvaluations <- inferenceEvaluations + evaluations }
+
+        // The caller-frozen state a speculative batch reads (T5.3): the flushed function
+        // snapshot, slot map and conformance list at the batch's start. Set on the caller
+        // before each batch dispatch and only read by its tasks.
+        let mutable batchSnapshot: Map<FunctionId, MirFunction> = Map.empty
+        let mutable batchSlots: Map<FunctionId, bool * RelationDescriptor> = Map.empty
+        let mutable batchConformances: MirConformance list = []
+
+        // One component solved speculatively over the frozen batch state: private member rows,
+        // a private copy-query recovery and a substitution that refuses (a reusable component
+        // touches no shared catalog; a task that tries is discarded and re-solved serially).
+        // Its `FunctionsNow` flushes only its own changed rows, which is exact here: the
+        // caller's flush before the batch cleared the pending rows and a reusable member
+        // visits no application.
+        let solveSpeculative (worker: MirWork) (inferred: FunctionId list, budget: int) =
+            let mutable localCurrent =
+                inferred |> List.map (fun id -> id, Map.find id originals) |> Map.ofList
+
+            let mutable localSnapshot = batchSnapshot
+            let localChanged = HashSet<FunctionId>()
+            let mutable passes = 0
+            let localStates = Dictionary<FunctionId, ContractState>()
+            let mutable localPasses = 0L
+            let mutable localEvaluations = 0L
+            let mutable localWork = 0L
+
+            let taskProgram =
+                { program with
+                    Recovery = program.RecoveryPrivate()
+                    Substitute =
+                        fun _ _ -> invalidOp "a speculative contract task entered the shared substitution catalog"
+                    SubstitutionRequests = fun () -> 0L
+                    SubstitutionConstantRequests = fun () -> 0L }
+
+            let env: SolveEnv =
+                { Check =
+                    fun () ->
+                        worker.Check()
+                        localWork <- localWork + 1L
+                  Program = taskProgram
+                  Current = fun id -> Map.find id localCurrent
+                  SetCurrent =
+                    fun id function' ->
+                        localCurrent <- Map.add id function' localCurrent
+                        localChanged.Add id |> ignore
+                  SetState = fun id state -> localStates[id] <- state
+                  FunctionsNow =
+                    fun () ->
+                        passes <- passes + 1
+
+                        for id in localChanged do
+                            localSnapshot <- Map.add id (Map.find id localCurrent) localSnapshot
+
+                        localChanged.Clear()
+                        localSnapshot
+                  SlotsNow = fun () -> batchSlots
+                  ConformancesNow = fun () -> batchConformances
+                  CountPass =
+                    fun evaluations ->
+                        localPasses <- localPasses + 1L
+                        localEvaluations <- localEvaluations + evaluations }
+
+            let reads = solve env inferred budget
+
+            { Rows = localCurrent
+              States = localStates |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
+              Reads = reads
+              Passes = passes
+              Charges = []
+              InferencePasses = localPasses
+              InferenceEvaluations = localEvaluations
+              InferenceWork = localWork }
 
         let unit = body.IdentityPackage + "@" + work.Unit
         let program' = lazy (programDigest body)
@@ -1886,7 +2025,30 @@ module internal MirSummaryScheduler =
             )
             |> ContentHash.value
 
-        let contractsProduct (members: FunctionId list) (inferred: FunctionId list) budget =
+        // A validated precompute applied in place of solving again: its recorded charges
+        // replay, its final rows and states land, and its passes count the application
+        // elisions the serial solve's functionsNow calls count (a reusable solve visits no
+        // application, so every pass elides all of them). Returns the reads its passes made.
+        let applyPrecomputed (pre: PrecomputedComponent) (inferred: FunctionId list) =
+            families.Count "contracts-precomputed"
+            work.Traces.Replay pre.Charges
+
+            for id in inferred do
+                setCurrent id (Map.find id pre.Rows)
+                states[id] <- Map.find id pre.States
+
+            applicationElisions <- applicationElisions + int64 (pre.Passes * applications.Length)
+            inferencePasses <- inferencePasses + pre.InferencePasses
+            inferenceEvaluations <- inferenceEvaluations + pre.InferenceEvaluations
+            inferenceWork <- inferenceWork + pre.InferenceWork
+            pre.Reads
+
+        let contractsProduct
+            (precompute: PrecomputedComponent option)
+            (members: FunctionId list)
+            (inferred: FunctionId list)
+            budget
+            =
             let rows = members |> List.map (fun id -> Map.find id originals)
 
             let slice =
@@ -1908,7 +2070,10 @@ module internal MirSummaryScheduler =
                         let before, evaluations, elisions =
                             shared (), applicationEvaluations, applicationElisions
 
-                        let reads = solve inferred budget
+                        let reads =
+                            match precompute with
+                            | Some pre -> applyPrecomputed pre inferred
+                            | None -> solve serialEnv inferred budget
 
                         if
                             shared () <> before
@@ -1935,9 +2100,14 @@ module internal MirSummaryScheduler =
 
                 applicationElisions <- applicationElisions + product.Elisions
 
-        for members in GraphComponents.components (owned |> List.map _.FunctionId) (fun id -> Map.find id successors) do
-            // Count the scheduler's actual components, including singleton self cycles.
-            // A call chain contributes singletons; it never contributes one large SCC.
+        let components: FunctionId list array =
+            GraphComponents.components (owned |> List.map _.FunctionId) (fun id -> Map.find id successors)
+            |> List.toArray
+
+        // Count the scheduler's actual components, including singleton self cycles. A call
+        // chain contributes singletons; it never contributes one large SCC. The component
+        // list is the schedule's own, independent of batching and job count.
+        for members in components do
             let size = members.Length
 
             let increment (counts: Dictionary<int, int64>) =
@@ -1953,22 +2123,125 @@ module internal MirSummaryScheduler =
             if size > 1 || (members |> List.exists (fun id -> List.contains id successors[id])) then
                 increment recursiveSizes
 
+        let componentPlan (members: FunctionId list) =
             let inferred = members |> List.filter (stated.Contains >> not)
 
             let paths =
                 members |> List.sumBy (fun id -> latticePaths program (Map.find id current))
 
-            let budget = passBudget paths
+            inferred, passBudget paths
 
+        let produceComponent precompute (members: FunctionId list) (inferred: FunctionId list) budget =
             if not inferred.IsEmpty && reusable members then
-                contractsProduct members inferred budget
+                contractsProduct precompute members inferred budget
             else
-                solve inferred budget |> ignore
+                solve serialEnv inferred budget |> ignore
 
             for id in members do
                 finalized.Add id |> ignore
 
             deriveReadyConformances ()
+
+        // Consecutive components a speculative batch may solve (T5.3): reusable (its passes
+        // visit no application and touch no shared catalog) with no forwarded conformance in
+        // the body (deriving one between components would change what later solves read) and
+        // something to infer. Every other component keeps the serial schedule.
+        let batchEligible (members: FunctionId list) (inferred: FunctionId list) =
+            work.Jobs > 1
+            && not inferred.IsEmpty
+            && not hasForwardedConformances
+            && reusable members
+
+        // Whether a speculative outcome read exactly what the serial solve at this point
+        // reads: every row outside its own members is the same object in the merged snapshot
+        // (pending rows flushed), every absence still absent, and the frozen slots and
+        // conformances are the schedule's own objects. Its own members' iterates are its
+        // private schedule, identical once its outside reads are.
+        let readsCurrent (pre: PrecomputedComponent) (own: Set<FunctionId>) =
+            let merged =
+                (functionSnapshot, changedFunctions)
+                ||> Seq.fold (fun snapshot id -> Map.add id (Map.find id current) snapshot)
+
+            // Slots and conformances compare against the schedule's CURRENT objects, not the
+            // frozen batch ones the task read: equality with the batch snapshot alone would
+            // accept a solve whose slot or conformance inputs a predecessor replaced.
+            let slots = slotsNow ()
+
+            pre.Reads
+            |> Seq.forall (fun reads ->
+                obj.ReferenceEquals(reads.Slots, slots)
+                && obj.ReferenceEquals(reads.Conformances, conformances)
+                && reads.Rows
+                   |> List.forall (fun (target, row) ->
+                       own.Contains target
+                       || match row, Map.tryFind target merged with
+                          | None, None -> true
+                          | Some read, Some present -> obj.ReferenceEquals(read, present)
+                          | Some _, None
+                          | None, Some _ -> false))
+
+        let mutable componentIndex = 0
+
+        while componentIndex < components.Length do
+            let members = components[componentIndex]
+            let inferred, budget = componentPlan members
+
+            if not (batchEligible members inferred) then
+                produceComponent None members inferred budget
+                componentIndex <- componentIndex + 1
+            else
+                // The whole consecutive run of batchable components, planned against the
+                // rows this point of the schedule holds (a component's own members are
+                // never another's writes, so their plans read the same rows serially).
+                let batch = ResizeArray<FunctionId list * FunctionId list * int>()
+                let mutable next = componentIndex
+                let mutable planning = true
+
+                while planning && next < components.Length do
+                    let batchMembers = components[next]
+                    let batchInferred, batchBudget = componentPlan batchMembers
+
+                    if batchEligible batchMembers batchInferred then
+                        batch.Add(batchMembers, batchInferred, batchBudget)
+                        next <- next + 1
+                    else
+                        planning <- false
+
+                if batch.Count < 2 then
+                    produceComponent None members inferred budget
+                    componentIndex <- componentIndex + 1
+                else
+                    // Freeze the snapshot the tasks read. The flush is the one the first
+                    // component's first serial pass performs; its application elision is
+                    // counted by that component's passes, not here.
+                    let elisions = applicationElisions
+                    batchSnapshot <- functionsNow ()
+                    applicationElisions <- elisions
+                    batchSlots <- slotsNow ()
+                    batchConformances <- conformances
+
+                    let speculations =
+                        MirWorkSpeculation.map
+                            work
+                            (batch
+                             |> Seq.map (fun (_, batchInferred, batchBudget) -> batchInferred, batchBudget)
+                             |> Seq.toList)
+                            solveSpeculative
+
+                    for (batchMembers, batchInferred, batchBudget), speculation in Seq.zip batch speculations do
+                        let precompute =
+                            match speculation.Outcome with
+                            | Choice1Of2 pre when readsCurrent pre (Set.ofList batchInferred) ->
+                                Some
+                                    { pre with
+                                        Charges = speculation.Charges }
+                            | _ ->
+                                families.Count "contracts-speculative-discarded"
+                                None
+
+                        produceComponent precompute batchMembers batchInferred batchBudget
+
+                    componentIndex <- next
 
         // P5: every body and template whose source states no access summary, and that is
         // not a capsule's published template, gets its inferred summary (Verified); a

@@ -112,7 +112,7 @@ module internal LinkReceiptFixture =
             |> Helpers.get
 
         LibraryArtifactStore.open'
-            (Path.Combine(environment.Cache, "package-v4"))
+            (LibraryArtifactStore.entriesDirectory environment.Cache)
             key
             LibraryArtifactStore.defaultMaxBytes
 
@@ -137,7 +137,7 @@ module internal LinkReceiptFixture =
             UserStore = true }
 
     let files (environment: Environment) pattern =
-        let directory = Path.Combine(environment.Cache, "package-v4")
+        let directory = LibraryArtifactStore.entriesDirectory environment.Cache
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, pattern) |> Array.sort
@@ -669,10 +669,17 @@ type LinkReceiptTests() =
             with
             | Error(InfrastructureFailure _) -> Assert.False called
             | other -> failwithf "relative Service path escaped validation: %A" other
-            // An admitted opaque object with this real producer's strong Main symbol makes
-            // the canonical linker fail; no fake process or weakened verifier is used.
+            // An admitted opaque object duplicating this real producer's support partition
+            // (its strong external support definitions) makes the canonical linker fail; no
+            // fake process or weakened verifier is used.
             let duplicate = Path.Combine(root, "app", "vendor", "duplicate.obj")
-            File.Copy(artifact.ObjectPath, duplicate)
+
+            let support =
+                artifact.ObjectPaths
+                |> List.find (fun path ->
+                    Path.GetFileNameWithoutExtension(path).EndsWith(".support", StringComparison.Ordinal))
+
+            File.Copy(support, duplicate)
 
             File.AppendAllText(
                 manifest root,
@@ -774,7 +781,7 @@ type LinkReceiptTests() =
             let first, stdout, stderr = bukc settings (arguments "link.json")
             File.WriteAllText(Path.Combine(root, "cli-initial.stdout.log"), stdout)
             File.WriteAllText(Path.Combine(root, "cli-initial.stderr.log"), stderr)
-            Assert.True(first = 0, stderr)
+            Assert.True((first = 0), stderr)
             let row = NativeSupport.linkedObservation evidence
 
             let path =
@@ -801,7 +808,7 @@ type LinkReceiptTests() =
             File.WriteAllText(Path.Combine(root, "cli-result.stderr.log"), stderr)
 
             if domain = "relative" then
-                Assert.True(code = 0, stderr)
+                Assert.True((code = 0), stderr)
 
                 let rows =
                     JsonSerializer.Deserialize<NativeLinkObservation array>(File.ReadAllText path)

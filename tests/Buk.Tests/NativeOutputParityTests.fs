@@ -323,7 +323,7 @@ type NativeOutputParityTests() =
                 outputs |> Array.filter (fun path -> Path.GetExtension path = ".bki")
 
             Assert.NotEmpty interfaces
-            Assert.Contains(first.ObjectPath, outputs)
+            Assert.All(first.ObjectPaths, fun path -> Assert.Contains(path, outputs))
             let expected = outputs |> Array.map File.ReadAllBytes
             let aged = DateTime.UtcNow.AddHours -1.0
 
@@ -351,11 +351,12 @@ type NativeOutputParityTests() =
             let bytes = File.ReadAllBytes corrupted
             bytes[bytes.Length / 2] <- bytes[bytes.Length / 2] ^^^ 0xFFuy
             File.WriteAllBytes(corrupted, bytes)
-            File.WriteAllBytes(first.ObjectPath, [| 0uy |])
+            File.WriteAllBytes(first.ObjectPaths.Head, [| 0uy |])
 
             let missing =
                 outputs
-                |> Array.find (fun path -> Path.GetExtension path = ".obj" && path <> first.ObjectPath)
+                |> Array.find (fun path ->
+                    Path.GetExtension path = ".obj" && not (List.contains path first.ObjectPaths))
 
             File.Delete missing
             age ()
@@ -363,7 +364,7 @@ type NativeOutputParityTests() =
             assertContents ()
 
             for path in outputs do
-                let rewritten = path = corrupted || path = first.ObjectPath || path = missing
+                let rewritten = path = corrupted || path = first.ObjectPaths.Head || path = missing
                 Assert.Equal(not rewritten, File.GetLastWriteTimeUtc path = aged))
 
     [<Theory; MemberData(nameof NativeOutputParityTests.CorpusSample); Trait("Category", "Native")>]

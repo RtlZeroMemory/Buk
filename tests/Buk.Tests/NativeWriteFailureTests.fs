@@ -424,7 +424,7 @@ path = "vendor/counter{extension}"
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 [ nativeObject ]
                 (Path.Combine(root, "source-free"))
 
@@ -610,7 +610,7 @@ path = "vendor/counter{extension}"
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 [ nativeObject ]
                 (Path.Combine(root, "source-free"))
 

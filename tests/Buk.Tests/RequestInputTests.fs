@@ -22,6 +22,7 @@ type RequestInputTests() =
           @"\bEnvironment\.ExpandEnvironmentVariables\b"
           @"\bDirectory\.GetCurrentDirectory\b"
           @"\bConsole\."
+          @"\bGetConsoleWindow\b"
           @"\bPath\.GetTempPath\b"
           @"\be?printfn?\b" ]
         |> List.map (fun pattern -> Regex(pattern, RegexOptions.CultureInvariant))
@@ -77,6 +78,7 @@ type RequestInputTests() =
     member _.``only BuildRequest reads the process environment, directory, console or temporary path``() =
         Assert.NotEmpty(violations "let x = Environment.GetEnvironmentVariable \"A\"")
         Assert.NotEmpty(violations "    Console.Out.Write value")
+        Assert.NotEmpty(violations "GetConsoleWindow ()")
         Assert.NotEmpty(violations "let x = Environment.ExpandEnvironmentVariables text")
         Assert.Empty(violations "let directory = request.WorkingDirectory")
         Assert.NotEmpty(launches "use child = Process.Start start")
@@ -502,11 +504,10 @@ type RequestInputTests() =
             ChildProcess.searchPathFor (request directory [ "PATH", Path.Combine(directory, "none") ]) name
         )
 
-    // PERF-IDENTITY-001 T4.11(g): every child of the one spawn owner starts without a console
-    // (a compile host has none, so Windows would allocate one per linker start), with no shell
-    // and all three standard streams redirected, on the host and the one-shot route alike.
-    [<Fact>]
-    member _.``a child process starts without a console and with redirected streams``() =
+    // S5-R64: an associated parent supplies its console even when every stream is redirected;
+    // a detached parent keeps hidden children. Launch consumes the captured request input.
+    [<Theory; InlineData(false); InlineData(true)>]
+    member _.``a child process uses captured console association and redirects all streams``(parentHasConsole: bool) =
         let directory = Helpers.testArtifactRoot "request-console"
 
         let program = if OperatingSystem.IsWindows() then "cmd.exe" else "/bin/sh"
@@ -518,15 +519,203 @@ type RequestInputTests() =
             else
                 [ "PATH", "/usr/bin:/bin" ]
 
-        let start = ProcessStartInfo(program, UseShellExecute = true)
-        Assert.False(start.CreateNoWindow)
-        ChildProcess.prepare (request directory variables) start
-        Assert.True(start.CreateNoWindow)
+        let start =
+            ProcessStartInfo(program, UseShellExecute = true, CreateNoWindow = parentHasConsole)
+
+        let client =
+            { request directory variables with
+                ParentHasConsole = parentHasConsole }
+
+        ChildProcess.prepare client start
+        Assert.Equal(not parentHasConsole, start.CreateNoWindow)
         Assert.False(start.UseShellExecute)
         Assert.True(start.RedirectStandardInput)
         Assert.True(start.RedirectStandardOutput)
         Assert.True(start.RedirectStandardError)
         Assert.Equal(directory, start.WorkingDirectory)
+
+    [<Fact>]
+    member _.``console snapshots distinguish absence and unavailable APIs without reading on other platforms``() =
+        let mutable calls = 0
+
+        let observe () =
+            calls <- calls + 1
+            1n
+
+        Assert.False(BuildRequest.consoleAssociation false observe)
+        Assert.Equal(0, calls)
+        Assert.True(BuildRequest.consoleAssociation true observe)
+        Assert.Equal(1, calls)
+        Assert.False(BuildRequest.consoleAssociation true (fun () -> 0n))
+        Assert.False(BuildRequest.consoleAssociation true (fun () -> raise (DllNotFoundException "unavailable")))
+        Assert.False(BuildRequest.consoleAssociation true (fun () -> raise (EntryPointNotFoundException "unavailable")))
+
+        let problem =
+            Assert.Throws<InvalidOperationException>(fun () ->
+                BuildRequest.consoleAssociation true (fun () -> raise (InvalidOperationException "invariant"))
+                |> ignore)
+
+        Assert.Equal("invariant", problem.Message)
+
+    [<Theory; InlineData(false, false); InlineData(true, false); InlineData(true, true)>]
+    member _.``Windows associated and detached parents launch children from their captured console snapshot``
+        (associated: bool, detach: bool)
+        =
+        if OperatingSystem.IsWindows() then
+            let root = Helpers.testArtifactRoot "console-observation"
+            let script = Path.Combine(root, "observe.ps1")
+
+            File.WriteAllText(
+                script,
+                """
+param([string]$Compiler, [switch]$Leaf, [switch]$Detach)
+$ErrorActionPreference = 'Stop'
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class BukConsoleProbe {
+    [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+    [DllImport("kernel32.dll")] public static extern bool FreeConsole();
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+}
+'@
+$window = [BukConsoleProbe]::GetConsoleWindow()
+if ($Leaf) {
+    [Console]::Error.Write('console-probe-stderr')
+    [pscustomobject]@{
+        Associated = $window -ne [IntPtr]::Zero
+        Visible = [BukConsoleProbe]::IsWindowVisible($window)
+        OutputRedirected = [Console]::IsOutputRedirected
+        EmptyInput = [Console]::In.ReadToEnd() -eq ''
+    } | ConvertTo-Json -Compress
+    exit 0
+}
+$assembly = [Reflection.Assembly]::LoadFrom($Compiler)
+$request = [Buk.Compiler.BuildRequestModule]::ofProcess()
+$before = $window -ne [IntPtr]::Zero
+$visible = [BukConsoleProbe]::IsWindowVisible($window)
+if ($Detach -and -not [BukConsoleProbe]::FreeConsole()) { throw 'FreeConsole failed' }
+$after = [BukConsoleProbe]::GetConsoleWindow() -ne [IntPtr]::Zero
+$start = [Diagnostics.ProcessStartInfo]::new([Environment]::ProcessPath)
+$start.WindowStyle = if ($Detach) { [Diagnostics.ProcessWindowStyle]::Hidden } else { [Diagnostics.ProcessWindowStyle]::Normal }
+foreach ($argument in @('-NoProfile', '-File', $PSCommandPath, '-Leaf')) { $start.ArgumentList.Add($argument) }
+# The isolated parent invokes the same compiled ChildProcess owner, whose type is internal.
+$run = $assembly.GetType('Buk.Compiler.ChildProcess', $true).GetMethod('run',
+    [Reflection.BindingFlags]'Public,NonPublic,Static')
+$captured = $run.Invoke($null, @($request, $start))
+$properties = [Reflection.BindingFlags]'Public,NonPublic,Instance'
+$childExit = $run.ReturnType.GetProperty('ExitCode', $properties).GetValue($captured)
+$childError = $run.ReturnType.GetProperty('StandardError', $properties).GetValue($captured)
+$childOutput = $run.ReturnType.GetProperty('StandardOutput', $properties).GetValue($captured)
+if ($childExit -ne 0) { throw "actual child failed: $childExit $childError $childOutput" }
+[pscustomobject]@{
+    ParentAssociated = $before
+    ParentVisible = $visible
+    ParentOutputRedirected = [Console]::IsOutputRedirected
+    Snapshot = $request.ParentHasConsole
+    AfterDetach = $after
+    ChildCreateNoWindow = $start.CreateNoWindow
+    ChildExit = $childExit
+    ChildError = $childError
+    Child = $childOutput | ConvertFrom-Json
+} | ConvertTo-Json -Compress
+            """
+            )
+
+            let start = ProcessStartInfo("pwsh", WindowStyle = ProcessWindowStyle.Hidden)
+
+            for argument in
+                [ "-NoProfile"
+                  "-File"
+                  script
+                  "-Compiler"
+                  typeof<BuildRequest>.Assembly.Location ] do
+                start.ArgumentList.Add argument
+
+            if detach then
+                start.ArgumentList.Add "-Detach"
+
+            use cancellation = new Threading.CancellationTokenSource(TimeSpan.FromSeconds 60.0)
+            let parentRequest = BuildRequest.ofProcess ()
+
+            let request =
+                { parentRequest with
+                    ParentHasConsole = associated
+                    Cancellation = cancellation.Token }
+
+            let result =
+                if associated then
+                    // A hidden console shell supplies a real console before PowerShell starts;
+                    // CreateNoWindow=false alone does not establish that fixture precondition.
+                    let output = Path.Combine(root, "parent-output.json")
+                    let errors = Path.Combine(root, "parent-error.txt")
+                    let quote (value: string) = "\"" + value + "\""
+                    let pwsh = ChildProcess.resolve parentRequest "pwsh" |> Option.get
+
+                    let arguments =
+                        quote pwsh
+                        + " -NoProfile -File "
+                        + quote script
+                        + " -Compiler "
+                        + quote typeof<BuildRequest>.Assembly.Location
+                        + (if detach then " -Detach" else "")
+                        + " > "
+                        + quote output
+                        + " 2> "
+                        + quote errors
+
+                    let shell =
+                        ProcessStartInfo(
+                            Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                            "/d /s /c \"" + arguments + "\"",
+                            UseShellExecute = true,
+                            WindowStyle = ProcessWindowStyle.Hidden
+                        )
+
+                    use child = ChildProcess.start cancellation.Token shell
+
+                    try
+                        Assert.True(child.WaitForExit(60000), "the hidden console observer timed out")
+
+                        { CapturedProcess.ExitCode = child.ExitCode
+                          StandardOutput = File.ReadAllText output
+                          StandardError = File.ReadAllText errors
+                          ProcessorTime = None }
+                    finally
+                        if not child.HasExited then
+                            child.Kill true
+                else
+                    ChildProcess.run request start
+
+            Assert.True(result.ExitCode = 0, result.StandardError + result.StandardOutput)
+            Assert.Equal("", result.StandardError)
+            File.WriteAllText(Path.Combine(root, "observed.json"), result.StandardOutput)
+            use document = System.Text.Json.JsonDocument.Parse result.StandardOutput
+            let report = document.RootElement
+            Assert.Equal(associated, report.GetProperty("ParentAssociated").GetBoolean())
+            Assert.Equal(associated, report.GetProperty("Snapshot").GetBoolean())
+            Assert.True(report.GetProperty("ParentOutputRedirected").GetBoolean())
+            Assert.Equal(associated && not detach, report.GetProperty("AfterDetach").GetBoolean())
+            Assert.Equal(not associated, report.GetProperty("ChildCreateNoWindow").GetBoolean())
+            Assert.Equal(0, report.GetProperty("ChildExit").GetInt32())
+            Assert.Equal("console-probe-stderr", report.GetProperty("ChildError").GetString())
+            let child = report.GetProperty("Child")
+
+            if not detach then
+                Assert.Equal(associated, child.GetProperty("Associated").GetBoolean())
+
+            Assert.True(child.GetProperty("OutputRedirected").GetBoolean())
+            Assert.True(child.GetProperty("EmptyInput").GetBoolean())
+
+            if not parentRequest.ParentHasConsole then
+                Assert.False(report.GetProperty("ParentVisible").GetBoolean())
+
+            if not parentRequest.ParentHasConsole || detach then
+                Assert.False(child.GetProperty("Visible").GetBoolean())
+
+        else
+            // Non-Windows has no Windows association observation or native-execution claim.
+            Assert.False(BuildRequest.ofProcess().ParentHasConsole)
 
     // PERF-VERIFY-001 R49: only Linux ETXTBSY is a retryable start failure.
     [<Fact>]

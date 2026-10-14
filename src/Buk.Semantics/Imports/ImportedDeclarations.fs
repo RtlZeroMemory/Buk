@@ -1213,7 +1213,14 @@ module ImportedDeclarations =
         |> Result.map (fun (importedTemplates, importedHirTemplates, importedHirApplications) ->
             { Context = catalog.Context
               Imports =
-                { Types = catalog.TypeDefinitions
+                { TypeLayer =
+                    Some(
+                        SemanticTypeCatalog.prepareImports
+                            catalog.TypeDefinitions
+                            catalog.FixedArrays
+                            catalog.TypeConstructors
+                    )
+                  Types = catalog.TypeDefinitions
                   TypeTemplates = catalog.TypeTemplates
                   TypeApplications = catalog.TypeApplications
                   TypeConstructors = catalog.TypeConstructors

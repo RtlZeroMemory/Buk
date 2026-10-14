@@ -83,6 +83,7 @@
     <Compile Include="MirAsyncTests.fs" />
     <Compile Include="SemanticClosureTests.fs" />
     <Compile Include="BackendTests.fs" />
+    <Compile Include="NativePartitionTests.fs" />
     <Compile Include="OptimizationTests.fs" />
     <Compile Include="OptimizationConsumerTests.fs" />
     <Compile Include="FfiTests.fs" />
@@ -102,6 +103,10 @@
     <Compile Include="RuntimeConfigTests.fs" />
     <Compile Include="RuntimeCancellationTests.fs" />
     <Compile Include="QueryTests.fs" />
+    <Compile Include="QueryWorkRecorderTests.fs" />
+    <Compile Include="WorkerBudgetTests.fs" />
+    <Compile Include="WorkerConfigurationTests.fs" />
+    <Compile Include="WorkerEmissionTests.fs" />
     <Compile Include="StructuralFingerprintTests.fs" />
     <Compile Include="MaterializationParityTests.fs" />
     <Compile Include="CheckedArithmeticNativeTests.fs" />
@@ -159,6 +164,7 @@
     <Compile Include="ImportFactsTests.fs" />
     <Compile Include="WireClosureParityTests.fs" />
     <Compile Include="ToolchainFileLeaseTests.fs" />
+    <Compile Include="NativeImageTests.fs" />
     <Compile Include="PrimitiveParityTests.fs" />
     <Compile Include="DenseParityTests.fs" />
     <Compile Include="BorrowBaselineProductionTests.fs" />
@@ -168,6 +174,8 @@
     <Compile Include="AwaitFactTests.fs" />
     <Compile Include="ApplicationLocalsTests.fs" />
     <Compile Include="MirLocalNumberingTests.fs" />
+    <Compile Include="HirIdentityCatalogTests.fs" />
+    <Compile Include="HirBodyReuseTests.fs" />
     <Compile Include="MirWorkTests.fs" />
     <Compile Include="MirRenumberingParityTests.fs" />
     <Compile Include="SpecializationResidualTests.fs" />

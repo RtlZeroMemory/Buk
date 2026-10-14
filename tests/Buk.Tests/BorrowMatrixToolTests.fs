@@ -1709,7 +1709,7 @@ type BorrowMatrixArtifactEngineTests() =
                          @ [ "-Jobs"; "1"; "-Path"; Path.Combine(root, "app"); "-Output"; output ])
 
                 File.WriteAllText(Path.Combine(root, engine + "-snapshot.log"), text)
-                Assert.True(code = 0, text)
+                Assert.True((code = 0), text)
 
                 let planPath =
                     Path.Combine(
@@ -1801,7 +1801,7 @@ type BorrowMatrixArtifactEngineTests() =
 
             File.WriteAllText(Path.Combine(root, "sourcefree-build.stdout.log"), stdout)
             File.WriteAllText(Path.Combine(root, "sourcefree-build.stderr.log"), stderr)
-            Assert.True(code = 0, stderr)
+            Assert.True((code = 0), stderr)
 
             for name in [ "lib"; "app" ] do
                 Assert.False(Directory.Exists(Path.Combine(root, name)))

@@ -203,7 +203,13 @@ type ThreadBoundaryTests() =
 
         Assert.True(Buk.Codegen.Abi.admit forgedCallback |> Option.isNone)
 
-        match Buk.Backend.Llvm.Backend.render forgedCallback with
+        match
+            Buk.Backend.Llvm.Backend.render
+                Buk.Base.WorkerBudget.shared
+                1
+                System.Threading.CancellationToken.None
+                forgedCallback
+        with
         | Error message -> Assert.StartsWith("LLVM001", message)
         | Ok _ -> failwith "forged callback result reached LLVM emission"
 

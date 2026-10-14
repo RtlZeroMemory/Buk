@@ -2,13 +2,14 @@
 // LibraryCompilationMemo, the process-lifetime content-addressed memo of compiled package products.
 // What it does:
 // Derives a LibraryKey from every input that determines one compiled library artifact and retains the
-// exact library .bki or executable physical-policy receipt, backend object bytes and request-work trace of a successful compilation.
+// exact library .bki or executable physical-policy receipt, immutable ordered object set and request-work trace of a successful compilation.
 // Later builds in this process reuse them through a bounded LRU in which concurrent requests for one
 // key compile it once.
 // Why and how:
 // Native builds recompiled every unchanged Std dependency from source. Projection trust is the
 // process-ephemeral signer, so only bytes produced and verified by this process are reusable in
-// memory. The memo keeps private copies and never exposes them: PackageCompilation writes fresh
+// memory. The memo keeps private bundle copies and shares sealed immutable native images:
+// PackageCompilation writes fresh
 // per-build files, and consumers still read and identify every bundle from those files. Its bounded
 // ImportAdmission cache shares only exact successful immutable admissions, with fresh consumer
 // handles and current work charging. A product hit skips only the producer's post-emission check of
@@ -27,7 +28,11 @@
 // Its role `import-facts` retains the per-bundle import facts (SourceFreeCompilationHost.BundleImportFacts)
 // and selection indexes (SourceFreeDependencies.BundleSelectionIndex) of exact admissions for later
 // consumers in this process. Products, import facts and selection indexes are separate tables of the
-// one SingleFlightLru mechanism under the memo's capacity and bypass policy.
+// one SingleFlightLru mechanism under the memo's capacity and bypass policy. Its separate Layers
+// table retains whole-closure immutable semantic preparations and frozen type-store backing;
+// current admission, overlay, wire/handle reads and root authority still precede that lookup.
+// Physical lookup, emission and publication borrow one verified native image scope;
+// an incomplete/refused image cohort bypasses every native retained/disk product.
 namespace Buk.Compiler
 
 open System
@@ -51,11 +56,11 @@ module internal LibraryCompilationMemo =
     /// A freshly compiled library exactly as its producer emitted and verified it.
     type LibraryProduct =
         { Bundle: byte array
-          Object: byte array }
+          Objects: NativeObjectSet }
 
     type private PackageProduct =
         { Receipt: LibraryArtifactStore.Receipt
-          Object: byte array }
+          Objects: NativeObjectSet }
 
     /// A retained compilation. Product arrays are private copies that never leave this module.
     type LibraryArtifact =
@@ -99,6 +104,7 @@ module internal LibraryCompilationMemo =
               Products: SingleFlightLru.Table<LibraryArtifact>
               Facts: SingleFlightLru.Table<SourceFreeCompilationHost.BundleImportFacts>
               Indexes: SingleFlightLru.Table<SourceFreeDependencies.BundleSelectionIndex>
+              Layers: SingleFlightLru.Table<SourceFreeCompilationHost.ConsumerImportLayer>
               Admissions: ImportAdmission.Cache
               Wires: SourceFreeDependencies.WireMemo
               Stores: Dictionary<string, LibraryArtifactStore.Store>
@@ -113,6 +119,7 @@ module internal LibraryCompilationMemo =
           Products = SingleFlightLru.create capacity
           Facts = SingleFlightLru.create capacity
           Indexes = SingleFlightLru.create capacity
+          Layers = SingleFlightLru.create capacity
           Admissions = ImportAdmission.createCache capacity (int64 QueryLimits.defaults.MaxImportedBytes)
           Wires = SourceFreeDependencies.createWireMemo (int64 QueryLimits.defaults.MaxImportedBytes) 32768 1048576
           Stores = Dictionary<string, LibraryArtifactStore.Store>(StringComparer.Ordinal)
@@ -192,6 +199,13 @@ module internal LibraryCompilationMemo =
         field "schema" "buk.library-memo.v5"
         field "compiler" CompilerBuildIdentity.value.Value
         field "compiler-image" CompilerBuildIdentity.physicalImage.Value
+
+        field
+            "native-image"
+            (match CompilerBuildIdentity.nativeCurrent "memo-key" work.NativeImages with
+             | Ok identity -> ContentHash.value identity
+             | _ -> "unqualified-native")
+
         field "host-dependencies" CompilerBuildIdentity.hostDependencies.Value
         field "cohort" projectionCohort
         field "package" (ContentHash.value snapshot.OwnIdentity)
@@ -227,24 +241,26 @@ module internal LibraryCompilationMemo =
         LibraryKey(ContentHash.ofString (text.ToString()))
 
     /// Writes this build's own copies of the retained bundle and object.
-    let materialize artifact bundlePath objectPath =
+    let materialize artifact bundlePath (objectPath: string) =
         match artifact.Product.Receipt with
         | LibraryArtifactStore.LibraryInterface bundle -> IO.File.WriteAllBytes(bundlePath, bundle)
         | LibraryArtifactStore.ExecutableCompilation _
+        | LibraryArtifactStore.NativePartition _
         | LibraryArtifactStore.LinkCompletion _ -> invalidArg (nameof artifact) "expected library receipt"
 
-        IO.File.WriteAllBytes(objectPath, artifact.Product.Object)
+        NativeObjects.write objectPath artifact.Product.Objects
 
     let private retain (product: PackageProduct) work shares =
         let receipt =
             match product.Receipt with
             | LibraryArtifactStore.LibraryInterface bundle -> LibraryArtifactStore.LibraryInterface(Array.copy bundle)
             | LibraryArtifactStore.ExecutableCompilation _
+            | LibraryArtifactStore.NativePartition _
             | LibraryArtifactStore.LinkCompletion _ as receipt -> receipt
 
         { Product =
             { Receipt = receipt
-              Object = Array.copy product.Object }
+              Objects = product.Objects }
           Work = work
           Shares = shares
           Interface =
@@ -253,7 +269,8 @@ module internal LibraryCompilationMemo =
                  | LibraryArtifactStore.LibraryInterface bundle ->
                      Projection.imageOfBytes bundle |> Result.bind Projection.imageInterfaceVector
                  | LibraryArtifactStore.ExecutableCompilation _ -> Error(Malformed "executable receipt")
-                 | LibraryArtifactStore.LinkCompletion _ -> Error(Malformed "link receipt")) }
+                 | LibraryArtifactStore.LinkCompletion _ -> Error(Malformed "link receipt")
+                 | LibraryArtifactStore.NativePartition _ -> Error(Malformed "partition receipt")) }
 
     /// The interface vector of a retained library's admitted image, computed once per artifact.
     let interfaceVector (artifact: LibraryArtifact) = artifact.Interface.Value
@@ -296,7 +313,8 @@ module internal LibraryCompilationMemo =
         (match role with
          | LibraryArtifactStore.Library -> "library-"
          | LibraryArtifactStore.Executable -> "executable-"
-         | LibraryArtifactStore.Link -> "link-")
+         | LibraryArtifactStore.Link -> "link-"
+         | LibraryArtifactStore.Partition -> "partition-")
         + suffix
 
     /// Each work owns its outcomes and handles; only exact immutable admissions are shared
@@ -312,13 +330,149 @@ module internal LibraryCompilationMemo =
         else
             { Wires = Some memo.Wires
               Facts = Some memo.Facts
-              Indexes = Some memo.Indexes }
+              Indexes = Some memo.Indexes
+              Layers = Some memo.Layers }
 
     // Compiles under a work capture and publishes the verified product to the store, if any.
     // A publication failure is recorded and never fails the build that produced the product.
     // The aggregate mir-work counter that work attribution observes.
     let private mirWorkTotal (work: CompilationWork) () =
         work.Queries.RequestWorkTotal "mir-work"
+
+    // A root receipt authenticates ordered references; every image and its actual cleanup
+    // work must be independently authenticated before a stored native product can be served.
+    let private nativeCheck (site: string) (work: CompilationWork) =
+        CompilerBuildIdentity.nativeCurrent site work.NativeImages |> Result.map ignore
+
+    /// The stored leaf identity: the sliced partition identity bound to the
+    /// native image identity (never to an owning root).
+    let leafStoreIdentity nativeIdentity slicedIdentity =
+        ContentHash.ofString (
+            "buk.native-leaf.v2\n"
+            + ContentHash.value nativeIdentity
+            + "\n"
+            + ContentHash.value slicedIdentity
+        )
+
+    /// The per-partition emission cache over this memo's store (T5.5). Every
+    /// load and publish rechecks the held native scope at its own site; a
+    /// refused or unheld scope is simply a miss / a skipped publish, and the
+    /// backend re-emits. The store resolves lazily per use.
+    let partitionCache memo (work: CompilationWork) : NativePartitionCache option =
+        Some
+            { Load =
+                fun slicedIdentity ->
+                    match CompilerBuildIdentity.nativeCurrent "partition-load" work.NativeImages with
+                    | Error _ -> None
+                    | Ok nativeIdentity ->
+                        match storeFor memo work with
+                        | None
+                        | Some(LibraryArtifactStore.Disabled _) -> None
+                        | Some(LibraryArtifactStore.Enabled store) ->
+                            let stored = leafStoreIdentity nativeIdentity slicedIdentity
+
+                            match LibraryArtifactStore.lookup store LibraryArtifactStore.Partition stored with
+                            | LibraryArtifactStore.Hit entry ->
+                                match entry.Receipt with
+                                | LibraryArtifactStore.NativePartition receipt when receipt.CodegenIdentity = stored ->
+                                    let image = ImmutableBytes.ofArray entry.Object
+
+                                    if receipt.ImageIdentity = NativeObjects.imageIdentity image then
+                                        Some
+                                            { PartitionKey = receipt.PartitionKey
+                                              CodegenIdentity = slicedIdentity
+                                              ImageIdentity = receipt.ImageIdentity
+                                              Image = image
+                                              CleanupWork = receipt.CleanupWork }
+                                    else
+                                        None
+                                | _ -> None
+                            | _ -> None
+              // The memo's publishObjects, under the memo-retain gate, is the
+              // only store writer for leaves; an emission-time write would
+              // bypass retainability. Fresh leaves reach the store through
+              // that owner with the same root-independent identity.
+              Publish = fun _ -> () }
+
+    let private loadObjects work store (references: NativeObjectReference list) =
+        let count = references.Length - 1
+
+        let expected =
+            if count >= 1 && count <= 256 && (count &&& (count - 1)) = 0 then
+                "support" :: [ for index in 0 .. count - 1 -> $"bucket-{index:D3}" ]
+            else
+                []
+
+        if expected.IsEmpty || references |> List.map _.PartitionKey <> expected then
+            Error "native-membership"
+        else
+            let objects = ResizeArray<NativePartitionObject>()
+            let mutable failure = None
+
+            for reference in references do
+                if failure.IsNone then
+                    match nativeCheck "memo-store-leaf" work with
+                    | Error reason -> failure <- Some("native-current:" + reason)
+                    | Ok() ->
+                        match
+                            LibraryArtifactStore.lookup store LibraryArtifactStore.Partition reference.CodegenIdentity
+                        with
+                        | LibraryArtifactStore.Hit entry ->
+                            match entry.Receipt with
+                            | LibraryArtifactStore.NativePartition receipt when
+                                receipt.PartitionKey = reference.PartitionKey
+                                && receipt.CodegenIdentity = reference.CodegenIdentity
+                                && receipt.ImageIdentity = reference.ImageIdentity
+                                ->
+                                objects.Add
+                                    { PartitionKey = receipt.PartitionKey
+                                      CodegenIdentity = receipt.CodegenIdentity
+                                      ImageIdentity = receipt.ImageIdentity
+                                      Image = ImmutableBytes.ofArray entry.Object
+                                      CleanupWork = receipt.CleanupWork }
+                            | _ -> failure <- Some "native-reference"
+                        | LibraryArtifactStore.Miss -> failure <- Some "native-missing"
+                        | LibraryArtifactStore.Rejected reason -> failure <- Some("native-" + reason)
+
+            match failure with
+            | Some reason -> Error reason
+            | None ->
+                let objects = List.ofSeq objects
+
+                EmissionPlan.checkCleanupWork (objects |> List.map _.CleanupWork)
+                |> Result.bind (fun () -> NativeObjects.createSet objects)
+
+    let private publishObjects work store objects =
+        let mutable failure = None
+
+        for object in NativeObjects.entries objects do
+            if failure.IsNone then
+                let entry: LibraryArtifactStore.Entry =
+                    { Receipt =
+                        LibraryArtifactStore.NativePartition
+                            { PartitionKey = object.PartitionKey
+                              CodegenIdentity = object.CodegenIdentity
+                              ImageIdentity = object.ImageIdentity
+                              CleanupWork = object.CleanupWork }
+                      Objects = []
+                      Object = object.Image.ToArray()
+                      Work = [] }
+
+                // A leaf is content-addressed: an entry this process already authenticated
+                // (its lookup served this emission) or wrote is not rewritten (INT-4).
+                if LibraryArtifactStore.isCurrent store LibraryArtifactStore.Partition object.CodegenIdentity then
+                    work.Queries.Count "partition-store-current"
+                else
+                    match
+                        nativeCheck "memo-publish-leaf" work
+                        |> Result.bind (fun () -> LibraryArtifactStore.publish store object.CodegenIdentity entry)
+                    with
+                    | Ok() -> work.Queries.Count "partition-store-published"
+                    | Error reason -> failure <- Some reason
+
+        match failure with
+        | Some reason -> Error reason
+        | None -> Ok()
 
     // Publishes a retained artifact (its receipt, object and recorded trace) to `store`; a
     // failure is counted and never fails the request.
@@ -327,12 +481,17 @@ module internal LibraryCompilationMemo =
             work.Queries.Measure(
                 (telemetry role "store-publish"),
                 fun () ->
-                    LibraryArtifactStore.publish
-                        store
-                        key
-                        { LibraryArtifactStore.Receipt = artifact.Product.Receipt
-                          LibraryArtifactStore.Object = artifact.Product.Object
-                          LibraryArtifactStore.Work = artifact.Work }
+                    publishObjects work store artifact.Product.Objects
+                    |> Result.bind (fun () ->
+                        nativeCheck "memo-publish-root" work
+                        |> Result.bind (fun () ->
+                            LibraryArtifactStore.publish
+                                store
+                                key
+                                { LibraryArtifactStore.Receipt = artifact.Product.Receipt
+                                  LibraryArtifactStore.Objects = NativeObjects.references artifact.Product.Objects
+                                  LibraryArtifactStore.Object = [||]
+                                  LibraryArtifactStore.Work = artifact.Work }))
             )
         with
         | Ok() -> ()
@@ -369,87 +528,124 @@ module internal LibraryCompilationMemo =
             let artifact = retain product charges shares
             // A Shadow compilation that wrote records is neither stored nor memoized, so a later
             // Shadow request compiles again and writes its records (PERF-VERIFY-001 F4).
-            let retainable = work.ShadowFindings.Value = findings
+            let retainable =
+                work.ShadowFindings.Value = findings
+                && (nativeCheck "memo-retain" work |> Result.isOk)
 
             match store with
             | Some store when retainable -> publish work role key store artifact
             | _ -> ()
 
-            artifact, retainable)
+            artifact, retainable && (nativeCheck "memo-retained" work |> Result.isOk))
 
     // Produces an artifact on an in-memory miss: a stored entry that admitStored re-admits under
     // this process's trust is served with its recorded trace replayed; anything else compiles.
     // Spans library-store-hit/-miss/-rejected/-disabled and counters naming the rejection or
     // disabling reason record the disposition.
-    let private serve (work: CompilationWork) runQuery (artifact: LibraryArtifact) =
+    let private serve (work: CompilationWork) runQuery (artifact: LibraryArtifact) fresh =
+        let mutable served = artifact
+
         let replay () =
             runQuery (fun () ->
-                work.Queries.ReplayWork(work.Cancellation, artifact.Work)
-                |> CompilerFailure.ofQueryResult
-                |> Result.map (fun () -> artifact.Product))
-            |> Result.map (fun _ -> artifact)
+                if nativeCheck "memo-replay" work |> Result.isOk then
+                    work.Queries.ReplayWork(work.Cancellation, artifact.Work)
+                    |> CompilerFailure.ofQueryResult
+                    |> Result.map (fun () -> artifact.Product)
+                else
+                    fresh ()
+                    |> Result.map (fun actual ->
+                        served <- actual
+                        actual.Product))
+            |> Result.map (fun _ -> served)
 
-        if work.BoundAggregateWork then
+        if nativeCheck "memo-serve" work |> Result.isError then
+            fresh ()
+        elif work.BoundAggregateWork then
             work.Attribution.Replay(artifact.Shares, mirWorkTotal work, replay)
         else
             replay ()
 
     let private produce memo (work: CompilationWork) role owner key admitStored runQuery prepare compile =
-        match storeFor memo work with
-        | None -> compileAndPublish work role owner key None runQuery prepare compile
-        | Some(LibraryArtifactStore.Disabled problem) ->
-            work.Queries.Count((telemetry role "store-disabled:") + problem.Reason)
+        let fresh () =
+            compileAndPublish work role owner key None (fun compute -> compute ()) prepare compile
 
-            work.Queries.Measure(
-                (telemetry role "store-disabled"),
-                fun () -> compileAndPublish work role owner key None runQuery prepare compile
-            )
-        | Some(LibraryArtifactStore.Enabled store) ->
-            let rejected reason =
-                work.Queries.Count((telemetry role "store-rejected:") + reason)
+        let freshArtifact () = fresh () |> Result.map fst
+
+        if nativeCheck "memo-produce" work |> Result.isError then
+            fresh ()
+        else
+            match storeFor memo work with
+            | None -> compileAndPublish work role owner key None runQuery prepare compile
+            | Some(LibraryArtifactStore.Disabled problem) ->
+                work.Queries.Count((telemetry role "store-disabled:") + problem.Reason)
 
                 work.Queries.Measure(
-                    (telemetry role "store-rejected"),
-                    fun () -> compileAndPublish work role owner key (Some store) runQuery prepare compile
+                    (telemetry role "store-disabled"),
+                    fun () -> compileAndPublish work role owner key None runQuery prepare compile
                 )
+            | Some(LibraryArtifactStore.Enabled store) ->
+                let rejected reason =
+                    work.Queries.Count((telemetry role "store-rejected:") + reason)
 
-            match
-                work.Queries.Measure(
-                    (telemetry role "store-lookup"),
-                    fun () -> LibraryArtifactStore.lookup store role key
-                )
-            with
-            | LibraryArtifactStore.Miss ->
-                work.Queries.Measure(
-                    (telemetry role "store-miss"),
-                    fun () -> compileAndPublish work role owner key (Some store) runQuery prepare compile
-                )
-            | LibraryArtifactStore.Rejected reason -> rejected reason
-            | LibraryArtifactStore.Hit entry ->
-                match work.Queries.Measure((telemetry role "store-admit"), fun () -> admitStored entry.Receipt) with
-                | Error reason -> rejected reason
-                | Ok receipt ->
                     work.Queries.Measure(
-                        (telemetry role "store-hit"),
-                        fun () ->
-                            retain
-                                { Receipt = receipt
-                                  Object = entry.Object }
-                                entry.Work
-                                []
-                            |> serve work runQuery
-                            |> Result.map (fun artifact -> artifact, true)
+                        (telemetry role "store-rejected"),
+                        fun () -> compileAndPublish work role owner key (Some store) runQuery prepare compile
                     )
+
+                match
+                    work.Queries.Measure(
+                        (telemetry role "store-lookup"),
+                        fun () ->
+                            match nativeCheck "memo-store-lookup" work with
+                            | Ok() -> LibraryArtifactStore.lookup store role key
+                            | Error reason -> LibraryArtifactStore.Rejected("native-current:" + reason)
+                    )
+                with
+                | LibraryArtifactStore.Miss ->
+                    work.Queries.Measure(
+                        (telemetry role "store-miss"),
+                        fun () -> compileAndPublish work role owner key (Some store) runQuery prepare compile
+                    )
+                | LibraryArtifactStore.Rejected reason -> rejected reason
+                | LibraryArtifactStore.Hit entry ->
+                    match
+                        work.Queries.Measure(
+                            (telemetry role "store-admit"),
+                            fun () ->
+                                admitStored entry.Receipt
+                                |> Result.bind (fun receipt ->
+                                    loadObjects work store entry.Objects
+                                    |> Result.map (fun objects -> receipt, objects))
+                        )
+                    with
+                    | Error reason -> rejected reason
+                    | Ok(receipt, objects) ->
+                        work.Queries.Measure(
+                            (telemetry role "store-hit"),
+                            fun () ->
+                                retain { Receipt = receipt; Objects = objects } entry.Work []
+                                |> fun artifact -> serve work runQuery artifact freshArtifact
+                                |> Result.map (fun artifact ->
+                                    artifact, nativeCheck "memo-store-serve" work |> Result.isOk)
+                        )
 
     // An in-memory hit serves a request whose enabled store may lack the entry (a host request
     // with another store than the producer's): the retained artifact is published there, so the
     // host leaves the same store contents as a one-shot build and `prepare` through the host
     // fills the request's store (PERF-PRODUCTS-001 R53).
     let private publishServed memo (work: CompilationWork) role key (artifact: LibraryArtifact) =
-        match storeFor memo work with
-        | Some(LibraryArtifactStore.Enabled store) when not (LibraryArtifactStore.contains store role key) ->
-            publish work role key store artifact
-        | _ -> ()
+        match nativeCheck "memo-publish-served" work with
+        | Error _ -> ()
+        | Ok() ->
+            match storeFor memo work with
+            | Some(LibraryArtifactStore.Enabled store) when
+                not (LibraryArtifactStore.contains store role key)
+                || (NativeObjects.entries artifact.Product.Objects
+                    |> List.exists (fun object ->
+                        not (LibraryArtifactStore.contains store LibraryArtifactStore.Partition object.CodegenIdentity)))
+                ->
+                publish work role key store artifact
+            | _ -> ()
 
     /// Returns the retained compilation for key or produces it once.
     ///
@@ -474,32 +670,77 @@ module internal LibraryCompilationMemo =
         prepare
         (compile: 'prepared -> Result<PackageProduct, CompilerFailure>)
         =
-        if memo.Capacity = 0 then
-            work.Queries.Measure(
-                (telemetry role "cache-disabled"),
-                fun () -> produce memo work role owner key admitStored runQuery prepare compile
-            )
-            |> Result.map fst
-        else
-            SingleFlightLru.obtainWhere
-                memo.Products
-                work.Cancellation
-                (fun wait -> work.Queries.Measure((telemetry role "cache-wait"), wait))
-                key
-                (fun artifact ->
+        // This is the physical-product owner for both libraries and roots. Its
+        // one held scope covers lookup, actual native emission, global cleanup
+        // admission and all leaf/root publication, including an in-memory hit.
+        CompilerBuildIdentity.withNativeImages work.NativeImages (fun native ->
+            match native with
+            | Error _ ->
+                work.Queries.Count(telemetry role "cache-unqualified-native")
+
+                compileAndPublish work role owner key None (fun compute -> compute ()) prepare compile
+                |> Result.map fst
+            | Ok nativeIdentity ->
+                let key =
+                    ContentHash.ofString (
+                        "buk.native-root.v1\n"
+                        + ContentHash.value key
+                        + "\n"
+                        + ContentHash.value nativeIdentity
+                    )
+
+                let runQuery = runQuery key
+
+                let physicalCompile prepared =
+                    compile prepared
+                    |> Result.bind (fun product ->
+                        // The sliced partition identity binds every emission
+                        // read; the stored leaf identity additionally binds
+                        // the native image identity, never the owning root,
+                        // so leaves are reusable across roots (T5.5).
+                        NativeObjects.entries product.Objects
+                        |> List.map (fun object ->
+                            { object with
+                                CodegenIdentity = leafStoreIdentity nativeIdentity object.CodegenIdentity })
+                        |> NativeObjects.createSet
+                        |> Result.mapError InfrastructureFailure
+                        |> Result.map (fun objects -> { product with Objects = objects }))
+
+                let fresh () =
+                    compileAndPublish work role owner key None (fun compute -> compute ()) prepare compile
+                    |> Result.map fst
+
+                if memo.Capacity = 0 then
                     work.Queries.Measure(
-                        (telemetry role "cache-hit"),
-                        fun () ->
-                            serve work runQuery artifact
-                            |> Result.map (fun served ->
-                                publishServed memo work role key served
-                                served)
-                    ))
-                (fun () ->
-                    work.Queries.Measure(
-                        (telemetry role "cache-miss"),
-                        fun () -> produce memo work role owner key admitStored runQuery prepare compile
-                    ))
+                        (telemetry role "cache-disabled"),
+                        fun () -> produce memo work role owner key admitStored runQuery prepare physicalCompile
+                    )
+                    |> Result.map fst
+                else
+                    SingleFlightLru.obtainWhere
+                        memo.Products
+                        work.Cancellation
+                        (fun wait ->
+                            work.Queries.Measure(
+                                (telemetry role "cache-wait"),
+                                fun () -> work.Workers.Await(work.Cancellation, wait)
+                            ))
+                        key
+                        (fun artifact ->
+                            work.Queries.Measure(
+                                (telemetry role "cache-hit"),
+                                fun () ->
+                                    serve work runQuery artifact fresh
+                                    |> Result.map (fun served ->
+                                        publishServed memo work role key served
+                                        served)
+                            ))
+                        (fun () ->
+                            work.Queries.Measure(
+                                (telemetry role "cache-miss"),
+                                fun () ->
+                                    produce memo work role owner key admitStored runQuery prepare physicalCompile
+                            )))
 
     /// Library admission remains the ordinary reseal/verify route. Owner is the compiled
     /// (package, target) that an aggregate session's work attribution charges.
@@ -514,27 +755,33 @@ module internal LibraryCompilationMemo =
             | LibraryArtifactStore.LibraryInterface bytes ->
                 admitStored bytes |> Result.map LibraryArtifactStore.LibraryInterface
             | _ -> Error "role")
-            (fun compute -> compute ())
+            (fun _ compute -> compute ())
             (fun () -> Ok())
             (fun () ->
                 compile ()
                 |> Result.map (fun product ->
                     { Receipt = LibraryArtifactStore.LibraryInterface product.Bundle
-                      Object = product.Object }))
+                      Objects = product.Objects }))
 
     /// Root reuse is opt-in with the host's authenticated persistent store. In-process
     /// semantic test hosts and aggregate sessions retain the ordinary compilation route.
-    let executableReuseEnabled memo work =
-        match storeFor memo work with
-        | Some(LibraryArtifactStore.Enabled _) -> true
+    let executableReuseEnabled memo (work: CompilationWork) =
+        match CompilerBuildIdentity.nativeCurrent "memo-executable-reuse" work.NativeImages with
+        | Ok _ ->
+            match storeFor memo work with
+            | Some(LibraryArtifactStore.Enabled _) -> true
+            | _ -> false
         | _ -> false
 
     /// The persistent store that completed-link receipts (decision XR1) use: the same enabled
     /// store and policy as executable reuse, so in-process hosts and aggregate sessions always
     /// link.
-    let linkStore memo work =
-        match storeFor memo work with
-        | Some(LibraryArtifactStore.Enabled store) -> Some store
+    let linkStore memo (work: CompilationWork) =
+        match CompilerBuildIdentity.nativeCurrent "memo-link-store" work.NativeImages with
+        | Ok _ ->
+            match storeFor memo work with
+            | Some(LibraryArtifactStore.Enabled store) -> Some store
+            | _ -> None
         | _ -> None
 
     /// An executable object's startup and physical policy differ from a library's. The closure's
@@ -549,14 +796,20 @@ module internal LibraryCompilationMemo =
 
     // The executable's query key follows decision DK1: `ExecutableCompilation:<package>@<memo key>`.
     let obtainExecutable memo work (package: string) key codegenIdentity prepare compile =
-        let (LibraryKey identity) = key
-
-        let runQuery compute =
+        let runQuery identity compute =
             work.Queries.Evaluate(
                 QueryKey.create (DriverKey.name "ExecutableCompilation" package (ContentHash.value identity)),
                 work.Cancellation,
                 compute,
-                (fun (product: PackageProduct) -> ContentHash.ofBytes product.Object)
+                (fun (product: PackageProduct) -> NativeObjects.identity product.Objects),
+                current =
+                    (fun _ ->
+                        CompilerBuildIdentity.nativeCurrent "executable-current" work.NativeImages
+                        |> Result.isOk),
+                publish =
+                    (fun () ->
+                        CompilerBuildIdentity.nativeCurrent "executable-publish" work.NativeImages
+                        |> Result.isOk)
             )
             |> CompilerFailure.ofQueryResult
 
@@ -577,11 +830,11 @@ module internal LibraryCompilationMemo =
                 |> Result.map (fun (artifact: BackendArtifact) ->
                     { Receipt =
                         LibraryArtifactStore.ExecutableCompilation { CodegenIdentity = artifact.CodegenIdentity }
-                      Object = artifact.ObjectBytes }))
+                      Objects = artifact.Objects }))
         |> Result.map (fun artifact ->
             match artifact.Product.Receipt with
             | LibraryArtifactStore.ExecutableCompilation receipt ->
-                { ObjectBytes = Array.copy artifact.Product.Object
+                { Objects = artifact.Product.Objects
                   Inspection = None
                   LlvmTextRenderCount = 0
                   CodegenIdentity = receipt.CodegenIdentity }

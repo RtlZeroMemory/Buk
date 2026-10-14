@@ -42,6 +42,7 @@ module Pipeline =
 
     let fingerprint = MirAdmission.fingerprint
     let verifiedFingerprint = MirAdmission.verifiedFingerprint
+    let verifiedDeclarationFingerprint = MirAdmission.verifiedDeclarationFingerprint
     let reuseCounts = MirAdmission.reuseCounts
     let workTrace = MirAdmission.workTrace
     let verifiedWorkTrace = MirAdmission.verifiedWorkTrace

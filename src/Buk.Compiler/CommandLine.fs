@@ -58,6 +58,7 @@ module CommandLine =
         | BuildOut
         | Report
         | NativeLinkEvidence
+        | Jobs
         | Module
         | Link
         | Target
@@ -82,6 +83,7 @@ module CommandLine =
         | Flag.BuildOut -> "--build-out"
         | Flag.Report -> "--report"
         | Flag.NativeLinkEvidence -> "--native-link-evidence"
+        | Flag.Jobs -> "--jobs"
         | Flag.Module -> "--module"
         | Flag.Link -> "--link"
         | Flag.Target -> "--target"
@@ -134,6 +136,7 @@ module CommandLine =
         | Flag.BuildOut
         | Flag.Report
         | Flag.NativeLinkEvidence
+        | Flag.Jobs
         | Flag.Module
         | Flag.Link
         | Flag.Target
@@ -174,7 +177,7 @@ module CommandLine =
               [ "build" ]
               1
               (Some 1)
-              [ "--out"; "--profile"; "--report"; "--native-link-evidence" ]
+              [ "--out"; "--profile"; "--report"; "--native-link-evidence"; "--jobs" ]
               [ "--out" ]
               [ "--locked" ]
           command [ "measure"; "native" ] 1 (Some 1) [ "--out"; "--profile"; "--build-out" ] [ "--out" ] []
@@ -211,7 +214,7 @@ module CommandLine =
         String.concat
             "\n"
             [ "usage:"
-              $"  bukc build [--locked] <buk.toml> --out <directory> [--profile {profiles}] [--report <sample.json>] [--native-link-evidence <link.json>]"
+              $"  bukc build [--locked] <buk.toml> --out <directory> [--profile {profiles}] [--report <sample.json>] [--native-link-evidence <link.json>] [--jobs <positive integer>]"
               $"  bukc measure native <buk.toml> --out <sample.json> [--profile {profiles}] [--build-out <directory>]"
               "  bukc measure session <buk.toml> --out <sample.json> [--requests [--edit-member <member> --edit-source <replacement>]]"
               $"  bukc resolve [--locked] <buk.toml> [--profile {profiles}]"

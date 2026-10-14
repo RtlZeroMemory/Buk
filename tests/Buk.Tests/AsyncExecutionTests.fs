@@ -1353,7 +1353,9 @@ type AsyncExecutionTests() =
 
         let functionBody name =
             let start =
-                (artifact.LlvmText.Value |> Helpers.get).IndexOf($"@{name}", StringComparison.Ordinal)
+                (artifact.LlvmText.Value |> Helpers.get).IndexOf($"@{name}(", StringComparison.Ordinal)
+
+            Assert.True(start >= 0, $"the optimized module defines no @{name}")
 
             let bodyStart = (artifact.LlvmText.Value |> Helpers.get).IndexOf('{', start)
 
@@ -1365,8 +1367,23 @@ type AsyncExecutionTests() =
         let metadataOperations body =
             Regex.Matches(body, "(?m)^\\s*(?:%[^=]+ = )?load\\b|^\\s*store\\b").Count
 
-        let allocate = functionBody "buk_runtime_program_allocate_frame"
-        let release = functionBody "buk_runtime_program_release_frame"
+        // The runtime program helpers are keyed helpers (CS-NATIVE2): their symbols come from
+        // the production namer with this program's identity package and codegen policy.
+        let unit =
+            let session, _ =
+                PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+            session.CodegenUnit() |> Helpers.get
+
+        let helper role =
+            NativeSymbols.keyedHelper
+                (Pipeline.value unit.Mir).IdentityPackage
+                (CodegenPolicy.identity unit.Policy)
+                role
+                []
+
+        let allocate = functionBody (helper "buk_runtime_program_allocate_frame")
+        let release = functionBody (helper "buk_runtime_program_release_frame")
         let operationsPerRound = metadataOperations allocate + metadataOperations release
         Assert.InRange(operationsPerRound, 1, 20)
         Assert.True(1000 * operationsPerRound <= 20 * 1000)

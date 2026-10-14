@@ -133,3 +133,9 @@ type OwnershipDefinitionGateTests() =
             (fun _ -> true)
             [ "src/Buk.Semantics/SemanticModel.fs", 2
               "src/Buk.Semantics/Projection/ProjectionTypeIndex.fs", 1 ]
+
+    // S5-R61/R65 identity transport carries existing admitted subjects; it cannot admit
+    // constraints. Only a qualified retained-product walker may call it in production.
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``CopyBounds transport is used only by the qualified identity owners``() =
+        gate "CopyBounds.map call sites" @"\bCopyBounds\.map\b" (fun _ -> true) [ "src/Buk.Mir/MirLowering.fs", 1 ]

@@ -28,6 +28,12 @@ module internal TypeSyntaxBinding =
         { Resolved = LayerMap(scope, Dictionary<TextRange, SemanticTypeAlias>())
           Active = ResizeArray<TextRange * string>() }
 
+    /// The worker-private alias state (T5.2): the resolved store is its fork
+    /// counterpart; the ordered active alias chain is copied, never guessed empty.
+    let fork (scope: LayerScope) (state: State) : State =
+        { Resolved = scope.Forked state.Resolved
+          Active = ResizeArray(state.Active) }
+
     // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001): resolved aliases follow
     // completeIdentities' representative maps.
     let rewriteIdentities state maps =

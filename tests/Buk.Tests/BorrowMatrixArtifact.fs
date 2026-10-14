@@ -193,7 +193,8 @@ module BorrowMatrixArtifact =
                     let objects =
                         linked.Objects
                         |> List.filter (fun row ->
-                            row.PublishedPath <> artifact.ObjectPath
+                            artifact.ObjectPaths
+                            |> List.forall (fun root -> Path.GetFullPath row.PublishedPath <> Path.GetFullPath root)
                             && not (ffiPaths.Contains row.PublishedPath))
                         |> List.map (fun row ->
                             let destination = Path.Combine(published, Path.GetFileName row.PublishedPath)
@@ -236,14 +237,19 @@ module BorrowMatrixArtifact =
                                         "consumer"
                                 )
 
-                            File.WriteAllBytes(objectPath, compiled.Artifact.ObjectBytes)
-                            evidence["consumerObjectSha256"] <- JsonValue.Create(hash compiled.Artifact.ObjectBytes)
+                            let objectPaths = NativeObjects.write objectPath compiled.Artifact.Objects
+
+                            evidence["consumerObjectSha256"] <-
+                                JsonValue.Create(
+                                    ContentHash.value (NativeObjects.identity compiled.Artifact.Objects)
+                                )
+
                             save ()
 
                             Service.createLinkPlanManyWithNative
                                 target
                                 linkerPath
-                                (objectPath :: objects)
+                                (objectPaths @ objects)
                                 executable
                                 nativeInputs
                                 nativeOrder

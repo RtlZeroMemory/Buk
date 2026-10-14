@@ -10,6 +10,8 @@
 // QueryExecutor owns caching, dependency tracking, cancellation and query limits. The driver runs
 // on the session route (R21): package-wide syntax capacity, FFI treaty authentication, localized
 // failures are session-only inputs of the same phases.
+// Object requests retain physical results only under the held native image scope;
+// refusal retains semantic preparation with its original demand accounting and emits fresh.
 namespace Buk.Compiler
 
 open System.Threading
@@ -91,6 +93,7 @@ type internal CompilerSession
         snapshot: WorkspaceSnapshot,
         queries: QueryExecutor,
         request: BuildRequest,
+        jobs: int,
         dependencyImports:
             QueryExecutor
                 -> WorkspaceSnapshot
@@ -122,8 +125,11 @@ type internal CompilerSession
         queries.CheckWork(cancellation, "verify-work", queries.Limits.MaxMirWork)
 
     // The MIR work capability of this session's requests (ruling R52).
+    // Its checks always charge the request counters (QueryExecutor.CheckWork).
     let mirWork =
-        MirWork.ofExecutor queries cancellation snapshot.Target.Triple checkMirWork checkVerifyWork
+        { MirWork.ofExecutor queries cancellation snapshot.Target.Triple true checkMirWork checkVerifyWork with
+            Workers = request.Workers
+            Jobs = jobs }
 
     // MIR supplies the conflicts and their source ranges; MirSourceDiagnostics names them.
     // Source names only improve display and never change borrow admission.
@@ -191,9 +197,15 @@ type internal CompilerSession
           ImportScope = importScope
           Verification = lazy verification
           Work =
-            { Inference = fun () -> queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork)
+            { Execution =
+                CompilationHost.bodyExecutionOn queries cancellation request.Workers jobs (fun () ->
+                    queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork))
+              NativeImages = ref None
               Mir = mirWork }
           Instrumentation = BuildRequest.runtimeInstrumentation request
+          Workers = request.Workers
+          Jobs = jobs
+          Partitions = None
           LoaderProfile = snapshot.Profile
           Target = snapshot.Target
           ToolchainIdentity = snapshot.ToolchainIdentity }
@@ -242,7 +254,7 @@ type internal CompilerSession
     /// A session of another snapshot of this package (a candidate repair) that binds through the
     /// same route as this one, with the supplied query executor.
     member _.Candidate(candidate: WorkspaceSnapshot, candidateQueries: QueryExecutor) =
-        CompilerSession(candidate, candidateQueries, request, dependencyImports)
+        CompilerSession(candidate, candidateQueries, request, jobs, dependencyImports)
 
     /// Evaluates a candidate within its own request scope (R97). Equal limits share the
     /// parent's content-keyed cache; a different policy gets a fresh executor. The callback
@@ -364,15 +376,51 @@ type internal CompilerSession
         this.VerifiedCodegenUnit() |> Result.map Abi.value
 
     member this.ObjectFile() =
-        query
-            "ObjectFile:Main"
-            (fun () ->
-                this.VerifiedCodegenUnit()
+        CompilerBuildIdentity.withNativeImages inputs.Work.NativeImages (fun native ->
+            let identity =
+                native
+                |> Result.map ContentHash.value
+                |> Result.defaultValue "unqualified-native"
+
+            let emit unit =
+                this.VerifiesEachLlvmPass()
+                |> Result.bind (fun each ->
+                    CompilerBuildIdentity.nativeCurrent "session-backend" inputs.Work.NativeImages
+                    |> ignore
+
+                    Backend.emitVerifiedObject request.Workers jobs None cancellation each unit
+                    |> Result.mapError InfrastructureFailure)
+
+            match native with
+            | Ok _ ->
+                let current () =
+                    CompilerBuildIdentity.nativeCurrent "session-current" inputs.Work.NativeImages
+                    |> Result.isOk
+
+                let publish () =
+                    CompilerBuildIdentity.nativeCurrent "session-publish" inputs.Work.NativeImages
+                    |> Result.isOk
+
+                queries.Evaluate(
+                    QueryKey.create ("ObjectFile:Main@" + identity + snapshotKey.Value),
+                    cancellation,
+                    (fun () -> this.VerifiedCodegenUnit() |> Result.bind emit),
+                    (fun artifact -> NativeObjects.identity artifact.Objects),
+                    current = (fun _ -> current ()),
+                    publish = publish
+                )
+                |> CompilerFailure.ofQueryResult
+            | Error _ ->
+                // Keep the original demand/accounting envelope over semantic preparation,
+                // but neither retain nor replay a native artifact without image authority.
+                // This emit runs outside Evaluate, so it owns the same cancellation
+                // conversion the query path performs.
+                query "ObjectFileInput:Main@unqualified-native" this.VerifiedCodegenUnit EmissionPlan.inputFingerprint
                 |> Result.bind (fun unit ->
-                    this.VerifiesEachLlvmPass()
-                    |> Result.bind (fun each ->
-                        Backend.emitVerifiedObject each unit |> Result.mapError InfrastructureFailure)))
-            (fun artifact -> ContentHash.ofBytes artifact.ObjectBytes)
+                    try
+                        emit unit
+                    with :? System.OperationCanceledException when cancellation.IsCancellationRequested ->
+                        Error CompilationCancelled))
 
     // The public projection pipeline over the package's prepared imports, with one projection
     // entry point: the interface itself, or the interface with its emitted symbol table.
