@@ -204,3 +204,21 @@ owner ratification remain pending. T1.9 remains incomplete until authentic
 post-performance truth/final evidence and actual sprint completion.
 
 BR37 current checkpoint: reviewed gzip Oracle actually adopted through b48d80a4 and exact aced6876 custody. [Consumer source repair](consumer-repairs-001.md) is implemented but UNEXECUTED; no new qualification or repinned old tuple. Local delivery verified, remote delivery/final readiness pending. Final review requires five distinct surfaces, including dedicated SOLVER and CONTRACT. Current-only pin reconciliation and every heavy command await the separate serialized GO.
+
+## Post-performance execution of the T1.9 repairs (Claude INT-B2)
+
+The repairs above cite I1/I2 runs on the pre-performance tree. The same evidence was re-executed on
+the merged tree (origin/main `ef13ad251` merged at `a50af0923`, current head). The old tuples stay as
+written; these rows add current execution and change no capability state.
+
+| Repair | Current evidence (TRX, counted) | Result |
+| --- | --- | --- |
+| BA13 fixed-array index effects | `BorrowBaselineContract|BorrowBaselineCapture|CallableIdentity` 49/49, TRX `.buk/test-results/225af755…`: "truth repair native shapes …" `constant-index-defer` and `capture-demand-defer-element-wr…` (runtime index) | passed: native42 and the SEM168 rejection, as stated |
+| Aggregate storage reclaim (`BORROWBASELINE001.aggregate-*-windows`) | same TRX: `aggregate-local-dropped`, `aggregate-temporary-argument` | passed |
+| Completed EL1 callable identity | corpus-wide 4829/4829, TRX `.buk/test-results/5f6d9713…`: 19 `el1-callable*` cases; CallableIdentity in the 49/49 | passed, under the oracle |
+| Point liveness and C28 | corpus-wide TRX: 5 `conditional-reborrow*` and 4 `get-or-insert*` cases; C28 rows in BorrowBaselineContract | passed (native42 / SEM202 / SEM123 as tabled) |
+| MS003 receipt ancestry | documentary: historical receipts only, not re-executable | unchanged |
+| T1.10 proposals | BB1–BB3 stay proposed, owner-only | unchanged |
+
+The status ledgers need no further change. No capability `state` moved in Sprint 1, and the only
+ledger edit (the stale aggregate blocker) keeps its evidence IDs, which pass on the merged tree.
