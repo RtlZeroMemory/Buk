@@ -538,7 +538,9 @@ function Get-UserCompilerFacts {
     $sourceAssemblies = @($projects | ForEach-Object { $_.assembly + '.dll' })
     $toolchain = Get-ToolchainReceipt
     $policy = [ordered]@{
-        schemaVersion = 1; composite = $false; selfContained = $false
+        schemaVersion = 1; composite = $false; selfContained = $true
+        # The self-contained host carries this runtime, whatever the selected SDK bundles.
+        hostRuntime = "Microsoft.NETCore.App/$(Get-RuntimePackPin)"
         toolchain = $toolchain; packs = $packs; activePacks = $active
         externalAssemblies = @($inputs | Where-Object { $_.name.EndsWith('.dll', [StringComparison]::Ordinal) -and $_.name -cnotin $sourceAssemblies })
         manifests = @($inputs | Where-Object { $_.name.EndsWith('.deps.json', [StringComparison]::Ordinal) -or $_.name.EndsWith('.runtimeconfig.json', [StringComparison]::Ordinal) })
@@ -629,6 +631,21 @@ function Write-UserCompilerReuseList([string] $Path, [string[]] $Names) {
     } finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary } }
 }
 
+# The compiler host is self-contained (decision RUNTIME-PATCH1): its apphost starts the
+# runtime the image carries, never an installed one. The published runtimeconfig must name
+# exactly the pinned Microsoft.NETCore.App as an included framework and no shared framework,
+# and the apphost must be present.
+function Assert-SelfContainedHostImage([string] $Image) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Image (Get-CompilerHostName)) -PathType Leaf)) { throw 'the compiler image has no bukc-host apphost; no user compiler was selected' }
+    $config = (Read-Json (Join-Path $Image 'bukc-host.runtimeconfig.json')).runtimeOptions
+    $included = @($config.includedFrameworks)
+    $pin = Get-RuntimePackPin
+    if ($config.PSObject.Properties.Name -contains 'framework' -or $config.PSObject.Properties.Name -contains 'frameworks' -or
+        $included.Count -ne 1 -or $included[0].name -cne 'Microsoft.NETCore.App' -or $included[0].version -cne $pin) {
+        throw "the compiler image is not self-contained on Microsoft.NETCore.App $pin; no user compiler was selected"
+    }
+}
+
 function Publish-UserCompiler {
     Assert-ReleaseBuild
     $parent = Join-Path $script:RepositoryRoot '.buk/compiler'
@@ -659,13 +676,14 @@ function Publish-UserCompiler {
     if (Test-Path -LiteralPath $compiledList) { Remove-Item -LiteralPath $compiledList }
     $extension = Join-Path $script:RepositoryRoot 'tools/compiler-r2r.targets'
     $arguments = @('publish', (Join-Path $script:RepositoryRoot 'src/Buk.Compiler/Buk.Compiler.fsproj'), '--configuration', 'Release', '--no-build', '--no-restore', '--output', $image,
-        '-p:SelfContained=false', "-p:CustomAfterMicrosoftCommonTargets=$extension", "-p:BukR2RReuseList=$reuseList", "-p:BukR2RCompiledList=$compiledList",
+        "-p:CustomAfterMicrosoftCommonTargets=$extension", "-p:BukR2RReuseList=$reuseList", "-p:BukR2RCompiledList=$compiledList",
         "-p:BukR2RReuseDirectory=$(if ($validPrevious) { $previous.directory } else { $parent })")
     $watch = [Diagnostics.Stopwatch]::StartNew()
     if ((Invoke-Dotnet $arguments 'ReadyToRun publish') -ne 0) { throw 'ReadyToRun publish failed; no user compiler was selected' }
     $watch.Stop()
     Assert-ReleaseBuild
     if ((Get-JsonIdentity (Get-UserCompilerFacts)) -cne $identity) { throw 'compiler/publisher inputs changed during ReadyToRun publish; no user compiler was selected' }
+    Assert-SelfContainedHostImage $image
     $compiled = @(Get-Content -LiteralPath $compiledList | Where-Object { $_ })
     # The client beside bukc-host: the previous image's bytes when its facts are equal.
     if ($validPrevious -and $previous.facts.client -ceq $facts.client) {
@@ -789,6 +807,54 @@ function Invoke-Restore([switch] $Locked) {
     if ((Invoke-Dotnet @('tool', 'restore', '--configfile', $config) 'tool restore') -ne 0) { throw 'dotnet tool restore failed' }
     $arguments = @('restore', (Get-Workspace), '--configfile', $config) + @(if ($Locked) { '--locked-mode' })
     if ((Invoke-Dotnet $arguments 'package restore') -ne 0) { throw 'dotnet restore failed' }
+    Assert-RestoredRuntimePacks
+}
+
+# The runtime-family packs every restore resolved (decision RUNTIME-PATCH1). The SDK restores
+# its runtime and apphost packs as PackageDownloads, which no lock file records and NuGetAudit
+# does not audit, and takes a pack from its own installation at the bundled version without
+# any download. So every project's assets must name each runtime-family download and library
+# at exactly BukRuntimePackVersion, and every project must download the runtime and apphost
+# packs of both supported RIDs (a pack taken from the SDK installation is not downloaded).
+$script:RuntimeFamilyPackPattern = '^(Microsoft\.[A-Za-z]+\.App\.(Runtime|Host|Crossgen2)\..+|(runtime\.[^.]+\.)?Microsoft\.DotNet\.ILCompiler|Microsoft\.NET\.ILLink\.Tasks)$'
+
+function Get-RuntimePackPin([string] $Root = $script:RepositoryRoot) {
+    [xml] $props = Get-Content -LiteralPath (Join-Path $Root 'Directory.Build.props') -Raw
+    $pin = "$(@($props.SelectNodes('/Project/PropertyGroup/BukRuntimePackVersion'))[0].InnerText)".Trim()
+    if ($pin -notmatch '^\d+\.\d+\.\d+$') { throw "Directory.Build.props must pin BukRuntimePackVersion to an exact release, found '$pin'" }
+    return $pin
+}
+
+function Get-RestoredRuntimePackErrors([string] $Pin, [hashtable] $AssetsByProject) {
+    $errors = [Collections.Generic.List[string]]::new()
+    foreach ($project in @($AssetsByProject.Keys | Sort-Object)) {
+        $assets = $AssetsByProject[$project]
+        $downloads = @($assets.project.frameworks.Values | ForEach-Object { @($_.downloadDependencies) } | Where-Object { $_ })
+        foreach ($download in $downloads) {
+            if ($download.name -notmatch $script:RuntimeFamilyPackPattern) { continue }
+            if ($download.version -cne "[$Pin, $Pin]") { $errors.Add("$project downloads $($download.name) $($download.version), not $Pin") }
+        }
+        foreach ($library in @($assets.libraries.Keys)) {
+            $name, $version = $library -split '/', 2
+            if ($name -match $script:RuntimeFamilyPackPattern -and $version -cne $Pin) { $errors.Add("$project resolves $name $version, not $Pin") }
+        }
+        foreach ($required in @('Microsoft.NETCore.App.Runtime.win-x64', 'Microsoft.NETCore.App.Runtime.linux-x64', 'Microsoft.NETCore.App.Host.win-x64', 'Microsoft.NETCore.App.Host.linux-x64')) {
+            if (-not @($downloads | Where-Object { $_.name -ceq $required }).Count) { $errors.Add("$project does not download $required at $Pin (an SDK-installed pack was selected)") }
+        }
+    }
+    return @($errors)
+}
+
+function Assert-RestoredRuntimePacks {
+    $pin = Get-RuntimePackPin
+    $assets = @{}
+    foreach ($project in @(Get-BuildProjectGraph)) {
+        $path = [IO.Path]::Combine($project.directory, 'obj', 'project.assets.json')
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "restore wrote no assets for $($project.path)" }
+        $assets[$project.path] = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+    }
+    $errors = @(Get-RestoredRuntimePackErrors $pin $assets)
+    if ($errors.Count) { throw "runtime-family packs outside BukRuntimePackVersion: $($errors -join '; ')" }
 }
 
 function Invoke-Format([switch] $Check) {
@@ -3617,6 +3683,42 @@ function Test-CompilerR2RPackGuard {
     Write-Host 'PASS R2R pack guard: pinned packs pass; a crossgen or runtime mismatch, no resolved pack or an empty pin fails closed'
 }
 
+# The restored runtime-pack check (decision RUNTIME-PATCH1) on fixture assets: the pinned
+# graph passes; a wrong download version, a runtime-family library resolved only through the
+# libraries section, a missing apphost download (an SDK-installed pack) and an inexact pin fail
+# with the project, pack and version named.
+function Test-RestoredRuntimePacks {
+    $pin = '1.2.3'
+    $graph = {
+        $downloads = @(foreach ($name in @('Microsoft.NETCore.App.Runtime.win-x64', 'Microsoft.NETCore.App.Runtime.linux-x64', 'Microsoft.NETCore.App.Host.win-x64', 'Microsoft.NETCore.App.Host.linux-x64')) { @{ name = $name; version = "[$pin, $pin]" } })
+        @{ 'src/A/A.fsproj' = @{ project = @{ frameworks = @{ 'net10.0' = @{ downloadDependencies = $downloads } } }; libraries = @{ 'FSharp.Core/10.1.301' = @{}; "Microsoft.DotNet.ILCompiler/$pin" = @{} } } }
+    }
+    $clean = & $graph
+    $errors = @(Get-RestoredRuntimePackErrors $pin $clean)
+    if ($errors.Count) { throw "restored runtime-pack check refused the pinned fixture: $($errors -join '; ')" }
+    foreach ($case in @(
+        @('wrong download version', { param($a) $a['src/A/A.fsproj'].project.frameworks['net10.0'].downloadDependencies[0].version = '[1.2.2, 1.2.2]' }, 'src/A/A.fsproj downloads Microsoft.NETCore.App.Runtime.win-x64 [1.2.2, 1.2.2], not 1.2.3'),
+        @('library-only runtime pack', { param($a) $a['src/A/A.fsproj'].libraries['Microsoft.NETCore.App.Runtime.win-x64/1.2.2'] = @{} }, 'src/A/A.fsproj resolves Microsoft.NETCore.App.Runtime.win-x64 1.2.2, not 1.2.3'),
+        @('library-only ILCompiler', { param($a) $a['src/A/A.fsproj'].libraries['runtime.win-x64.Microsoft.DotNet.ILCompiler/1.2.2'] = @{} }, 'src/A/A.fsproj resolves runtime.win-x64.Microsoft.DotNet.ILCompiler 1.2.2, not 1.2.3'),
+        @('SDK-installed apphost', { param($a) $d = $a['src/A/A.fsproj'].project.frameworks['net10.0']; $d.downloadDependencies = @($d.downloadDependencies | Where-Object { $_.name -cne 'Microsoft.NETCore.App.Host.win-x64' }) }, 'src/A/A.fsproj does not download Microsoft.NETCore.App.Host.win-x64 at 1.2.3')
+    )) {
+        $assets = & $graph
+        & $case[1] $assets
+        $errors = @(Get-RestoredRuntimePackErrors $pin $assets)
+        if (-not @($errors | Where-Object { $_.Contains($case[2]) }).Count) { throw "restored runtime-pack case '$($case[0])' expected '$($case[2])', got: $($errors -join '; ')" }
+    }
+    $root = New-GeneratedDirectory 'buk-harness-runtime-pin-'
+    try {
+        foreach ($value in @('', '10.0', '[10.0.13]')) {
+            [IO.File]::WriteAllText((Join-Path $root 'Directory.Build.props'), "<Project><PropertyGroup><BukRuntimePackVersion>$value</BukRuntimePackVersion></PropertyGroup></Project>")
+            Assert-HarnessRejects "runtime pin '$value'" 'must pin BukRuntimePackVersion to an exact release' { Get-RuntimePackPin $root }
+        }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-runtime-pin-*' }
+    if ((Get-RuntimePackPin) -notmatch '^\d+\.\d+\.\d+$') { throw 'the live runtime pack pin is not exact' }
+    Write-Host 'PASS restored runtime packs: pinned graph passes; wrong download, library-only pack, SDK-installed apphost and inexact pin are refused'
+}
+
 function Test-UserCompilerImages {
     $root = Join-Path ([IO.Path]::GetTempPath()) ('buk-harness-user-' + [guid]::NewGuid().ToString('N'))
     $parent = Join-Path $root 'images'
@@ -3694,6 +3796,7 @@ function Test-Harness([switch] $WithCompiler) {
     Test-ScaleGenerator
     Test-UserCompilerReferenceCatalogs
     Test-CompilerR2RPackGuard
+    Test-RestoredRuntimePacks
     Test-UserCompilerImages
     Test-TestAffinity
     Test-InvocationRoot

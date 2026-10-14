@@ -17,8 +17,9 @@
     <PublishReadyToRunEmitSymbols>false</PublishReadyToRunEmitSymbols>
     <Crossgen2TasksOverriden>false</Crossgen2TasksOverriden>
     <UsePackageDownload>true</UsePackageDownload>
-    <RuntimeFrameworkVersion>$(BukRuntimePackVersion)</RuntimeFrameworkVersion>
-    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
+    <!-- The host carries the pinned runtime pack (BukRuntimePackVersion) and starts through its
+         apphost, so it runs without any installed .NET runtime (decision RUNTIME-PATCH1). -->
+    <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj" />

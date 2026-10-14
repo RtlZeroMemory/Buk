@@ -28,10 +28,14 @@
     <OtherFlags>$(OtherFlags) --parallelcompilation-</OtherFlags>
     <NoWarn>$(NoWarn);75</NoWarn>
     <DebugType>portable</DebugType>
-    <!-- The one owner of every runtime-derived pack version (decision RUNTIME-PATCH1, ruling BP-R3): the
-         compiler's ReadyToRun runtime and crossgen packs and its runtime framework, and the
-         client's NativeAOT ILCompiler and ILLink packs. It names the patched servicing release
-         and the runtime the selected SDK bundles, so pinned and SDK-bundled versions agree. -->
+    <!-- The one owner of every runtime-family pack version (decision RUNTIME-PATCH1, ruling
+         BP-R33): the patched servicing release. Directory.Build.targets pins every runtime,
+         apphost, Crossgen2, ILCompiler and ILLink pack the SDK resolves to it and fails closed
+         on any other. The selected SDK may bundle an older runtime; the self-contained
+         compiler host and the NativeAOT client carry this one. -->
     <BukRuntimePackVersion>10.0.13</BukRuntimePackVersion>
+    <!-- No project references ASP.NET Core or Windows Desktop; without this the SDK downloads
+         their runtime packs for every RuntimeIdentifier at its bundled version. -->
+    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
   </PropertyGroup>
 </Project>
