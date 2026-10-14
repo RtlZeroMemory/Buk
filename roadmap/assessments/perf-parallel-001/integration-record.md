@@ -575,3 +575,28 @@ are fresh processes, so warm-up does not apply to them.
 
 Reported to the coordinator as an S5-R117 finding. The owner is the PARTS store and memo
 reuse path.
+
+## Full pre-check and fixes PC-1 to PC-5 (S5-R129, INT-C2)
+
+The pre-check ran on `d15a0666b` (shadow-assert, through the wrapper, no cap). Result: 11,465 of
+11,471 passed, TRX `d03350d1`. Six rows failed. The focused and category runs did not cover
+any of them. Each one is repaired in its own commit:
+- **PC-1** `edf8af426`: StructuralFingerprintTests holds a sixth inline set of complete
+  sealed-phase roots, outside `Category=PerfParity`. Its old and new hashes are exactly the
+  classified sealed-phase rows, which completes the one recapture.
+- **PC-2** `81d7980c0`: the queue-wrap test looked up the runtime helpers by their old private
+  names. `NativeSymbols.keyedHelper` is now the one owner of the keyed-helper formula; names are
+  byte-identical. The test computes the symbols from the program's identity package and its
+  codegen policy.
+- **PC-3** `c108c237c`: the prepared-Std store now holds exactly two library entries plus
+  exactly the partition entries their receipts reference.
+- **PC-4** `3572c7789`: the session measurement now asserts the FRONT5 I1 whole-closure import
+  layer route. Each operation either prepares (miss or bypass: the three preparation phases run
+  once) or is served (hit: none of them run), never both. No production phase record was lost.
+- **PC-5** `0cd27e303`: the command-line borrow-matrix engine compiles
+  `BorrowMatrixArtifact.fs` in `dotnet fsi`, and that driver called the test-only
+  `NativeSupport.writeObjects`. `NativeObjects.partitionPath` and `write` now own the partition
+  object file naming, which existed three times before; the test copy is deleted.
+
+Proof: all six rows plus their classes and the native consumers of the moved helper pass
+906/906 (TRX `53a9b561`). `check` passes.
