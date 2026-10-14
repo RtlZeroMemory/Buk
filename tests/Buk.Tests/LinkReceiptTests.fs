@@ -88,6 +88,27 @@ module internal LinkReceiptFixture =
             $"\n[native.system.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"sdk\" }}, {{ input = \"sdk\" }}, {{ input = \"sdk\" }}]\n[native.system.targets.\"{Helpers.target.Triple}\".inputs.sdk]\nkind = \"system-library\"\nname = \"user32.lib\"\n"
         )
 
+    // A real static archive (clang + llvm-lib) used once in a group and once whole-archive, so
+    // the observation projects both group/whole-archive kinds; its one function is unreferenced.
+    let addArchiveOccurrences root =
+        NativeSupport.compileWindowsProbe
+            Helpers.target.Triple
+            (Path.Combine(root, "app", "vendor"))
+            "int receipt_archive_probe(void) { return 7; }
+"
+        |> ignore
+
+        File.AppendAllText(
+            Path.Combine(root, "app", "buk.toml"),
+            $"
+[native.archive.targets.\"{Helpers.target.Triple}\"]
+order = [{{ group = [\"archive\"] }}, {{ whole_archive = \"archive\" }}]
+[native.archive.targets.\"{Helpers.target.Triple}\".inputs.archive]
+kind = \"static-archive\"
+path = \"vendor/probe.lib\"
+"
+        )
+
     let manifest root = Path.Combine(root, "app", "buk.toml")
 
     type Environment =
@@ -453,6 +474,7 @@ type LinkReceiptTests() =
         if OperatingSystem.IsWindows() then
             let root = createPayload ()
             addSdkOccurrences root
+            addArchiveOccurrences root
             let settings = environment root
 
             let request =
@@ -489,6 +511,16 @@ type LinkReceiptTests() =
                 [ "input"; "input"; "input" ],
                 completed.NativeOrder
                 |> List.filter (fun item -> List.contains sdkId item.InputIds)
+                |> List.map _.Kind
+            )
+
+            let archiveId =
+                (completed.NativeInputs |> List.find (fun input -> input.Kind = "static")).Id
+
+            Assert.Equal<string list>(
+                [ "group"; "whole-archive" ],
+                completed.NativeOrder
+                |> List.filter (fun item -> List.contains archiveId item.InputIds)
                 |> List.map _.Kind
             )
 

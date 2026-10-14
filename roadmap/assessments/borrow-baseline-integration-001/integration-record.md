@@ -869,3 +869,9 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
   of that selection (TRX `c5fc3a47…`) failed 4: the leak-path text witness pinned `call @buk.trap` in
   oracle mode (2 cells plus the System-count witness, now mode-specific), and the M2 test read counts
   from CodegenReady, which carries none. A tracked doc edit during that run also voided its evidence.
+- B(1) (group/whole-archive SDK observation projection): "native evidence preserves payload and SDK
+  facts on cold link and receipt reuse" now also links a real static archive (clang + llvm-lib via
+  `NativeSupport.compileWindowsProbe`, one unreferenced function) used as `{ group = ["archive"] }` and
+  `{ whole_archive = "archive" }`, and asserts the completed observation projects it as
+  `group` then `whole-archive` (the three SDK occurrences stay `input`, PRJ003). LinkReceiptTests 28/28
+  (TRX `.buk/test-results/02e63e2cb748402f826ca6d556bd8b8c/`).
