@@ -485,3 +485,14 @@ positions, related spans and notes are therefore unchanged.
 
 `10615f5a9` merged `--no-ff` at `e490d89d0` with no conflicts. Build: 0 errors. Focused
 MirLoweredIdentityProduct, MirQueryFamily and HirIdentityCatalog: 66/66, TRX `43083f38`.
+
+## FIX-C1 merge (S5-R121/R122, INT-C2)
+
+`690b3c665` (final-review code findings SCHED-F1/F2/F4/F5, LLVM-F1/F2/F6, DET-F3) merged
+`--no-ff` at `ce70bf2ec` with no conflicts. Build: 0 warnings. WorkerBudget, TargetMachinePool,
+NativePartition, WorkerEmission and `Slice=architecture`: 273/273, TRX `1ed971b1`. The
+REV-SCHEDULER recheck N1 (P3) fix restores the `"\n"` separator of the target-machine pool key
+in `LlvmModule.withTargetMachine`. The value is unchanged; the edit is for readability only.
+
+Before these merges, the staged recapture was applied as a dry run on `bb56fa52e` and then
+restored. `Category=PerfParity`, ImportFacts and WireClosure passed 536/536, TRX `5d1cfeed`.

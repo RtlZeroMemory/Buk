@@ -787,8 +787,7 @@ module internal LlvmModule =
 
         let key =
             String.concat
-                "
-"
+                "\n"
                 [ facts.Abi.Target.Triple
                   policy.TargetCpu
                   policy.TargetFeatures

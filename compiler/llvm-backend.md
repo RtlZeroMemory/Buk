@@ -281,9 +281,14 @@ of physical membership; job count never enters it.
   keeps every other partition's key.
 - **Parallel emission.** `LlvmModule.runPlan` emits the partitions through the
   request's `WorkerBudget.Map` at the request's jobs width; jobs 1 takes the same
-  route. Each partition owns its LLVM context and module. Target machines are
-  pooled per worker thread and target/policy identity; a failed creation is not
-  pooled. Results land in slots indexed by plan order. The first failure in plan
+  route. Each partition owns its LLVM context and module. Target machines come
+  from one bounded process pool keyed by target/policy identity: a partition
+  rents a machine on its emitting thread and returns it, at most
+  `WorkerBudget.shared.Capacity` machines stay parked per key and the surplus is
+  disposed, so retired threads strand no machine in a long-lived host; a failed
+  creation is not pooled. `Backend.liveTargetMachines()` is test
+  instrumentation, like `WorkerBudget` `Active`/`Peak`. Results land in slots
+  indexed by plan order. The first failure in plan
   order is reported, cancellation stops the map before any merge, and the
   `nativeEmissionGate` lock is deleted: no process-wide backend lock remains.
 - **Partition cache.** `NativePartitionCache` (Buk.Codegen seam, compiler store
