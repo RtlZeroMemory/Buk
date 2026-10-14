@@ -704,6 +704,11 @@ module internal LlvmModule =
                 with _ ->
                     ()
 
+    // Native target machines created and not yet disposed (test instrumentation).
+    let mutable private liveMachines = 0
+
+    let liveTargetMachines () = Volatile.Read(&liveMachines)
+
     let private targetMachine unit =
         let facts = Abi.value unit
         let policy = facts.Policy
@@ -753,22 +758,37 @@ module internal LlvmModule =
                 if machine.Handle = IntPtr.Zero then
                     Error "LLVM006 target machine creation returned no handle"
                 else
+                    Interlocked.Increment(&liveMachines) |> ignore
                     Ok machine)
 
-    // One target machine per worker thread and target/policy identity, reused
-    // across that thread's partitions (T5.5). A machine is only ever used by
-    // its owning thread; pooled machines live for the thread's lifetime and
-    // are never disposed per partition. Creation failures are not pooled.
-    let private machinePool =
-        new ThreadLocal<Dictionary<string, LLVMTargetMachineRef>>(fun () -> Dictionary(StringComparer.Ordinal))
+    // A machine is reused per target/policy identity; machines of one key are configuration-
+    // identical, so which one a partition rents never changes its bytes (T5.5). Retained counts
+    // only the machines parked in Machines.
+    type private MachineSlot =
+        { Machines: System.Collections.Concurrent.ConcurrentStack<LLVMTargetMachineRef>
+          mutable Retained: int }
 
-    let private pooledTargetMachine unit =
+    // One process pool, not per-thread state: a partition rents a machine on its emitting thread
+    // and returns it afterwards, and at most the process worker ceiling stays parked per key; the
+    // surplus is disposed. Retired worker threads therefore strand no native machine in the
+    // long-lived compile host. Creation failures are not pooled.
+    let private machinePool =
+        System.Collections.Concurrent.ConcurrentDictionary<string, MachineSlot>(StringComparer.Ordinal)
+
+    let private machineRetention = WorkerBudget.shared.Capacity
+
+    let private disposeMachine (machine: LLVMTargetMachineRef) =
+        Interlocked.Decrement(&liveMachines) |> ignore
+        LLVM.DisposeTargetMachine(LLVMTargetMachineRef.op_Implicit machine)
+
+    let private withTargetMachine unit (action: LLVMTargetMachineRef -> Result<'T, string>) =
         let facts = Abi.value unit
         let policy = facts.Policy
 
         let key =
             String.concat
-                "\n"
+                "
+"
                 [ facts.Abi.Target.Triple
                   policy.TargetCpu
                   policy.TargetFeatures
@@ -776,13 +796,32 @@ module internal LlvmModule =
                   policy.RelocationModel
                   policy.CodeModel ]
 
-        match machinePool.Value.TryGetValue key with
-        | true, machine -> Ok machine
-        | false, _ ->
-            targetMachine unit
-            |> Result.map (fun machine ->
-                machinePool.Value[key] <- machine
-                machine)
+        let slot =
+            machinePool.GetOrAdd(
+                key,
+                fun _ ->
+                    { Machines = System.Collections.Concurrent.ConcurrentStack()
+                      Retained = 0 }
+            )
+
+        let rented =
+            match slot.Machines.TryPop() with
+            | true, machine ->
+                Interlocked.Decrement(&slot.Retained) |> ignore
+                Ok machine
+            | false, _ -> targetMachine unit
+
+        rented
+        |> Result.bind (fun machine ->
+            try
+                action machine
+            finally
+                // The count is reserved before the push, so parked machines never exceed it.
+                if Interlocked.Increment(&slot.Retained) <= machineRetention then
+                    slot.Machines.Push machine
+                else
+                    Interlocked.Decrement(&slot.Retained) |> ignore
+                    disposeMachine machine)
 
     // verifyEachPass is the caller's request input (its Paranoid verification policy).
     let private optimize verifyEachPass llvmModule machine pipeline =
@@ -883,7 +922,7 @@ module internal LlvmModule =
                                         Error $"LLVM004 post-pass verification: {postVerificationError}")
 
                         if needsTargetMachine || pipeline.IsSome then
-                            pooledTargetMachine unit |> Result.bind run
+                            withTargetMachine unit run
                         else
                             run Unchecked.defaultof<LLVMTargetMachineRef>))
         // These are infrastructure/invariant categories, not source diagnostics.

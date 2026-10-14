@@ -228,3 +228,39 @@ type WorkerBudgetArchitectureTests() =
             Assert.DoesNotMatch(@"(?m)^\s*lock\s+", outsideResolverLock)
             Assert.DoesNotContain("Monitor.Enter", source)
             Assert.DoesNotContain("SemaphoreSlim", source)
+
+[<CollectionDefinition("TargetMachinePool", DisableParallelization = true)>]
+type TargetMachinePoolCollection() = class end
+
+/// Runs alone: the live-machine count is process-wide, so no other emission may overlap it.
+[<Collection("TargetMachinePool"); Trait("Slice", "workers"); Trait("Category", "Native")>]
+type TargetMachinePoolTests() =
+    [<Fact>]
+    member _.``emission from short-lived threads keeps live target machines within the retention bound``() =
+        let unit =
+            Helpers.codegenReadySource
+                "module Main; func Add(value: i32): i32 { return value + 1; } export func Main(): i32 { return Add(41); }"
+            |> Abi.planVerified Helpers.target
+            |> Helpers.get
+
+        let budget = WorkerBudget.create WorkerBudget.shared.Capacity 1
+
+        let emit () =
+            Backend.emitVerifiedObject budget 1 None CancellationToken.None false unit
+            |> Helpers.get
+            |> _.Objects
+
+        let expected = emit ()
+        let before = Backend.liveTargetMachines ()
+        // Each dedicated thread emits once and retires, as idle thread-pool workers do in the host.
+        let threads = 2 * WorkerBudget.shared.Capacity + 3
+
+        for _ in 1..threads do
+            let mutable emitted = None
+            let thread = Thread(fun () -> emitted <- Some(emit ()))
+            thread.Start()
+            Assert.True(thread.Join(TimeSpan.FromSeconds 60.0))
+            NativeSupport.assertObjects expected (Option.get emitted)
+
+        // One target/policy key: at most the process worker ceiling stays alive.
+        Assert.InRange(Backend.liveTargetMachines () - before, 0, WorkerBudget.shared.Capacity)
