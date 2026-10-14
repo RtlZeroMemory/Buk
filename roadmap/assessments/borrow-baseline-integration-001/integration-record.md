@@ -1014,3 +1014,13 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   consumer (`probes/bp-r37-export-returned-committed-bki201`); the BP-R28 probe test asserts today's
   `BKI201 invalid callable contract: Reject` failure, never a known-failure mark. Owner TOTAL-VERIFY
   (TV-12b).
+- Anchored observations: one run at `aa61d51c4` (tree `78cf4e01`) with `BUK_ORACLE_ANCHOR=int-b3-final-r1`,
+  filter `Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests`:
+  374/374 (BorrowBaselineContract 44, BorrowBaselineLedger 82, RuntimeOracle 72, DenseParity 9,
+  BorrowBaselineProduction 32, BorrowRelation 135), TRX retained as
+  `evidence/int-b3-final-r1/run.trx`. Its observation records are collected in
+  `evidence/int-b3-final-r1/observations.json`, the census anchor `int-b3-final-r1-source`, and 24
+  observations on the C33 (c1 42/125, c3 -1073741819/125, c1-read 42/125), Join(a) (seven 42/42,
+  p-let rejected SEM149+SEM174) and BP-R32 C06 (42 / 0xDDDDDDDD) rows. Ordinary/oracle pairs are
+  separate observations; the rows stay open. `Category=BorrowBaselineLedger` 82/82 after ingestion
+  (TRX `.buk/test-results/24c2cd7b…`).
