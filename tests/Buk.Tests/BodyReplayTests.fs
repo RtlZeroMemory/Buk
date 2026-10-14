@@ -709,6 +709,107 @@ type BodyReplayTests() =
         let freshEdited = fresh edited
         Assert.Equal(outcome freshEdited, editOutcome)
 
+    [<Theory; InlineData(2); InlineData(8)>]
+    member _.``bodies sharing created entries reuse and charge as at jobs 1 after a one-body edit``(jobs: int) =
+        // INT-3: several bodies create the same shared entries (generic applications and a
+        // tuple shape). On a worker each body creates them in its private fork; the merge
+        // maps every later creation onto the earlier body's entry. The kept product must
+        // then read that entry, as the serial bind's does, or the next request finds its
+        // sharing broken and rebinds every such body at width.
+        let source =
+            "module Main; "
+            + "func Same[T](value: T): T requires T: Copy { return value; } "
+            + "func Pair(code: i32): (i64, bool) { return (1, code < 0); } "
+            + "func Alpha(): i32 { let flag = Same(true); let pair: (i64, bool) = Pair(1); return Same(10); } "
+            + "func Beta(): i32 { let flag = Same(false); let pair: (i64, bool) = Pair(2); return Same(11); } "
+            + "func Gamma(): i32 { let flag = Same(true); return Same(12); } "
+            + "func Delta(): i32 { let pair: (i64, bool) = Pair(3); return Same(9); } "
+            + "export func Main(): i32 { return Alpha() + Beta() + Gamma() + Delta(); }"
+
+        let edited = source.Replace("return Same(11);", "return Same(5 + 6);")
+
+        let session width =
+            let queries = QueryExecutor(QueryLimits.defaults, true, true)
+
+            let execution =
+                Buk.Compiler.CompilationHost.bodyExecutionOn
+                    queries
+                    CancellationToken.None
+                    WorkerBudget.shared
+                    width
+                    (fun () ->
+                        queries.CheckWork(CancellationToken.None, "inference-work", queries.Limits.MaxInferenceWork))
+
+            let mutable request = 0
+
+            let run text =
+                queries.ResetStatistics()
+                queries.BeginRequest()
+                request <- request + 1
+
+                let reuse: BodyReuseInputs =
+                    { Queries = queries
+                      Cancellation = CancellationToken.None
+                      Package = "Buk.Std.Kernel"
+                      Environment = "retained-shared-jobs" }
+
+                // The driver binds inside its phase evaluation, which owns the charged
+                // `inference-work`; a request-unique key keeps every request's bind live.
+                let result =
+                    queries.Evaluate(
+                        QueryKey.create<Result<BoundModule, Diagnostic list>> $"bind-phase#{request}",
+                        CancellationToken.None,
+                        (fun () ->
+                            Ok(
+                                Binding.bindPackageModuleWithWork
+                                    (Some reuse)
+                                    execution
+                                    "Buk.Std.Kernel"
+                                    None
+                                    None
+                                    (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                                    (Helpers.semanticContext ())
+                                    (Helpers.parse (kernel text))
+                            )),
+                        (fun _ -> ContentHash.ofString $"bind-phase#{request}")
+                    )
+                    |> function
+                        | Ok bound -> bound
+                        | Error(failure: QueryError<string>) -> failwithf "bind phase failed: %A" failure
+
+                let charged = queries.RequestWorkTotal "inference-work"
+                queries.RetainCurrent()
+
+                let counter name =
+                    queries.Counters()
+                    |> List.tryFind (fst >> (=) name)
+                    |> Option.map snd
+                    |> Option.defaultValue 0L
+
+                outcome result, counter "bodies-bound", counter "bodies-replayed", charged
+
+            let steps = [ run source; run source; run edited; run edited ]
+            queries.Release()
+            steps
+
+        let serial = session 1
+        let wide = session jobs
+        let firstOutcome, demanded, _, _ = serial.Head
+        Assert.StartsWith("ok ", firstOutcome)
+        Assert.True(demanded >= 6L, $"the initial build bound {demanded} bodies")
+
+        let counters steps =
+            steps
+            |> List.map (fun (_, bound, replayed, charged) -> bound, replayed, charged)
+
+        // The serial shape: warm replays all, the edit binds its one body, a warm edit none.
+        let _, editBound, editReplayed, _ = serial[2]
+        Assert.Equal((1L, demanded - 1L), (editBound, editReplayed))
+        Assert.Equal<(int64 * int64 * int64) list>(counters serial, counters wide)
+
+        for (serialOutcome, _, _, _), (wideOutcome, _, _, _) in List.zip serial wide do
+            Assert.Equal(serialOutcome, wideOutcome)
+
     [<Fact>]
     member _.``a comment in the first body moves every later body and replay stays exact``() =
         let edit (text: string) =

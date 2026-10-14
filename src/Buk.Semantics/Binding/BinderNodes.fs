@@ -645,10 +645,14 @@ module internal BinderNodes =
 
     // Copies the entries a product created, mapping their claims and keys and their logged
     // writes; an entry it only read is kept as it is (`existing` may name its counterpart).
+    // A created entry the target already `held` is a read there: a bind at the target's
+    // position would have touched the held entry, never created it, so it becomes a
+    // reference to its counterpart and nothing of it is copied (INT-3).
     let private copyCreated
         (claim: IdentityClaim -> IdentityClaim)
         (write: LayerWrite -> LayerWrite)
         (existing: OverlayEntry -> OverlayEntry)
+        (held: OverlayEntry -> bool)
         (touches: OverlayEvent array)
         =
         let copies = Dictionary<OverlayEntry, OverlayEntry>(HashIdentity.Reference)
@@ -673,6 +677,7 @@ module internal BinderNodes =
         and event' =
             function
             | Claimed value -> Claimed(claim value)
+            | Created child when held child -> Referenced(existing child)
             | Created child -> Created(copy child)
             | Referenced child -> Referenced(existing child)
             | Wrote value -> Wrote(write value)
@@ -772,7 +777,8 @@ module internal BinderNodes =
         let value = ValueRewrite.value translation
 
         state.Layers.Detached(fun () ->
-            let touches, copies = copyCreated id (translateWrite value) id product.Touches
+            let touches, copies =
+                copyCreated id (translateWrite value) id (fun _ -> false) product.Touches
 
             let fn = BoundRewrite.function' mapping product.Function
 
@@ -914,9 +920,12 @@ module internal BinderNodes =
     /// identities are the binding's own), its logged writes are applied in their original
     /// order, its created entries are registered for later bodies, and its values are
     /// rewritten through the identity map and `range`. `skipWrites` names the created
-    /// entries the target already holds, whose creation writes a fresh bind at this
-    /// position would not have made. Returns the product in this binding's identities,
-    /// as a fresh bind would have produced it, its touch writes included.
+    /// entries the target already holds: a fresh bind at this position would only have
+    /// read them, so their creation writes are not applied and the returned product
+    /// references them instead of creating them. Returns the product in this binding's
+    /// identities, as a fresh bind would have produced it, its touch writes included, so
+    /// the product kept from a merge replays in a later request exactly as the serial
+    /// bind's would (INT-3).
     let private replayCore
         (range: TextRange -> TextRange)
         (skipWrites: OverlayEntry -> bool)
@@ -968,17 +977,16 @@ module internal BinderNodes =
         let value = ValueRewrite.value translation
 
         state.Layers.Detached(fun () ->
+            // A held entry (and everything its creation created) is the target's own: the
+            // product only reads it, so none of its creation writes replay.
             let rec applyEntry (entry: OverlayEntry) =
-                let skip = skipWrites entry
-
-                for event in entry.Events do
-                    match event with
-                    | Wrote write ->
-                        if not skip then
-                            state.Layers.Resolve(writeStore write, value).Replay(write, value)
-                    | Created child -> applyEntry child
-                    | Referenced _
-                    | Claimed _ -> ()
+                if not (skipWrites entry) then
+                    for event in entry.Events do
+                        match event with
+                        | Wrote write -> state.Layers.Resolve(writeStore write, value).Replay(write, value)
+                        | Created child -> applyEntry child
+                        | Referenced _
+                        | Claimed _ -> ()
 
             for event in product.Touches do
                 match event with
@@ -997,7 +1005,7 @@ module internal BinderNodes =
                 found |> Option.defaultValue entry
 
             let touches, copies =
-                copyCreated claim (translateWrite value) existing product.Touches
+                copyCreated claim (translateWrite value) existing skipWrites product.Touches
 
             for copy in copies.Values do
                 state.Layers.Adopt copy
