@@ -19,6 +19,9 @@ module Backend =
     /// Actual loaded toolchain images, available only for Buk's fixed resolver cohort.
     let nativeImageFiles () = LlvmModule.nativeImageFiles ()
 
+    /// Native target machines alive in this process (pool instrumentation for tests).
+    let liveTargetMachines () = LlvmModule.liveTargetMachines ()
+
     /// Borrows loaded bases only while the caller binds their backing through its lease.
     let withNativeImageFiles bind = LlvmModule.withNativeImageFiles bind
 

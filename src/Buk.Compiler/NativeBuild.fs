@@ -694,6 +694,36 @@ module internal NativeBuild =
                                     writeOutput path object.Image hash.Force
                                     path, hash, object.Image)
 
+                            // Under the same output lock: root objects of an earlier partition set
+                            // (`stem.<partition>.<ext>`) or the pre-partition `stem.<ext>` are no link
+                            // input, so they leave the directory. Other files are never touched.
+                            let currentObjects =
+                                HashSet<string>(
+                                    rootObjects |> Seq.map (fun (path, _, _) -> Path.GetFileName path),
+                                    StringComparer.OrdinalIgnoreCase
+                                )
+
+                            let objectExtension = Path.GetExtension objectPath
+
+                            for stale in Directory.EnumerateFiles(outputRoot, stem + ".*") |> Seq.toList do
+                                let name = Path.GetFileName stale
+
+                                let rootObject =
+                                    name.EndsWith(objectExtension, StringComparison.OrdinalIgnoreCase)
+                                    && (name.Length = stem.Length + objectExtension.Length
+                                        || (name.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase)
+                                            && name.Length > stem.Length + 1 + objectExtension.Length
+                                            && NativeObjects.partitionIndex (
+                                                name.Substring(
+                                                    stem.Length + 1,
+                                                    name.Length - stem.Length - 1 - objectExtension.Length
+                                                )
+                                               )
+                                               |> Option.isSome))
+
+                                if rootObject && not (currentObjects.Contains name) then
+                                    File.Delete stale
+
                             // Interfaces follow explicit library records, never an object's extension.
                             for library in compiled.Values do
                                 copyOutput

@@ -18,7 +18,6 @@ open Xunit
 type WorkerBudgetTests() =
     let timeout = TimeSpan.FromSeconds 20.0
 
-
     [<Theory;
       InlineData("success");
       InlineData("failure");
@@ -383,4 +382,64 @@ type WorkerBudgetTests() =
         Assert.True(entered.Wait timeout)
         cancellation.Cancel()
         Assert.True(run.Wait timeout)
+        Assert.Equal(0, budget.Active)
+
+    [<Theory;
+      InlineData("await-run");
+      InlineData("await-acquire");
+      InlineData("await-inline-map");
+      InlineData("map-worker-await-run")>]
+    member _.``budgeted scopes inside a surrendered wait restore the waiter's permit state``(scenario: string) =
+        let budget = WorkerBudget.create 8 2
+
+        let budgetedWork () =
+            budget.Run(
+                CancellationToken.None,
+                fun () ->
+                    Assert.True(budget.Active >= 1)
+                    7
+            )
+
+        let surrenderedWait () =
+            budget.Await(
+                CancellationToken.None,
+                fun () ->
+                    match scenario with
+                    | "await-acquire" ->
+                        use scope = budget.Acquire CancellationToken.None
+                        use nested = budget.Acquire CancellationToken.None
+                        7
+                    | "await-inline-map" ->
+                        budget.Map(1, CancellationToken.None, [| 0..3 |], fun _ -> budgetedWork ())
+                        |> Array.sum
+                    | _ -> budgetedWork ()
+            )
+
+        let total =
+            budget.Run(
+                CancellationToken.None,
+                fun () ->
+                    match scenario with
+                    | "map-worker-await-run" ->
+                        budget.Map(2, CancellationToken.None, [| 0..7 |], fun _ -> surrenderedWait ())
+                        |> Array.sum
+                    | _ ->
+                        let value = surrenderedWait ()
+                        Assert.Equal(1, budget.Active)
+                        value
+            )
+
+        Assert.True(total > 0)
+        Assert.Equal(0, budget.Active)
+
+        // Full capacity stays reachable: both workers must hold a permit at the same time.
+        use both = new Barrier(2)
+
+        let entered =
+            Array.init 2 (fun _ ->
+                Task.Run(fun () ->
+                    budget.Run(CancellationToken.None, fun () -> both.SignalAndWait(TimeSpan.FromSeconds 5.0))))
+
+        Assert.True(Task.WaitAll(entered |> Array.map (fun task -> task :> Task), timeout))
+        Assert.Equal<bool array>([| true; true |], entered |> Array.map (fun task -> task.Result))
         Assert.Equal(0, budget.Active)

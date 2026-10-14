@@ -421,6 +421,42 @@ type NativePartitionTests() =
             Assert.Equal(42, Helpers.run built.ExecutablePath)
 
     [<Fact; Trait("Category", "Native")>]
+    member _.``a build removes stale root partition objects and keeps every other output file``() =
+        if OperatingSystem.IsWindows() then
+            let root =
+                Helpers.tempSourcePackage (scalarProgram (scalarFunctions ()) (scalarCalls ()))
+
+            let output = Path.Combine(root, "out")
+            Directory.CreateDirectory output |> ignore
+            // An older single object, a dropped bucket, and files that are no root partition object.
+            let stale = [ "test.obj"; "test.bucket-007.obj" ]
+            let kept = [ "test.notes.obj"; "test.bucket-007.txt"; "other.bucket-007.obj" ]
+
+            for name in stale @ kept do
+                File.WriteAllText(Path.Combine(output, name), name)
+
+            let built = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+
+            Assert.Equal(3, built.ObjectPaths.Length)
+
+            Assert.Equal<string list>(
+                [ "test.bucket-000.obj"; "test.bucket-001.obj"; "test.support.obj" ],
+                Directory.EnumerateFiles(output, "test.*.obj")
+                |> Seq.map Path.GetFileName
+                |> Seq.filter (fun name -> name <> "test.notes.obj")
+                |> Seq.sort
+                |> Seq.toList
+            )
+
+            for name in stale do
+                Assert.False(File.Exists(Path.Combine(output, name)), name)
+
+            for name in kept do
+                Assert.Equal(name, File.ReadAllText(Path.Combine(output, name)))
+
+            Assert.Equal(42, Helpers.run built.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
     member _.``library support defines the provided ABI and retains each required anchor once``() =
         if OperatingSystem.IsWindows() then
             let unit = prepareSource (scalarProgram (scalarFunctions ()) (scalarCalls ()))
@@ -576,6 +612,129 @@ type NativePartitionTests() =
             Assert.Equal(EmissionPlan.CleanupWorkFailure, message)
             emitSource "module Main; export func Main(): i32 { return 17; }" |> ignore
         | _, other -> failwithf "unexpected actual cleanup boundary result: %A" other
+
+    [<Theory>]
+    [<InlineData(1, 16384, true)>]
+    [<InlineData(1, 16385, false)>]
+    [<InlineData(8, 16384, true)>]
+    [<InlineData(8, 16385, false)>]
+    member _.``cached and fresh partition receipts share the exact global cleanup boundary``(jobs, total, accepted) =
+        let unit =
+            prepareSource (
+                scalarProgram
+                    ("struct Row { First: Box[i32]; Second: Box[i32]; } func Drop(take value: Row) { return; }"
+                     :: scalarFunctions ())
+                    (scalarCalls ())
+            )
+
+        let fresh =
+            Backend.emitVerifiedObject WorkerBudget.shared 1 None Threading.CancellationToken.None false unit
+            |> Helpers.get
+            |> _.Objects
+            |> NativeObjects.entries
+
+        let freshCharges =
+            fresh
+            |> List.sumBy (fun object -> object.CleanupWork |> List.sumBy _.Operations.Length)
+
+        Assert.InRange(freshCharges, 1, 16)
+        // A cached bucket without fresh charges holds the rest of the budget.
+        let cachedFrom =
+            fresh
+            |> List.find (fun object -> object.PartitionKey <> "support" && object.CleanupWork.IsEmpty)
+
+        let cached =
+            { cachedFrom with
+                CleanupWork = [ work "cached-owner" (total - freshCharges) ] }
+
+        let mutable loads = 0
+        let mutable publishes = 0
+
+        let cache: NativePartitionCache =
+            { Load =
+                fun identity ->
+                    Threading.Interlocked.Increment(&loads) |> ignore
+
+                    if identity = cached.CodegenIdentity then
+                        Some cached
+                    else
+                        None
+              Publish = fun _ -> Threading.Interlocked.Increment(&publishes) |> ignore }
+
+        let budget = WorkerBudget.create WorkerBudget.shared.Capacity jobs
+
+        let result =
+            Backend.emitVerifiedObject budget jobs (Some cache) Threading.CancellationToken.None false unit
+
+        Assert.Equal(fresh.Length, loads)
+
+        match accepted, result with
+        | true, Ok artifact ->
+            let objects = NativeObjects.entries artifact.Objects
+
+            let expected =
+                fresh
+                |> List.map (fun object ->
+                    if object.PartitionKey = cached.PartitionKey then
+                        cached
+                    else
+                        object)
+
+            let shape (object: NativePartitionObject) =
+                object.PartitionKey, object.CodegenIdentity, object.ImageIdentity, object.CleanupWork
+
+            Assert.Equal<(string * ContentHash * ContentHash * CleanupWorkReceipt) list>(
+                expected |> List.map shape,
+                objects |> List.map shape
+            )
+
+            Assert.Equal(fresh.Length - 1, publishes)
+        | false, Error message ->
+            Assert.Equal(EmissionPlan.CleanupWorkFailure, message)
+            Assert.Equal(0, publishes)
+        | _, other -> failwithf "unexpected mixed cleanup boundary result: %A" other
+
+    [<Fact>]
+    member _.``an equal shared reclaim helper emitted in two buckets is counted once``() =
+        let drops =
+            [ for index in 0..7 -> $"func Drop{index:D3}(take value: Chain) {{ return; }}" ]
+
+        let objects =
+            emitSource (
+                scalarProgram
+                    ("union Chain { End(i32), Link(Box[Chain]) }" :: drops @ scalarFunctions ())
+                    (scalarCalls ())
+            )
+            |> _.Objects
+            |> NativeObjects.entries
+
+        let receipts = objects |> List.map _.CleanupWork
+
+        let shared =
+            receipts
+            |> List.collect id
+            |> List.groupBy _.Owner
+            |> List.filter (fun (_, works) -> works.Length > 1)
+
+        Assert.NotEmpty shared
+
+        for _, works in shared do
+            Assert.All(works, fun work -> Assert.Equal(works.Head, work))
+
+        let distinct =
+            receipts
+            |> List.collect id
+            |> List.distinctBy _.Owner
+            |> List.sumBy _.Operations.Length
+
+        let repeated = receipts |> List.sumBy (List.sumBy _.Operations.Length)
+        Assert.True(repeated > distinct)
+        Assert.Equal(Ok(), EmissionPlan.checkCleanupWork receipts)
+        // The admitted total is the distinct one: padding to exactly the bound admits.
+        let padding = [ work "padding-owner" (EmissionPlan.CleanupWorkLimit - distinct) ]
+        Assert.Equal(Ok(), EmissionPlan.checkCleanupWork (padding :: receipts))
+        let over = [ work "padding-owner" (EmissionPlan.CleanupWorkLimit - distinct + 1) ]
+        Assert.Equal(Error EmissionPlan.CleanupWorkFailure, EmissionPlan.checkCleanupWork (over :: receipts))
 
     [<Fact; Trait("Category", "Native")>]
     member _.``every partition identity input separates the sliced cache identity``() =

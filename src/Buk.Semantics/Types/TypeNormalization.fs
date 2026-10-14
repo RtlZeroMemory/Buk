@@ -13,6 +13,12 @@
 // the wire adapter uses semantic shape demands to preserve reserved-key IDs.
 // Pure shape matching groups callable members so callers retain their established
 // traversal and work-accounting order while sharing exact authority/effect checks.
+// Two fork owners serve two different consumers. `fork` gives a body-binding worker (FRONT,
+// T5.2) a private state on its own LayerScope whose journal the canonical owner merges and
+// replays. `forkSpeculative` gives MIR speculation (T5.3) a copy-on-write state whose only
+// output is "changed or not": a changed fork is discarded and the work redone serially.
+// Layered stores are journaled; the plain registration tables count every write
+// (RegistrationWrites), so an overwrite at equal size is still a change.
 namespace Buk.Semantics
 
 open Buk.Base
@@ -84,6 +90,10 @@ module TypeNormalization =
               mutable AssociatedReady: bool
               mutable FromInterfaceId: InterfaceId option
               mutable NeverType: TypeId option
+              // Every write to the plain registration tables (Interfaces, Slots,
+              // AssociatedConstants, AssociatedConstantDefaults), counted so that the
+              // speculative fork and the write watch also see an overwrite at equal size.
+              mutable RegistrationWrites: int64
               // The structural Copy predicate (decision GC4), supplied by the binder that owns
               // type definitions; without it a Copy row holds only where a bound proves it.
               mutable CopyProof: (SemanticConstraint list -> TypeId -> bool) option }
@@ -105,6 +115,7 @@ module TypeNormalization =
           AssociatedReady = false
           FromInterfaceId = None
           NeverType = None
+          RegistrationWrites = 0L
           CopyProof = None }
 
     let create catalog = createIn (LayerScope()) catalog
@@ -140,6 +151,7 @@ module TypeNormalization =
           AssociatedReady = state.AssociatedReady
           FromInterfaceId = state.FromInterfaceId
           NeverType = state.NeverType
+          RegistrationWrites = state.RegistrationWrites
           CopyProof = None }
 
     /// A private fork of `state` over the forked `catalog` for speculative read-mostly
@@ -156,6 +168,7 @@ module TypeNormalization =
             scope.Push()
 
             let counts (state: State) =
+                state.RegistrationWrites,
                 state.Interfaces.Count,
                 state.Slots.Count,
                 state.AssociatedConstants.Count,
@@ -186,6 +199,7 @@ module TypeNormalization =
                   AssociatedReady = state.AssociatedReady
                   FromInterfaceId = state.FromInterfaceId
                   NeverType = state.NeverType
+                  RegistrationWrites = state.RegistrationWrites
                   CopyProof = state.CopyProof }
 
             let initial = counts forked
@@ -209,6 +223,7 @@ module TypeNormalization =
 
         let snapshot () =
             state.RuleScope.JournalCount,
+            state.RegistrationWrites,
             state.Interfaces.Count,
             state.Slots.Count,
             state.AssociatedConstants.Count,
@@ -345,6 +360,8 @@ module TypeNormalization =
     // Rehydration supplies only its real interface head facts. Member signatures
     // and associated type slots retain their separate registration owners.
     let registerInterfaceHead state interfaceId selfType parameters prerequisites =
+        state.RegistrationWrites <- state.RegistrationWrites + 1L
+
         state.Interfaces[interfaceId] <-
             { SelfTypeId = selfType
               Parameters = parameters
@@ -370,6 +387,8 @@ module TypeNormalization =
                 valueType
 
         for name, slot, _ in interface'.AssociatedTypes do
+            state.RegistrationWrites <- state.RegistrationWrites + 1L
+
             state.Slots[slot] <-
                 { InterfaceId = interface'.InterfaceId
                   Name = name
@@ -426,9 +445,11 @@ module TypeNormalization =
     // The binder/import owner registers validated, default-checked scalar recipes
     // in conformance parameter scope. Incomplete rules never supply a value.
     let registerAssociatedConstantDefaults state interfaceId values =
+        state.RegistrationWrites <- state.RegistrationWrites + 1L
         state.AssociatedConstantDefaults[interfaceId] <- values
 
     let completeAssociatedConstants state conformanceId values =
+        state.RegistrationWrites <- state.RegistrationWrites + 1L
         state.AssociatedConstants[conformanceId] <- values
 
     // Registration and completion are different phases. The initial declaration
