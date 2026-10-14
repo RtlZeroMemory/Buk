@@ -35,11 +35,13 @@ executed regression closes it; compilation alone proves no runtime claim.
 | TV-5b | TEMPLATE: check at template | type-independent demands checked on the template body at SemanticGeneric; dependent ones stay on applications | corpus: unapplied (rejected), applied (one diagnostic at template), type-dependent (unchanged) | open (BP-R13.1: recorded flip authorized) |
 | TV-5c | TEMPLATE: planned-uses inputs | `specializedPlannedUses` and the frame check read one input | focused MIR test | open |
 | TV-5d | TEMPLATE: case list | each flipped case listed as VC1-T does | list in this matrix | open |
+| TV-10 | v6 (BP-R22): MIR062 "relation contract of function#278 was not produced": a `@must_drop Holder { Value: source.One() }` built in a scratch block and returned with `take` | trace whether it shares FORWARDED's mechanism; fix at the owner (accepted or a located user diagnostic per the language owners); internal error gone both before and after C33's SEM351 fix | probe copied to ignored `.buk/probes/v6` (sha256 df9b2e41…ce059, deps Std.Kernel); corpus regression for the verdict established on each side of C33 | open |
 | TV-6 | Verdict parity | corpus slices of HIR/MIR owners, borrow-matrix sample: no flip outside the rows above | parity runs, counted TRX | open |
 | TV-7 | Determinism and work | job-count parity (BUK_JOBS 1, 2, 8) for MIR changes; mirWork delta reported with attribution | parity run; numeric policy | open |
-| TV-8 | Census rows | five census rows closed (or the template row's recorded flip) with executed regressions | census refs | open |
+| TV-8 | Census rows | five census rows and TV-10 closed (or the template row's recorded flip) with executed regressions | census refs | open |
 | TV-9 | Pre-review | `Slice=architecture`, `test -Affected`, `check` pass | TRX paths | open |
 
 ## Rulings received
 
 - BP-R13 (coordinator): (1) TEMPLATE-SUSPENSION's flip is authorized as this member's recorded flip. List every case as VC1-T does. Type-dependent crossings stay per application (R35(2)). Any other verdict change is BLOCKED. (2) FORWARDED: q1 is accepted (42), q1d is accepted (39), and read-after-write is SEM202. (3) EMPTY-SLOT: this member owns the one holds-no-view function. Delete the three local classifiers. The hostile .bki tests must still reject, the matrix sample must stay unchanged, and a test must pin that the three routes agree. (4) TEMPLATE edits stay in `MirBorrow.collectBoundaryLoans` and `MirTransforms.specializedPlannedUses`. Ask before touching MirAsync. CLOSURE-RAW: fix both the name and the proof classes, with one regression each.
+- BP-R22 (coordinator): new internal-error row v6, recorded as TV-10. At GO, trace whether it shares FORWARDED-LENDING's mechanism and fix it at its owner either way. C33's fix (SEM351 for scratch escapes through Change→Change helpers) is expected to change its verdict. The internal error must be gone on both sides of that fix.
