@@ -7954,6 +7954,310 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-both.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-both.buk",
+      "variant": "reconstructed",
+      "inputSha256": "8f3ec4609061dbd46df374664e8bd9203ebbb298d99f6c6f44e201425e77cb10",
+      "sourceSha256": "2d4a409e02b065b7d6840f0276fbafd53592f67fa844af3568e109996a0131f8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-both.buk",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-change-shared.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-change-shared.buk",
+      "variant": "reconstructed",
+      "inputSha256": "ccd340758a63cdf814173b8dcc005cc5a379a3837ddf3c466d3e8043f1f1e31d",
+      "sourceSha256": "08705c7df678446d1351182e8e4fd60fbe06dc275a288d2a4303c736876c753c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-change-shared.buk",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-drive-helper.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-drive-helper.buk",
+      "variant": "reconstructed",
+      "inputSha256": "844ba16534cd9881b910609bf4be502aa6c51311f571fa262e6f2741fb4457ce",
+      "sourceSha256": "55a8927c5544a33352ac6d8dbac591f0da099df382d876345772f9e717b816dc",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-drive-helper.buk",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-look-source.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-look-source.buk",
+      "variant": "reconstructed",
+      "inputSha256": "8f2983cb2b02dd07d6efff30c9a6e76eb2880d65fd0f35491bfe98ecd5ec45ce",
+      "sourceSha256": "a65e71a941c17e12bde3431591cb7638791404bce3f8bef5b1ab5e985192ed0f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-look-source.buk",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-consumer-generic-step-abi002",
+      "kind": "source-path",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-consumer-generic-step-abi002",
+      "variant": "reconstructed",
+      "inputSha256": "db77a29780fe2e7f908d182163bb47324189b8b75832f00fce4c934325601f61",
+      "sourceSha256": "3f97682308bc4763edb120d98308ef8f3a9fc1b4aca3458c7f75e8bdf0d15767",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current consumer verification failure ABI002 (layout references an unknown type), pinned by BP-R28"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R28 census probes\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-export-cleanup-without-mustdrop-bki201",
+      "kind": "source-path",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-export-cleanup-without-mustdrop-bki201",
+      "variant": "reconstructed",
+      "inputSha256": "e72003db52c5a59b2ee6750a0ed920eac1fd6c00d9b791f28c306574575a2add",
+      "sourceSha256": "061b390266690f55addfec56f24f3800a31fd84ed73a0bcdb40b69bfe23de701",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current library admission failure BKI201 (invalid callable contract: Close), pinned by BP-R28"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R28 census probes\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-failure-payload-r1.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-failure-payload-r1.buk",
+      "variant": "reconstructed",
+      "inputSha256": "baa17f6dce15276250875f0096258e4dcc1f7ff1bfa7ca810bfb013e5cfe97d3",
+      "sourceSha256": "12f16ceb71f7e6a56ea28eff7a51ff3fd544820b0d723801109d647b11ad11e7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-failure-payload-r1.buk",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-failure-payload-r3.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-failure-payload-r3.buk",
+      "variant": "reconstructed",
+      "inputSha256": "47405b4888be4fd1ad2c6e9a4e14e0634b144c5f8cf89eac4f2a4293c8927b07",
+      "sourceSha256": "a9fa390da2397440bff0fe2fb2d3a406c90d2506e20c41001eadfc9fe7f2495f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-failure-payload-r3.buk",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-move-replace-slot-mir032.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-move-replace-slot-mir032.buk",
+      "variant": "reconstructed",
+      "inputSha256": "a646f38a20f7a4b7962790e14e53b2038da818b63124765345723dcb2cb2cbdc",
+      "sourceSha256": "a123aa02d7999da92e8b9dfdc3ebc568b4903e8f20f4bef45c8f0bf0b63c5800",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR032 (implicit Take requires Copy), pinned by BP-R28"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R28 census probes\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-stated-contract-look-input.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-stated-contract-look-input.buk",
+      "variant": "reconstructed",
+      "inputSha256": "7e8b0e627203975df7909b1b9fb8736d04267465174d2475e7b087a902f4774e",
+      "sourceSha256": "0fe68e8c05b312ed1609a06f811c208c237ca5c359b30b4cfce693e12feab647",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-stated-contract-look-input.buk",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -42753,6 +43057,334 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R28/move-replace-slot-MIR032",
+      "sourceKey": "integration-observation/BP-R28/move-replace-slot-MIR032",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R28/move-replace-slot-MIR032",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "rev-c33-sound F5, probes c2/q1, reduced to the Move helper; pre-existing on the base.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR032"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-move-replace-slot-mir032.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-MIR",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "internal: MIR032 implicit Take requires Copy (bukc exit 5) for a Move helper that replaces a List slot reached through GetMutChecked(0) with a taken spare.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger",
+        "owning-mechanism-adjudication",
+        "sibling-and-source-free-boundaries"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "integration-observation/BP-R28/move-replace-slot-MIR032"
+        ],
+        "reason": "Integration observation (BP-R28, rev-c33-sound F1-F5); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R28/consumer-generic-step-ABI002",
+      "sourceKey": "integration-observation/BP-R28/consumer-generic-step-ABI002",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R28/consumer-generic-step-ABI002",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "rev-c33-sound F5, probes n1/n1b; pre-existing on the base.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "ABI002"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-consumer-generic-step-abi002"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "ConsumerVerification \"ABI002 layout references an unknown type\" when a consumer instantiates the library generic StepG[I] (List[I.Item]) with its own iterator type; both library modes.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger",
+        "owning-mechanism-adjudication",
+        "sibling-and-source-free-boundaries"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "integration-observation/BP-R28/consumer-generic-step-ABI002"
+        ],
+        "reason": "Integration observation (BP-R28, rev-c33-sound F1-F5); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201",
+      "sourceKey": "integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "rev-c33-sound F5, the @cleanup export case; pre-existing on the base.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "BKI201"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-export-cleanup-without-mustdrop-bki201"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "Library build fails \"BKI201 invalid callable contract: Close\" for an exported struct with @cleanup but no @must_drop; if it is a user error the fix gives a located diagnostic.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger",
+        "owning-mechanism-adjudication",
+        "sibling-and-source-free-boundaries"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201"
+        ],
+        "reason": "Integration observation (BP-R28, rev-c33-sound F1-F5); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R28/closure-capture-scratch-escape",
+      "sourceKey": "integration-observation/BP-R28/closure-capture-scratch-escape",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R28/closure-capture-scratch-escape",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "rev-c33-sound sound-r1 F1; C33 family.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-both.buk",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-look-source.buk",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-drive-helper.buk",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-change-shared.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "Scratch claims escape through closure captures (probes g, g3, g4, g5): accepted with an oracle violation (wrong code). Contract-unsound like C33.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "contract-unsound-in-sprint-1",
+        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "current-execution-in-ledger"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "integration-observation/BP-R28/closure-capture-scratch-escape"
+        ],
+        "reason": "Integration observation (BP-R28, rev-c33-sound F1-F5); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R28/stated-contract-look-input-escape",
+      "sourceKey": "integration-observation/BP-R28/stated-contract-look-input-escape",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R28/stated-contract-look-input-escape",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "rev-c33-sound sound-r1 F2; C33 family.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-stated-contract-look-input.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "A stated relation contract lets a scratch claim escape through a Look input (probe p1): accepted with an oracle violation. Contract-unsound like C33.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "contract-unsound-in-sprint-1",
+        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "current-execution-in-ledger"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "integration-observation/BP-R28/stated-contract-look-input-escape"
+        ],
+        "reason": "Integration observation (BP-R28, rev-c33-sound F1-F5); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R28/failure-payload-scratch-escape",
+      "sourceKey": "integration-observation/BP-R28/failure-payload-scratch-escape",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R28/failure-payload-scratch-escape",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "rev-c33-sound sound-r1 F3; C33 family.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-failure-payload-r1.buk",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-failure-payload-r3.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "A scratch claim escapes through a typed-failure payload (probes r1, r3): accepted with an oracle violation. Contract-unsound like C33.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "contract-unsound-in-sprint-1",
+        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "current-execution-in-ledger"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "integration-observation/BP-R28/failure-payload-scratch-escape"
+        ],
+        "reason": "Integration observation (BP-R28, rev-c33-sound F1-F5); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -43367,10 +43999,10 @@
   "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 552,
-    "canonicalCases": 283,
-    "applicableOpenSourceRows": 388,
-    "linkedOpenObligationIds": 388,
+    "sourceRows": 558,
+    "canonicalCases": 293,
+    "applicableOpenSourceRows": 394,
+    "linkedOpenObligationIds": 394,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 29,
@@ -43378,8 +44010,8 @@
       "experiment": 1,
       "false-rejection": 114,
       "historical": 164,
-      "internal-error": 59,
-      "soundness": 35,
+      "internal-error": 62,
+      "soundness": 38,
       "unclassified": 110
     }
   }

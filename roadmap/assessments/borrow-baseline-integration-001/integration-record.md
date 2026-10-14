@@ -920,3 +920,21 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
   known-failure mark; SEM351 twice; and the split neighbour built and run to 42.
   `Category=BorrowBaselineLedger` 75/75 (TRX `.buk/test-results/e09cd5b7876a45929e6607474427a26c`); `Category=BorrowBaselineReplay`
   26/26 (TRX `.buk/test-results/289828b6c3db45248aac893f688fddde/`).
+- BP-R28 census additions (C33 soundness review, rev-c33-sound sound-r1 F1–F5; pre-existing on the
+  base, recorded only, nothing fixed here). Six programme-owned open rows under
+  `integration-observation/BP-R28/`, pinned by cases under `probes/bp-r28-*`:
+  - three internal-error rows, each asserted by the test "BP-R28 census probes retain today's
+    internal failures" as an internal failure, never a mark:
+    - `move-replace-slot-MIR032`, owner TOTAL-MIR: `internal: MIR032 implicit Take requires Copy`,
+      reduced to the Move helper alone;
+    - `consumer-generic-step-ABI002`, owner TOTAL-VERIFY: ConsumerVerification "ABI002 layout
+      references an unknown type", built as a real lib + consumer graph;
+    - `export-cleanup-without-mustdrop-BKI201`, owner TOTAL-VERIFY: "BKI201 invalid callable
+      contract: Close". If this is a user error, the fix gives it a located diagnostic.
+  - three soundness rows, contract-unsound and open in Sprint 1 like C33, owner
+    SCRATCH-CLAIM-CONTAINER-ESCAPE-001: `closure-capture-scratch-escape` (g, g3, g4, g5),
+    `stated-contract-look-input-escape` (p1), `failure-payload-scratch-escape` (r1, r3). A
+    `borrow-matrix.ps1 run` under the oracle on the current head classified all seven cases as
+    wrong-code: accepted, exit 125 with the violation marker (`.buk/int-b2/bpr28-run/report.md`).
+  The census now counts 558 rows, 293 cases and 394 open (62 internal-error, 38 soundness).
+  `Category=BorrowBaselineLedger` 76/76 (TRX `.buk/test-results/fb2685c6…`).

@@ -605,7 +605,13 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
     let integrationKeys =
         [ "integration-observation/BP-R22/holder-from-scratch-MIR062"
           "integration-observation/BP-R22/owned-method-result-return-SEM351"
-          "integration-observation/BP-R22/plus-chain-view-recursion-SEM351" ]
+          "integration-observation/BP-R22/plus-chain-view-recursion-SEM351"
+          "integration-observation/BP-R28/move-replace-slot-MIR032"
+          "integration-observation/BP-R28/consumer-generic-step-ABI002"
+          "integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201"
+          "integration-observation/BP-R28/closure-capture-scratch-escape"
+          "integration-observation/BP-R28/stated-contract-look-input-escape"
+          "integration-observation/BP-R28/failure-payload-scratch-escape" ]
 
     let documentaryKeys () =
         let backlog =
@@ -1483,6 +1489,60 @@ type BorrowBaselineLedgerTests() =
     // BP-R22: the reduced probes pinned by the integration-observation rows keep today's outcome.
     // The internal error is asserted as the internal error it is (never a known-failure mark); the
     // two false rejections are asserted as SEM351 and the split neighbour as accepted, exit 42.
+    // BP-R28: the three internal failures found by the C33 soundness review keep today's outcome,
+    // asserted as internal failures (never a known-failure mark). Library cases build as a real
+    // two-package graph (source-path mode): lib.buk is the library, main.buk its consumer.
+    [<Fact>]
+    member _.``BP-R28 census probes retain today's internal failures``() =
+        let probes =
+            Path.Combine(BorrowBaselineLedger.root, "roadmap/assessments/borrow-baseline-integration-001/probes")
+
+        let build (app: string) =
+            Buk.Compiler.Service.buildWithOptionsFor
+                (Buk.Compiler.BuildRequest.ofProcess ())
+                { Inspect = false }
+                "baseline"
+                (Path.Combine(app, "buk.toml"))
+                (Path.Combine(app, "out"))
+
+        let single name =
+            Helpers.tempKernelSourcePackage (File.ReadAllText(Path.Combine(probes, name + ".buk")))
+
+        let pair name =
+            let directory = Path.Combine(probes, name)
+
+            let app =
+                Helpers.tempKernelSourcePackage (File.ReadAllText(Path.Combine(directory, "main.buk")))
+
+            let library = Path.Combine(Path.GetDirectoryName app, "Lib")
+            Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"lib\"\nkind = \"library\"\nroot = \"src\"\nversion = \"0.1.0\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\n"
+            )
+
+            File.Copy(Path.Combine(directory, "lib.buk"), Path.Combine(library, "src", "lib.buk"))
+            File.AppendAllText(Path.Combine(app, "buk.toml"), "lib = { path = \"../Lib\", version = \"0.1.0\" }\n")
+
+            Buk.Compiler.Service.grantResolvedAuthority (Path.Combine(app, "buk.toml")) [ "Buk.Std.Kernel" ]
+            |> Helpers.get
+            |> ignore
+
+            app
+
+        for name, app, expected in
+            [ "bp-r28-move-replace-slot-mir032", single "bp-r28-move-replace-slot-mir032", "MIR032"
+              "bp-r28-consumer-generic-step-abi002", pair "bp-r28-consumer-generic-step-abi002", "ABI002"
+              "bp-r28-export-cleanup-without-mustdrop-bki201",
+              pair "bp-r28-export-cleanup-without-mustdrop-bki201",
+              "BKI201" ] do
+            match build app with
+            | Ok _ -> Assert.Fail($"{name} compiled; re-adjudicate its census row")
+            | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+                Assert.Fail($"{name} now reports user diagnostics: %A{diagnostics}")
+            | Error failure -> Assert.Contains(expected, $"%A{failure}")
+
     [<Fact>]
     member _.``BP-R22 census probes retain today's internal error and false rejections``() =
         let probe name =
