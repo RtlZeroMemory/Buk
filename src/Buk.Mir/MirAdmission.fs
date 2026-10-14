@@ -148,6 +148,9 @@ module internal MirAdmission =
         structureFor
         sourceMetadataFor
         families
+        // Some only on a mir-work route: the per-function verification loop may dispatch
+        // speculative tasks at the request's job width (PERF-PARALLEL-001 T5.3).
+        (dispatchWork: MirWork option)
         checkWork
         segment
         phase
@@ -168,6 +171,7 @@ module internal MirAdmission =
                 structureFor
                 sourceMetadataFor
                 families
+                dispatchWork
                 checkWork
                 segment
                 phase
@@ -190,13 +194,35 @@ module internal MirAdmission =
             else
                 Ok verified)
 
-    let private verifyCore structureFor sourceMetadataFor families checkWork segment phase builtins authority body =
-        verifyScopedCore None structureFor sourceMetadataFor families checkWork segment phase builtins authority body
+    let private verifyCore
+        structureFor
+        sourceMetadataFor
+        families
+        dispatchWork
+        checkWork
+        segment
+        phase
+        builtins
+        authority
+        body
+        =
+        verifyScopedCore
+            None
+            structureFor
+            sourceMetadataFor
+            families
+            dispatchWork
+            checkWork
+            segment
+            phase
+            builtins
+            authority
+            body
 
     // A phase's whole verification, fresh: what a later phase's skipped check and every
     // forged-input entry run.
     let private verifyFresh structureFor sourceMetadataFor verifyWork segment phase builtins authority body =
-        verifyCore structureFor sourceMetadataFor None verifyWork segment phase builtins authority body
+        verifyCore structureFor sourceMetadataFor None None verifyWork segment phase builtins authority body
         |> Result.bind (fun verified ->
             if phase = SemanticGeneric then
                 verifyRederivation verifyWork builtins authority verified
@@ -214,6 +240,7 @@ module internal MirAdmission =
         policy
         (check: string)
         facts
+        (work: MirWork)
         verifyWork
         checkWork
         segment
@@ -228,6 +255,7 @@ module internal MirAdmission =
                  facts.Structures
                  facts.SourceMetadata
                  None
+                 (Some work)
                  checkWork
                  segment
                  phase
@@ -319,7 +347,17 @@ module internal MirAdmission =
         policy
         (MirBody(builtins, authority, body, facts, _) as generic: MirBody<SemanticGenericState>)
         =
-        verifyCore facts.Structures facts.SourceMetadata None ignore unsegmented SemanticGeneric builtins authority body
+        verifyCore
+            facts.Structures
+            facts.SourceMetadata
+            None
+            None
+            ignore
+            unsegmented
+            SemanticGeneric
+            builtins
+            authority
+            body
         |> Result.bind (fun verified ->
             match policy with
             | Paranoid -> verifyRederivation ignore builtins authority verified
@@ -355,6 +393,7 @@ module internal MirAdmission =
                 facts.Structures
                 facts.SourceMetadata
                 (verifiedFamily policy work)
+                (Some work)
                 work.Check
                 segment
                 SemanticGeneric
@@ -370,7 +409,7 @@ module internal MirAdmission =
             |> Result.bind (fun (_, derivationRejections) ->
 
                 MirWork.segment recorder (ProgramWork "instantiate") (fun () ->
-                    MirTransforms.instantiateWithWork work.Check builtins body)
+                    MirTransforms.instantiateWithWork work.Check (Some work) builtins body)
                 |> Result.mapError InvariantViolation
                 |> Result.bind (fun instantiated ->
                     let authority = MirAuthority.afterInstantiation authority instantiated
@@ -439,6 +478,7 @@ module internal MirAdmission =
                         policy
                         "Specialized"
                         facts
+                        work
                         work.CheckVerify
                         work.Check
                         (functionSegment recorder)
@@ -467,7 +507,7 @@ module internal MirAdmission =
         transition work (fun recorder ->
             MirWork.segment recorder (ProgramWork "primitive") (fun () ->
                 work.Check()
-                MirTransforms.primitiveWithWork work.Check builtins body)
+                MirTransforms.primitiveWithWork work builtins body)
             |> Result.mapError InvariantViolation
             |> Result.bind (fun (primitive, origins) ->
                 // Source points are keyed by the Specialized layout; MirAsync moved the
@@ -626,6 +666,7 @@ module internal MirAdmission =
         let materialized, _, _, _ =
             MirMaterialization.materializeFunctionsWithWork
                 checkWork
+                None
                 builtins
                 constantFailures
                 false
@@ -702,7 +743,7 @@ module internal MirAdmission =
                 let semantic =
                     boundaryConflicts checkWork _.Suspensions builtins authority.ContractStates source
 
-                MirTransforms.instantiateWithWork checkWork builtins source
+                MirTransforms.instantiateWithWork checkWork None builtins source
                 |> Result.mapError InvariantViolation
                 |> Result.map (fun instantiated ->
                     createBody (builtins, MirAuthority.afterInstantiation authority instantiated, instantiated, facts))

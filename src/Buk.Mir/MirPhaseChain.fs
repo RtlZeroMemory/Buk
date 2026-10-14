@@ -166,14 +166,20 @@ module internal MirPhaseChain =
                         invalidOp
                             $"MIR089 pass {name} read function {FunctionId.value target}, which is neither in a completed callee SCC nor in the reader's own SCC"
 
-            for id in scc do
-                let function' = Map.find id inputs
+            if pass.Cached then
+                // A cached rewrite is an executor product: publication stays on the caller
+                // (S5-R74), in the SCC's canonical member order.
+                for id in scc do
+                    outputs[id] <- cachedRewrite work unit name pass read (Map.find id inputs)
+            else
+                // One SCC is one wave (T5.3): its members read the pass input and the frozen
+                // outputs of completed SCCs only, so they rewrite in parallel under the
+                // request's job width; `mapCanonical` replays their charges in member order.
+                let rewritten =
+                    MirWork.mapCanonical work scc (fun worker id -> pass.Rewrite worker.Check read (Map.find id inputs))
 
-                outputs[id] <-
-                    if pass.Cached then
-                        cachedRewrite work unit name pass read function'
-                    else
-                        pass.Rewrite work.Check read function'
+                for id, output in List.zip scc rewritten do
+                    outputs[id] <- output
 
         { body with
             Functions = body.Functions |> List.map (fun function' -> outputs[function'.FunctionId]) }

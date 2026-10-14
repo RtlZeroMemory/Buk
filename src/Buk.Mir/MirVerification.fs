@@ -68,6 +68,10 @@ module internal MirVerification =
         // The request's query families: a SemanticGeneric function's verification is its
         // Verified(function) product (PERF-IDENTITY-001 T4.8); None verifies every function fresh.
         (families: MirVerifiedFamily option)
+        // The request's work transport when `checkWork` is its mir-work charge
+        // (PERF-PARALLEL-001 T5.3): the per-function loop may dispatch speculative
+        // verification tasks at its job width. Verify-work routes pass None and stay serial.
+        (dispatchWork: MirWork option)
         (checkWork: unit -> unit)
         // Runs one function's verification as that function's work segment (PERF-IDENTITY-001
         // T4.5, ruling R53); it never changes which functions are verified or their order.
@@ -237,6 +241,7 @@ module internal MirVerification =
                     let applications, internedApplications, _, _ =
                         materializeFunctionsWithWork
                             checkWork
+                            None
                             builtins
                             constantFailures
                             false
@@ -1177,31 +1182,268 @@ module internal MirVerification =
                 // With families, the shared program-wide products a function's verification may
                 // force are forced here, at one fixed point before any function, so a reused
                 // function never leaves their work to another one (MIRID review F3).
-                let verifyFunction =
+                let verifiedRoute =
                     match families with
-                    | Some families when expectedPhase = SemanticGeneric ->
+                    | Some families when expectedPhase = SemanticGeneric -> Some families
+                    | _ -> None
+
+                let environment =
+                    match verifiedRoute with
+                    | Some _ ->
                         typeFacts.StorageOwnerTypes.Force() |> ignore
                         typeFacts.ClosureEnvironments.Force() |> ignore
                         typeFacts.PlannedUses.Force() |> ignore
-                        let environment = MirFlowVerification.environmentDigest functionFacts
+                        MirFlowVerification.environmentDigest functionFacts
+                    | None -> lazy ""
 
+                let verifyFunction =
+                    match verifiedRoute with
+                    | Some families ->
                         MirFlowVerification.verifiedFunction
                             families
                             body.IdentityPackage
                             environment
                             checkWork
                             functionFacts
-                    | _ -> MirFlowVerification.verifyFunction checkWork functionFacts
+                            None
+                    | None -> MirFlowVerification.verifyFunction checkWork functionFacts
+
+                // One function's speculative verification task (PERF-PARALLEL-001 T5.3):
+                // a private context over copy-on-write catalog forks, a fresh recorded
+                // crossing state, a fresh read log and fresh copy/cleanup query memos,
+                // charging the worker's recorder and a private constant budget whose
+                // captured receipt the caller validates. Nothing shared is written: any
+                // fork write (a stable-key Offer included), context advance or new
+                // interned identity marks the outcome for discard.
+                let speculateFunction (worker: MirWork) (function': MirFunction) : MirVerificationSpeculation =
+                    let taskCopy =
+                        MirFacts.copyQueries builtins effectiveTypeDefinitions fixedArrays copyBoundTypes
+
+                    let taskTypes =
+                        { typeFacts with
+                            Copy = taskCopy
+                            RequiresCleanup = MirFacts.cleanupQuery builtins boundaryTypes
+                            PlannedUses = lazy (semanticPlannedUses worker.Check builtins effectiveTypeDefinitions body) }
+
+                    let catalogFork, catalogWrote =
+                        SemanticTypeCatalog.forkSpeculative substitutionCatalog.SemanticCatalog
+
+                    match TypeNormalization.forkSpeculative catalogFork substitutionCatalog.Normalization with
+                    | None -> invalidOp "a speculative verification task met a live reconstruction"
+                    | Some(stateFork, stateWrote) ->
+                        let snapshotContext = substitutionCatalog.Context
+                        let failures = ResizeArray<Diagnostic>()
+                        let budget = Meta.constantBudget ()
+
+                        let taskCatalog =
+                            { substitutionCatalog with
+                                Context = snapshotContext
+                                SemanticCatalog = catalogFork
+                                Normalization = stateFork
+                                ConstantIdentities = Dictionary(substitutionCatalog.ConstantIdentities)
+                                ConstantBudget = budget
+                                ConstantNormalizationRequests = 0L
+                                SubstitutionRequests = 0L
+                                ConstantFailures = failures
+                                InternedById = Dictionary(substitutionCatalog.InternedById)
+                                InternedByKey = Dictionary(substitutionCatalog.InternedByKey)
+                                InternedCallablesById = Dictionary(substitutionCatalog.InternedCallablesById)
+                                InternedCallablesByKey = Dictionary(substitutionCatalog.InternedCallablesByKey)
+                                InternedTuplesById = Dictionary(substitutionCatalog.InternedTuplesById)
+                                InternedTuplesByKey = Dictionary(substitutionCatalog.InternedTuplesByKey)
+                                InternedStructuralTypes = ResizeArray(substitutionCatalog.InternedStructuralTypes)
+                                ActiveAssociated = HashSet(substitutionCatalog.ActiveAssociated) }
+
+                        let crossing =
+                            MirFacts.createRecordedCrossingFacts builtins effectiveTypeDefinitions fixedArrays
+
+                        let program = functionFacts.BoundaryLoans.Value
+
+                        let taskEvents =
+                            program.PlannedEvents
+                            |> Option.map (fun events ->
+                                { events with
+                                    CheckWork = worker.Check
+                                    RequiresCleanup =
+                                        lazy
+                                            (MirFacts.cleanupQuery
+                                                builtins
+                                                { Definitions = events.Definitions
+                                                  TypeApplications = Map.empty
+                                                  ApplicationTemplates = Map.empty
+                                                  ConstructorTemplates = Map.empty
+                                                  Templates = Map.empty
+                                                  FixedArrays = program.FixedArrays })
+                                    IsCopy =
+                                        (MirFacts.copyQueries
+                                            builtins
+                                            program.TypeDefinitions
+                                            program.FixedArrays
+                                            program.CopyBound)
+                                            .Bound })
+
+                        let taskProgram =
+                            { program with
+                                Crossing = crossing
+                                Copy = taskCopy
+                                PlannedEvents = taskEvents }
+
+                        let reads = MirReadLog()
+
+                        let taskContext =
+                            { functionFacts with
+                                Types = taskTypes
+                                Dispatch =
+                                    { dispatchFacts with
+                                        Types = taskTypes
+                                        Substitution = taskCatalog }
+                                Crossing = crossing
+                                BorrowReads = reads
+                                BoundaryLoans = lazy taskProgram }
+
+                        let result, receipt =
+                            Meta.captureConstantWork budget (fun () ->
+                                MirFlowVerification.verifyFunction worker.Check taskContext function')
+
+                        let wrote =
+                            catalogWrote ()
+                            || stateWrote ()
+                            || taskCatalog.Context <> snapshotContext
+                            || taskCatalog.InternedById.Count <> substitutionCatalog.InternedById.Count
+                            || taskCatalog.InternedByKey.Count <> substitutionCatalog.InternedByKey.Count
+                            || taskCatalog.InternedCallablesById.Count
+                               <> substitutionCatalog.InternedCallablesById.Count
+                            || taskCatalog.InternedCallablesByKey.Count
+                               <> substitutionCatalog.InternedCallablesByKey.Count
+                            || taskCatalog.InternedTuplesById.Count
+                               <> substitutionCatalog.InternedTuplesById.Count
+                            || taskCatalog.InternedTuplesByKey.Count
+                               <> substitutionCatalog.InternedTuplesByKey.Count
+                            || taskCatalog.InternedStructuralTypes.Count
+                               <> substitutionCatalog.InternedStructuralTypes.Count
+                            || taskCatalog.ActiveAssociated.Count <> substitutionCatalog.ActiveAssociated.Count
+
+                        { Result = result
+                          Charges = []
+                          Receipt = receipt
+                          ConstantFailures = List.ofSeq failures
+                          SubstitutionRequests = taskCatalog.SubstitutionRequests
+                          ConstantNormalizationRequests = taskCatalog.ConstantNormalizationRequests
+                          CrossingQueries = crossing.Queries
+                          CrossingRoots =
+                            match crossing.Log with
+                            | Some log -> List.ofSeq log
+                            | None -> []
+                          ContractReads = reads.Contracts
+                          BodyReads = reads.Bodies
+                          WroteCatalogs = wrote }
+
+                // A dispatched function on the caller: its validated outcome is consumed
+                // exactly where the serial result would be produced, inside its product
+                // on the families route; a discarded outcome verifies serially.
+                let verifyDispatched (work: MirWork) (speculation: MirVerificationSpeculation) function' =
+                    match verifiedRoute with
+                    | Some families ->
+                        MirFlowVerification.verifiedFunction
+                            families
+                            body.IdentityPackage
+                            environment
+                            checkWork
+                            functionFacts
+                            (Some(work, speculation))
+                            function'
+                    | None ->
+                        if MirFlowVerification.applySpeculation work functionFacts speculation then
+                            work.Families.Count "functions-verified-speculative"
+                            speculation.Result
+                        else
+                            work.Families.Count "functions-verified-speculative-discarded"
+                            MirFlowVerification.verifyFunction checkWork functionFacts function'
 
                 cleanupFlowProblem
                 |> Option.map (InvariantViolation >> Error)
                 |> Option.defaultWith (fun () ->
-                    let problems =
+                    let scopedFunctions =
                         effectiveFunctions
                         |> List.filter (fun function' ->
                             scope |> Option.forall (fun scope -> scope.Contains function'.FunctionId))
-                        |> List.map (fun function' ->
-                            function', functionSegment function' (fun () -> verifyFunction function'))
+
+                    // Speculative dispatch (PERF-PARALLEL-001 T5.3): the shared lazies a
+                    // task may force are forced here on the caller (charge-neutral
+                    // constructions; the families route already froze them above), the
+                    // shared catalogs are write-watched while outcomes merge in canonical
+                    // order, and the first serial step that writes either catalog
+                    // invalidates every outstanding speculation, whose forks predate it.
+                    let verifyAll () =
+                        match dispatchWork with
+                        | Some work when work.Jobs > 1 && scopedFunctions.Length >= 2 ->
+                            typeFacts.StorageOwnerTypes.Force() |> ignore
+                            typeFacts.ClosureEnvironments.Force() |> ignore
+
+                            let sharedProgram = functionFacts.BoundaryLoans.Value
+
+                            sharedProgram.PlannedEvents
+                            |> Option.iter (fun events -> events.StorageOwnerTypes.Force() |> ignore)
+
+                            let catalogChanged =
+                                SemanticTypeCatalog.watchWrites substitutionCatalog.SemanticCatalog
+
+                            let stateChanged = TypeNormalization.watchWrites substitutionCatalog.Normalization
+
+                            let snapshot =
+                                substitutionCatalog.Context,
+                                substitutionCatalog.InternedById.Count,
+                                substitutionCatalog.InternedByKey.Count,
+                                substitutionCatalog.InternedCallablesById.Count,
+                                substitutionCatalog.InternedCallablesByKey.Count,
+                                substitutionCatalog.InternedTuplesById.Count,
+                                substitutionCatalog.InternedTuplesByKey.Count,
+                                substitutionCatalog.InternedStructuralTypes.Count
+
+                            let sharedChanged () =
+                                catalogChanged ()
+                                || stateChanged ()
+                                || snapshot
+                                   <> (substitutionCatalog.Context,
+                                       substitutionCatalog.InternedById.Count,
+                                       substitutionCatalog.InternedByKey.Count,
+                                       substitutionCatalog.InternedCallablesById.Count,
+                                       substitutionCatalog.InternedCallablesByKey.Count,
+                                       substitutionCatalog.InternedTuplesById.Count,
+                                       substitutionCatalog.InternedTuplesByKey.Count,
+                                       substitutionCatalog.InternedStructuralTypes.Count)
+
+                            try
+                                let speculations = MirWorkSpeculation.map work scopedFunctions speculateFunction
+
+                                let mutable live = true
+
+                                [ for function', outcome in List.zip scopedFunctions speculations do
+                                      let result =
+                                          functionSegment function' (fun () ->
+                                              match outcome.Outcome, live with
+                                              | Choice1Of2 speculation, true ->
+                                                  verifyDispatched
+                                                      work
+                                                      { speculation with
+                                                          Charges = outcome.Charges }
+                                                      function'
+                                              | _ -> verifyFunction function')
+
+                                      if sharedChanged () then
+                                          live <- false
+
+                                      yield function', result ]
+                            finally
+                                SemanticTypeCatalog.endWatch substitutionCatalog.SemanticCatalog
+                                TypeNormalization.endWatch substitutionCatalog.Normalization
+                        | _ ->
+                            scopedFunctions
+                            |> List.map (fun function' ->
+                                function', functionSegment function' (fun () -> verifyFunction function'))
+
+                    let problems =
+                        verifyAll ()
                         |> List.choose (function
                             | function', Error problem -> Some(function', problem)
                             | _, Ok() -> None)
@@ -1232,7 +1474,49 @@ module internal MirVerification =
                         |> InvariantViolation
                         |> Error)
 
-    let internal verifyUncheckedWithStructures = verifyScopedWithStructures None
+    let internal verifyUncheckedWithStructures
+        structureFor
+        sourceMetadataFor
+        families
+        checkWork
+        functionSegment
+        expectedPhase
+        builtins
+        concurrencyPrimitives
+        concurrencySignatures
+        importedOpaqueBodyIds
+        opaqueAccessRows
+        importedFunctionIds
+        fieldProjectionFunctionIds
+        opaqueOwnerRows
+        opaqueOwnedTypes
+        sealedTypes
+        sealedOwnedTypes
+        contractStates
+        body
+        =
+        verifyScopedWithStructures
+            None
+            structureFor
+            sourceMetadataFor
+            families
+            None
+            checkWork
+            functionSegment
+            expectedPhase
+            builtins
+            concurrencyPrimitives
+            concurrencySignatures
+            importedOpaqueBodyIds
+            opaqueAccessRows
+            importedFunctionIds
+            fieldProjectionFunctionIds
+            opaqueOwnerRows
+            opaqueOwnedTypes
+            sealedTypes
+            sealedOwnedTypes
+            contractStates
+            body
 
     // Raw entry points derive fresh observations; only the admission owner can carry
     // exact immutable function products through its opaque phase lineage.

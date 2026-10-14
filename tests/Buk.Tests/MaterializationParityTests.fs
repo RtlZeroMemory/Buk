@@ -86,6 +86,7 @@ type MaterializationParityTests() =
         let handed =
             MirMaterialization.materializeExtendedFunctionsWithWork
                 ignore
+                None
                 builtins
                 handedFailures
                 true
@@ -102,6 +103,7 @@ type MaterializationParityTests() =
         let fresh =
             MirMaterialization.materializeFunctionsWithWork
                 ignore
+                None
                 builtins
                 freshFailures
                 true

@@ -256,12 +256,14 @@ module internal DriverWork =
         { Execution = CompilationHost.bodyExecution work
           NativeImages = work.NativeImages
           Mir =
-            MirWork.ofExecutor
-                work.Queries
-                work.Cancellation
-                target
-                (CompilationHost.checkMirWork work)
-                (CompilationHost.checkVerifyWork work) }
+            { MirWork.ofExecutor
+                  work.Queries
+                  work.Cancellation
+                  target
+                  (CompilationHost.checkMirWork work)
+                  (CompilationHost.checkVerifyWork work) with
+                Workers = work.Workers
+                Jobs = work.Jobs } }
 
 [<RequireQualifiedAccess>]
 module internal DriverInputs =

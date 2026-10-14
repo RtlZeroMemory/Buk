@@ -380,6 +380,73 @@ module SemanticTypeCatalog =
           Arrays = scope.Forked catalog.Arrays
           Constructors = scope.Forked catalog.Constructors }
 
+    /// A private copy-on-write fork of `catalog` for speculative read-mostly work
+    /// (PERF-PARALLEL-001 T5.3): every map and list wrapper shares the original's frozen
+    /// backing until its first write, the two sets are copied, and all fork writes journal
+    /// in the fork's own scope (the original is never written). The returned predicate
+    /// reports whether the fork has written anything at all, a stable-key Offer included:
+    /// a caller that accepts only hit-only speculation discards a written fork whole. The
+    /// fork's scope records no body frame, exactly like a catalog from `create`.
+    let forkSpeculative (catalog: Catalog) : Catalog * (unit -> bool) =
+        let scope = LayerScope()
+        scope.Push()
+
+        let map (value: LayerMap<'K, 'V>) = LayerMap(scope, value.Share())
+        let list (value: LayerList<'T>) = LayerList(scope, value.Share())
+        let set (value: LayerSet<'T>) = LayerSet(scope, HashSet<'T>(value))
+
+        { Layers = scope
+          AssociatedConstantSignatures = map catalog.AssociatedConstantSignatures
+          ConstantArgumentsById = map catalog.ConstantArgumentsById
+          ConstantArgumentsByTerm = map catalog.ConstantArgumentsByTerm
+          ForeignByShape = map catalog.ForeignByShape
+          DefinitionsById = map catalog.DefinitionsById
+          BorrowTypes = map catalog.BorrowTypes
+          ArraysById = map catalog.ArraysById
+          CallablesByShape = map catalog.CallablesByShape
+          CallablesById = map catalog.CallablesById
+          TuplesByShape = map catalog.TuplesByShape
+          TuplesById = map catalog.TuplesById
+          FailureSetsByShape = map catalog.FailureSetsByShape
+          FailureSetsById = map catalog.FailureSetsById
+          StableTypeKeys = map catalog.StableTypeKeys
+          StableInterfaceKeys = map catalog.StableInterfaceKeys
+          ArraysByShape = map catalog.ArraysByShape
+          ConstructorsById = map catalog.ConstructorsById
+          ConstructorsByShape = map catalog.ConstructorsByShape
+          ApplicationsById = map catalog.ApplicationsById
+          ApplicationsByShape = map catalog.ApplicationsByShape
+          RepresentedApplications = map catalog.RepresentedApplications
+          GeneratedApplications = (list catalog.GeneratedApplications).Owned()
+          ParametersById = map catalog.ParametersById
+          DeclaredTemplates = set catalog.DeclaredTemplates
+          TemplateParameters = map catalog.TemplateParameters
+          PendingCallables = set catalog.PendingCallables
+          Foreign = list catalog.Foreign
+          Callables = list catalog.Callables
+          Tuples = list catalog.Tuples
+          FailureSets = list catalog.FailureSets
+          Arrays = list catalog.Arrays
+          Constructors = list catalog.Constructors },
+        fun () -> scope.JournalCount > 0
+
+    /// Opens a write watch on `catalog`: its writes journal until `endWatch`, and the
+    /// returned predicate reports (and forgets) whether any write landed since the last
+    /// call. A speculative consumer uses it to learn that a serial step changed the
+    /// catalog its outstanding speculations were forked from.
+    let watchWrites (catalog: Catalog) : unit -> bool =
+        catalog.Layers.Push()
+        let mutable seen = 0
+
+        fun () ->
+            let count = catalog.Layers.JournalCount
+            let changed = count <> seen
+            seen <- count
+            changed
+
+    /// Closes the frame `watchWrites` opened, keeping every watched write.
+    let endWatch (catalog: Catalog) = catalog.Layers.Commit()
+
     // These live read-only sequences preserve demand discovery. A body may intern
     // more types after its declaration input is prepared; freezing here loses them.
     let foreignDefinitions catalog = catalog.Foreign |> Seq.map id

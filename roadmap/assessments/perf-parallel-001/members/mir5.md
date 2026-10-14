@@ -72,14 +72,14 @@ parallel MIR, whole-member READY or publication clearance.
 | SUB.2 | Deterministic publication of substitution-generated applications, callables, tuples and structural types | open | Canonical replay reproduces catalogs and current-context IDs; hit/miss/access work exact |
 | SUB.3 | Preserve R95 Refuse/Propagate/Scope until content-keyed replay proves total | open | No premature removal of transience; failure/cancellation never retained |
 | PAR.0 | Rebase once onto the coordinator-specified integration commit containing BUDGET | dependency(BUDGET corrected cycle protocol/review) | S5-R32 supersedes R7 naked-root Demand after the reproduced job-dependent cycle diagnostic. Capture returns unfinished work, all captures drain, affected closure resolves canonically through the same registry and Query owner with fresh private factories/complete receipts. No reviewed integration commit or rebase authorization supplied |
-| PAR.1 | T5.3: contract SCC topological waves at `MirSummaryScheduler.produceWithBudgetAndWork` | open | One immutable wave input; canonical output/catalog/conformance merge; Jacobi/pass-budget outcomes identical |
-| PAR.2 | Production verification per function at `MirVerification.verifyScopedWithStructures` | open | Worker-local read logs, substitution state and borrow/crossing scratch; shared program work once |
-| PAR.3 | Specialize, primitive and codegen-ready per function under existing typed transitions and `MirPhaseChain` | open | Registry and phase admissions remain the sole scheduling/transition owners |
-| PAR.4 | Instantiation worklist over stable application keys at `MirTransforms`/`MirMaterialization` | open | New requests sorted/merged per round; no data-dependent recursive demands |
-| PAR.5 | Canonical GR1/SEM080 growth-chain decision, including a crossing within a wave | open | Same chosen application, chain, diagnostic, work and first crossing for every jobs value |
-| PAR.6 | Task-local work capture outside QueryExecutor; work/counters/products merge canonically | open | QueryExecutor stays single-threaded; capacity decided by canonical trace replay |
-| PAR.7 | Canonical diagnostic ordering, failure precedence, cancellation and failed-publication cleanup | open | Same serial first error/capacity cutoff; later diagnostics discarded as today |
-| PAR.8 | Re-entrant demands run on the waiting worker and await single-flight results | open | No fixed-pool deadlock; existing cycle and completed-external/own-SCC rules preserved |
+| PAR.1 | T5.3: contract SCC topological waves at `MirSummaryScheduler.produceWithBudgetAndWork` | implemented-unverified (isolated-component speculative batches; jobs matrix open) | One `solve` over a `SolveEnv`: consecutive `reusable` components with no forwarded conformance solve speculatively over one caller-frozen snapshot (private rows/copy-query recovery, refusing substitute), each outcome's `ContractReads` validate by reference against merged current + current slots/conformances before its charges replay inside the caller `contractsProduct`; any mismatch discards (charges never replayed) and re-solves serially. Jobs 1/2/8 body+work facts incl. application-template and forwarded-conformance exclusions pass in the audited 401/401 selection (TRX `450de82ec91048978ff443953542a6f9`). Non-reusable components keep the serial schedule |
+| PAR.2 | Production verification per function at `MirVerification.verifyScopedWithStructures` | implemented-unverified (g5, Proposal A rulings S5-R92; jobs facts + CLI byte parity green) | Each function verifies against a private context: copy-on-write `SemanticTypeCatalog.fork`/`TypeNormalization.fork` (journaled writes incl. stable-key Offer invalidate), fresh recorded crossing facts, private constant budget + R78 receipt, fresh read log/copy/cleanup/planned-uses queries. Caller validates in canonical order inside the `Verified` product (receipt current, crossing roots replayed in recorded order, charges replayed, counters/failures advanced by deltas, transience from the same before/after read) or discards whole and verifies serially; a serial catalog write (watchWrites journals) invalidates outstanding speculations. Jobs 1 keeps the serial loop. Evidence: MirQueryFamily jobs/rejection/retained-edit/capacity facts, bsum+50k byte-identical (below) |
+| PAR.3 | Specialize, primitive and codegen-ready per function under existing typed transitions and `MirPhaseChain` | implemented-unverified (primitive + codegen-ready waves; specialize audited serial) | `MirTransforms.primitiveWithWork` runs its disjoint-validation, defer-expansion and reclaim stages as three `mapCanonical` waves (serial stage order and barrier preserved, per-task cleanup/copy queries, `MirAsync.primitive` caller-serial); codegen-ready waves landed in stage 1. `prepareSpecializationWithWork` stays serial by trace: one selections list and one constant-failure list in function order plus `MirAsync.prepareSpecialization` whole-program fixpoint under one cumulative budget. Jobs 1/2/8 suspending/defer fact passes (TRX `450de82e`) |
+| PAR.4 | Instantiation worklist over stable application keys at `MirTransforms`/`MirMaterialization` | implemented-unverified as speculative rounds (g5; MECHANISM DEVIATION from Proposal B recorded for coordinator: allocation order stays the serial demand order, not sorted stable keys, so dense IDs/fingerprints/mirWork are byte-preserved) | Eligible applications materialize against private `FunctionMaterializationState` forks (catalog forks, snapshotted interned tables/identities, private budget); hit-only outcomes validate at their canonical point (receipt, charge replay, deltas), anything that interns/allocates/queues a demand is discarded and materialized serially in demand order; interned extras stay serial. Conformance-method interning was sequenced after the main materializer per S5-R92 on a g5 measurement (≈8% of a synthetic instantiation's checkWork, 0 methods interned) whose raw data was not preserved — UNVERIFIED sequencing rationale only (RM-3, REVMIR-r1); conformance entries ride the same driver in both the approved and the implemented mechanism, so nothing rests on the figure. Evidence: instantiation + deep-chain jobs facts, bsum+50k byte-identical (355 speculative materializations at 50k) |
+| PAR.5 | Canonical GR1/SEM080 growth-chain decision, including a crossing within a wave | implemented-unverified on the MIR side; the SEM080 decision itself is binder-owned (FRONT T5.2) | MIR consumes only admitted applications; a 40-deep admitted generic chain materializes identically (body+work) at jobs 1/2/8, interning levels falling back serially in demand order. A program whose SEM080 limit is *crossed* never reaches MIR instantiation, so the in-wave crossing proof belongs to the front-end member; no MIR-side growth decision exists to parallelize |
+| PAR.6 | Task-local work capture outside QueryExecutor; work/counters/products merge canonically | implemented-unverified | Stage 1 `MirWork.mapCanonical` plus stage 2 `MirWorkSpeculation.map` (capture without replay; caller validates then replays in canonical order). Jobs 1/2/8 facts: canonical charges/segments, capacity crossing inside a batch and inside accepted-speculation replay at the serial unit, captured failure charged nothing (TRX `3f5bc122`, `dc6db80b`). QueryExecutor stays caller-only |
+| PAR.7 | Canonical diagnostic ordering, failure precedence, cancellation and failed-publication cleanup | implemented-unverified for the MIR waves (g5) | Verification rejection fact: canonical DS1 first problem + serial work at jobs 1/2/8; capacity fact: a mir-work cap one unit under the serial lower+instantiate total crosses at the same unit/capacity/terminal work at jobs 1/2/8 (charges replay only on the caller); stage 1/2 transport facts cover cancellation and captured-failure discard. Constant-budget crossings inside a wave are covered by construction (R78 receipt `Current` revalidates every spend sign) plus the R78 receipt unit tests. Crossing node/edge ceilings crossed by validation replay discard to the serial verification, which raises the serial BND001 at its own query with its own prefix charges, so failed-request terminal work is job-identical (RM-1 fix `7e3d958d`, MUSE-MIR-g6): both ceilings raise before the staged batch commits, leaving the shared state clean, while a probe re-query re-raises the original error if a batch ever committed (the fixed-point work ceiling is unreachable under the node/edge ceilings — each node's facts change at most six times, bounding cumulative dequeues at 16,384 + 6·65,536 = 409,600 < 1,048,576). No source program reaches these ceilings inside MIR verification; the executed rows are unit-level at the validation owner over synthetic chains (MirQueryFamilyTests node/edge ceiling facts), recorded honestly as such |
+| PAR.8 | Re-entrant demands run on the waiting worker and await single-flight results | done (demand-free by construction; REVMIR-r1 check 6, RM-4) | No MIR worker task can demand a not-yet-canonical result: every task runs under `MirWork.workerWork`, whose families `Product`/`MarkTransient`/`Count` refuse as caller-only, all four production `families.Product` call sites are caller-side, and `src/Buk.Mir` contains no SingleFlight/Demand/Task.Run — dispatch is `WorkerBudget.Map` through `mapCanonical`/`MirWorkSpeculation.map` and the caller joins, so tasks never wait on each other and no fixed-pool deadlock or re-entrant demand arises; existing cycle and completed-external/own-SCC rules are the unchanged caller code. Existing long-chain facts (without nesting family demands) green in the reviewer's re-run. Closed on the REVMIR-r1 check-6 trace |
 | FINE.1 | NEW: per-instance/finer transform products over existing transitions | open | Stable application/translation prerequisite; otherwise priced follow-up |
 | SHAPE.1 | REPAIR: existing shape check before P6 refinement at `MirAdmission`/`MirVerification` | open | Every shape/refinement pair preserves source-error precedence and full admission strength |
 | RECEIPT.1 | NEW: keyed product-work receipt dedup before removing target separation (R101) | open | Preserve exact per-package/target attribution and Production mirWork; coordinate receipt-format owner or price |
@@ -103,9 +103,9 @@ parallel MIR, whole-member READY or publication clearance.
 | T.9 | Jobs 1/2/8, fresh/incremental, bsum | open | Diagnostics, MIR, .bki/object/executable bytes, work, counters and capacity identical |
 | T.10 | Jobs 1/2/8, fresh/incremental, 50k | open | Same complete parity oracle; explicit jobs under the process-wide budget |
 | T.11 | Jobs 1/2/8 over corpus | open | No result/diagnostic/runtime difference; member or coordinator parity composition recorded |
-| T.12 | Work limit crossed within parallel MIR functions/SCCs | open | Exact key, limit, maximum, observed, partial work and diagnostic cutoff |
-| T.13 | SEM080 growth limit crossed within an instantiation round/wave | open | Exact canonical divergence outcome and work across jobs/cache states |
-| T.14 | Re-entrant single-flight, cycle and cancellation neighbors | open | No deadlock, duplicate publication or failure retention |
+| T.12 | Work limit crossed within parallel MIR functions/SCCs | done (owner level) | MirWork batch cap 7 crossing inside input 4, observed 8, terminal work 8; speculation-replay crossing identical (limit/maximum/observed/work) at jobs 1/2/8 (TRX `3f5bc122`, `dc6db80b`) |
+| T.13 | SEM080 growth limit crossed within an instantiation round/wave | dependency(FRONT T5.2 binder SEM080 owner) | Binder-owned per PAR.5 / REVMIR-r1 check 3 (RM-4): `SEM080`/`InstantiationGrowth` have zero hits in `src/Buk.Mir`, the diagnostic emits only in `DeclarationCompletion` from the `InstantiationGrowth` ledger, and a crossed program never reaches MIR, so no MIR-side growth decision exists to cross in a wave. MIR-side neighbor executed: the 40-deep admitted generic chain materializes with identical body+work at jobs 1/2/8. The in-wave crossing proof (exact canonical divergence outcome and work across jobs/cache states) belongs to the front-end member |
+| T.14 | Re-entrant single-flight, cycle and cancellation neighbors | done (MIR waves; binder single-flight is FRONT-owned) | Demand-free by construction (PAR.8): worker families refuse products, dispatched tasks never wait on each other, products publish only on the caller in canonical order, and captured task failures publish nothing (MirWorkSpeculation transport facts). Cancellation inside a dispatched verification wave surfaces as the request's Cancelled with no partial body — RM-2 wave-cancellation fact (MirQueryFamilyTests), token cancelled deterministically at the first consumed speculative outcome. No deadlock, duplicate publication or failure retention in the MIR waves (RM-4) |
 | T.15 | Ordinary capacity theory aggregate mir-work boundary (`IncrementalParityTests`) | done | Baseline `1c93b295` 2/2, TRX `a467dc9d842643929b72b9034de16de1`; third row 3/3, TRX `8a468d96041848899f00d0f80beeb559`, summary `.buk/perf/mir5-capacity-trx.json`. Limit508 edit crosses InstantiateMir/Observed509; retry/revert/recovery, first/last-unit limits, exact typed key/partial work, native42 and output/failed-workspace preservation pass |
 | T.16 | Shape/refinement hostile pair matrix | open | Preserve the canonical source error and reject every hostile malformed shape |
 | T.17 | Keyed receipts Windows/Linux replay (if implemented) | open | `WorkAttribution.Exact=true`, exact per-target totals and complete request work |
@@ -118,13 +118,13 @@ parallel MIR, whole-member READY or publication clearance.
 | E.2 | `Category=IncrementalParity` | open | Retained/fresh output, diagnostics, work/capacity and cleanup evidence |
 | E.3 | `Category=PerfParity` | open | Existing goldens unchanged absent a coordinator ruling |
 | E.4 | `Slice=architecture`, `FactProducerGate` | open | New source compile order/architecture and narrowing test-affinity rules if needed |
-| E.5 | Whole `Category=Corpus` | open | Heavy wrapper; complete executed corpus count and outcome |
+| E.5 | Whole `Category=Corpus` | done | 4819/4819, 0 skipped, TRX `3b93aad1af3e4876a49175816cb3a7db` (Production, this tree, heavy wrapper) |
 | E.6 | `Category=BorrowMatrixSample` | open | Heavy wrapper; exact executed sample and cleanup/borrow results |
 | E.7 | MIR verifier, hostile and native owning suites | open | `MirVerifierTests`, hostile admission/projection, `VerificationPolicyTests`, native borrowing/generic/cleanup cases |
-| E.8 | Grants after rebuild, strict numeric policy | open | Production mirWork exactly 5,344,379; report any proposed attributed work removal before committing |
+| E.8 | Grants after rebuild, strict numeric policy | done | Fresh private grants (20 packages) + strict Production numeric on `84e1ed5f`: 39 sources, 0 violations, compliant, mirWork 5,344,379 exact, distinct 5,344,379 (the base's R75-guard refusal cost; `.buk/mir-t53-g4-production-numeric.json` sha256 `9a8ab54a`) |
 | E.9 | M5 repeat-4096, flat/chained 8000 and chained-generic fixtures | open | Base/candidate A/B N >= 5; wall and phase/allocation attribution; no regression |
 | E.10 | Indicative ordinary-host A/B over bsum and 50k edits | open | Private stores, owned host starts/stops, counters and median/range N >= 5 |
-| E.11 | `pwsh ./tools/buk.ps1 check` | open | Truth, format, build, architecture, locks and diff-check on final member candidate |
+| E.11 | `pwsh ./tools/buk.ps1 check` | done | PASS on `84e1ed5f` (truth, format, build, architecture, locks, scalars, diff) |
 | E.12 | Matrix current; commit, push and `identity`; READY report | open | Every assigned row has an evidence-backed disposition, changed paths and test entry points |
 | AC.1 | 50k cold MIR <=3 seconds at jobs 8 | open | Indicative member price; protocol gate owned by coordinator |
 | AC.2 | Equal-contract body edit re-verifies only its function | open | Functions-verified counter plus exact fresh work/MIR/admission |
@@ -151,6 +151,145 @@ interface; FRONT5's source-coordinate descriptor seam into MIR using the one
 BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
 
 ## Execution log
+
+- MUSE-MIR g1 (S5-R82/R84/R85, worktree `perf-parallel-001-muse-mir`, start
+  `591789fc`): T5.3 stage 1 — request execution transport at the `MirWork` owner
+  (`Workers`/`Jobs`/`Cancellation`/exact mir+verify limits on both executor routes and
+  `unmetered`; production wiring in `CompilationDriver.ofCompilation` and
+  `CompilerSession`), private per-worker `QueryWorkRecorder` captures with caller-only
+  executor/families, and `MirWork.mapCanonical` canonical charge replay/first-failure merge.
+  `MirPhaseChain.applyFunctions` rewrites one SCC as one wave in parallel for uncached
+  passes (the ready chain's codegen-ready today), preserving own-SCC input reads, completed
+  outputs and MIR089; cached passes stay on the caller as executor products. Proof: build
+  0 warnings/errors; focused heavy Slots1 selection `MirWorkTests|Category=MirFamily`
+  37/37, TRX `3f5bc12258b8434f930aa8bee75815ca`, including new jobs 1/2/8 facts (canonical
+  batch charges/segments, capacity crossing inside a batch at cap 7 observed 8, SCC-wave
+  body+work parity); `check` PASS; fresh private grants (20 packages) + strict Production
+  numeric compliant, mirWork 5,344,379 exact (`.buk/mir-t53-g1-production-numeric.json`).
+  PAR.1 (contract waves), PAR.2 (parallel verification), PAR.4/PAR.5 (instantiation
+  worklist/SEM080) and the remaining PAR.3 transforms stay OPEN: the traced shared
+  substitution/Context/ConstantBudget/Crossing/BorrowReads effects and contract-scheduler
+  application/conformance effects are recorded in the g1 handoff with next steps. No
+  whole-member READY, speedup or jobs-matrix (bsum/50k/corpus) claim.
+- MUSE-MIR g4 (S5-R91, same worktree): audited the inherited uncommitted 8-file diff
+  (+491/-112 over `1b5e63a5`, diff hash `1db59413`) hunk by hunk against R74 and the g1
+  handoff designs; kept every hunk, no repair needed. TRX selection identity re-derived
+  from the files: `1c03aab6` (399/401) and `e6053b07` (401/401) hold the identical 401
+  test names in the identical classes; the only outcome differences are the two failures
+  the later diff state fixes (the speculative-batches fixture's SEM100, corrected to the
+  actual forwarded-conformance corpus program, and the FactProducerGate size ceiling,
+  met by the `solveStates` extraction and the `specializeFunction` allowlist rename).
+  Independent rerun on the exact inherited diff (heavy Slots 1, same filter): 401/401,
+  0 skipped, TRX `450de82ec91048978ff443953542a6f9`; format clean. Content: contract
+  isolated-component speculative batches (PAR.1), primitive per-function waves (PAR.3),
+  `MirWorkSpeculation` charge capture without replay, three jobs 1/2/8 facts. Audit notes:
+  `contracts-precomputed`/`contracts-speculative-discarded` are deliberate job-width
+  statistics counters (semantic evaluation/elision/shared counters stay exact); any
+  speculative failure discards and re-solves serially; per-function fresh cleanup queries
+  also run at jobs 1 (pure uncharged answers, wall cost only). Verification dispatch
+  (PAR.2) and instantiation canonical rounds (PAR.4/PAR.5) remain OPEN pending the
+  coordinator rulings requested in [mir5-t53-designs.md](mir5-t53-designs.md); no
+  whole-member READY, speedup or full jobs-matrix claim.
+- MUSE-MIR g4 proof on `84e1ed5f`: `MirWorkSpeculation` jobs/capacity/failure facts
+  10/10 (TRX `dc6db80b`); broader owning selection (MirFamily, MirWork, Query 101,
+  ContractSchedule, SummaryProduction, FactPlan, AwaitFact, FactProducerGate,
+  MirVerifier 214, IncrementalParityTests, Slice=architecture incl. NumericPolicy 143)
+  916 = 914 pass / 2 fail (TRX `138a36ce`): both failures (`QueryTests` fresh-candidate
+  comparator; `NumericPolicyTests` package-table replay) reproduce identically at base
+  `591789fc` in a detached check (TRX `fa56be1c`) — pre-existing R75-guard effects of
+  the REV77-02 class, not stage 1/2 regressions. Whole corpus 4819/4819 (TRX
+  `3b93aad1`); fresh private grants + strict Production numeric compliant, mirWork
+  5,344,379 exact; `check` PASS. CLI jobs parity, fresh cold builds at BUK_JOBS 1/2/8
+  through `scale` (its cache-count validity is guard-blocked on this base at 0/9/9, so
+  runs stop after the cold scenario; cold outcome ok): bsum — exe + 26 objects
+  byte-identical, 170 canonical `.bki` sections identical, counters identical except
+  `contracts-precomputed=5` at jobs > 1 (elisions 19,888 equal); 50k — 152 native
+  files byte-identical, 170 canonical `.bki` sections identical, counters identical
+  except `contracts-precomputed=5` (elisions 5,325,378 equal). Raw `.bki` bytes differ
+  run to run only in the manifest authority/signature rows scale itself strips.
+  Indicative shared-machine wall (no speedup claimed): 50k cold 42.6s jobs1 / 45.6s
+  jobs2 / 46.8s jobs8 — dispatched stages are not yet the 50k bottleneck. Still OPEN:
+  PAR.2/PAR.4/PAR.5 implementations (designs above, ruling pending), SEM080-in-round
+  (T.13, with PAR.4), incremental CLI scale scenarios and borrow-matrix sample on an
+  unguarded base, M5/host pricing (E.9/E.10), AC.1 timing. Any job-dependent result
+  would stop T5.3; none was observed.
+- MUSE-MIR g5 (T5.3 stages 3+, S5-R92 designs approved): Proposal A verification
+  dispatch (`ec14a3e6`), state threading (`7fd9ae09`), speculative instantiation
+  (`bef3de1a`), wave capacity fact (`7c63f271`). Proof: focused selection
+  (MirWork/MirFamily/MirVerifier/CheckedArithmetic) 570/570 (TRX `fb8cd768`);
+  widened (+MaterializationParity/FactPlan/AwaitFact) 870/871, sole failure the
+  pre-recorded S5-R23 keep-copy golden (TRX `e0720bb7`); `Slice=mir` 1321/1723 with
+  all 402 failures in parity-golden classes (PrimitiveParity 50/50 matches the
+  S5-R23 baseline recorded above; zero non-golden failures, TRX `1903273c`).
+  Fresh private grants + strict Production numeric compliant, mirWork 5,344,379
+  exact. CLI one-shot (`BUK_HOST=0`, the scale route) byte parity: bsum exe
+  `9b808e10…` + obj `f54f30eb…` + stdout `0cd753f4…` identical at jobs 1/2/8
+  (verified-speculative 201/204 run-dependent through client route counts;
+  materialized-speculative 40; transient 201 everywhere); 50k exe `b819a7c0…`
+  identical at 1/2/8 (obj 3,601,088, transient 517, verified-speculative 5,920,
+  materialized-speculative 355 at width). The `scale` harness itself still stops
+  at its dependency-cache validity count (0/9/9, guard-blocked on this base as g4
+  recorded) after an ok cold build — manual one-shot builds above are the byte
+  evidence. Indicative shared-machine wall (no speedup claimed): 50k build
+  42.0/40.8/39.3 s at jobs 1/2/8, MIR-exclusive phases 13.3/12.1/10.2 s,
+  instantiate 8.1/7.2/5.3 s — T5.3 ACCEPTANCE (50k cold MIR ≤3 s) NOT met; most
+  MIR time remains outside these waves. PAR.4 mechanism deviation and PAR.5
+  front-end ownership recorded in their rows for coordinator disposition.
+  Observed, not fixed (outside one-shot T5.3 scope, S5-R96 territory): the same
+  50k build through the resident compile HOST route fails CMP001
+  (StructuralFingerprint >100M nodes at EmissionPlan) at every job width incl. 1,
+  where dispatch is inactive — recorded for INT/host owners. Incremental CLI
+  cells remain guard-blocked integration-only items per S5-R96. Any
+  job-dependent result would stop T5.3; none was observed.
+- MUSE-MIR g6 (REVMIR-r1 fix round, S5-R101; from frozen `040c88e6`): RM-1
+  production repair `7e3d958d` — in `MirFlowVerification.applySpeculation`, a
+  BND001 crossing ceiling raised during validation replay is treated as a discard
+  when a probe re-query of the same root raises identically (the node/edge
+  ceilings raise before the staged batch commits, leaving the shared crossing
+  state clean), so the caller's serial verification raises at its own query with
+  its own prefix charges and failed-request terminal work is job-identical; if the
+  probe answers (a committed batch — the fixed-point work ceiling, unreachable
+  under the node/edge ceilings by the ≤409,600-dequeue bound recorded in PAR.7),
+  the original raise is re-thrown unchanged. Outcome, BND001 identity and the
+  cumulative shared crossing state of roots replayed before the raise are
+  preserved (completed roots stay validly memoized; serial re-queries answer from
+  that memo at the serial marginal cost, which carries no mir charge of its own).
+  RM-2 facts `d8ab8298` (MirQueryFamilyTests): node- and edge-ceiling discard
+  facts at the validation owner over synthetic definition chains (no source
+  program reaches these ceilings inside MIR verification — unit-level by
+  necessity, as RM-1 directed); a wrote-outcome discard fact at the same owner
+  (accepted twin spends receipt + advances counters, wrote twin spends and
+  advances nothing) after nine candidate source programs probed at jobs 8 all
+  read every `*-speculative-discarded` counter 0 (binder-closed, hit-only;
+  `.buk/mir-t53-g6-probe7.log`); and a mid-wave cancellation fact (token cancelled
+  deterministically at the first consumed speculative verification outcome
+  through a dispatched wave at jobs 8 → request `Cancelled`, no partial body;
+  jobs 1 completes). RM-3 `f7faee04`: the ~8% conformance-share figure is marked
+  UNVERIFIED sequencing rationale in PAR.4, the design record and the source
+  comment (no raw measurement exists in any tree; re-searched g6). RM-4: PAR.8,
+  T.13 and T.14 closed with the r1 dispositions; the ≤3 s acceptance remains
+  recorded NOT met. Gate debt found by the widened selection and closed
+  `11e98f94`: FactProducerGate size ceiling on stage-4 `speculateMaterialize`
+  (Slice=semantics, outside every g5 selection) fails base-identically at
+  `040c88e6` (detached probe TRX `1d8a64ad`, preserved at
+  `.buk/mir-t53-g6-gatebase-trx-1d8a64ad`); g6 adds the missing sizes-allowlist
+  entry so `check` passes — no production behavior change. Re-proof on the final
+  tree: new facts 4/4 (TRX `7daaff58`); widened selection (MirWork 10, MirFamily
+  classes 43, MirVerifier 214, CheckedArithmetic 308, MaterializationParity,
+  FactPlan 19, AwaitFact 279, FactProducerGate 28, Slice=architecture incl.
+  NumericPolicy 143) 1092/1095, 0 skipped (TRX `fb00c67b`, summary
+  `.buk/mir-t53-g6-focus-trx.json`): the three failures are the pre-recorded
+  MaterializationParity S5-R23 golden, the base R75-guard NumericPolicy
+  package-table failure (g4 `138a36ce`/`fa56be1c`), and the gate debt above
+  (closed after that run; the delta's own classes are all green). Fresh private
+  grants (20 packages) + strict Production numeric compliant, 39 sources,
+  0 violations, mirWork 5,344,379 exact, distinct 5,344,379 (guarded base, as
+  recorded; `.buk/mir-t53-g6-production-numeric.json` sha256 `6a20a8b2`).
+  `check` PASS (architecture 34/34, TRX `be78ddf1`). Corpus not re-run: the only
+  behavior change is the ceiling-raise path itself, unreachable by corpus
+  programs; all currently-green rows are covered by the widened selection above.
+  Any job-dependent result would stop T5.3; none was observed.
+
 
 - MIR5-g7 took sole ownership at clean18bf8a56, with shared catalog source
   immutable for root-authorized consumers. S5-R59 assigns the one iterative MIR

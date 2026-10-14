@@ -126,7 +126,9 @@ type internal CompilerSession
 
     // The MIR work capability of this session's requests (ruling R52).
     let mirWork =
-        MirWork.ofExecutor queries cancellation snapshot.Target.Triple checkMirWork checkVerifyWork
+        { MirWork.ofExecutor queries cancellation snapshot.Target.Triple checkMirWork checkVerifyWork with
+            Workers = request.Workers
+            Jobs = jobs }
 
     // MIR supplies the conflicts and their source ranges; MirSourceDiagnostics names them.
     // Source names only improve display and never change borrow admission.
