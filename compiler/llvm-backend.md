@@ -69,6 +69,14 @@ current and publication when a refused memo bypass supplies no native child quer
 its semantic siblings retain independently. Existing fresh calls remain available; defaults and public
 language rules are unchanged.
 
+The labelled observation checks (S5-R80) run at each native publication site of
+`LibraryCompilationMemo` (`memo-produce`, `memo-serve`, `memo-replay`, `memo-retain`,
+`memo-retained`, `memo-publish-leaf`, `memo-publish-root`, `memo-publish-served` and
+the `memo-store-*` sites). `memo-publish-leaf` runs only for a leaf object that is
+actually written: a leaf that is already current in the store writes nothing and runs
+no check. The `cold-publish-leaf` row of the native image matrix is the one that
+executes that site.
+
 The backend creates modules/functions/blocks/values/debug locations, translates
 verified primitive MIR, applies explicit plans, emits proof-backed
 attributes/metadata, invokes verification and profile-selected passes, and

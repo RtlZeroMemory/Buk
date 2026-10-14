@@ -496,3 +496,19 @@ in `LlvmModule.withTargetMachine`. The value is unchanged; the edit is for reada
 
 Before these merges, the staged recapture was applied as a dry run on `bb56fa52e` and then
 restored. `Category=PerfParity`, ImportFacts and WireClosure passed 536/536, TRX `5d1cfeed`.
+
+## PARTS-INT4 merge and REV-LLVM recheck items (INT-C2)
+
+PARTS-INT4 `c248795c3` (cheap native observation checks; current leaves are not rewritten)
+merged `--no-ff` at `68ae96d05` with no conflicts; it carries the already merged INT-2
+commits. Build: 0 warnings. NativeImage, NativePartition, LibraryArtifactStore/Cache and
+CompilerBuildIdentity: 169/169, TRX `4c1b7813`.
+
+REV-LLVM's INT-4 recheck (P3, `final-llvm-recheck2.md`) is applied in one commit:
+- N1: every non-hit `LibraryArtifactStore.lookup` outcome forgets the entry, including the
+  role mismatch and a failed bounded read.
+- N3: the `current` table is keyed by the store's key ID plus the entry path.
+- N2: `compiler/llvm-backend.md` lists the labelled memo sites. `memo-publish-leaf` runs only
+  for a leaf that is actually written, and `cold-publish-leaf` is the executing matrix row.
+
+Build: 0 warnings. LibraryArtifactStore/Cache and NativePartition: 95/95, TRX `7893f1d7`.
