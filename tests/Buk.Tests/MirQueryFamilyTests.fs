@@ -466,6 +466,24 @@ type MirLoweredIdentityProductTests() =
         Assert.Equal(1L, freshCount "mir-lowered-environment-captures")
         Assert.Equal<Map<string, int64>>(freshWork, reusedWork)
 
+        // The shared-capture products recommitted on the retained edit equal a fresh lowering
+        // of the same edited program (S5-R125).
+        let lowering = QueryExecutor(retained = true)
+        MirFamilyRun.compile lowering Production original |> ignore
+        let recommitted = MirFamilyRun.compile lowering Production edited
+        let loweringClean = QueryExecutor(retained = true)
+        let lowered = MirFamilyRun.compile loweringClean Production edited
+        Assert.Equal(1L, recommitted.Lowered)
+        Assert.True(lowered.Lowered >= 9L)
+
+        Assert.Equal(
+            Pipeline.fingerprint (Helpers.get lowered.Body),
+            Pipeline.fingerprint (Helpers.get recommitted.Body)
+        )
+
+        lowering.Release()
+        loweringClean.Release()
+
         let changed, _, changedCount =
             MirFamilyRun.ready retained Production MirPhaseChain.ready environment
 

@@ -809,6 +809,21 @@ type NativePartitionTests() =
         Assert.True(published.Count <= 4, $"published {published.Count} new entries")
         Assert.True(emissions mixedQueries >= 1L)
 
+        // INT-4 (S5-R124): leaves this build served from the store are not rewritten; only
+        // the edited partitions are published.
+        let counter name =
+            mixedQueries.Counters()
+            |> List.tryFind (fst >> (=) name)
+            |> Option.map snd
+            |> Option.defaultValue 0L
+
+        Assert.True(counter "partition-store-current" >= 1L, "no unchanged leaf was recognized as current")
+
+        Assert.True(
+            counter "partition-store-published" <= 2L,
+            $"""rewrote {counter "partition-store-published"} partition leaves"""
+        )
+
         let freshEdited, _ = build 1 "store-edited" "fresh-edited"
         assertCensusEqual (census "fresh-edited") (census "mixed")
         Assert.Equal(7, Helpers.run mixed.ExecutablePath)
