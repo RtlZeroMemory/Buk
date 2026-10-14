@@ -20342,7 +20342,6 @@
       "status": "open",
       "openGaps": [
         "post-performance-refresh",
-        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
         "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
       ],
       "observations": [
@@ -20440,7 +20439,6 @@
       "status": "open",
       "openGaps": [
         "post-performance-refresh",
-        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
         "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
       ],
       "observations": [
@@ -20538,7 +20536,6 @@
       "status": "open",
       "openGaps": [
         "post-performance-refresh",
-        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
         "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
       ],
       "observations": [
@@ -20646,7 +20643,6 @@
         "missing-pin:.buk/product-workers/final-s3-r3/p-assign",
         "historical-body-not-retained",
         "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32",
         "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [
@@ -20754,7 +20750,6 @@
         "missing-pin:.buk/product-workers/final-s3-r3/p-let",
         "historical-body-not-retained",
         "source-free-disposition-twin",
-        "reconstruction-rejected-before-join",
         "reconstruction-rejected-before-join"
       ],
       "observations": [
@@ -20868,7 +20863,6 @@
         "missing-pin:.buk/product-workers/final-s3-r3/p-letty",
         "historical-body-not-retained",
         "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32",
         "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [
@@ -20976,7 +20970,6 @@
         "missing-pin:.buk/product-workers/final-s3-r3/p-match",
         "historical-body-not-retained",
         "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32",
         "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [
@@ -21084,7 +21077,6 @@
         "missing-pin:.buk/product-workers/final-s3-r3/p-nested",
         "historical-body-not-retained",
         "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32",
         "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [
@@ -21192,7 +21184,6 @@
         "missing-pin:.buk/product-workers/final-s3-r3/p-struct",
         "historical-body-not-retained",
         "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32",
         "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [
@@ -21300,7 +21291,6 @@
         "missing-pin:.buk/product-workers/final-s3-r3/p-tuple",
         "historical-body-not-retained",
         "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32",
         "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [
@@ -21408,7 +21398,6 @@
         "missing-pin:.buk/product-workers/final-s3-r3/p-var",
         "historical-body-not-retained",
         "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32",
         "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [
@@ -41297,14 +41286,14 @@
       "contractArgument": {
         "path": "language/ownership.md",
         "section": "opening move and loop rules",
-        "text": "The second-iteration moving match retires outer held without restoration on a loop continuation. SEM123 binding rejects before borrow-backedge reach. The safe ended sibling returns from that path and passed native42. The intended borrow-backedge conflict remains unreached."
+        "text": "The second-iteration moving match retires outer held without restoration on a loop continuation. SEM123 binding rejects before borrow-backedge reach. The safe ended sibling returns from that path and passed native42. The intended borrow-backedge conflict remains unreached. The unsafe backedge reach itself is shown rejected (SEM202) by conditional-reborrow-backedge-live, with its safe twin conditional-reborrow-backedge-ended accepted (exit 42); this SEM123 case still pre-empts it."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
       "owner": "BORROW-BASELINE-001",
       "mechanism": {
         "verdict": "unresolved",
-        "reason": "Bounded C28 corpus control; general path/presence correlation and the intended unsafe backedge are not established.",
+        "reason": "Bounded C28 corpus control; general path/presence correlation is not established. The unsafe backedge is shown rejected (SEM202) by conditional-reborrow-backedge-live, outside this SEM123-pre-empted case.",
         "trigger": "Post-performance owning-fact reconciliation and independent review.",
         "stdImpact": "No Std or verdict change; only the named existing input is evidenced."
       },
@@ -44107,7 +44096,7 @@
           "stage": "native",
           "exitCode": 42,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
-          "classificationArgument": "instrumentation=none; exit=42; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=none; exit=42; accepted; no failure facts (the probe has no fallible Take); stale read, no stable golden"
         },
         {
           "phase": "provisional",
@@ -44127,7 +44116,7 @@
           "stage": "native",
           "exitCode": -572662307,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
-          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; no failure facts (rejected)"
+          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; accepted; no failure facts (the probe has no fallible Take); the oracle run returns the poison word (poison read)"
         }
       ],
       "shrinkage": null,

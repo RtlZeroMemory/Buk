@@ -252,6 +252,43 @@ type BorrowBaselineContractTests() =
                     ContentHash.ofBytes (File.ReadAllBytes path) |> ContentHash.value
                 )
 
+    // `test -Affected` narrows an edit of any fixture input, golden or the manifest itself to
+    // these tests: each path must match a test-affinity rule that selects this category.
+    [<Fact>]
+    member _.``every contract fixture input and golden selects the contract tests``() =
+        use affinity =
+            JsonDocument.Parse(File.ReadAllText(Path.Combine(repository, "development/test-affinity.json")))
+
+        let rules = affinity.RootElement.GetProperty("rules").EnumerateArray() |> Seq.toList
+
+        let selects (path: string) =
+            rules
+            |> List.exists (fun rule ->
+                RegularExpressions.Regex.IsMatch(path, rule.GetProperty("pattern").GetString())
+                && (match rule.TryGetProperty "filters" with
+                    | true, filters ->
+                        filters.EnumerateArray()
+                        |> Seq.exists (fun filter -> filter.GetString() = "Category=BorrowBaselineContract")
+                    | _ -> false))
+
+        use manifest =
+            JsonDocument.Parse(File.ReadAllText(Path.Combine(assessment, "diagnostics/fixtures.json")))
+
+        let inputs =
+            [ for fixture in manifest.RootElement.GetProperty("cases").EnumerateArray() do
+                  for input in fixture.GetProperty("inputs").EnumerateArray() do
+                      yield input.GetProperty("path").GetString() ]
+
+        let assessmentFiles =
+            Directory.GetFiles(assessment, "*", SearchOption.AllDirectories)
+            |> Array.map (fun path -> Path.GetRelativePath(repository, path).Replace('\\', '/'))
+            |> Array.toList
+
+        Assert.NotEmpty inputs
+
+        for path in inputs @ assessmentFiles do
+            Assert.True(selects path, $"{path} selects no Category=BorrowBaselineContract affinity rule")
+
     [<Theory;
       InlineData("message");
       InlineData("range");

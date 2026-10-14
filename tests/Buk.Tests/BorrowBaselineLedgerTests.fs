@@ -1148,6 +1148,13 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
                 check (field "owner" row <> "") ("owner " + id)
                 check (status <> "open" || not (List.isEmpty (items row.["openGaps"]))) ("open gaps " + id)
+
+                check
+                    (strings row.["openGaps"]
+                     |> List.countBy (fun gap -> gap)
+                     |> List.forall (fun (_, count) -> count = 1))
+                    ("duplicate gap " + id)
+
                 check (status <> "adjudicated" || List.isEmpty (items row.["openGaps"])) ("adjudicated with gaps " + id)
 
                 check
@@ -1175,10 +1182,19 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                 if sprintOneOpenSoundness key then
                     let repair = row.["contractRepair"]
 
+                    // A repair reference resolves: an existing slice spec and a hash-pinned review file.
                     let repaired =
                         not (isNull repair)
-                        && field "slice" repair <> ""
-                        && field "reviewEvidence" repair <> ""
+                        && (let slice = field "slice" repair
+                            let evidence = field "reviewEvidence" repair
+
+                            slice <> ""
+                            && not (slice.Contains '/' || slice.Contains '\\' || slice.Contains "..")
+                            && File.Exists(Path.Combine(root, "roadmap/slices", slice + ".md"))
+                            && evidence.StartsWith("roadmap/", StringComparison.Ordinal)
+                            && not (evidence.Contains "..")
+                            && File.Exists(Path.Combine(root, evidence))
+                            && hash (Path.Combine(root, evidence)) = field "reviewEvidenceSha256" repair)
 
                     check
                         (repaired || (status = "open" && partition = "programme-owned"))
@@ -1801,6 +1817,8 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("c33-adjudicated-on-acceptance")>]
     [<InlineData("join-a-shrinkage")>]
     [<InlineData("c33-non-detection")>]
+    [<InlineData("duplicate-gap")>]
+    [<InlineData("forged-contract-repair")>]
     member _.``injected reconciliation faults are refused``(fault: string) =
         let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
         let rows = ledger.["rows"].AsArray()
@@ -1898,6 +1916,22 @@ type BorrowBaselineLedgerTests() =
             let join = find "fallible-join/a/p-struct"
             set join "partition" "shrinkage"
             join.["shrinkage"] <- JsonNode.Parse("""{"reason":"reviewed","reviewEvidence":"review.md"}""")
+        | "duplicate-gap" ->
+            let join = find "fallible-join/a/p-struct"
+
+            join.["openGaps"]
+                .AsArray()
+                .Add(JsonValue.Create(BorrowBaselineLedger.strings join.["openGaps"] |> List.head))
+        | "forged-contract-repair" ->
+            // Unresolvable repair strings never lift the Sprint 1 guard.
+            let join = find "fallible-join/a/p-struct"
+            set join "partition" "shrinkage"
+            join.["shrinkage"] <- JsonNode.Parse("""{"reason":"reviewed","reviewEvidence":"review.md"}""")
+
+            join.["contractRepair"] <-
+                JsonNode.Parse(
+                    """{"slice":"FALLIBLE-JOIN-DISPOSITION-999","reviewEvidence":"roadmap/assessments/absent-review.md","reviewEvidenceSha256":"0000000000000000000000000000000000000000000000000000000000000000"}"""
+                )
         | "c33-non-detection" ->
             // The kind relabel alone isolates the existing non-detection guard.
             let c33 = find "claim/C33/c1"
@@ -1945,6 +1979,8 @@ type BorrowBaselineLedgerTests() =
             | "c33-adjudicated-on-acceptance"
             | "join-a-shrinkage" -> "sprint 1 open soundness row "
             | "c33-non-detection" -> "C33 non-detection clearance "
+            | "duplicate-gap" -> "duplicate gap "
+            | "forged-contract-repair" -> "sprint 1 open soundness row "
             | _ -> ""
 
         if expected <> "" then

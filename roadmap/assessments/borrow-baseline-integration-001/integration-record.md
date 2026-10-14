@@ -738,7 +738,7 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
 | C05 / C20 production experiments and the separate MIR051 row (R11, R12) | I1, eight rows | `materializeFunctionsWithWork` gained `dispatchWork`; experiments pass `None` (serial route) | moved (pins re-anchored above), outcomes unchanged | eight production rows pass in focused-3; producible/unproducible/unresolved labels unchanged |
 | Summary scheduler counts and SCC histogram (T1.6, CM01) | I4b `04a69c42` | `SolveEnv`, speculative component batches | moved: counts re-expressed through `SolveEnv.CountPass`, speculation counted on acceptance only | BorrowBaselineMeasurement + SummaryProductionTests pass; job-count parity of the counts (BUK_JOBS 1/2/8) still to run. **Superseded:** job parity is proven by the M2 regression (BP-R18 entry below, TRX `0ad7d75e`) |
 | Census ledger, join provenance, policy, collection replay of the 25 fallible probes (T1.1, T1.3, BR25–28) | I3b `4526a…` | four pinned test files edited by main/merge | moved (pins only), every row still open, Join(a) still suspected, failed replay rows still open | BorrowBaselineLedger, Replay, ReplayConsumer, ReplayPolicy pass in focused-3 |
-| Diagnostic snapshots, C28 probes, CallableIdentity (T1.7, CM06, CM07) | I2 | none in borrow diagnostics; native outputs partitioned | unchanged | BorrowBaselineContractTests pass in focused-3 (C28 nine rows) |
+| Diagnostic snapshots, C28 probes, CallableIdentity (T1.7, CM06, CM07) | I2 | none in borrow diagnostics; native outputs partitioned | unchanged | BorrowBaselineContractTests pass in focused-3 (C28 nine rows then; eleven since final r1 K-F6) |
 | Oracle native path: anchors, mixed-mode refusal, dependency guard, cache keys (T1.4, R1–R6) | ORACLE `c00aee72` / gzip adoption `b48d80a4` | native partitions, keyed helpers, partition object cache, `withNativeImages` | moved: anchor and guard per partition set; cache keys bind instrumentation through `CodegenPolicy.identity` (partition), library memo field and loader-profile identity | RuntimeOracleTests (incl. controls, c1/c3 C33, lexical scratch, request keyed normal/oracle/normal) and LinkReceiptTests pass in focused-3 |
 | Link observation transport (`--native-link-evidence`, observer scope) | consumer repairs 001–006 (unexecuted at `9fb46b2d7`) | partitioned link inputs | moved: rows list every partition object in link order | LinkReceipt + RuntimeOracle observer tests pass |
 | Ordinary (`none`) native output | not claimed before | PERF parity goldens now pin it | flipped against PERF goldens: Sprint 1 adds the `none` anchor and re-keys support helpers | see "PERF parity goldens" above; QUESTION to the coordinator; no verdict changes |
@@ -1024,3 +1024,11 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   p-let rejected SEM149+SEM174) and BP-R32 C06 (42 / 0xDDDDDDDD) rows. Ordinary/oracle pairs are
   separate observations; the rows stay open. `Category=BorrowBaselineLedger` 82/82 after ingestion
   (TRX `.buk/test-results/24c2cd7b…`).
+- Recheck 2a nits (BP-R40, all P3): eleven rows' duplicate `openGaps` removed and refused by a
+  `duplicate gap` check (fault `duplicate-gap`); the C06 observations' `classificationArgument` text
+  corrected (accepted; poison read; outcome fields unchanged, no rerun); `contractRepair` now resolves
+  (an existing `roadmap/slices/<id>.md` and a hash-pinned `roadmap/` review file; fault
+  `forged-contract-repair`); the loop-carried C28 row names the SEM202 backedge cell; T1.5 names the
+  S-F6 observer; T1.7 counts eleven C28 rows; a contract test requires every fixtures.json input and
+  every contracts-assessment file to select `Category=BorrowBaselineContract`; `tests/fixtures/borrow-baseline/`
+  gains a narrowing affinity rule (`tests/fixtures/runtime-oracle/` has one since r1).

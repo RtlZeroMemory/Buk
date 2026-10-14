@@ -113,6 +113,7 @@
     { "pattern": "^tests/fixtures/native-spine/", "filters": ["Category=NativeSpine"] },
     { "pattern": "^tests/fixtures/perf-parity/", "filters": ["Category=PerfParity"] },
     { "pattern": "^tests/fixtures/borrow-baseline-measurements/", "filters": ["Category=BorrowBaselineMeasurement"] },
+    { "pattern": "^tests/fixtures/borrow-baseline/", "filters": ["Category=BorrowBaselineExperiment", "Category=BorrowBaselineLedger"] },
     { "pattern": "^lib/", "filters": ["Slice=stdlib", "Slice=architecture"] },
     { "pattern": "^lib/Std\\.(Kernel|Memory|Platform)/", "fullSuite": true, "reason": "foundational Std package compiled by every native slice" },
     { "pattern": "^lib/Std\\.Runtime/", "filters": ["Slice=runtime", "Slice=concurrency", "Category=Async"] },
