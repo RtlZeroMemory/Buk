@@ -53,4 +53,3 @@ export func Main(in storage: Allocator): i32
     use items = Run(policy: policy) catch { _ => trap, };
     return 42;
 }
-
