@@ -13,7 +13,7 @@ integrated them on `slice/perf-parallel-001`. BUDGET merged first. FRONT5, MIR5 
 reviewed and cleared independently, then merged `--no-ff` in that order (S5-R108/R109).
 Coordination passed from Sol through Muse to Claude (S5-R82, S5-R111).
 
-> Status: **code candidate `62af509a0` validated by S3; GT5 pending.** Combined-tree defects found at integration and repaired
+> Status: **code candidate `62af509a0` validated by S3; GT5 measured ([gate](gate.md)).** Combined-tree defects found at integration and repaired
 > by their owners before the candidate: INT-1 (job-dependent `mir-work` in build-level partition
 > parity; MIR, `9eb9f6cce`), INT-2 (host 50k private-edit MIR regression, 131 s at jobs 1
 > against GT4's 18 s; MIR-INT2, `10615f5a9`), INT-3 (body reuse dependent on job width; the host
@@ -21,8 +21,8 @@ Coordination passed from Sol through Muse to Claude (S5-R82, S5-R111).
 > findings (FIX-C1, `690b3c665`; PARTS-INT4 `c248795c3`). The full
 > pre-check ran at 11,465/11,471, and PC-1..PC-5 repaired the failures. All merges are in; the one recapture is
 > [executed](golden-transition/README.md), and the post-merge proof is in the
-> [integration record](integration-record.md). The rows below say `pending GT5` until they are
-> measured. The text "landed through PR #78" elsewhere describes the state after the owner's merge.
+> [integration record](integration-record.md). GT5 is measured on the code candidate (gate table
+> below). The text "landed through PR #78" elsewhere describes the state after the owner's merge.
 >
 > **S3 passed** on code candidate `62af509a0` (tree `8172f3fe`): tests 11,474/11,474, wall
 > 23 min 59 s. That misses the ≤ 16 min target; Sprint 4's S3 took 21.4 min. The receipt is
@@ -46,24 +46,42 @@ Coordination passed from Sol through Muse to Claude (S5-R82, S5-R111).
 
 ## Sprint gate (spec Acceptance; plan §6)
 
-GT5 has not been measured. The Sprint 4 column holds the GT4 values measured on the PR77 code
-candidate ([Sprint 4 record](../perf-identity-001/README.md#sprint-gate-spec-acceptance-plan-6)).
+GT5 was measured on 14 October 2026 on the S3 code candidate `62af509a0` (tree `8172f3fe`),
+before the owner's merge. Timing cells use N=5 at the default 16 jobs, M1 runs three times, and
+M4 comes from the S3 receipt; the full record is in the [GT5 gate](gate.md). The Sprint 4 column
+holds the GT4 values measured on the PR77 code candidate ([Sprint 4 record](../perf-identity-001/README.md#sprint-gate-spec-acceptance-plan-6)).
+Every miss is carried under plan §5.9 to the owner and slice named below. No target or budget
+was raised.
 
 | Scenario | Sprint 4 (GT4) | Sprint 5 target | Sprint 5 measured | Verdict |
 | --- | --- | --- | --- | --- |
-| CLI 50k cold, prepared Std | 35.949802 s | ≤ 8 s (aspiration 5 s) | pending GT5 | pending |
-| Host 50k private edit | 18.145204 s | ≤ 1 s | pending GT5 | pending |
-| Host bsum private edit | 0.652246 s | ≤ 0.3 s | pending GT5 | pending |
-| Host bsum unchanged | 0.125417 s | ≤ 30 ms | pending GT5 | pending |
-| S3 minutes | 21.428986 | ≤ 16 | 23.98 (23 min 59 s, receipt on `62af509a0`) | missed |
-| Parity matrix (jobs 1/2/8 × fresh/incremental; bsum, 50k, corpus) | not applicable | identical | pending (INT step 3) | pending |
-| Corpus and native suites | S3 11,067/11,067 | green | pending pre-check/S3 | pending |
-| 50k 50-cycle compacted heap after cycle 10 | +32.044916% | ≤ 5% | pending GT5 | pending |
-| mirWork (Production numeric policy) | 5,344,379 | exact 5,344,379 unless a ruling removes work | pending on final tree | pending |
-| T5.2: 50k cold front end, parse through HIR verify, jobs 8 | not measured | ≤ 1.5 s | pending GT5 | pending |
-| T5.3: 50k cold MIR, jobs 8 | not measured | ≤ 3 s | indicative MIR-exclusive 10.2 s (MIR member, shared machine) | expected miss; pending GT5 |
-| T5.5: 50k cold LLVM | 9.312736 s `llvm-emit` (host edit) | ≤ 2 s | pending GT5 | pending |
-| T5.5: one-body edit re-emits partitions | whole module | ≤ 2 | 1 (PARTS build-level counter) | pending GT5 confirmation |
+| CLI 50k cold, prepared Std | 35.949802 s | ≤ 8 s (aspiration 5 s) | 23.551074 s [22.797574–24.634448]; jobs 1 37.595470 s | missed (MIR 9.5 s, LLVM 4.6 s, front 3.1 s; [PERF-MIR-COLD-001](../../slices/PERF-MIR-COLD-001.md), LLVM-F5) |
+| Host 50k private edit | 18.145204 s | ≤ 1 s | 10.656619 s [10.459389–11.841491]; jobs 1 10.217609 s | missed (`llvm-emit` 9.3 → 0.83 s; MIR 5.6 s and front 2.35 s remain; T5.8 carries below, [PERF-HIR-SPAN-OWNER-001](../../slices/PERF-HIR-SPAN-OWNER-001.md)) |
+| Host bsum private edit | 0.652246 s | ≤ 0.3 s | 0.493775 s [0.481259–0.509159] | missed (all 45 bodies bind; [PERF-FINE-READS-001](../../slices/PERF-FINE-READS-001.md)) |
+| Host bsum unchanged | 0.125417 s | ≤ 30 ms | 177.690 ms [175.336–195.273] | missed and regressed (`library-cache-hit` 2 → 33 ms; [PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md)) |
+| S3 minutes | 21.428986 | ≤ 16 | 23.977762 (receipt on `62af509a0`; serial tail gone, average concurrency 11.4) | missed |
+| Parity matrix (jobs 1/2/8 × fresh/incremental; bsum, 50k, corpus) | not applicable | identical | INT jobs 1/2/8 matrix ([integration record](integration-record.md)); S3 parity, partition and incremental-corpus classes passed | met |
+| Corpus and native suites | S3 11,067/11,067 | green | S3 11,474/11,474, zero skips | met |
+| 50k 50-cycle compacted heap after cycle 10 | +32.044916% | ≤ 5% | +27.106105% (653,411,504 → 830,525,912 bytes) | missed ([PERF-HOST-HEAP-001](../../slices/PERF-HOST-HEAP-001.md)) |
+| mirWork (Production numeric policy) | 5,344,379 | exact 5,344,379 unless a ruling removes work | 5,344,379 ×3, compliant | met |
+| T5.2: 50k cold front end, parse through HIR verify, jobs 8 | not measured | ≤ 1.5 s | 3.294950 s (exclusive phase sum, indicative) | missed |
+| T5.3: 50k cold MIR, jobs 8 | not measured | ≤ 3 s | 9.628779 s (exclusive phase sum, indicative) | missed ([PERF-MIR-COLD-001](../../slices/PERF-MIR-COLD-001.md)) |
+| T5.5: 50k cold LLVM, jobs 8 | 9.312736 s `llvm-emit` (host edit) | ≤ 2 s | 5.125819 s (exclusive phase sum, indicative) | missed (LLVM-F5) |
+| T5.5: one-body edit re-emits partitions | whole module | ≤ 2 | 1 of 128 (`partition-store-published`, every sample) | met |
+
+Regressions against GT4 on rows without a Sprint 5 target, all owned by
+[PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md):
+
+| Row | GT4 | GT5 | Main change |
+| --- | ---: | ---: | --- |
+| Host 50k cold | 0.756 s | 1.633 s | `executable-store-publish` 7 → 540 ms |
+| CLI bsum unchanged | 0.678 s | 0.891 s | library store hit and admit |
+| Host 50k edit allocation | 12.76 GB | 25.49 GB | — |
+
+M5 pathology: independent-8000 is 1.2% slower than GT4, a missed no-regression check;
+repeat-4096 and chained-8000 did not regress. chained-generic-8000 still fails with BND001
+(RELATION-BUDGET-CAPACITY-001). Deviations: `NuGetAudit=false` was set for the build steps only
+(S5-R135), and the ignored heap probe binds the `Result` that `sessionFromSnapshot` now returns.
 
 ## Member results
 
@@ -112,14 +130,14 @@ each fix carries a regression that fails without it.
 | PC-5 | The borrow-matrix fsi driver called a test-only object writer; partition file naming existed three times | INT | `0cd27e303` (`NativeObjects.partitionPath`/`write`) | BorrowMatrixArtifactEngine |
 | NR-1 | S3 attempt 1: `native-run` expected a single `native-spine-basic.obj` | INT | `62af509a0` | the strict partition-set check in the step itself |
 
-## Measured-short and open rows (to be finalised after GT5)
+## Measured-short and open rows
 
 | Row | Owner | Current evidence | REPAIR or NEW |
 | --- | --- | --- | --- |
-| T5.3 50k cold MIR ≤ 3 s | MIR phase owners | indicative 10.2 s at jobs 8; dispatched stages are not yet the bottleneck | REPAIR within existing waves plus FINE.1 (NEW) |
+| T5.3 50k cold MIR ≤ 3 s | MIR phase owners | GT5 9.63 s at jobs 8 (9.50 s at jobs 16); dispatch width is not the bottleneck | REPAIR within existing waves plus FINE.1 (NEW) |
 | RF-2 retained route builds every worker task early | binder (`BinderNodes.ordinaryBodies`) | priced; correctness unaffected | REPAIR |
-| R125 compile-host heap | `LibraryCompilationMemo` physical-product retention | +31.52% reproduced; 99.63% physical byte arrays; GT5 value pending | REPAIR |
-| No-compile reuse rows worse than GT4 (S5-R117, S5-R130) | PARTS store/memo, native image observation owner | after INT-5 (Repeat 1, indicative): CLI bsum unchanged 0.862 s vs 0.678 s; host bsum unchanged 0.312 s vs 0.125 s; host 50k cold `executable-store-publish` 571 ms vs 7 ms (151 leaves × gate + fsync'd entry + index append); `library-cache-hit` 31.6 ms vs 2.2 ms (R79/R80 gates per library hit and per leaf) | REPAIR + owner decision ([PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md)) |
+| R125 compile-host heap | `LibraryCompilationMemo` physical-product retention | GT5 +27.11% (cycle 10 → max 11–50); 99.63% physical byte arrays (FRONT5 census) | REPAIR |
+| No-compile reuse rows worse than GT4 (S5-R117, S5-R130) | PARTS store/memo, native image observation owner | GT5 (N=5): CLI bsum unchanged 0.891 s, host bsum unchanged 0.178 s, host 50k cold 1.633 s (`executable-store-publish` 540 ms). Earlier, after INT-5 (Repeat 1, indicative): CLI bsum unchanged 0.862 s vs 0.678 s; host bsum unchanged 0.312 s vs 0.125 s; host 50k cold `executable-store-publish` 571 ms vs 7 ms (151 leaves × gate + fsync'd entry + index append); `library-cache-hit` 31.6 ms vs 2.2 ms (R79/R80 gates per library hit and per leaf) | REPAIR + owner decision ([PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md)) |
 | Dependency route ~0.17 s vs GT4 0.01 s | same | four ~3.5 ms gates per library hit plus keys | REPAIR ([PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md)) |
 | Retained HIR lowering refusals on the host 50k edit (~0.46 s) | FRONT/HIR catalog owner | `MissingOwner` for span iteration (398 per edit) and `InvalidSource` for imported Std bodies; `sf-hir-lower` 786-931 ms vs GT4 332 ms | REPAIR ([PERF-HIR-SPAN-OWNER-001](../../slices/PERF-HIR-SPAN-OWNER-001.md)) |
 | RF-2/P11 eager retained worker tasks | binder (`BinderNodes.ordinaryBodies`) | a warm retained request at width privately binds every body | REPAIR ([PERF-BIND-DEMAND-001](../../slices/PERF-BIND-DEMAND-001.md)) |
@@ -135,12 +153,12 @@ each fix carries a regression that fails without it.
 | PATH remainders (O2, PATH.1, PATH.2) | binder/HIR/flow/reclaim owners | not repriced | REPAIR |
 | Generic Handle sharing refusal (G1) | sharing/translation owner | not started | REPAIR |
 | Genuine non-success delay-loader status (R81) | native image observation owner | refusal path, never executed | REPAIR (evidence) |
-| Whole-program tables re-derived per partition (LLVM-F5) | LLVM backend (`MirTypeKeys.ofProgram` and siblings per partition) | final review S5-R121/R122; priced at GT5 against the 50k cold LLVM row | REPAIR |
+| Whole-program tables re-derived per partition (LLVM-F5) | LLVM backend (`MirTypeKeys.ofProgram` and siblings per partition) | final review S5-R121/R122; GT5 50k cold LLVM 5.13 s at jobs 8 against ≤ 2 s | REPAIR |
 | `NativePartitionCache.Publish` is a production no-op (LLVM-F4) | compiler store owner | documented as a test seam; the memo's `publishObjects` is the only store writer | recorded |
 | `WorkerBudget` `Active`/`Peak` kept as test instrumentation (SCHED-F5) | BUDGET | recorded exception to S5-R112's "only members src calls" | recorded |
 | Explain workspace/witness lifecycle | [EXPLAIN-BORROW-QUERY-001](../../slices/EXPLAIN-BORROW-QUERY-001.md) | separate slice | REPAIR |
 
-Follow-up slice stubs (one per priced remainder; GT5 misses add rows after the gate):
+Follow-up slice stubs (one per priced remainder; the GT5 misses map to them as the gate table shows):
 
 - [PERF-MIR-COLD-001](../../slices/PERF-MIR-COLD-001.md): the T5.3 cold MIR gap, FINE.1, ONCE.1, SHAPE.1.
 - [PERF-MIR-IDENTITY-002](../../slices/PERF-MIR-IDENTITY-002.md): ID.3, ID.4.
