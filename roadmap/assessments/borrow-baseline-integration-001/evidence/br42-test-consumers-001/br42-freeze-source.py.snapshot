@@ -1,0 +1,100 @@
+"""BR42 coherent two-consumer delta and verbatim source consultation custody."""
+from pathlib import Path
+import hashlib,json,os,subprocess
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'br42-test-consumers-001'
+ASSESS=Path('roadmap/assessments/borrow-baseline-integration-001')
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'):ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode:raise RuntimeError(run.stdout.decode()+run.stderr.decode())
+    return run.stdout
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+head=git('rev-parse','HEAD').decode().strip()
+if head!='954027f41d575215bad4fc37817a40efd6f80d0c':raise RuntimeError('expected BR42 base')
+paths=git('diff','--name-only').decode().splitlines()
+expected=['tests/Buk.Tests/BorrowMatrixToolTests.fs','tests/Buk.Tests/RuntimeOracleTests.fs']
+if sorted(paths)!=expected:raise RuntimeError('two-test-owner delta only')
+# Keep the typed Single call explicit, matching the surrounding existing assertion style.
+target=ROOT/expected[0]
+source=target.read_text(encoding='utf-8-sig')
+old='''                        let retainedFile =
+                            files.EnumerateArray()
+                            |> Seq.filter (fun item ->
+                                item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString() = path)
+                            |> Assert.Single<JsonElement>'''
+new='''                        let retainedFile =
+                            Assert.Single<JsonElement>(
+                                files.EnumerateArray()
+                                |> Seq.filter (fun item ->
+                                    item.GetProperty(if engine = "command-line" then "path" else "Item1").GetString() = path))'''
+if source.count(old)!=1:raise RuntimeError('retained hash assertion anchor changed')
+target.write_text(source.replace(old,new,1),encoding='utf-8',newline='\n')
+(OUT/'BorrowMatrixToolTests.fs.after-DG.snapshot').write_bytes(target.read_bytes())
+
+report=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk/.buk/orchestration/2026-10-13/borrow-baseline-001/execution/visible-tooling-consumer-8fb123b3-source-delta-original.md')
+raw=report.read_bytes()
+if len(raw)!=37095 or hashlib.sha256(raw).hexdigest()!='3eabcda4561d82942947c81933778128fd0533409438805a987a5c3a9362321a' or not raw.endswith(b'\n') or raw.endswith(b'\n\n'):raise RuntimeError('exact original3eabc bytes required')
+destination=ROOT/ASSESS/'evidence/source-consultations-001'/report.name
+if destination.exists():raise RuntimeError('original already retained')
+destination.write_bytes(raw)
+raw_blob=git('hash-object','--no-filters',str(destination)).decode().strip()
+evidence=ROOT/ASSESS/'evidence/br42-test-consumers-001'
+evidence.mkdir(exist_ok=False)
+for artifact in sorted(OUT.iterdir()):
+    if artifact.is_file():(evidence/artifact.name).write_bytes(artifact.read_bytes())
+for script in ('br42-repair-test-consumers.py','br42-freeze-source.py'):
+    (evidence/(script+'.snapshot')).write_bytes((OUT.parent/script).read_bytes())
+(evidence/'repair-test-consumers-original.log').write_bytes((OUT.parent/'br42-repair-test-consumers.log').read_bytes())
+request=ROOT/ASSESS/'consumer-repairs-001-request.json'
+if sha(request)!='973f1708debca4a8236db12778249a5543a1f23ce73991fe6e8a775fda937cbd':raise RuntimeError('original973request drift')
+(evidence/'consumer-repairs-001-request-973-original.snapshot').write_bytes(request.read_bytes())
+for name in ('consumer-repairs-003-source-inventory.json','consumer-repairs-003-input-inventory.json'):
+    (evidence/(name+'.original.snapshot')).write_bytes((ROOT/ASSESS/name).read_bytes())
+record=dict(phase='BR42 DG1-DG4 coherent SOURCE ONLY; UNEXECUTED',baseHead=head,originalReport=dict(path=destination.relative_to(ROOT).as_posix(),sha256=sha(destination),bytes=len(raw),rawGitBlob=raw_blob,reviewedSource='8fb123b38cd98defbea31c937a36d58f76042247',meaning='preliminary frozen source delta consultation; no final/round/native/receipt credit'),sourceFiles=[dict(path=path,sha256=sha(ROOT/path)) for path in expected],DG1='current17 public fields and supplied nested system/current collections; old nested/order/result/callback/isolation assertions kept',DG2='paired engine label/supported args: absent Bukc versus explicit current Helpers.compilerPath; plan/chunk branch kept',DG3='canonical accept42 verdict; no parser accommodation',DG4='both retained witness path/hash entries equal authenticated recorded/current source SHA before and after; accepted42 and successful pkg/out/deployed cleanup asserted; no after-cleanup read or new hashing algorithm',newTests=0,selectionWidened=False,currentExpectedRows=95,productionRunnerVerifierParserCleanupChanged=False,historicalJsonChanged=False,original973RequestSha256=sha(request),censusSha256=sha(ROOT/'roadmap/assessments/borrow-baseline-001/census.json'),formatter=False,compiler=False,harness=False,native=False,unrelatedHostProcessTouched=False)
+(ROOT/ASSESS/'consumer-repairs-004-retention.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8',newline='\n')
+note='''# BR42 test-consumer repair
+
+Status: SOURCE ONLY, UNEXECUTED. Original frozen8fb delta report37095bytes,
+SHA2563eabcda4561d82942947c81933778128fd0533409438805a987a5c3a9362321a,
+is publicly retained verbatim beside the unchanged original8d report. It confirms
+source repairs F1/F2/F4 and F3's producer/protection/witness mechanism, but gives
+no final review, native execution, cleanup, personal evidence or S3 credit.
+
+The grouped delta touches only RuntimeOracleTests and BorrowMatrixToolTests.
+DG1 updates the remaining current snapshot count to17 and checks supplied current
+system/SDK/payload collection shapes, preserving all exact nested/object/order/
+event/result/callback/scope/isolation assertions. No historical14-field JSON changes.
+DG2 selects real engines by label plus existing supported args: absent-Bukc for
+in-process, explicit-Bukc Helpers.compilerPath for CLI; plan/chunk reading remains.
+DG3 supplies canonical matrix verdict accept42 and removes the unrelated Corpus
+expect-exit directive. No Engine compatibility flag/parser/runner is added.
+DG4 compares each retained before/after source/deployed path's captured hash to
+the payload's recorded/current source identity using nativeFiles Item1/Item2 and
+CLI files path/sha256. It requires accepted42 and actual successful pkg/out/deployed
+cleanup. It neither reads removed files nor substitutes path presence for hash proof.
+Ordinary completion's optional pre-copy deployed hash remains distinct from reuse.
+The direct live-byte payload mutation positives/negatives remain unchanged.
+
+No new test or widened filter is added. The static95 population/current source/
+fixture/helper/driver/input hashes and actual prepared wrapper are refreshed at
+the new clean source boundary. Original973/4aad/b4/ec3 requests, scripts, failed
+and passed formatter packets, reports, goldens and census history stay intact.
+The previously formatted checkpoint remains225ac/abda; this new source delta has
+not been formatted or compiled. No F#/format/build/test/check/harness/native/
+benchmark/grants/S3/remote action ran, and no unrelated host process was touched.
+Separate Root GO and same-reviewer necessary DG/formatted delta remain pending.
+All post-PERF/five-surface/stdlib-core/readiness/Sprint2 gates remain unchanged.
+'''
+(ROOT/ASSESS/'consumer-repairs-004.md').write_text(note,encoding='utf-8',newline='\n')
+with (ROOT/ASSESS/'journal.md').open('a',encoding='utf-8',newline='\n') as stream:stream.write('\n| INT-E44 | 2026-10-14 local | BR42 original3eabc/37095 frozen8fb report retained verbatim. Two existing test owners repair DG1current17/nested assertions, DG2canonical Bukc engine selection, DG3accept42 header, DG4retained before/after deployment HASH proof and successful cleanup. No new test/filter widening, production/parser/runner/cleanup/golden/census/history change. Original97395prepared tuple and prior artifacts preserved. Source-only; no F#/format/build/test/harness/native/S3/remote, unrelated host process untouched. Current source/request/inventory/wrapper hashes refreshed next. |\n')
+git('diff','--check')
+git('add','--',*expected,ASSESS.as_posix())
+git('diff','--cached','--check')
+git('commit','-m','Repair native evidence test consumers at canonical schema runner and cleanup contracts')
+new_head=git('rev-parse','HEAD').decode().strip();new_tree=git('rev-parse','HEAD^{tree}').decode().strip()
+if git('status','--porcelain'):raise RuntimeError('source checkpoint must be clean')
+record.update(sourceCommit=new_head,sourceTree=new_tree)
+(OUT/'source-checkpoint.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8')
+print(json.dumps(dict(phase='BR42 source checkpoint; UNEXECUTED',sourceCommit=new_head,sourceTree=new_tree,originalReportSha256=sha(destination),originalReportRawBlob=raw_blob,sourceFiles=record['sourceFiles'],newTests=0,expectedRows=95)))
