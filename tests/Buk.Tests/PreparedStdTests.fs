@@ -16,6 +16,7 @@ open System
 open System.Diagnostics
 open System.IO
 open System.Text.Json
+open Buk.Base
 open Buk.Compiler
 open Xunit
 
@@ -221,8 +222,45 @@ type PreparedStdTests() =
         Assert.True((preparedExit = 0), preparedError)
         Assert.Contains("prepared prep-plain", preparedOutput)
         Assert.Contains("prepared prep-trusted", preparedOutput)
+        // Exactly the two prepared libraries, plus exactly the partition entries their receipts
+        // reference (CS-NATIVE2: a library's objects are stored as its partition set).
         let prepared = PreparedFixture.entries root
-        Assert.Equal(2, prepared.Length)
+
+        let libraries =
+            prepared
+            |> Array.filter (fun path -> Path.GetFileNameWithoutExtension path |> ContentHash.tryParse |> Option.isSome)
+
+        Assert.Equal(2, libraries.Length)
+
+        let store =
+            LibraryArtifactStore.open'
+                (LibraryArtifactStore.entriesDirectory (Path.Combine(root, "cache")))
+                (LibraryCacheKey.obtainIn (Path.Combine(root, "keys"))
+                 |> Result.mapError _.Message
+                 |> Helpers.get)
+                LibraryArtifactStore.defaultMaxBytes
+
+        let referenced =
+            libraries
+            |> Array.collect (fun path ->
+                let key =
+                    Path.GetFileNameWithoutExtension path |> ContentHash.tryParse |> Option.get
+
+                match LibraryArtifactStore.lookup store LibraryArtifactStore.Library key with
+                | LibraryArtifactStore.Hit entry ->
+                    Assert.NotEmpty entry.Objects
+
+                    entry.Objects
+                    |> List.map (fun reference ->
+                        "partition-" + ContentHash.value reference.CodegenIdentity + ".entry")
+                    |> Array.ofList
+                | other -> failwithf "expected a prepared library entry: %A" other)
+            |> Array.distinct
+
+        Assert.Equal<string array>(
+            Array.append (libraries |> Array.map Path.GetFileName) referenced |> Array.sort,
+            prepared |> Array.map Path.GetFileName |> Array.sort
+        )
 
         // A root whose grant authorizes the same scopes is served both prepared libraries in a
         // fresh process and builds what a store-less build builds.
