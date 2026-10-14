@@ -19,7 +19,10 @@
 // executor, its query families and trace replay stay on the calling thread; a worker receives a
 // narrowed copy whose charges record into its own QueryWorkRecorder and whose families refuse.
 // `mapCanonical` replays the recorded charges on the caller in canonical input order, so capacity,
-// work totals and the first failure equal the serial execution for every job count.
+// work totals and the first failure equal the serial execution for every job count. A worker
+// records a unit charge exactly when the serial check charges one (`ChargesWork`): a
+// cancellation-only check stays cancellation-only on a worker, so dispatch never invents work
+// the serial execution does not charge (integration defect INT-1).
 namespace Buk.Mir
 
 open System
@@ -83,6 +86,11 @@ type MirWork =
         /// capacity where the serial charge would have.
         MirLimit: string * int
         VerifyLimit: string * int
+        /// Whether the unit checks charge the request's work counters at all. A physical compile
+        /// outside an aggregate session checks cancellation only (CompilationHost.checkMirWork),
+        /// so its serial execution charges no mir-work; a worker must then record none either,
+        /// or the caller's canonical replay would invent charges at width (INT-1).
+        ChargesWork: bool
     }
 
 /// Who a segment's work belongs to: one function's product (by its stable key, R52), or a named
@@ -134,6 +142,7 @@ module MirWork =
           Cancellation = cancellation
           MirLimit = "mir-work", queries.Limits.MaxMirWork
           VerifyLimit = "verify-work", queries.Limits.MaxMirWork
+          ChargesWork = true
           Check = check
           CheckVerify = checkVerify
           Traces =
@@ -175,6 +184,7 @@ module MirWork =
           Cancellation = CancellationToken.None
           MirLimit = "mir-work", Int32.MaxValue
           VerifyLimit = "verify-work", Int32.MaxValue
+          ChargesWork = true
           Check = check
           CheckVerify = checkVerify
           Traces =
@@ -242,7 +252,9 @@ module MirWork =
 
         let charge (limit, maximum) () =
             work.Cancellation.ThrowIfCancellationRequested()
-            recorder.Record(limit, maximum, 1L, 1L, None)
+
+            if work.ChargesWork then
+                recorder.Record(limit, maximum, 1L, 1L, None)
 
         { work with
             Check = charge work.MirLimit

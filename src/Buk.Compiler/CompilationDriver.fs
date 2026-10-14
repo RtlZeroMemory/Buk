@@ -264,7 +264,10 @@ module internal DriverWork =
                   (CompilationHost.checkMirWork work)
                   (CompilationHost.checkVerifyWork work) with
                 Workers = work.Workers
-                Jobs = work.Jobs } }
+                Jobs = work.Jobs
+                // checkMirWork/checkVerifyWork charge only in an aggregate session; workers
+                // record exactly what the serial checks charge (INT-1).
+                ChargesWork = work.BoundAggregateWork } }
 
 [<RequireQualifiedAccess>]
 module internal DriverInputs =

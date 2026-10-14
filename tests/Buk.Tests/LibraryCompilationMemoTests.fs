@@ -241,6 +241,81 @@ type LibraryCompilationMemoTests() =
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Query")>]
+    member _.``INT-1 measured session build charges identical request work at jobs 1 and 8``() =
+        // Integration defect INT-1 (S5-R109): a fresh measured-session build of a
+        // lib+app package charged mir-work into Statistics().RequestWork at jobs8
+        // but none at jobs1 on the combined tree. Serial execution defines truth:
+        // the whole RequestWork map must be job-identical.
+        let root = Helpers.testArtifactRoot "int1-work-parity"
+
+        let write (relative: string) (text: string) =
+            LibraryMemoFixture.write root relative text
+
+        let declarations =
+            [ for index in 0..69 -> $"func F{index:D3}(): i32 {{ return {index}; }}" ]
+            |> String.concat " "
+
+        let calls = [ for index in 0..69 -> $"F{index:D3}()" ] |> String.concat " + "
+
+        write "lib/buk.toml" "[package]\nname = \"int1-lib\"\nkind = \"library\"\nroot = \"src\"\n"
+
+        write "lib/src/lib.buk" $"module Int1.Lib; {declarations} export func Total(): i32 {{ return {calls}; }}"
+
+        write
+            "buk.toml"
+            "[package]\nname = \"int1-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib = { path = \"lib\" }\n"
+
+        write
+            "src/main.buk"
+            "module Main; import Int1.Lib.{Total}; export func Main(): i32 { if Total() == 2415 { return 42; } return 7; }"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let request jobs cacheName =
+            let baseRequest = BuildRequest.ofProcess ()
+
+            let variables =
+                System.Collections.Generic.Dictionary<string, string>(
+                    baseRequest.Environment,
+                    BuildRequest.environmentComparer
+                )
+
+            variables["BUK_CACHE_DIR"] <- Path.Combine(root, cacheName)
+            variables["BUK_CACHE_KEY_DIR"] <- Path.Combine(root, cacheName + "-keys")
+
+            { baseRequest with
+                UserStore = true
+                JobsOverride = Some(string jobs)
+                Environment =
+                    variables
+                    |> Seq.map (fun pair -> pair.Key, pair.Value)
+                    |> BuildRequest.environment
+                    |> Helpers.get }
+
+        let build jobs cacheName output =
+            NativeBuild.buildWithSessionMeasured
+                (LibraryCompilationMemo.create 32)
+                { Inspect = false }
+                (PackageCompilation.createSessionWithPolicyMeasured
+                    (request jobs cacheName)
+                    QueryLimits.defaults
+                    manifest
+                    true)
+                true
+                (Path.Combine(root, output))
+                WorkMeasure.Measured
+            |> Helpers.get
+
+        let work (queries: QueryExecutor) = queries.Statistics().RequestWork
+
+        let fresh1, fresh1Queries = build 1 "store" "fresh1"
+        Assert.Equal(42, Helpers.run fresh1.ExecutablePath)
+
+        let fresh8, fresh8Queries = build 8 "store8" "fresh8"
+        Assert.Equal(42, Helpers.run fresh8.ExecutablePath)
+        Assert.Equal<Map<string, int64>>(work fresh1Queries, work fresh8Queries)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Query")>]
     member _.``library source edits miss by content while identical copies and restored sources hit``() =
         let root = LibraryMemoFixture.create ()
         let manifest = LibraryMemoFixture.manifest root

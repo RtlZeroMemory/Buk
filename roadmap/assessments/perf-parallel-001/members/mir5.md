@@ -694,3 +694,30 @@ BodyReuse owner; and the receipt-format seam/priority for optional keyed dedup.
   MIR products/read slices/recommit/sharing/admission/substitution and T5.3, the
   remaining packet prices/tests and whole-member READY remain open. No rebase,
   source-golden refresh, full suite/S3/PR/publication was performed.
+
+- INT-1 (integration defect, S5-R109; g7): FIXED at bc6b37d2b. Root cause:
+  a physical compile outside an aggregate session checks cancellation only
+  (CompilationHost.checkMirWork/checkVerifyWork), so serial execution charges
+  no mir-work into Statistics().RequestWork; MirWork.workerWork nevertheless
+  recorded one mir-work/verify-work unit per check into each worker's
+  QueryWorkRecorder, and the caller's canonical replay accumulated them — a
+  fresh measured-session build therefore reported {inference-work: 2} at
+  jobs1 but {inference-work: 2, mir-work: 3772} at jobs8. Fix at the
+  accounting owner: MirWork.ChargesWork states whether the unit checks charge
+  at all (true for ofExecutor/unmetered; DriverWork.ofCompilation binds it to
+  BoundAggregateWork, the same condition the serial checks read), and a
+  worker records a unit exactly when the serial check charges one. Serial
+  charges unchanged; MirVerificationSpeculation.Charges=[] is a placeholder
+  overwritten from the speculation outcome at merge and is sound.
+  Repro/regression: LibraryCompilationMemoTests INT-1 measured-session fact
+  (jobs1 vs jobs8 RequestWork equality; failed before at TRX5a4dfe96 with the
+  exact integrated values) plus MirWorkTests INT-1 cancellation-only fact
+  (mapCanonical + speculation at jobs1/2/8 charge nothing). Evidence:
+  INT-1 facts 2/2 TRXda3dac31; MirWork+MirQueryFamily 46/46 TRXa5dc2e6c;
+  corpus shard0 300/300 TRX6da5ba93; fresh private grants + strict
+  Production numeric compliant, 39 sources/0 violations, mirWork5344379
+  exact (.buk/perf/int1-production-numeric.json); check PASS
+  (architecture34 TRX5d76ee26). The 10 LibraryCompilationMemoTests and 2
+  CompilationDriverTests failures under R75's unconditional native-authority
+  refusal are base-identical at c2087fac (TRX676eb5ca, TRXb8ff6001 in a
+  scratch worktree, removed) and are not INT-1 regressions.

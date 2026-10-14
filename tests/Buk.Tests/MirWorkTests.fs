@@ -479,6 +479,60 @@ type MirWorkTests() =
             Assert.Equal(21L, MirWorkCheck.total "mir-work" trace.Segments.Head.Charges)
 
     [<Fact>]
+    member _.``INT-1 cancellation-only work charges nothing at any job width``() =
+        // A physical compile outside an aggregate session checks cancellation only, so its
+        // serial execution charges no mir-work. Dispatch must not invent charges the caller
+        // then replays: results stay, request work and traces stay empty at every width.
+        for jobs in [ 1; 2; 8 ] do
+            let queries = MirWorkCheck.executor 1000
+            queries.BeginRequest()
+
+            let result =
+                queries.Evaluate(
+                    QueryKey.create<int list * int list> "int1-cancellation-only",
+                    CancellationToken.None,
+                    (fun () ->
+                        let work =
+                            { MirWork.ofExecutor queries CancellationToken.None "test" ignore ignore with
+                                Jobs = jobs
+                                ChargesWork = false }
+
+                        let batched, _ =
+                            MirWork.phase work (fun _ ->
+                                MirWork.mapCanonical work [ 1..6 ] (fun worker n ->
+                                    for _ in 1..n do
+                                        worker.Check()
+
+                                    n * 10))
+
+                        let speculated =
+                            MirWorkSpeculation.map work [ 1..6 ] (fun worker n ->
+                                for _ in 1..n do
+                                    worker.Check()
+
+                                n * 10)
+
+                        for speculation in speculated do
+                            Assert.Empty speculation.Charges
+                            work.Traces.Replay speculation.Charges
+
+                        let speculated =
+                            speculated
+                            |> List.map (fun speculation ->
+                                match speculation.Outcome with
+                                | Choice1Of2 value -> value
+                                | Choice2Of2 failure ->
+                                    failure.Throw()
+                                    0)
+
+                        (Ok(batched, speculated): Result<int list * int list, string>)),
+                    ContentHash.ofString << string
+                )
+
+            Assert.Equal("Ok ([10; 20; 30; 40; 50; 60], [10; 20; 30; 40; 50; 60])", sprintf "%A" result)
+            Assert.Empty(queries.Statistics().RequestWork)
+
+    [<Fact>]
     member _.``a capacity crossing inside a parallel batch is the serial crossing at every job width``() =
         let expected, _, expectedWork = MirWorkTests.batch 7 1
 
