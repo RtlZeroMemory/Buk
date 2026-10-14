@@ -134,7 +134,7 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | P5 | Re-entrant single-flight demand runs on waiting worker without fixed-pool deadlock | test | done (R87: Map roots suffice) | R87 flight disposition (executed proof, no adapter): workers are demand-free by construction — each binds against its private fork with a private constant budget, so no cross-worker demand exists; duplicate private constant computation cannot change canonical charged work, capacity crossings, diagnostics or results because uncurrent receipts refuse the merge and the body rebinds through the serial owner. Executed: `constpressure` (24 bodies × deep nested constant extents), `constant`, crossing RefuseReplay fact (BodyReplayTests), capacity fact, cancellation fact, corpus/IncrementalParity jobs matrix. No `WorkerSingleFlight` Capture/Demand in the binder (source-verified). REVFRONT-r1 RF-1 completed the charged-work half of this proof on the canonical constant budget itself (row RF-1) |
 | P6 | Per-worker `HirCallSummaryOracle` or synchronized memo owner | test | done (by construction) | The oracle is never reached from worker bodies: `bodyTask` binds only binder bodies on forks; HIR verification (and its oracle) stays serial after ordinary bodies exactly as before (no oracle reference in BinderNodes; source-verified muse-front g3). Concurrent call-summary neighbors are the untouched serial verifier suites |
 | P7 | Jobs 1, 2, 8: bsum fresh/incremental bytes, diagnostics, work and capacity identical | test | done | Category=IncrementalParity 360/360 at jobs8 on frozen c07de27f (harness PASS test-evidence observed; bsum + Std.Kernel edit included); jobs 1/2 identity through BinderNodeTests/BodyReplayTests theories (fingerprints, work, counters) and corpus |
-| P8 | Jobs 1, 2, 8: 50k fresh/incremental parity and one private edit binds 1 body | test / acceptance | outputs done; bind-counter open (pre-existing, REPAIR) | IncrementalParityScaleTests 50k passes at jobs8 after P2c (retained = clean, all steps). BodyReuseScaleTests counter still binds 1438 of 4619 on a one-body edit at jobs8 (replays 3181; outputs equal; counters CSV in test-artifacts). Small script counters at jobs1 are byte-identical between current tree and pre-Stage-C base b595575f (revert bound 4 and 2; `bodyreuse-j1.log` vs `bodyreuse-baseline-j1.log`), so the reuse miss is base-era sharing/current refusal, outputs correct at every width. REPAIR (not NEW) at the `sharingHolds`/current owner in BinderNodes; remains open after T5.2 |
+| P8 | Jobs 1, 2, 8: 50k fresh/incremental parity and one private edit binds 1 body | test / acceptance | done (INT-3, S5-R116) | Root cause was this sprint's merge, not base sharing: a worker-merged body kept fork creations of shared entries the target already held, so the next request refused it on sharing. Repaired in `replayCore`/`copyCreated` (INT-3 section below). BodyReuseScaleTests 50k 1/1 at jobs8 (`.buk/int3/r2/reusescale-j8.log`); host 50k private edit binds 1 / replays 4,215 at jobs 1 and 8 (was 1,035 / 3,181 at jobs8), comparator 0 differences |
 | P9 | Jobs 1, 2, 8: corpus parity | test | done | On frozen c07de27f, corpus shards 0-15 executed 4818/4818 PASS at each of jobs 1, 2, 8 (harness PASS test-evidence per shard; persisted TRX samples 0d6bfb5a, 4b35f082, a4fcdd85 — most sandboxed-run TRX/log artifacts did not persist to disk this session, noted honestly) plus host-parity fact at jobs8 (bd18ff5b). First attempts were evidence-invalid (tracked inputs changed during long queued executions) and were discarded, not counted |
 | P10 | Deep body/demand chains and retention closure use iterative traversal | test | done (existing proof at width) | `a call chain thousands of bodies deep replays without nesting queries` passes in the jobs8 BodyReuse run; workers add no demand recursion (Map roots, P5) |
 | P11 | 50k cold parse-through-HIR-verify ≤ 1.5 seconds at jobs 8 | acceptance | open (not measured) | No timing measurement taken this generation; member timing remains integration's quiet gate (A1) |
@@ -145,7 +145,7 @@ a priced carry includes the REPAIR/NEW verdict, owning follow-up and remaining c
 | O1 | Investigate one-shot parse/bind/HIR overhead after PR77 MIR-family fix | REPAIR | open (remaining owners) | S5-R45 removes one-shot touch-frame/entry/EndBody claim-closure capture through the same binder. Parse/HIR and residual retained recording remain open; actual A/B shows allocation savings but no end-to-end speedup |
 | O2 | Reprice remaining PATH binder/HIR work and allocation | REPAIR | open | Original affected pathology fixtures; no solver/budget/output changes |
 | E1 | Whole corpus; semantics, projection and binder suites | evidence | done (corpus + binder neighbors) | Corpus 4818/4818 at jobs 1/2/8 on frozen c07de27f (P9) + host parity; binder neighbors BodyReplay/Query/BinderNode/FrozenImport 159/160 — the one failure (`QueryTests.fresh candidate binding…`, MirFacts closure fingerprint) is byte-identical on pre-Stage-C base b595575f (`.buk/muse-front-g3/query-baseline3.log`), MIR-facts owner, not FRONT |
-| E2 | QueryTests; BodyReplay/BodyReuse; HostRetention | evidence | executed; pre-existing failures dispositioned | BodyReplayTests (incl. NEWEMPTY full-field oracle + crossing fact + retained jobs invariance) pass in neighbors run. BodyReuse* at jobs8: 30/39 — 9 failures are the base reuse-counter family (P8: identical counters at baseline jobs1) plus the one-shot coordinates query-record assertion, all with comparator-equal outputs. HostRetention not separately run this generation |
+| E2 | QueryTests; BodyReplay/BodyReuse; HostRetention | evidence | done (INT-3) | Category BodyReplay, BodyReuse, BinderNodes, HostRetention, HirBodyReuse, FrozenImport + QueryTests: 212/212 at BUK_JOBS 8 (TRX `7296edd6`) and 1 (TRX `6e5dd651`) on 88b1a4bfe; the earlier 9 jobs8 BodyReuse* failures are gone |
 | E3 | Category=IncrementalParity including Scale with reuse active | evidence | done (outputs) | Category 360/360 at jobs8; IncrementalParityScaleTests 50k passes at jobs8 after P2c; BodyReuseScaleTests output-equal, counter open (P8) |
 | E4 | Category=PerfParity; Slice=architecture; FactProducerGate | evidence | open | Not run as categories this generation; architecture gate rows pass inside `check`. No golden recapture |
 | E5 | Full diagnostics against base: zero unexplained changes/missing/extra cases | evidence | open | No full-diagnostics dump this generation; corpus diagnostics are the executed comparison (4818 × 3 widths) |
@@ -186,3 +186,44 @@ Historical prices are provenance, not new results: complete import preparation
 36.3800 ms (50k) / 37.0536 ms (bsum); 50k HIR lower/verify 331.9244/637.0297 ms,
 N=5 indicative. R125: cycle-10 heap 346,345,760 bytes, later peak 457,331,968,
 remainder 110,986,208 bytes (+32.044916%). These need fresh attribution after GO.
+
+## INT-3 / INT-3b / DET-F2: width-dependent body reuse (S5-R116, S5-R123, S5-R125)
+
+Worktree `perf-parallel-001-front-int3` from `e84bca6c0`; commits `54ae3c2a7` (INT-3) and
+`88b1a4bfe` (INT-3b, DET-F2). Owner: `BinderNodes` replay core only.
+
+- **INT-3 root cause.** At jobs > 1 every body binds first on a worker fork. When several
+  bodies create the same shared entry (a generic application, a tuple or failure-set
+  shape), each fork creates it. The canonical merge maps a later creation onto the earlier
+  body's entry (writes skipped), but the returned product still recorded `Created`, so the
+  kept product claimed to create a key the target already held. The next request's
+  `sharingHolds` refused it ("sharing") and rebound every later sharer on every request.
+  **Fix:** `copyCreated` turns a created entry the target already holds into a reference to
+  the target's entry (no copy, no adopt, no creation writes, subtree included), so the merge
+  publishes the serial bind's product.
+- **INT-3b root cause** (pre-existing on `e84bca6c0`, BND003/CMP001 at jobs 2 and 8 only).
+  `existing` resolved a `Referenced` edge to an entry the same product created through the
+  target's registry, which receives the copies only after the walk; the miss fell back to the
+  worker-fork entry. The kept product then spelled a foreign identity (fork type 318 vs
+  canonical 324), passed sharing on the wrong key and crashed the next request in
+  `replayCommit`. **Fix:** reads of the product's own creations resolve to their copy; an
+  unresolvable read raises BND003 instead of falling back.
+- **DET-F2.** `replayCommit.ensure` now maps everything under a held entry onto the target
+  and raises BND003 for an unheld entry there, instead of allocating unbacked identities.
+- **Regressions** (`BodyReplayTests`): shared generic/tuple creations at jobs 2/8 vs 1
+  (fail-before counters `[7/0, 3/4, 3/4, 3/4]` vs serial `[7/0, 0/7, 1/6, 0/7]`); a
+  failure set read by the same body's application at jobs 2/8 vs 1 (fail-before BND003);
+  a synthetic held-subtree commit (fail-before: no exception). Fail-before TRXs
+  `.buk/int3/fail-before.trx`, `int3b-fail-before.trx`, `detf2-fail-before.trx`; pass-after
+  `.buk/int3/int3b-detf2-pass-after.trx` 5/5.
+- **Evidence on 88b1a4bfe:** focused 212/212 at jobs 8 and 1 (E2); IncrementalParity 31/31
+  at BUK_JOBS 8, 2 and 1 (TRX `a4333b72`, `e726aaa7`, `3b760d39`); BodyReuseScale 50k 1/1 at
+  jobs 8; PerfParity 427 failed / 21 passed of 448 (the known golden transition; failed-name
+  and message-hash set in `.buk/int3/perfparity-after.txt`, base comparison left to INT's
+  rerun under S5-R119); host 50k `scale -ViaHost` private edit bodies-bound 1 / replayed
+  4,215 at jobs 1 and 8, comparator 0 differences (`.buk/int3/r2/scale-host-j*`). Edit-row
+  wall time (140.8 s / 147.8 s, N=1, indicative) is the MirLowered cost owned by INT-2.
+- **Not run (S5-R119):** strict numeric policy, `check`, corpus shard, PerfParity on base.
+- **Priced, not changed:** the retained route still precomputes every body on workers before
+  the canonical demand, including bodies that then replay (RF-2/P11).
+
