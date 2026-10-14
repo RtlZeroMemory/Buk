@@ -744,3 +744,23 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
 | Ordinary (`none`) native output | not claimed before | PERF parity goldens now pin it | flipped against PERF goldens: Sprint 1 adds the `none` anchor and re-keys support helpers | see "PERF parity goldens" above; QUESTION to the coordinator; no verdict changes |
 | Measurement numbers, oracle overhead, 92 s attribution, gate table (T1.2, T1.6, CM02, CM04, CM05) | provisional, pre-PERF | whole pipeline | not re-anchorable: every number must be re-measured (N=5 quiet) on the post-performance candidate | pending (Step 3 plan) |
 | Corpus and matrix under the oracle (T1.4 "every corpus/matrix run") | ORACLE member runs | partitions | pending | corpus-wide oracle run and borrow-matrix sample not yet executed on the merged tree |
+
+### BP-R8: parity golden recapture and an infrastructure collision
+
+- Ruling BP-R8 accepted the ordinary-build anchor as a decided output change
+  (decision-log INSTRUMENTATION-ANCHOR1). The 92nd package-space tree is
+  `tests/corpus/fail/borrow-baseline/multi-member-witness`, a Sprint 1 CONTRACT corpus package;
+  the other 91 trees are unchanged. Commits: capture tooling (`checkDecided` writes both texts and
+  their decided hashes under `BUK_PARITY_CAPTURE`), then one goldens-only recapture commit, then the
+  [attribution table](parity-recapture-bp-r8.md) with 252 changed rows (185 t1-11, 22 t1-7, 44 t4-6,
+  1 t4-2), each attributed; no bucket object or `.bki` payload changed.
+- focused-3's single failure (`all twenty five assessment source outcomes …`, "collection execution
+  identity drift": `identityAfter.tree` empty) is infrastructure: `git write-tree` in
+  `tools/borrow-matrix.ps1` census `-CaptureExecutionIdentity` failed on
+  `F:/Buk/.git/worktrees/borrow-baseline-integration-001/index.lock`. The worktree index is shared by
+  tests that run git in parallel: the owning pair is `BorrowBaselineReplayTests.all twenty five
+  assessment source outcomes are retained before replay assertions` and
+  `BorrowBaselineLedgerTests.metadata captures source tree and exact current engine bytes` (both
+  `write-tree`), with the runner's `git status --porcelain` in `Get-ExecutionIdentity` for every
+  snapshot/run test as a further index-lock taker. Rerun alone: 1/1. Test parallelism is unchanged;
+  the fix belongs to the runner's identity capture (open item).

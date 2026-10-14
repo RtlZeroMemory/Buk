@@ -6,6 +6,18 @@ or development process. It is the single place where a session looks up
 development documents) carry the resulting normative text; this file records the
 decision, its rationale and its implementation slice.
 
+## 2026-10-14: ordinary builds declare their runtime instrumentation (INSTRUMENTATION-ANCHOR1)
+
+Decided by the coordinator under the owner's delegation, BORROW-BASELINE-001 ruling BP-R8. Every
+native build declares its instrumentation mode positively, including ordinary builds: the startup
+owner defines `@__buk_runtime_instrumentation_none` (or the selected mode's anchor) and every library
+support partition requires it, so the linker refuses an object set that mixes modes. Absence must
+not mean "ordinary": a fail-closed mixed-mode refusal needs a positive declaration of each mode.
+`CodegenPolicy.identity` carries `Instrumentation`, so cache keys and the support helper symbols
+keyed by the policy identity differ per mode. This is a decided output change of ordinary builds,
+not a verdict change; the PERF parity goldens were re-captured for exactly these rows
+([attribution](../roadmap/assessments/borrow-baseline-integration-001/parity-recapture-bp-r8.md)).
+
 ## 2026-10-14: demand-free parallel workers (PARALLEL-DEMAND1)
 
 Decided by the coordinator under the owner's delegation, PERF-PARALLEL-001 S5-R113, recording
