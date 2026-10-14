@@ -786,6 +786,20 @@ module ImportedGenericHir =
         // closure creates inherits the anchor of the application that demanded it.
         let origins = Dictionary<FunctionId, TextRange>()
 
+        // The application whose body demanded each application first. An application
+        // whose demand chain had no anchor yet when it was created (its outer was still
+        // unanchored then) takes the nearest anchored ancestor's at the end, so a store
+        // rejected inside a nested capsule body is located at the consumer call that
+        // started its chain (C33: Iterator.Collect -> CollectIntoList -> CollectStep).
+        let parents = Dictionary<FunctionId, FunctionId>()
+        let mutable currentOuter: FunctionId option = None
+
+        // An application the outer body demands that already exists (a seeded or earlier
+        // application) keeps its first demander as parent too.
+        let demandedBy (outer: FunctionId) (application: FunctionId) =
+            if application <> outer then
+                parents.TryAdd(application, outer) |> ignore
+
         for body in hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body) do
             for target, origin in Hir.bodyCallSites body do
                 origins.TryAdd(target, origin) |> ignore
@@ -807,6 +821,7 @@ module ImportedGenericHir =
                 let upgraded = { existing with Concrete = true }
                 byKey[key] <- upgraded
                 byId[existing.FunctionId] <- upgraded
+                currentOuter |> Option.iter (fun outer -> demandedBy outer existing.FunctionId)
                 pending.Enqueue upgraded
                 upgraded
             | true, existing ->
@@ -815,6 +830,7 @@ module ImportedGenericHir =
                     application.TemplateFunctionId = template && application.Arguments = arguments)
                 |> Option.iter (fun application -> applicationAliases[application.FunctionId] <- existing.FunctionId)
 
+                currentOuter |> Option.iter (fun outer -> demandedBy outer existing.FunctionId)
                 existing
             | false, _ ->
                 let functionId, bodyId = allocateApplication ()
@@ -859,6 +875,10 @@ module ImportedGenericHir =
                 byId.Add(functionId, application)
                 byKey.Add(key, application)
                 inheritOrigin functionId
+
+                currentOuter
+                |> Option.iter (fun outer -> parents.TryAdd(functionId, outer) |> ignore)
+
                 pending.Enqueue application
                 application
 
@@ -989,6 +1009,8 @@ module ImportedGenericHir =
                 size
                 application.Arguments
 
+            parents.TryAdd(application.FunctionId, outer.FunctionId) |> ignore
+
             match origins.TryGetValue outer.FunctionId with
             | true, origin -> origins.TryAdd(application.FunctionId, origin) |> ignore
             | _ -> ()
@@ -999,6 +1021,7 @@ module ImportedGenericHir =
         // Type and callee demands therefore close over the canonical set.
         while pending.Count > 0 do
             let outer = pending.Dequeue()
+            currentOuter <- Some outer.FunctionId
 
             currentOrigin <-
                 match origins.TryGetValue outer.FunctionId with
@@ -1038,6 +1061,10 @@ module ImportedGenericHir =
                         let concrete = arguments |> List.forall isConcreteType
 
                         match byKey.TryGetValue key with
+                        | true, existing -> demandedBy outer.FunctionId existing.FunctionId
+                        | _ -> ()
+
+                        match byKey.TryGetValue key with
                         | true, existing when concrete && not existing.Concrete ->
                             let upgraded = { existing with Concrete = true }
                             byKey[key] <- upgraded
@@ -1073,6 +1100,10 @@ module ImportedGenericHir =
                             let key = target, arguments
 
                             let concrete = arguments |> List.forall isConcreteType
+
+                            match byKey.TryGetValue key with
+                            | true, existing -> demandedBy outer.FunctionId existing.FunctionId
+                            | _ -> ()
 
                             match byKey.TryGetValue key with
                             | true, existing when concrete && not existing.Concrete ->
@@ -1207,6 +1238,22 @@ module ImportedGenericHir =
                                     | None -> ()))
             | Some _ -> ()
 
+        let rec anchoredOrigin visited functionId =
+            let own =
+                match origins.TryGetValue functionId with
+                | true, origin when not (SyntheticOrigin.isSynthetic origin) -> Some origin
+                | _ ->
+                    match byId.TryGetValue functionId with
+                    | true, application -> application.InstantiationOrigin
+                    | _ -> None
+
+            match own with
+            | Some origin -> Some origin
+            | None ->
+                match parents.TryGetValue functionId with
+                | true, parent when not (Set.contains parent visited) -> anchoredOrigin (Set.add parent visited) parent
+                | _ -> None
+
         let applications =
             byKey.Values
             |> Seq.toList
@@ -1214,9 +1261,8 @@ module ImportedGenericHir =
                 let application =
                     { application with
                         InstantiationOrigin =
-                            match origins.TryGetValue application.FunctionId with
-                            | true, origin when not (SyntheticOrigin.isSynthetic origin) -> Some origin
-                            | _ -> application.InstantiationOrigin }
+                            anchoredOrigin (Set.singleton application.FunctionId) application.FunctionId
+                            |> Option.orElse application.InstantiationOrigin }
 
                 match Map.tryFind application.TemplateFunctionId templatesById with
                 | Some template when application.LocalIds.IsEmpty ->

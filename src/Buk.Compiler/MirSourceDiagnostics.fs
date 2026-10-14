@@ -590,10 +590,21 @@ module internal MirSourceDiagnostics =
                       sourced.SuppliedContractOrigin, "the supplied implementation's contract is declared here"
                       sourced.EnclosingFunctionOrigin, $"{functionName} is declared here" ]
               Notes =
+                // A rule broken inside a dependency's generic body is located at the
+                // consumer call that instantiates it; the note names that body.
+                let instantiatedBody =
+                    match sourced.InstantiationOrigin, sourced.EnclosingFunctionOrigin with
+                    | Some _, None ->
+                        [ match sourced.TemplateName with
+                          | Some name -> $"the operation is in the body of '{name}', instantiated by this call"
+                          | None -> "the operation is in a dependency's generic body, instantiated by this call" ]
+                    | _ -> []
+
                 if (ruleOrigin sourced).IsSome then
-                    [ advice ]
+                    instantiatedBody @ [ advice ]
                 else
-                    [ advice; "bukc does not yet report the exact spans for this rule" ] })
+                    instantiatedBody
+                    @ [ advice; "bukc does not yet report the exact spans for this rule" ] })
 
     /// SEM202 per source conflict (conflict point and borrowed place), naming its live view.
     /// The primary span is the activation; the borrow, the later use and the places are labelled.

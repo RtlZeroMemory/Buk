@@ -259,6 +259,16 @@ module internal BorrowDiagnostics =
             body.ImportedFunctions
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
             |> Option.map _.Name
+            // A dependency's generic template is named by its declaration key's module and
+            // name steps (`<package>/<module>/function/<name>` reads `<module>.<name>`).
+            |> Option.orElse (
+                body.FunctionTemplates
+                |> List.tryFind (fun template -> template.Function.FunctionId = sourceFunction)
+                |> Option.bind (fun template ->
+                    match (StableKey.value template.Function.StableKey.Declaration).Split('/') with
+                    | [| _; moduleName; "function"; name |] -> Some(moduleName + "." + name)
+                    | _ -> None)
+            )
           ContractOrigin =
             contract
             |> Option.bind _.ContractFunction

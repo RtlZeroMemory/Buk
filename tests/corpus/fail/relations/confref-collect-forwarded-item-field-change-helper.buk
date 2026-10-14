@@ -1,12 +1,11 @@
+// corpus: fail
 // deps: Std.Kernel
-// corpus: run
-// expect-exit: 42
-// PERF-VERIFY-001 R69 (interaction of T3.4 and CONFREF1): Iterator Collect awaits the generic
-// `I.Next` inside CollectStep, which stays an interface call until specialization. The conformance
-// forwards its member's relation into a field of the item (`result.Some.State`), so the borrow
-// solver resolves that path in the result type the devirtualized call reads (the bound member's
-// `Option[Resource]`), not in the slot's abstract `Option[Self.Item]`: at SemanticGeneric for the
-// application bodies in every policy, and again at Instantiated under Paranoid only (R70).
+// expect-error: SEM351 @ 62:27
+// PERF-VERIFY-001 R69 shape (Collect over a conformance forwarding its member's relation into a
+// field of the item, `result.Some.State`). Flipped by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (ruling
+// BP-R21; was run, exit 42): Std.Kernel CollectStep stores the item, which keeps its Change
+// iterator's backing, into its Change list, a callee escape (BA8); C33 probes c1/c3 reproduce the
+// unsoundness with a scratch-backed claim. Census residual: proposed decision CB1.
 module Main;
 import Std.Kernel.{Discharge, Iterator};
 

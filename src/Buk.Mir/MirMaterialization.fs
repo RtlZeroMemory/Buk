@@ -75,12 +75,18 @@ type internal MaterializedApplications =
 /// application against a private state forked from it and is accepted only when it
 /// allocated and interned nothing.
 type private FunctionMaterializationState =
-    { Catalog: MirSubstitutionCatalog
-      InternedApplications: Dictionary<FunctionId * TypeId list, FunctionId>
-      InternedFailures: Dictionary<FunctionId, TypeId option>
-      PendingApplications: Queue<MirFunctionApplication>
-      mutable NextIdentity: int * int
-      CheckWork: unit -> unit }
+    {
+        Catalog: MirSubstitutionCatalog
+        InternedApplications: Dictionary<FunctionId * TypeId list, FunctionId>
+        InternedFailures: Dictionary<FunctionId, TypeId option>
+        PendingApplications: Queue<MirFunctionApplication>
+        mutable NextIdentity: int * int
+        /// The consumer call that anchors the application being materialized: every
+        /// application its body newly demands inherits it, so a rejection inside a nested
+        /// generic body is located at the user's call that started the chain.
+        mutable Origin: TextRange option
+        CheckWork: unit -> unit
+    }
 
 /// One application's speculative materialization outcome (PERF-PARALLEL-001 T5.3),
 /// validated against the serial state at its canonical point or discarded whole.
@@ -1699,7 +1705,8 @@ module internal MirMaterialization =
             Types = body.Types @ materialized.Types }
 
     // These applications are discovered by materialization. Their lowered call sites
-    // already use the template contract; discovery has no additional source origin.
+    // already use the template contract; discovery adds no source origin of its own (a
+    // function materialization stamps the anchor of the application that demanded it).
     let private concreteFunctionApplication
         (catalog: MirSubstitutionCatalog)
         functionId
@@ -2365,6 +2372,7 @@ module internal MirMaterialization =
               InternedFailures = internedFailures
               PendingApplications = pendingApplications
               NextIdentity = initialIdentity
+              Origin = None
               CheckWork = checkWork }
 
         let internConcreteApplication
@@ -2390,7 +2398,8 @@ module internal MirMaterialization =
                     collapseNever (template.Function.FailureType |> Option.map (substituteType state substitution))
 
                 state.PendingApplications.Enqueue(
-                    concreteFunctionApplication state.Catalog functionId bodyId templateId arguments template
+                    { concreteFunctionApplication state.Catalog functionId bodyId templateId arguments template with
+                        InstantiationOrigin = state.Origin }
                 )
 
                 functionId
@@ -2528,6 +2537,7 @@ module internal MirMaterialization =
             let substituteCase = substituteCase state
             let internedFailures = state.InternedFailures
             checkWork ()
+            state.Origin <- application.InstantiationOrigin
 
             functionTemplates
             |> Map.tryFind application.TemplateFunctionId
@@ -3793,6 +3803,7 @@ module internal MirMaterialization =
                       InternedFailures = Dictionary(serialState.InternedFailures)
                       PendingApplications = Queue()
                       NextIdentity = serialState.NextIdentity
+                      Origin = None
                       CheckWork = worker.Check }
 
                 let result, receipt =

@@ -214,7 +214,9 @@ type ModeParityTests() =
           "fail/memory-safety/await-selectable-suspending-defer-span-in-scope.buk"
           // R69: an exact conformance's awaited generic `Next` reads the bound member's result
           // type; with no Instantiated verification (R70) only this comparison catches a revert.
-          "run/relations/confref-collect-forwarded-item-field.buk" ]
+          // Rejected since SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (SEM351 at its Collect call, BA8);
+          // both modes must still reject it identically. CB1 would restore the run case.
+          "fail/relations/confref-collect-forwarded-item-field-change-helper.buk" ]
         |> Seq.map (fun path -> [| box path |])
 
     [<Theory; MemberData(nameof ModeParityTests.Cases)>]

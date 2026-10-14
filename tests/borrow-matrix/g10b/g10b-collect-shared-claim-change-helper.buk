@@ -4,8 +4,7 @@
 // Flipped by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (ruling BP-R21; was an accepted -valid case):
 // Std.Kernel's CollectStep, specialized to this iterator, stores the claim Next retains from its
 // Change iterator into its Change list: a callee escape (BA8). The helper contract is unsound in
-// general; C33 probes c1/c3 reproduce it with a scratch-backed claim. The instantiation inside Std
-// reports no source span yet. Census residual: proposed decision CB1.
+// general; C33 probes c1/c3 reproduce it with a scratch-backed claim. Census residual: proposed decision CB1.
 module Main;
 import Std.Kernel.{Discharge, Iterator};
 

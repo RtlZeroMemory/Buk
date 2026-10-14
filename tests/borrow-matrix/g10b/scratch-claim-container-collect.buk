@@ -4,8 +4,8 @@
 // C33 probe c1 (SCRATCH-CLAIM-CONTAINER-ESCAPE-001): Iterator.Collect over an iterator whose Next
 // retains the claim of a scratch-backed Shared; the collected List is returned out of the scratch
 // block. Std.Kernel's CollectStep, specialized here, moves a value carrying its Change iterator's
-// allocation backing into its Change list: a callee escape (BA8, ruling BP-R21). The instantiation
-// inside Std reports no source span yet. Accepted before; the oracle caught the read-through twin.
+// allocation backing into its Change list: a callee escape (BA8, ruling BP-R21), reported at the
+// call that instantiates it. Accepted before; the oracle caught the read-through twin.
 module Main;
 import Std.Kernel.{Discharge, Iterator};
 
