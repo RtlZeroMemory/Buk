@@ -28,8 +28,7 @@ type ComparisonTests() =
 
         let consumerObject = Path.Combine(output, "source-free.obj")
 
-        let consumerObjects =
-            NativeSupport.writeObjects consumerObject compiled.Artifact.Objects
+        let consumerObjects = NativeObjects.write consumerObject compiled.Artifact.Objects
 
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
 
@@ -688,8 +687,7 @@ export func Main(in storage: Allocator): i32
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
         let consumerObject = Path.Combine(output, "containers-source-free" + extension)
 
-        let consumerObjects =
-            NativeSupport.writeObjects consumerObject compiled.Artifact.Objects
+        let consumerObjects = NativeObjects.write consumerObject compiled.Artifact.Objects
 
         let executable = Path.Combine(output, "containers-source-free.exe")
 

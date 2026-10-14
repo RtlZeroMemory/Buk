@@ -2557,8 +2557,7 @@ export func Snapshot[T](ignored: T): i32
 
             let producerObject = Path.Combine(root, "model.obj")
 
-            let producerObjects =
-                NativeSupport.writeObjects producerObject producerArtifact.Objects
+            let producerObjects = NativeObjects.write producerObject producerArtifact.Objects
 
             let linker =
                 Helpers.executableOnPath (
@@ -2571,7 +2570,7 @@ export func Snapshot[T](ignored: T): i32
             let linkAndRun stem (objects: NativeObjectSet) expected =
                 let objectPath = Path.Combine(root, stem + ".obj")
                 let executablePath = Path.Combine(root, stem + ".exe")
-                let objectPaths = NativeSupport.writeObjects objectPath objects
+                let objectPaths = NativeObjects.write objectPath objects
 
                 let plan =
                     Buk.Compiler.Service.createLinkPlanMany host linker (objectPaths @ producerObjects) executablePath
@@ -2592,8 +2591,8 @@ export func Snapshot[T](ignored: T): i32
                 let objectPath = Path.Combine(root, stem + ".obj")
                 let providerPath = Path.Combine(root, stem + "-provider.obj")
                 let executablePath = Path.Combine(root, stem + ".exe")
-                let objectPaths = NativeSupport.writeObjects objectPath consumerObjects
-                let providerPaths = NativeSupport.writeObjects providerPath providerObjects
+                let objectPaths = NativeObjects.write objectPath consumerObjects
+                let providerPaths = NativeObjects.write providerPath providerObjects
 
                 let plan =
                     Buk.Compiler.Service.createLinkPlanMany host linker (objectPaths @ providerPaths) executablePath
@@ -2964,14 +2963,13 @@ export func Snapshot[T](ignored: T): i32
                     )
                     |> ProjectionFixture.get
 
-                let anchorObjects = NativeSupport.writeObjects anchorObject anchorArtifact.Objects
+                let anchorObjects = NativeObjects.write anchorObject anchorArtifact.Objects
 
                 let executable =
                     let consumerObject = Path.Combine(root, "consumer.obj")
                     let executable = Path.Combine(root, "source-free-run.exe")
 
-                    let consumerObjects =
-                        NativeSupport.writeObjects consumerObject compiled.Artifact.Objects
+                    let consumerObjects = NativeObjects.write consumerObject compiled.Artifact.Objects
 
                     let dependencyObjects =
                         Directory.GetFiles(Path.GetDirectoryName runtimeArtifact.ObjectPaths.Head, "*.obj")

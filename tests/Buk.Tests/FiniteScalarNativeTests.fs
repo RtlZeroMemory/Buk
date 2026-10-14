@@ -844,7 +844,7 @@ export func Main(): i32 {
         let cSource = Path.Combine(root, "raw.c")
         let cObject = Path.Combine(root, "raw.obj")
         let executable = Path.Combine(root, "raw.exe")
-        let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
 
         File.WriteAllText(
             cSource,

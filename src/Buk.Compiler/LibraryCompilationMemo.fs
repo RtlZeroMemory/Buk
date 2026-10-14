@@ -247,20 +247,7 @@ module internal LibraryCompilationMemo =
         | LibraryArtifactStore.NativePartition _
         | LibraryArtifactStore.LinkCompletion _ -> invalidArg (nameof artifact) "expected library receipt"
 
-        NativeObjects.entries artifact.Product.Objects
-        |> List.map (fun object ->
-            let path =
-                IO.Path.Combine(
-                    IO.Path.GetDirectoryName objectPath,
-                    IO.Path.GetFileNameWithoutExtension objectPath
-                    + "."
-                    + object.PartitionKey
-                    + IO.Path.GetExtension objectPath
-                )
-
-            use stream = IO.File.Create path
-            stream.Write(object.Image.AsSpan())
-            path)
+        NativeObjects.write objectPath artifact.Product.Objects
 
     let private retain (product: PackageProduct) work shares =
         let receipt =

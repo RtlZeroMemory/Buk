@@ -194,22 +194,6 @@ module internal NativeSupport =
         |> NativeObjects.createSet
         |> Helpers.get
 
-    let writeObjects (objectPath: string) objects =
-        NativeObjects.entries objects
-        |> List.map (fun object ->
-            let path =
-                Path.Combine(
-                    Path.GetDirectoryName objectPath,
-                    Path.GetFileNameWithoutExtension objectPath
-                    + "."
-                    + object.PartitionKey
-                    + Path.GetExtension objectPath
-                )
-
-            use stream = File.Create path
-            stream.Write(object.Image.AsSpan())
-            path)
-
     let packageObjects (directory: string) (package: string) (extension: string) =
         let prefix = package + "."
 
@@ -244,7 +228,7 @@ module internal NativeSupport =
         Directory.CreateDirectory directory |> ignore
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
         let objectPath = Path.Combine(directory, "consumer" + extension)
-        let objectPaths = writeObjects objectPath objects
+        let objectPaths = NativeObjects.write objectPath objects
 
         let dependencyObjects =
             Directory.GetFiles(Path.GetDirectoryName artifact.ObjectPaths.Head, "*" + extension)

@@ -1350,7 +1350,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
                 |> Helpers.get
 
             let objectPath = Path.Combine(output, name + ".obj")
-            let objectPaths = NativeSupport.writeObjects objectPath compiled.Artifact.Objects
+            let objectPaths = NativeObjects.write objectPath compiled.Artifact.Objects
             let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
             let executable = Path.Combine(output, name + ".exe")
 

@@ -163,7 +163,7 @@ module BorrowMatrixArtifact =
                                         "consumer"
                                 )
 
-                            let objectPaths = NativeSupport.writeObjects objectPath compiled.Artifact.Objects
+                            let objectPaths = NativeObjects.write objectPath compiled.Artifact.Objects
 
                             evidence["consumerObjectSha256"] <-
                                 JsonValue.Create(

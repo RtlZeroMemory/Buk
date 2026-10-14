@@ -128,7 +128,7 @@ type ThreadResultNativeTests() =
             let executable = Path.Combine(isolated, "consumer.exe")
 
             let consumerObjects =
-                NativeSupport.writeObjects consumerObject compilation.Artifact.Objects
+                Buk.Codegen.NativeObjects.write consumerObject compilation.Artifact.Objects
 
             let plan =
                 Buk.Compiler.Service.createLinkPlanMany

@@ -502,8 +502,7 @@ type OptimizationTests() =
 
             let consumerObject = Path.Combine(output, $"{profile}-source-free.obj")
 
-            let consumerObjects =
-                NativeSupport.writeObjects consumerObject sourceFree.Artifact.Objects
+            let consumerObjects = NativeObjects.write consumerObject sourceFree.Artifact.Objects
 
             let executable = Path.Combine(output, $"{profile}-source-free.exe")
 

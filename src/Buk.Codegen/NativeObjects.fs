@@ -123,6 +123,27 @@ module NativeObjects =
 
     let entries (NativeObjectSet objects) = objects
 
+    /// The file of partition `partitionKey` beside a package's nominal object path: `stem.ext`
+    /// names the set, `stem.<partition>.ext` each member (support, then bucket-NNN).
+    let partitionPath (objectPath: string) (partitionKey: string) =
+        IO.Path.Combine(
+            IO.Path.GetDirectoryName objectPath,
+            IO.Path.GetFileNameWithoutExtension objectPath
+            + "."
+            + partitionKey
+            + IO.Path.GetExtension objectPath
+        )
+
+    /// Writes every partition image of the set beside `objectPath`, in set order, and returns
+    /// the written paths (the link inputs).
+    let write (objectPath: string) objects =
+        entries objects
+        |> List.map (fun object ->
+            let path = partitionPath objectPath object.PartitionKey
+            use stream = IO.File.Create path
+            stream.Write(object.Image.AsSpan())
+            path)
+
     let references objects : NativeObjectReference list =
         entries objects
         |> List.map (fun object ->

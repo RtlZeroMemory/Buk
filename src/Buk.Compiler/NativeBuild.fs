@@ -684,11 +684,7 @@ module internal NativeBuild =
                             let rootObjects =
                                 NativeObjects.entries artifact.Objects
                                 |> List.map (fun object ->
-                                    let path =
-                                        Path.Combine(
-                                            outputRoot,
-                                            stem + "." + object.PartitionKey + Path.GetExtension objectPath
-                                        )
+                                    let path = NativeObjects.partitionPath objectPath object.PartitionKey
 
                                     let hash = lazy (Convert.FromHexString(ContentHash.value object.ImageIdentity))
                                     writeOutput path object.Image hash.Force

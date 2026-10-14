@@ -120,7 +120,7 @@ type FfiTests() =
             let cSource = Path.Combine(root, "counter.c")
             let cObject = Path.Combine(root, "counter.obj")
             let executable = Path.Combine(root, "counter.exe")
-            let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
+            let bukObjects = NativeObjects.write bukObject artifact.Objects
 
             let termination =
                 if OperatingSystem.IsWindows() then
@@ -4171,7 +4171,7 @@ name = "{sdkName}"
         let cObject = Path.Combine(root, "caller.obj")
         let header = Path.Combine(root, "main.h")
         let executable = Path.Combine(root, "roundtrip.exe")
-        let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
         File.WriteAllText(header, FfiHeader.generate program.Module |> Helpers.get)
         File.WriteAllText(cSource, "#include \"main.h\"\nint call_identity(void) { return Identity(42); }\n")
 
@@ -4441,7 +4441,7 @@ path = "vendor/{objectName}"
             let cSource = Path.Combine(root, "failure.c")
             let cObject = Path.Combine(root, "failure.obj")
             let executable = Path.Combine(root, "failure.exe")
-            let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
+            let bukObjects = NativeObjects.write bukObject artifact.Objects
 
             File.WriteAllText(
                 cSource,
@@ -4518,7 +4518,7 @@ path = "vendor/{objectName}"
             let cSource = Path.Combine(root, "cleanup.c")
             let cObject = Path.Combine(root, "cleanup-c.obj")
             let executable = Path.Combine(root, "cleanup.exe")
-            let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
+            let bukObjects = NativeObjects.write bukObject artifact.Objects
 
             File.WriteAllText(
                 cSource,
@@ -4613,7 +4613,7 @@ path = "vendor/{objectName}"
             let linkAndRun name artifact =
                 let bukObject = Path.Combine(root, name + ".obj")
                 let executable = Path.Combine(root, name + ".exe")
-                let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
+                let bukObjects = NativeObjects.write bukObject artifact.Objects
 
                 let plan =
                     Buk.Compiler.Service.createLinkPlanMany
@@ -4711,7 +4711,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "shapes.c")
         let cObject = Path.Combine(root, "shapes.obj")
         let executable = Path.Combine(root, "shapes.exe")
-        let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
 
         File.WriteAllText(
             cSource,
@@ -4784,7 +4784,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "integers.c")
         let cObject = Path.Combine(root, "integers.obj")
         let executable = Path.Combine(root, "integers.exe")
-        let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
 
         File.WriteAllText(
             cSource,
@@ -4856,7 +4856,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "caller.c")
         let cObject = Path.Combine(root, "caller.obj")
         let executable = Path.Combine(root, "exports.exe")
-        let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
         File.WriteAllText(header, FfiHeader.generate program.Module |> Helpers.get)
 
         File.WriteAllText(
@@ -4930,7 +4930,7 @@ path = "vendor/{objectName}"
         let cSource = Path.Combine(root, "callback.c")
         let cObject = Path.Combine(root, "callback.obj")
         let executable = Path.Combine(root, "callback.exe")
-        let bukObjects = NativeSupport.writeObjects bukObject artifact.Objects
+        let bukObjects = NativeObjects.write bukObject artifact.Objects
         File.WriteAllText(cSource, "int invoke_callback(int (*callback)(int), int value) { return callback(value); }\n")
 
         let run tool arguments =
