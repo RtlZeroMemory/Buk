@@ -562,10 +562,11 @@ function Get-AotLinkerIdentity {
 }
 
 # The NativeAOT client's inputs: its verified Release IL outputs, the locked
-# ILCompiler packs, the publisher, the client project and the shared build inputs
-# (ILC properties live there and leave the IL unchanged), the toolchain receipt
-# and the platform linker (ruling R50). Equal facts let an image reuse the
-# previous image's client bytes instead of running ILC again.
+# ILCompiler packs, the content-hashed NativeAOT runtime packs, the publisher, the
+# client project and the shared build inputs (ILC properties live there and leave
+# the IL unchanged), the toolchain receipt and the platform linker (ruling R50).
+# Equal facts let an image reuse the previous image's client bytes instead of
+# running ILC again.
 function Get-UserClientFacts([object[]] $Projects, $Toolchain) {
     $directory = [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Client', 'bin', 'Release', (Get-ReleaseTargetSuffix))
     $assets = Get-Content -LiteralPath (Join-Path $script:RepositoryRoot 'src/Buk.Client/obj/project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
@@ -574,6 +575,21 @@ function Get-UserClientFacts([object[]] $Projects, $Toolchain) {
         [ordered]@{ name = $name; contentHash = $assets.libraries[$name].sha512 }
     })
     if ($packs.Count -eq 0) { throw 'the client has no locked ILCompiler pack; run restore then build' }
+    # The NativeAOT runtime packs the client links are SDK PackageDownloads: no lock entry
+    # binds them, so their exact version and the restored package's content hash do.
+    $runtimePacks = @(foreach ($download in @($assets.project.frameworks.Values | ForEach-Object { @($_.downloadDependencies) })) {
+        if ($download.name -notmatch '^Microsoft\.NETCore\.App\.Runtime\.NativeAOT\.') { continue }
+        if ($download.version -notmatch '^\[([^,\]]+),\s*\1\]$') { throw "the client's NativeAOT runtime pack $($download.name) has no exact version" }
+        $version = $Matches[1]; $id = $download.name.ToLowerInvariant()
+        $hashPaths = @(foreach ($parent in $assets.packageFolders.Keys) {
+            $path = [IO.Path]::Combine($parent, $id, $version, "$id.$version.nupkg.sha512")
+            if (Test-Path -LiteralPath $path -PathType Leaf) { $path }
+        })
+        if ($hashPaths.Count -ne 1) { throw "the client's NativeAOT runtime pack $($download.name) $version has no unique restored location; run restore then build" }
+        [ordered]@{ name = "$($download.name)/$version"; contentHash = [IO.File]::ReadAllText($hashPaths[0]).Trim() }
+    })
+    if ($runtimePacks.Count -eq 0) { throw 'the client has no NativeAOT runtime pack; run restore then build' }
+    $packs = @($packs) + @($runtimePacks | Sort-Object { $_.name })
     return Get-JsonIdentity ([ordered]@{
         inputs = @(Get-CompilerImageFiles $directory); packs = $packs
         publisher = Get-TrackedContentDigest @('tools/buk.ps1', 'src/Buk.Client/packages.lock.json')
