@@ -45,9 +45,8 @@ witnesses); `BorrowSolve.solveBoundaryLoans`/`inPointOrder` (tails), `BorrowSolv
 **From others.** FUZZ: post-T2.5 record, my pushed M1 commit, C05 control on my T2.2 commit. EXITS:
 only `collectSharedClaims`. Capacity routes come to me via the coordinator; nobody else moves mirWork.
 
-**Verdict flips expected.** None in production (C05 unresolved). Raw-level only: the C04 probe
-(throw → `DuplicateLoan`), the C05 dead-alias and reserved-not-active probes (accepted → rejected).
-Any corpus/matrix flip stops me with `BLOCKED` and the case.
+**Verdict flips expected.** None in production (C05 unresolved). Raw only: C04 (throw → `DuplicateLoan`),
+C05 dead-alias and reserved-not-active (accepted → rejected). Any other flip: `BLOCKED` with the case.
 
 **Risks.** (1) The conjunct rejects a sound program whose carrier authority is dead at the write
 (a loan-use gap) — adjudicate and narrow, never land a false rejection. (2) Solver charges push a
