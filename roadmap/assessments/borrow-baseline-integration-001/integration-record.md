@@ -808,8 +808,9 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
   exit, so many scratch exits over a large quarantine stay quadratic; recorded for the T1.4 ceiling row.
   Evidence: `Category=RuntimeOracle` 60/60 (TRX `.buk/test-results/2a99b484…`) including the new
   regression "oracle deep cons list teardown grows linearly with depth" (min of 3 runs, depth 400,000
-  must take < 3x depth 200,000), and all three oracle controls (retired payload, both guards,
-  duplicate/unknown reclamation); `Category=Corpus&DisplayName~recursive-storage` 126/126 (TRX
+  must take < 3x depth 200,000), and the oracle's guard checks (retired payload, both guards,
+  duplicate/unknown reclamation; corrected wording, REV-BB-GATE final r1 F1: these are not the
+  three T1.4 controls, and control (i) is not executed by this suite); `Category=Corpus&DisplayName~recursive-storage` 126/126 (TRX
   `.buk/test-results/7468a700…`), the seven deep cases included. Paired normal/oracle execution time of
   the seven cases (bukc-host build, min of 5 runs, ms, indicative: machine not quiet, other writers
   active; the D row re-measures under BP-R10): deep-chain-empty-kids 578/1303, deep-inactive-case
@@ -953,3 +954,63 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
   - F4 (packet part only): the reviewer packet now uses the exclusive wrapper.
   - F2, F3 and the rest of F4 belong to D.
   `Category=BorrowBaselineLedger` + M2 77/77 (TRX `.buk/test-results/fce34f30…`).
+
+## Claude INT-B3: final review round 1 fix batch
+
+Candidate reviewed: `82e966d10` (tree `6494e710`). Rulings BP-R31, BP-R32 and BP-R37. Sprint 1 changes
+no verdict: the C06 and Join(a) defects are recorded as confirmed, open soundness rows; their repairs
+are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP-R32).
+
+- Census (REV-BB-CENSUS):
+  - F1/BP-R32: the eight `fallible-join/a/*` rows name the real ownership.md paragraph, owner
+    FALLIBLE-JOIN-DISPOSITION-001 and gap `confirmed-contract-violation-open-BP-R32`. The test "BP-R32
+    confirmed soundness probes retain today's outcome" (RuntimeOracleTests) asserts, per probe and in
+    both oracle modes, acceptance with exit 42 and the published `Save: fallible-take-dispositions =
+    parameter[1]=Committed(Eat)`. F8: p-let is asserted rejected (SEM149, with SEM174) and carries
+    `reconstruction-rejected-before-join`.
+  - F2: the three C33 rows pin their oracle fixtures (`tests/fixtures/runtime-oracle/c1.buk`, `c3.buk`,
+    `c1-read.buk`), quote memory-allocation.md and are owned by SCRATCH-CLAIM-CONTAINER-ESCAPE-001.
+  - F3: `sprintOneOpenSoundness` refuses closure and shrinkage of the C33, Join(a), BP-R28 scratch-escape,
+    BP-R32 C06 and C05/T2b rows unless a reviewed `contractRepair` (slice and review evidence) exists.
+    New injected faults: adjudication on an accepted observation, Join(a) shrinkage, and the existing
+    C33 non-detection guard isolated by a kind relabel.
+  - F4: `provisionalAccounting.partitionCounts`, recomputed by the ledger test (fault
+    `partition-count-drift`); T1.1 is pending-final until the final re-anchor moves `phase` and the
+    refresh gaps.
+  - F5: the README separates the frozen member join from the current accounting. F6: Join contract
+    arguments quote ownership.md. F7: present pins are content-bound: a directory pin binds `main.buk`
+    and an exact `packageFiles` inventory (faults `present-pin-hash-drift`, `present-pin-package-drift`).
+- Solver (REV-BB-SOLVER):
+  - F1/BP-R32: row `integration-observation/BP-R32/c06-coincident-use-after-free` pins the reviewer's
+    l4 program (`probes/bp-r32-c06-coincident-uaf.buk`); the BP-R32 test asserts acceptance and the
+    oracle run's poison exit 0xDDDDDDDD. `member-observation/SOLVER/raw/C06-coincident` is now
+    soundness. The C06 raw test also asserts the loan is live nowhere (issue point included), that an
+    intervening write is accepted, and that without the kill it is a ConflictingAccess.
+  - F2: `claim/C05/T2b` is soundness, with the claims-register reason.
+  - F3: the five silent production experiments assert admission, the session result and their key
+    fact; `c20-take-callable-field` asserts the MIR051 invariant text.
+  - F4: the MIR051 row records its reproduction and is owned by BORROW-CORE-001 TOTAL-MIR /
+    ASYNC-GENERIC-CLOSURE-FRAME-001. F5: C04/C05 cite borrow-solver.md "Baseline fixed-point
+    semantics" and mark their argument as an argument.
+  - F6: `BorrowSolve.solveAccesses` takes a solve observer (recovery problem, schedule, lazy input;
+    production passes one that never forces the input), exposed as
+    `MirBorrow.verifyBoundaryLoansSolveObserved`. The production tests read the pipeline through it
+    instead of re-deriving its prefix (which omitted `BorrowTokenReach.firstSharedWrite`).
+  - F7: exact C05 unrelated-control errors; DenseParity header and the T1.5 row state that the 1,900
+    sensitivities are 19 fields times 100 ID offsets of one shape.
+- Gate (REV-BB-GATE): F1 wording corrected (BP-R20 entry; R5 is pending-D, control (i) is re-executed
+  in D); F2 detection limits (wrong-provider reclaim, raw foreign allocations) in the oracle README;
+  F3 one owner of the scratch-context layout (`LlvmStorage.scratchContextType`; the oracle scratch end
+  computes it), headers, and the stale trap test renamed; F4 the CorpusTests header states the
+  ordinary-request exception; F5 the two linearity tests are labelled cost regressions.
+- Contract (REV-BB-CONTRACT): F2 affinity rules for the contracts assessment and its fixture sources,
+  and for the integration probes and oracle fixtures; F3 the drift test mutates a private copy of the
+  goldens and runs the checked route against it; F4 the ended case observes the child write; F5 twin
+  text; F6 corpus cases `conditional-reborrow-backedge-live` (SEM202 @ 18:9) and
+  `-backedge-ended` (exit 42) linked to the loop-carried row; F7 projection-interface.md; F8 header and
+  README wording (the bound test name keeps its executed wording, stated); F9 the human route is
+  stated Windows-only; F10 decision-log blank line.
+- BP-R37: row `integration-observation/BP-R37/export-returned-committed-BKI201` pins a library plus
+  consumer (`probes/bp-r37-export-returned-committed-bki201`); the BP-R28 probe test asserts today's
+  `BKI201 invalid callable contract: Reject` failure, never a known-failure mark. Owner TOTAL-VERIFY
+  (TV-12b).

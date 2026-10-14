@@ -600,7 +600,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
               yield "precision/BA11-unnamed-neighbor/" + name
           yield "precision/REPLACE-native-mutateOld-false" ]
 
-    // BP-R22 integration observations: rows the integration adds from executed probes, each pinned
+    // BP-R22/R28/R32/R37 integration observations: rows the integration adds from executed probes, each pinned
     // by a reduced case whose current outcome the "BP-R22 census probes" test asserts.
     let integrationKeys =
         [ "integration-observation/BP-R22/holder-from-scratch-MIR062"
@@ -611,7 +611,22 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201"
           "integration-observation/BP-R28/closure-capture-scratch-escape"
           "integration-observation/BP-R28/stated-contract-look-input-escape"
-          "integration-observation/BP-R28/failure-payload-scratch-escape" ]
+          "integration-observation/BP-R28/failure-payload-scratch-escape"
+          "integration-observation/BP-R32/c06-coincident-use-after-free"
+          "integration-observation/BP-R37/export-returned-committed-BKI201" ]
+
+    // Confirmed or contract-unsound soundness rows that stay open through Sprint 1 (BP-R22,
+    // BP-R28, BP-R32); their repairs land in the soundness bundle after it.
+    let sprintOneOpenSoundness (key: string) =
+        [ "claim/C33/"
+          "fallible-join/a/"
+          "integration-observation/BP-R32/"
+          "integration-observation/BP-R28/closure-capture-scratch-escape"
+          "integration-observation/BP-R28/stated-contract-look-input-escape"
+          "integration-observation/BP-R28/failure-payload-scratch-escape"
+          "member-observation/SOLVER/raw/C06-coincident"
+          "claim/C05/T2b" ]
+        |> List.exists (fun prefix -> key.StartsWith(prefix, StringComparison.Ordinal))
 
     let documentaryKeys () =
         let backlog =
@@ -856,6 +871,21 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                 check
                     ((accounting.["candidateSourceRowsByKind"].[kind]).GetValue<int>() = count)
                     ("candidate source accounting drift " + kind)
+
+            // T1.1 DONE WHEN publishes the partition counts; they are recomputed, never trusted.
+            for partition in [ "programme-owned"; "residual"; "shrinkage"; "unassigned" ] do
+                let count =
+                    rows.Values
+                    |> Seq.filter (fun row -> field "partition" row = partition)
+                    |> Seq.length
+
+                let published = accounting.["partitionCounts"]
+
+                check
+                    (not (isNull published)
+                     && not (isNull published.[partition])
+                     && published.[partition].GetValue<int>() = count)
+                    ("partition accounting drift " + partition)
 
             let sourceKeys = HashSet<string>(StringComparer.Ordinal)
             // This dated identity seal keeps original provenance even after a live mark disappears.
@@ -1139,6 +1169,21 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                          && field "reviewEvidence" row.["shrinkage"] <> ""))
                     ("shrinkage review " + id)
 
+                // BP-R32: contract-unsound rows Sprint 1 rules open (C33 and its family, Join(a),
+                // C06 coincident liveness) close only through a reviewed contract repair, never by
+                // adjudication or shrinkage on an observation alone.
+                if sprintOneOpenSoundness key then
+                    let repair = row.["contractRepair"]
+
+                    let repaired =
+                        not (isNull repair)
+                        && field "slice" repair <> ""
+                        && field "reviewEvidence" repair <> ""
+
+                    check
+                        (repaired || (status = "open" && partition = "programme-owned"))
+                        ("sprint 1 open soundness row " + id)
+
                 let mechanism = row.["mechanism"]
 
                 check
@@ -1204,6 +1249,37 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
                     check (pin.["present"].GetValue<bool>() = exists) ("historical pin drift " + path)
                     check (exists || gap ("missing-pin:" + path) row) ("absent pin without gap " + id)
+                    // A present pin is content-bound: a file by its bytes; a package directory by
+                    // its main.buk and an exact inventory of every file it holds.
+                    if File.Exists(Path.Combine(root, path)) then
+                        check
+                            (hash (Path.Combine(root, path)) = field "sourceSha256" pin)
+                            ("historical pin hash " + path)
+                    elif Directory.Exists(Path.Combine(root, path)) then
+                        let directory = Path.Combine(root, path)
+
+                        check
+                            (File.Exists(Path.Combine(directory, "main.buk"))
+                             && hash (Path.Combine(directory, "main.buk")) = field "sourceSha256" pin)
+                            ("historical pin hash " + path)
+
+                        let actual =
+                            Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
+                            |> Array.map (fun file ->
+                                Path.GetRelativePath(directory, file).Replace('\\', '/'), hash file)
+                            |> Array.sortBy fst
+                            |> Array.toList
+
+                        let recorded =
+                            if isNull pin.["packageFiles"] then
+                                []
+                            else
+                                pin.["packageFiles"].AsObject()
+                                |> Seq.map (fun entry -> entry.Key, text entry.Value)
+                                |> Seq.sortBy fst
+                                |> Seq.toList
+
+                        check (actual = recorded) ("historical pin package drift " + path)
 
                 for caseId in strings row.["caseRefs"] do
                     check (cases.ContainsKey caseId) ("missing case reference " + caseId)
@@ -1490,7 +1566,8 @@ type BorrowBaselineLedgerTests() =
     // The internal error is asserted as the internal error it is (never a known-failure mark); the
     // two false rejections are asserted as SEM351 and the split neighbour as accepted, exit 42.
     // BP-R28: the three internal failures found by the C33 soundness review keep today's outcome,
-    // asserted as internal failures (never a known-failure mark). Library cases build as a real
+    // asserted as internal failures (never a known-failure mark). BP-R37 adds the Returned|Committed
+    // library export the consumer refuses with BKI201 (TOTAL-VERIFY TV-12b). Library cases build as a real
     // two-package graph (source-path mode): lib.buk is the library, main.buk its consumer.
     [<Fact>]
     member _.``BP-R28 census probes retain today's internal failures``() =
@@ -1536,7 +1613,10 @@ type BorrowBaselineLedgerTests() =
               "bp-r28-consumer-generic-step-abi002", pair "bp-r28-consumer-generic-step-abi002", "ABI002"
               "bp-r28-export-cleanup-without-mustdrop-bki201",
               pair "bp-r28-export-cleanup-without-mustdrop-bki201",
-              "BKI201" ] do
+              "BKI201"
+              "bp-r37-export-returned-committed-bki201",
+              pair "bp-r37-export-returned-committed-bki201",
+              "BKI201 invalid callable contract: Reject" ] do
             match build app with
             | Ok _ -> Assert.Fail($"{name} compiled; re-adjudicate its census row")
             | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
@@ -1715,6 +1795,12 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("open-count-drift")>]
     [<InlineData("stub-pin-drift")>]
     [<InlineData("closed-without-execution")>]
+    [<InlineData("partition-count-drift")>]
+    [<InlineData("present-pin-hash-drift")>]
+    [<InlineData("present-pin-package-drift")>]
+    [<InlineData("c33-adjudicated-on-acceptance")>]
+    [<InlineData("join-a-shrinkage")>]
+    [<InlineData("c33-non-detection")>]
     member _.``injected reconciliation faults are refused``(fault: string) =
         let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
         let rows = ledger.["rows"].AsArray()
@@ -1794,6 +1880,42 @@ type BorrowBaselineLedgerTests() =
 
             ledger.["provisionalAccounting"].["applicableOpenSourceRows"] <- JsonValue.Create 348
             ledger.["provisionalAccounting"].["linkedOpenObligationIds"] <- JsonValue.Create 348
+        | "partition-count-drift" ->
+            ledger.["provisionalAccounting"].["partitionCounts"].["unassigned"] <- JsonValue.Create 0
+        | "present-pin-hash-drift" ->
+            set (find "internal/VERIFIER-CONFORMANCE-").["historicalPins"].[0] "sourceSha256" (String.replicate 64 "0")
+        | "present-pin-package-drift" ->
+            (find "internal/VERIFIER-CONFORMANCE-").["historicalPins"].[0].["packageFiles"].["lib.buk"] <-
+                JsonValue.Create(String.replicate 64 "0")
+        | "c33-adjudicated-on-acceptance" ->
+            // Closure by adjudication on an accepted observation, all other closure checks satisfied.
+            let c33 = find "claim/C33/c1"
+            let observation, _ = BorrowBaselineLedger.observationFixture ledger c33
+            set observation "outcome" "accepted"
+            set c33 "status" "adjudicated"
+            c33.["openGaps"] <- JsonArray()
+        | "join-a-shrinkage" ->
+            let join = find "fallible-join/a/p-struct"
+            set join "partition" "shrinkage"
+            join.["shrinkage"] <- JsonNode.Parse("""{"reason":"reviewed","reviewEvidence":"review.md"}""")
+        | "c33-non-detection" ->
+            // The kind relabel alone isolates the existing non-detection guard.
+            let c33 = find "claim/C33/c1"
+            let observation, _ = BorrowBaselineLedger.observationFixture ledger c33
+            set observation "outcome" "non-detection"
+            set c33 "censusKind" "control"
+
+            ledger.["provisionalAccounting"].["candidateSourceRowsByKind"].["soundness"] <-
+                JsonValue.Create(
+                    ledger.["provisionalAccounting"].["candidateSourceRowsByKind"].["soundness"].GetValue<int>()
+                    - 1
+                )
+
+            ledger.["provisionalAccounting"].["candidateSourceRowsByKind"].["control"] <-
+                JsonValue.Create(
+                    ledger.["provisionalAccounting"].["candidateSourceRowsByKind"].["control"].GetValue<int>()
+                    + 1
+                )
         | _ ->
             let observation, _ = BorrowBaselineLedger.observationFixture ledger row
             Assert.Empty(BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value)
@@ -1817,6 +1939,12 @@ type BorrowBaselineLedgerTests() =
             | "unproducible-without-evidence" -> "production reach evidence "
             | "stub-pin-drift" -> "missing variant case reference "
             | "closed-without-execution" -> "missing executed observation "
+            | "partition-count-drift" -> "partition accounting drift "
+            | "present-pin-hash-drift" -> "historical pin hash "
+            | "present-pin-package-drift" -> "historical pin package drift "
+            | "c33-adjudicated-on-acceptance"
+            | "join-a-shrinkage" -> "sprint 1 open soundness row "
+            | "c33-non-detection" -> "C33 non-detection clearance "
             | _ -> ""
 
         if expected <> "" then

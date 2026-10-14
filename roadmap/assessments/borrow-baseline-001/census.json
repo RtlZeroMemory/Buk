@@ -211,15 +211,15 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
-      "sha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e"
+      "sha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1"
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
-      "sha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e"
+      "sha256": "0df7bdd8b1b3766aee8d035ff4fc4ea5ca7a43df2009d5413ba7294308614323"
     },
     {
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
-      "sha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe"
+      "sha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359"
     },
     {
       "path": "tests/Buk.Tests/CallableIdentityTests.fs",
@@ -6822,8 +6822,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=False/access=Read",
-      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
-      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=False/access=Read",
@@ -6837,8 +6837,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=True/access=Read",
-      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
-      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=True/access=Read",
@@ -6852,8 +6852,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=False/access=empty",
-      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
-      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=False/access=empty",
@@ -6867,8 +6867,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=False",
-      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
-      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=False",
@@ -6882,8 +6882,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=True",
-      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
-      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=True",
@@ -6897,8 +6897,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=False/control=liveSelf",
-      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
-      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=False/control=liveSelf",
@@ -6912,8 +6912,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "use=kill=write=p1",
-      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
-      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "use=kill=write=p1",
@@ -6927,8 +6927,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "kill=p1/use=p2",
-      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
-      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "kill=p1/use=p2",
@@ -6942,8 +6942,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "reserved/use=p0/activate=p1",
-      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
-      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "reserved/use=p0/activate=p1",
@@ -6957,8 +6957,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "activate=kill=use=p1",
-      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
-      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "activate=kill=use=p1",
@@ -6972,8 +6972,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=64",
-      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
-      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=64",
@@ -6987,8 +6987,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=65",
-      "inputSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
-      "sourceSha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e",
+      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=65",
@@ -7002,8 +7002,8 @@
       "path": "tests/Buk.Tests/DenseParityTests.fs",
       "method": "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
       "variant": "seeds=1..100/mutations=19",
-      "inputSha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e",
-      "sourceSha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e",
+      "inputSha256": "0df7bdd8b1b3766aee8d035ff4fc4ea5ca7a43df2009d5413ba7294308614323",
+      "sourceSha256": "0df7bdd8b1b3766aee8d035ff4fc4ea5ca7a43df2009d5413ba7294308614323",
       "header": {
         "method": "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
         "variant": "seeds=1..100/mutations=19",
@@ -7017,8 +7017,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-live-self",
-      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
-      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7043,8 +7043,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-kill-at-write",
-      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
-      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7069,8 +7069,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-divergent-kill",
-      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
-      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7095,8 +7095,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c05-overlap-control",
-      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
-      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7121,8 +7121,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-static-field",
-      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
-      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7147,8 +7147,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-whole-local",
-      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
-      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7173,8 +7173,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-deferred-thunk",
-      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
-      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7199,8 +7199,8 @@
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
       "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
       "variant": "name=c20-take-callable-field",
-      "inputSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
-      "sourceSha256": "80919376011b252feeb28fd90ed29a7427e206038c8204e5df7e04b5965609fe",
+      "inputSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
+      "sourceSha256": "21e876d252065c9854c7c1eea366e875496e587b9e72ce361b0213458858e359",
       "header": {
         "method": "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts",
         "arguments": {
@@ -7248,8 +7248,8 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-baseline/conditional-reborrow-ended.buk",
       "variant": "combined-member-input",
-      "inputSha256": "b83ee7cbb245854504fba987897e70fbb83bd9de7344e821d043772d0d412b66",
-      "sourceSha256": "d85b4ce5a95d96701f6de0f5a63b66376a27adc8d633dd319f3f1e9a9cd8094f",
+      "inputSha256": "51cff187c1297697040c9a70cb7cb2ffda1708c1d6b9a569b0927b7301adb18a",
+      "sourceSha256": "8e7bb41133f4cc39a42bcf3b8fdde6999d6451d0ececf47875fe8b020966f474",
       "header": {
         "stage": null,
         "deps": [
@@ -8256,6 +8256,180 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-stated-contract-look-input.buk",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/fixtures/runtime-oracle/c1.buk",
+      "kind": "file",
+      "path": "tests/fixtures/runtime-oracle/c1.buk",
+      "variant": "retained-oracle-fixture",
+      "inputSha256": "7d48c9554939ea771380acb949a2e21ec240a60bef66682d8c72dbbc6aaf8961",
+      "sourceSha256": "56f0d61de4b4f2941ffb7988c15b044a17388c084aa2391bf2b82568b33bb8e2",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~C33\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/fixtures/runtime-oracle/c3.buk",
+      "kind": "file",
+      "path": "tests/fixtures/runtime-oracle/c3.buk",
+      "variant": "retained-oracle-fixture",
+      "inputSha256": "486d23d72edfdfa68e1d57a7e470c31750fbcfb9e3d8af52de15399deecf5d4f",
+      "sourceSha256": "60b605caf383a9e58cc59c1155ca5cea8045aa6030024a946b43d411ff3a0c17",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~C33\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/fixtures/runtime-oracle/c1-read.buk",
+      "kind": "file",
+      "path": "tests/fixtures/runtime-oracle/c1-read.buk",
+      "variant": "retained-oracle-fixture",
+      "inputSha256": "74a6f49fe61af3c8c85b56111638bf0a4c4eadba41e81d126ffa7b2c428be75c",
+      "sourceSha256": "11245c39e03ed0a9ce31fef3d433ca406b92df98e1727111d2dbc28f38c2ff96",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~C33\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r32-c06-coincident-uaf.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r32-c06-coincident-uaf.buk",
+      "variant": "reconstructed",
+      "inputSha256": "d404822e3eeb2d9e292069011cab3d1898ce2539b1aa355f57ef9d99af640c4a",
+      "sourceSha256": "d4d6b3be0f08854705187414cf83344286fb3a7503bdb5b2467bd24eb7746edf",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R32 confirmed\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-baseline/conditional-reborrow-backedge-live.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-baseline/conditional-reborrow-backedge-live.buk",
+      "variant": "combined-member-input",
+      "inputSha256": "1246f360d34454806fe62759c8d868e0dc27a6c09598258888a51979eb25706b",
+      "sourceSha256": "667ea63d461269530d316ca2fe4ea1422c6cbdbd5c68da8e5c1ac5de43813f57",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~C28 source probes\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-baseline/conditional-reborrow-backedge-ended.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-baseline/conditional-reborrow-backedge-ended.buk",
+      "variant": "combined-member-input",
+      "inputSha256": "0b383d3953815b319599ec71d73163d8f1b0d98ad9de53f457e77df898ee0b68",
+      "sourceSha256": "badeb66b9f73c804ebaafe79066ed89a0ebbe95421cc5dfd679a088a96d96c17",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~C28 source probes\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r37-export-returned-committed-bki201",
+      "kind": "source-path",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r37-export-returned-committed-bki201",
+      "variant": "reconstructed",
+      "inputSha256": "ec2fd5156d3a49bb9d6a836612f3f049ca69bc03602c88c9eb07dbd7bbad5853",
+      "sourceSha256": "ab4b7844d7fbc5107269e06a64a2bb4331858ce480e966f4981c87c63bcdaf1c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current library admission failure BKI201 (invalid callable contract: Reject), pinned by BP-R37"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R28 census probes\"",
       "route": "source",
       "execution": null
     }
@@ -19179,8 +19353,9 @@
       "historicalPins": [],
       "contractArgument": {
         "path": "compiler/borrow-solver.md",
-        "section": "loan identity and authorization",
-        "text": "A solver input must report duplicate identities without crashing; write-through authority depends on a live carrier. Production reach is a separate experiment."
+        "section": "Baseline fixed-point semantics; One authority",
+        "text": "Reachability propagates liveness over CFG edges until a kill; subset propagates loan containment; overlap plus live active/reserved loans derives conflicts;",
+        "argument": "Not a quotation: the solver input contract reports duplicate identities (DuplicateLoan) without crashing, and write-through authority needs a live carrier; production reach is a separate experiment."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
@@ -19256,8 +19431,9 @@
       "historicalPins": [],
       "contractArgument": {
         "path": "compiler/borrow-solver.md",
-        "section": "loan identity and authorization",
-        "text": "A solver input must report duplicate identities without crashing; write-through authority depends on a live carrier. Production reach is a separate experiment."
+        "section": "Baseline fixed-point semantics; One authority",
+        "text": "Reachability propagates liveness over CFG edges until a kill; subset propagates loan containment; overlap plus live active/reserved loans derives conflicts;",
+        "argument": "Not a quotation: the solver input contract reports duplicate identities (DuplicateLoan) without crashing, and write-through authority needs a live carrier; production reach is a separate experiment."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
@@ -19333,8 +19509,9 @@
       "historicalPins": [],
       "contractArgument": {
         "path": "compiler/borrow-solver.md",
-        "section": "loan identity and authorization",
-        "text": "A solver input must report duplicate identities without crashing; write-through authority depends on a live carrier. Production reach is a separate experiment."
+        "section": "Baseline fixed-point semantics; One authority",
+        "text": "Reachability propagates liveness over CFG edges until a kill; subset propagates loan containment; overlap plus live active/reserved loans derives conflicts;",
+        "argument": "Not a quotation: the solver input contract reports duplicate identities (DuplicateLoan) without crashing, and write-through authority needs a live carrier; production reach is a separate experiment."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
@@ -19410,8 +19587,9 @@
       "historicalPins": [],
       "contractArgument": {
         "path": "compiler/borrow-solver.md",
-        "section": "loan identity and authorization",
-        "text": "A solver input must report duplicate identities without crashing; write-through authority depends on a live carrier. Production reach is a separate experiment."
+        "section": "Baseline fixed-point semantics; One authority",
+        "text": "Reachability propagates liveness over CFG edges until a kill; subset propagates loan containment; overlap plus live active/reserved loans derives conflicts;",
+        "argument": "Not a quotation: the solver input contract reports duplicate identities (DuplicateLoan) without crashing, and write-through authority needs a live carrier; production reach is a separate experiment."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
@@ -19512,8 +19690,9 @@
       "historicalPins": [],
       "contractArgument": {
         "path": "compiler/borrow-solver.md",
-        "section": "loan identity and authorization",
-        "text": "A solver input must report duplicate identities without crashing; write-through authority depends on a live carrier. Production reach is a separate experiment."
+        "section": "Baseline fixed-point semantics; One authority",
+        "text": "Reachability propagates liveness over CFG edges until a kill; subset propagates loan containment; overlap plus live active/reserved loans derives conflicts;",
+        "argument": "Not a quotation: the solver input contract reports duplicate identities (DuplicateLoan) without crashing, and write-through authority needs a live carrier; production reach is a separate experiment."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
@@ -19732,8 +19911,9 @@
       "historicalPins": [],
       "contractArgument": {
         "path": "compiler/borrow-solver.md",
-        "section": "loan identity and authorization",
-        "text": "A solver input must report duplicate identities without crashing; write-through authority depends on a live carrier. Production reach is a separate experiment."
+        "section": "Baseline fixed-point semantics; One authority",
+        "text": "Reachability propagates liveness over CFG edges until a kill; subset propagates loan containment; overlap plus live active/reserved loans derives conflicts;",
+        "argument": "Not a quotation: the solver input contract reports duplicate identities (DuplicateLoan) without crashing, and write-through authority needs a live carrier; production reach is a separate experiment."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
@@ -19801,7 +19981,7 @@
         "historicalTree": null,
         "historicalDiagnosticIds": []
       },
-      "censusKind": "control",
+      "censusKind": "soundness",
       "rowKind": "raw-contract",
       "caseRefs": [
         "solver-evidence/raw/C05-T2b"
@@ -19809,15 +19989,16 @@
       "historicalPins": [],
       "contractArgument": {
         "path": "compiler/borrow-solver.md",
-        "section": "loan identity and authorization",
-        "text": "A solver input must report duplicate identities without crashing; write-through authority depends on a live carrier. Production reach is a separate experiment."
+        "section": "Baseline fixed-point semantics; One authority",
+        "text": "Reachability propagates liveness over CFG edges until a kill; subset propagates loan containment; overlap plus live active/reserved loans derives conflicts;",
+        "argument": "Not a quotation: the solver input contract reports duplicate identities (DuplicateLoan) without crashing, and write-through authority needs a live carrier; production reach is a separate experiment."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
       "owner": "BORROW-BASELINE-001 T1.8 / BORROW-CORE-001 T2.1-T2.3",
       "mechanism": {
         "verdict": "unresolved",
-        "reason": "Raw contract and production reach are separate; retained probes.md historical behavior is not current execution.",
+        "reason": "Accepted-unsound raw probe (claims-register C05: \"executed raw probes accepted-unsound\", K1 T2b; carrier authority dead, errors empty). REV-BB-SOLVER final r1 F2 restored soundness from an unreasoned control label; its use-at-kill mechanism is reachable in production (BP-R32 C06 row).",
         "trigger": "post-performance re-anchor and evidence adjudication",
         "stdImpact": "not yet adjudicated"
       },
@@ -19839,7 +20020,7 @@
       },
       "applicability": {
         "state": "pending",
-        "candidateKind": "control",
+        "candidateKind": "soundness",
         "censusRefs": [
           "claim/C05/T2b"
         ],
@@ -19886,8 +20067,9 @@
       "historicalPins": [],
       "contractArgument": {
         "path": "compiler/borrow-solver.md",
-        "section": "loan identity and authorization",
-        "text": "A solver input must report duplicate identities without crashing; write-through authority depends on a live carrier. Production reach is a separate experiment."
+        "section": "Baseline fixed-point semantics; One authority",
+        "text": "Reachability propagates liveness over CFG edges until a kill; subset propagates loan containment; overlap plus live active/reserved loans derives conflicts;",
+        "argument": "Not a quotation: the solver input contract reports duplicate identities (DuplicateLoan) without crashing, and write-through authority needs a live carrier; production reach is a separate experiment."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
@@ -20139,19 +20321,21 @@
       },
       "censusKind": "soundness",
       "rowKind": "production",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/fixtures/runtime-oracle/c1.buk"
+      ],
       "historicalPins": [],
       "contractArgument": {
         "path": "language/memory-allocation.md",
-        "section": "Scratch",
-        "text": "Scratch-backed pointers and Shared claims cannot escape their lexical region, including through retention into a longer-lived container."
+        "section": "Buk Memory, Allocation, and Storage (scratch retention)",
+        "text": "Retention of arena/scratch-backed pointers participates in normal backing rules; scratch cannot escape and arena invalidation is blocked while retained."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-BASELINE-001 T1.4 / BORROW-CORE-001 T2.12",
+      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Contract-unsound scratch escape; oracle non-detection never changes the required SEM351 repair.",
+        "reason": "Contract-unsound scratch escape (C33); accepted today. The paired oracle run catches c1 and c3 (exit 125 with the violation marker) and the ordinary c3 run faults; detection never changes the required SEM351 repair (BP-R22, BP-R32 soundness bundle).",
         "trigger": "post-performance re-anchor and evidence adjudication",
         "stdImpact": "not yet adjudicated"
       },
@@ -20159,7 +20343,8 @@
       "openGaps": [
         "post-performance-refresh",
         "current-execution",
-        "oracle-reconstructed-pin-and-execution"
+        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
       ],
       "observations": [],
       "shrinkage": null,
@@ -20194,19 +20379,21 @@
       },
       "censusKind": "soundness",
       "rowKind": "production",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/fixtures/runtime-oracle/c3.buk"
+      ],
       "historicalPins": [],
       "contractArgument": {
         "path": "language/memory-allocation.md",
-        "section": "Scratch",
-        "text": "Scratch-backed pointers and Shared claims cannot escape their lexical region, including through retention into a longer-lived container."
+        "section": "Buk Memory, Allocation, and Storage (scratch retention)",
+        "text": "Retention of arena/scratch-backed pointers participates in normal backing rules; scratch cannot escape and arena invalidation is blocked while retained."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-BASELINE-001 T1.4 / BORROW-CORE-001 T2.12",
+      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Contract-unsound scratch escape; oracle non-detection never changes the required SEM351 repair.",
+        "reason": "Contract-unsound scratch escape (C33); accepted today. The paired oracle run catches c1 and c3 (exit 125 with the violation marker) and the ordinary c3 run faults; detection never changes the required SEM351 repair (BP-R22, BP-R32 soundness bundle).",
         "trigger": "post-performance re-anchor and evidence adjudication",
         "stdImpact": "not yet adjudicated"
       },
@@ -20214,7 +20401,8 @@
       "openGaps": [
         "post-performance-refresh",
         "current-execution",
-        "oracle-reconstructed-pin-and-execution"
+        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
       ],
       "observations": [],
       "shrinkage": null,
@@ -20249,19 +20437,21 @@
       },
       "censusKind": "soundness",
       "rowKind": "production",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/fixtures/runtime-oracle/c1-read.buk"
+      ],
       "historicalPins": [],
       "contractArgument": {
         "path": "language/memory-allocation.md",
-        "section": "Scratch",
-        "text": "Scratch-backed pointers and Shared claims cannot escape their lexical region, including through retention into a longer-lived container."
+        "section": "Buk Memory, Allocation, and Storage (scratch retention)",
+        "text": "Retention of arena/scratch-backed pointers participates in normal backing rules; scratch cannot escape and arena invalidation is blocked while retained."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-BASELINE-001 T1.4 / BORROW-CORE-001 T2.12",
+      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Contract-unsound scratch escape; oracle non-detection never changes the required SEM351 repair.",
+        "reason": "Contract-unsound scratch escape (C33); accepted today. The paired oracle run catches c1 and c3 (exit 125 with the violation marker) and the ordinary c3 run faults; detection never changes the required SEM351 repair (BP-R22, BP-R32 soundness bundle).",
         "trigger": "post-performance re-anchor and evidence adjudication",
         "stdImpact": "not yet adjudicated"
       },
@@ -20269,7 +20459,8 @@
       "openGaps": [
         "post-performance-refresh",
         "current-execution",
-        "oracle-reconstructed-pin-and-execution"
+        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
       ],
       "observations": [],
       "shrinkage": null,
@@ -20317,16 +20508,16 @@
       ],
       "contractArgument": {
         "path": "language/ownership.md",
-        "section": "fallible Take disposition",
-        "text": "Every failure edge needs a verified disposition. A move into a surviving local on one path cannot inherit Committed(Eat) from another path."
+        "section": "Buk Ownership and Resources (fallible Take disposition)",
+        "text": "Every fallible operation accepting a Take owner has one verified disposition for that owner on every failure edge: Returned in failure data, Transferred to a surviving returned/projected owner, Discharged by an explicit verified policy, or Committed before any later failure point."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "FunctionSummaries.analyzeParameter / existing-contract Join repair",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
-        "trigger": "Any confirmed existing-contract inexact publication pre-empts the programme; new Reclaimed vocabulary is separately owner-gated.",
+        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
@@ -20335,8 +20526,9 @@
         "current-execution",
         "missing-pin:.buk/product-workers/final-s3-r3/p-assign",
         "historical-body-not-retained",
-        "failure-edge-publication-adjudication",
-        "source-free-disposition-twin"
+        "source-free-disposition-twin",
+        "confirmed-contract-violation-open-BP-R32",
+        "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [],
       "shrinkage": null,
@@ -20384,16 +20576,16 @@
       ],
       "contractArgument": {
         "path": "language/ownership.md",
-        "section": "fallible Take disposition",
-        "text": "Every failure edge needs a verified disposition. A move into a surviving local on one path cannot inherit Committed(Eat) from another path."
+        "section": "Buk Ownership and Resources (fallible Take disposition)",
+        "text": "Every fallible operation accepting a Take owner has one verified disposition for that owner on every failure edge: Returned in failure data, Transferred to a surviving returned/projected owner, Discharged by an explicit verified policy, or Committed before any later failure point."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "FunctionSummaries.analyzeParameter / existing-contract Join repair",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
-        "trigger": "Any confirmed existing-contract inexact publication pre-empts the programme; new Reclaimed vocabulary is separately owner-gated.",
+        "reason": "Reconstruction is rejected at `let held = l` (SEM149, with SEM174) before the join matters, so it neither tests nor clears Join(a); the sibling reconstructions confirm the defect (BP-R32).",
+        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
@@ -20402,8 +20594,9 @@
         "current-execution",
         "missing-pin:.buk/product-workers/final-s3-r3/p-let",
         "historical-body-not-retained",
-        "failure-edge-publication-adjudication",
-        "source-free-disposition-twin"
+        "source-free-disposition-twin",
+        "reconstruction-rejected-before-join",
+        "reconstruction-rejected-before-join"
       ],
       "observations": [],
       "shrinkage": null,
@@ -20451,16 +20644,16 @@
       ],
       "contractArgument": {
         "path": "language/ownership.md",
-        "section": "fallible Take disposition",
-        "text": "Every failure edge needs a verified disposition. A move into a surviving local on one path cannot inherit Committed(Eat) from another path."
+        "section": "Buk Ownership and Resources (fallible Take disposition)",
+        "text": "Every fallible operation accepting a Take owner has one verified disposition for that owner on every failure edge: Returned in failure data, Transferred to a surviving returned/projected owner, Discharged by an explicit verified policy, or Committed before any later failure point."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "FunctionSummaries.analyzeParameter / existing-contract Join repair",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
-        "trigger": "Any confirmed existing-contract inexact publication pre-empts the programme; new Reclaimed vocabulary is separately owner-gated.",
+        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
@@ -20469,8 +20662,9 @@
         "current-execution",
         "missing-pin:.buk/product-workers/final-s3-r3/p-letty",
         "historical-body-not-retained",
-        "failure-edge-publication-adjudication",
-        "source-free-disposition-twin"
+        "source-free-disposition-twin",
+        "confirmed-contract-violation-open-BP-R32",
+        "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [],
       "shrinkage": null,
@@ -20518,16 +20712,16 @@
       ],
       "contractArgument": {
         "path": "language/ownership.md",
-        "section": "fallible Take disposition",
-        "text": "Every failure edge needs a verified disposition. A move into a surviving local on one path cannot inherit Committed(Eat) from another path."
+        "section": "Buk Ownership and Resources (fallible Take disposition)",
+        "text": "Every fallible operation accepting a Take owner has one verified disposition for that owner on every failure edge: Returned in failure data, Transferred to a surviving returned/projected owner, Discharged by an explicit verified policy, or Committed before any later failure point."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "FunctionSummaries.analyzeParameter / existing-contract Join repair",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
-        "trigger": "Any confirmed existing-contract inexact publication pre-empts the programme; new Reclaimed vocabulary is separately owner-gated.",
+        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
@@ -20536,8 +20730,9 @@
         "current-execution",
         "missing-pin:.buk/product-workers/final-s3-r3/p-match",
         "historical-body-not-retained",
-        "failure-edge-publication-adjudication",
-        "source-free-disposition-twin"
+        "source-free-disposition-twin",
+        "confirmed-contract-violation-open-BP-R32",
+        "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [],
       "shrinkage": null,
@@ -20585,16 +20780,16 @@
       ],
       "contractArgument": {
         "path": "language/ownership.md",
-        "section": "fallible Take disposition",
-        "text": "Every failure edge needs a verified disposition. A move into a surviving local on one path cannot inherit Committed(Eat) from another path."
+        "section": "Buk Ownership and Resources (fallible Take disposition)",
+        "text": "Every fallible operation accepting a Take owner has one verified disposition for that owner on every failure edge: Returned in failure data, Transferred to a surviving returned/projected owner, Discharged by an explicit verified policy, or Committed before any later failure point."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "FunctionSummaries.analyzeParameter / existing-contract Join repair",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
-        "trigger": "Any confirmed existing-contract inexact publication pre-empts the programme; new Reclaimed vocabulary is separately owner-gated.",
+        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
@@ -20603,8 +20798,9 @@
         "current-execution",
         "missing-pin:.buk/product-workers/final-s3-r3/p-nested",
         "historical-body-not-retained",
-        "failure-edge-publication-adjudication",
-        "source-free-disposition-twin"
+        "source-free-disposition-twin",
+        "confirmed-contract-violation-open-BP-R32",
+        "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [],
       "shrinkage": null,
@@ -20652,16 +20848,16 @@
       ],
       "contractArgument": {
         "path": "language/ownership.md",
-        "section": "fallible Take disposition",
-        "text": "Every failure edge needs a verified disposition. A move into a surviving local on one path cannot inherit Committed(Eat) from another path."
+        "section": "Buk Ownership and Resources (fallible Take disposition)",
+        "text": "Every fallible operation accepting a Take owner has one verified disposition for that owner on every failure edge: Returned in failure data, Transferred to a surviving returned/projected owner, Discharged by an explicit verified policy, or Committed before any later failure point."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "FunctionSummaries.analyzeParameter / existing-contract Join repair",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
-        "trigger": "Any confirmed existing-contract inexact publication pre-empts the programme; new Reclaimed vocabulary is separately owner-gated.",
+        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
@@ -20670,8 +20866,9 @@
         "current-execution",
         "missing-pin:.buk/product-workers/final-s3-r3/p-struct",
         "historical-body-not-retained",
-        "failure-edge-publication-adjudication",
-        "source-free-disposition-twin"
+        "source-free-disposition-twin",
+        "confirmed-contract-violation-open-BP-R32",
+        "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [],
       "shrinkage": null,
@@ -20719,16 +20916,16 @@
       ],
       "contractArgument": {
         "path": "language/ownership.md",
-        "section": "fallible Take disposition",
-        "text": "Every failure edge needs a verified disposition. A move into a surviving local on one path cannot inherit Committed(Eat) from another path."
+        "section": "Buk Ownership and Resources (fallible Take disposition)",
+        "text": "Every fallible operation accepting a Take owner has one verified disposition for that owner on every failure edge: Returned in failure data, Transferred to a surviving returned/projected owner, Discharged by an explicit verified policy, or Committed before any later failure point."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "FunctionSummaries.analyzeParameter / existing-contract Join repair",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
-        "trigger": "Any confirmed existing-contract inexact publication pre-empts the programme; new Reclaimed vocabulary is separately owner-gated.",
+        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
@@ -20737,8 +20934,9 @@
         "current-execution",
         "missing-pin:.buk/product-workers/final-s3-r3/p-tuple",
         "historical-body-not-retained",
-        "failure-edge-publication-adjudication",
-        "source-free-disposition-twin"
+        "source-free-disposition-twin",
+        "confirmed-contract-violation-open-BP-R32",
+        "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [],
       "shrinkage": null,
@@ -20786,16 +20984,16 @@
       ],
       "contractArgument": {
         "path": "language/ownership.md",
-        "section": "fallible Take disposition",
-        "text": "Every failure edge needs a verified disposition. A move into a surviving local on one path cannot inherit Committed(Eat) from another path."
+        "section": "Buk Ownership and Resources (fallible Take disposition)",
+        "text": "Every fallible operation accepting a Take owner has one verified disposition for that owner on every failure edge: Returned in failure data, Transferred to a surviving returned/projected owner, Discharged by an explicit verified policy, or Committed before any later failure point."
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "FunctionSummaries.analyzeParameter / existing-contract Join repair",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
-        "trigger": "Any confirmed existing-contract inexact publication pre-empts the programme; new Reclaimed vocabulary is separately owner-gated.",
+        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
@@ -20804,8 +21002,9 @@
         "current-execution",
         "missing-pin:.buk/product-workers/final-s3-r3/p-var",
         "historical-body-not-retained",
-        "failure-edge-publication-adjudication",
-        "source-free-disposition-twin"
+        "source-free-disposition-twin",
+        "confirmed-contract-violation-open-BP-R32",
+        "confirmed-contract-violation-open-BP-R32"
       ],
       "observations": [],
       "shrinkage": null,
@@ -22526,19 +22725,31 @@
           "path": "tests/borrow-matrix/g10b/g10b-sf-from-take-generic-wrapper",
           "present": true,
           "sourceSha256": "c3da6e4f9b5a3b6e4813838fbbf81032b5c353427bc2a92ad7d214899cdf100f",
-          "reason": "historical record named tests/corpus/run/memory-safety/, where the case never existed; the named case is this borrow-matrix package (added 11704fc5b); sourceSha256 is its main.buk header"
+          "reason": "historical record named tests/corpus/run/memory-safety/, where the case never existed; the named case is this borrow-matrix package (added 11704fc5b); sourceSha256 is its main.buk header",
+          "packageFiles": {
+            "lib.buk": "c6343ad691199505918dcb13d889719ab3e74f100101d4706925b9932eed731a",
+            "main.buk": "c3da6e4f9b5a3b6e4813838fbbf81032b5c353427bc2a92ad7d214899cdf100f"
+          }
         },
         {
           "path": "tests/borrow-matrix/g10b/g10b-sf-from-take-list-u8",
           "present": true,
           "sourceSha256": "4ae1acbffc405a407e45ec444588f769547cb3ec9308ae3dad9d5437b8cfa21e",
-          "reason": "historical record named tests/corpus/run/memory-safety/, where the case never existed; the named case is this borrow-matrix package (added 11704fc5b); sourceSha256 is its main.buk header"
+          "reason": "historical record named tests/corpus/run/memory-safety/, where the case never existed; the named case is this borrow-matrix package (added 11704fc5b); sourceSha256 is its main.buk header",
+          "packageFiles": {
+            "lib.buk": "35bbb0d4b057ca33cef38b5ea394e8d67ca65ced4032a5277c7fceffac3a9317",
+            "main.buk": "4ae1acbffc405a407e45ec444588f769547cb3ec9308ae3dad9d5437b8cfa21e"
+          }
         },
         {
           "path": "tests/borrow-matrix/g10r/g10r-sf-from-take-string",
           "present": true,
           "sourceSha256": "4a71dad54f394fa504f964685acef1cf30b95c84092ddc061499bd12341d80b9",
-          "reason": "historical record named tests/corpus/run/memory-safety/, where the case never existed; the named case is this borrow-matrix package (added 11704fc5b); sourceSha256 is its main.buk header"
+          "reason": "historical record named tests/corpus/run/memory-safety/, where the case never existed; the named case is this borrow-matrix package (added 11704fc5b); sourceSha256 is its main.buk header",
+          "packageFiles": {
+            "lib.buk": "c7df072f99e97a9c56b95fc5cf4b6c599af9632e38997d19d45413d4ffe407c2",
+            "main.buk": "4a71dad54f394fa504f964685acef1cf30b95c84092ddc061499bd12341d80b9"
+          }
         }
       ],
       "contractArgument": null,
@@ -39518,7 +39729,7 @@
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-BASELINE-001",
+      "owner": "BORROW-CORE-001 TOTAL-MIR / ASYNC-GENERIC-CLOSURE-FRAME-001",
       "mechanism": {
         "verdict": "REPAIR",
         "reason": "Actual later compiler invariant on an admitted source path; no semantic change authorized in Sprint 1.",
@@ -39591,7 +39802,9 @@
           "evidencePath": "roadmap/assessments/borrow-baseline-solver-evidence-001/evidence/experiments-results.json",
           "classificationArgument": "Named-local sibling moves field into Local2; SemanticGeneric admission Ok, production borrow scheduled=false; actual CodegenReady invariant MIR051 unresolved Selectable execution callables=[136]. Unsupported direct-field call remains separate."
         }
-      ]
+      ],
+      "reproductionCommand": "bukc build of tests/fixtures/borrow-baseline/c20-take-callable-field.buk with Std.Kernel: exit 5, internal compiler error MIR051 (Production and Paranoid); asserted by \"baseline production experiments retain actual phase and solve facts(name: c20-take-callable-field)\"",
+      "currentInternalErrorId": "MIR051"
     },
     {
       "id": "member-observation/SOLVER/raw/C06-coincident",
@@ -39623,21 +39836,25 @@
           }
         }
       },
-      "censusKind": "unclassified",
+      "censusKind": "soundness",
       "rowKind": "member-evidence-control",
       "caseRefs": [
         "solver-evidence/raw/C06-coincident"
       ],
       "historicalPins": [],
-      "contractArgument": null,
+      "contractArgument": {
+        "path": "compiler/borrow-solver.md",
+        "section": "Baseline fixed-point semantics",
+        "text": "Reachability propagates liveness over CFG edges until a kill; subset propagates loan containment; overlap plus live active/reserved loans derives conflicts;"
+      },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-BASELINE-001",
+      "owner": "COINCIDENT-USE-LIVENESS-001",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Named current-behavior raw/method assertion, not a source/native soundness classification or timing claim.",
-        "trigger": "Post-performance owning-fact reconciliation and independent review.",
-        "stdImpact": "No Std or verdict change; only the named existing input is evidenced."
+        "verdict": "REPAIR",
+        "reason": "Reclassified from control (REV-BB-SOLVER final r1 F1, BP-R32): a loan whose only use is at its kill point is live nowhere, its issue point included; production reaches it (integration-observation/BP-R32/c06-coincident-use-after-free).",
+        "trigger": "COINCIDENT-USE-LIVENESS-001 in the soundness bundle after Sprint 1 (BP-R32).",
+        "stdImpact": "not yet adjudicated"
       },
       "openGaps": [
         "post-performance-refresh",
@@ -39673,7 +39890,8 @@
         "censusRefs": [
           "member-observation/SOLVER/raw/C06-coincident"
         ],
-        "reason": "Named current-behavior raw/method assertion, not a source/native soundness classification or timing claim."
+        "reason": "Named current-behavior raw/method assertion, not a source/native soundness classification or timing claim.",
+        "candidateKind": "soundness"
       }
     },
     {
@@ -40247,7 +40465,7 @@
         {
           "caseId": "tests/corpus/fail/borrow-baseline/conditional-reborrow-live.buk",
           "mechanism": "BORROW-BASELINE-001",
-          "distinction": "Named sibling in the preserved CONTRACT probes.md; earlier SEM123 does not prove unsafe-backedge borrow reach.",
+          "distinction": "Named unsafe sibling in the preserved CONTRACT probes.md; it is rejected today with SEM202 at the conflicting write.",
           "reviewed": false
         }
       ],
@@ -40378,7 +40596,7 @@
         {
           "caseId": "tests/corpus/fail/borrow-baseline/conditional-reborrow-live.buk",
           "mechanism": "BORROW-BASELINE-001",
-          "distinction": "Named sibling in the preserved CONTRACT probes.md; earlier SEM123 does not prove unsafe-backedge borrow reach.",
+          "distinction": "Named unsafe sibling in the preserved CONTRACT probes.md; it is rejected today with SEM202 at the conflicting write.",
           "reviewed": false
         }
       ],
@@ -40625,7 +40843,9 @@
       "censusKind": "diagnostic-stage",
       "rowKind": "member-evidence-control",
       "caseRefs": [
-        "tests/corpus/fail/borrow-baseline/conditional-reborrow-loop-carried.buk"
+        "tests/corpus/fail/borrow-baseline/conditional-reborrow-loop-carried.buk",
+        "tests/corpus/fail/borrow-baseline/conditional-reborrow-backedge-live.buk",
+        "tests/corpus/run/borrow-baseline/conditional-reborrow-backedge-ended.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -40646,8 +40866,7 @@
         "post-performance-refresh",
         "current-canonical-input-qualification",
         "contract-classification-review",
-        "unsafe-twin-review",
-        "unsafe-backedge-reach-preempted-by-SEM123"
+        "unsafe-twin-review"
       ],
       "status": "open",
       "observations": [],
@@ -40895,7 +41114,7 @@
         {
           "caseId": "tests/corpus/fail/borrow-baseline/get-or-insert-live-view-write.buk",
           "mechanism": "BORROW-BASELINE-001",
-          "distinction": "Named sibling in the preserved CONTRACT probes.md; earlier SEM123 does not prove unsafe-backedge borrow reach.",
+          "distinction": "Named unsafe sibling in the preserved CONTRACT probes.md; it is rejected today with SEM202 at the conflicting write.",
           "reviewed": false
         }
       ],
@@ -41153,7 +41372,7 @@
         {
           "caseId": "tests/corpus/fail/borrow-baseline/get-or-insert-live-view-write.buk",
           "mechanism": "BORROW-BASELINE-001",
-          "distinction": "Named sibling in the preserved CONTRACT probes.md; earlier SEM123 does not prove unsafe-backedge borrow reach.",
+          "distinction": "Named unsafe sibling in the preserved CONTRACT probes.md; it is rejected today with SEM202 at the conflicting write.",
           "reviewed": false
         }
       ],
@@ -41284,7 +41503,7 @@
         {
           "caseId": "tests/corpus/fail/borrow-baseline/get-or-insert-live-view-write.buk",
           "mechanism": "BORROW-BASELINE-001",
-          "distinction": "Named sibling in the preserved CONTRACT probes.md; earlier SEM123 does not prove unsafe-backedge borrow reach.",
+          "distinction": "Named unsafe sibling in the preserved CONTRACT probes.md; it is rejected today with SEM202 at the conflicting write.",
           "reviewed": false
         }
       ],
@@ -43387,6 +43606,117 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R32/c06-coincident-use-after-free",
+      "sourceKey": "integration-observation/BP-R32/c06-coincident-use-after-free",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R32/c06-coincident-use-after-free",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "REV-BB-SOLVER final r1 F1 (probe l4); BP-R32 (a).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r32-c06-coincident-uaf.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "compiler/borrow-solver.md",
+        "section": "Baseline fixed-point semantics",
+        "text": "Reachability propagates liveness over CFG edges until a kill; subset propagates loan containment; overlap plus live active/reserved loans derives conflicts;"
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "COINCIDENT-USE-LIVENESS-001",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Production accepts a read through a span after its list reallocated (`s = Pass(s)` after Adds): the use check orders use before kill but liveness orders kill first, so the loan is live nowhere. The oracle run returns the poison word 0xDDDDDDDD (use after free).",
+        "trigger": "COINCIDENT-USE-LIVENESS-001 in the soundness bundle after Sprint 1 (BP-R32).",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "contract-unsound-in-sprint-1",
+        "owning-repair-COINCIDENT-USE-LIVENESS-001"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "integration-observation/BP-R32/c06-coincident-use-after-free"
+        ],
+        "reason": "Integration observation (BP-R32, REV-BB-SOLVER final r1 F1); open until its owning repair lands.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R37/export-returned-committed-BKI201",
+      "sourceKey": "integration-observation/BP-R37/export-returned-committed-BKI201",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R37/export-returned-committed-BKI201",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "BP-R37 (coordinator census addition): Returned|Committed(Eat) library export refused at import.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "BKI201"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r37-export-returned-committed-bki201"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY (TV-12b)",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "A consumer importing a library export whose failure disposition is Returned|Committed(Eat) is refused with infrastructure VerificationFailed \"BKI201 invalid callable contract: Reject\" (exit 2); owned with the BP-R28 BKI201 row.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger",
+        "owning-mechanism-adjudication",
+        "sibling-and-source-free-boundaries"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "integration-observation/BP-R37/export-returned-committed-BKI201"
+        ],
+        "reason": "Integration observation (BP-R37); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -44001,20 +44331,26 @@
   "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 558,
-    "canonicalCases": 293,
-    "applicableOpenSourceRows": 394,
-    "linkedOpenObligationIds": 394,
+    "sourceRows": 560,
+    "canonicalCases": 300,
+    "applicableOpenSourceRows": 396,
+    "linkedOpenObligationIds": 396,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
-      "control": 29,
+      "control": 28,
       "diagnostic-stage": 40,
       "experiment": 1,
       "false-rejection": 114,
       "historical": 164,
-      "internal-error": 62,
-      "soundness": 38,
-      "unclassified": 110
+      "internal-error": 63,
+      "soundness": 41,
+      "unclassified": 109
+    },
+    "partitionCounts": {
+      "programme-owned": 125,
+      "residual": 0,
+      "shrinkage": 0,
+      "unassigned": 435
     }
   }
 }

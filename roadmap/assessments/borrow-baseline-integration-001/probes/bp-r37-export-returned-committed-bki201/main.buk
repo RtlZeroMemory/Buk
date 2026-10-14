@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported current library admission failure BKI201 (invalid callable contract: Reject), pinned by BP-R37
+// BP-R37: a library export whose failure disposition is Returned|Committed(Eat) is refused when a
+// consumer imports it (infrastructure VerificationFailed BKI201, exit 2). Owner: Sprint 2
+// TOTAL-VERIFY (TV-12b, with the BP-R28 BKI201 row). Today's outcome is asserted, never marked.
+module Main;
+import Lib.{Reject};
+export func Main(in storage: Allocator): i32 { var xs = List[i32].Create(1) catch { _ => trap, }; xs.AddReserved(1); return Reject(1, take xs) catch { _ => 42, }; }

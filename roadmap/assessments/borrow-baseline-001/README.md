@@ -14,11 +14,16 @@ baseline obligations preserve fourteen internal/stage members, sixteen absent
 historical fallible paths, raw/pipeline claims, C33 and precision sources.
 Source inspection never supplies a compiler verdict. Open candidate counts
 are an upper-bound reconciliation workload, not newly diagnosed defects.
-`provisionalAccounting` checks 513 retained source rows, 229 canonical inputs,
-349 applicable open source links and 164 explicit non-census provenance rows.
-Duplicate sources have not been given invented reviewed convergence. The
-112 FR, 58 internal-error and 35 soundness candidate source rows include
-historical uncertainty. Final diagnoses and combined observations belong to INT.
+The frozen member join checked 513 retained source rows, 229 canonical inputs,
+349 applicable open source links and 164 explicit non-census provenance rows
+(112 FR, 58 internal-error, 35 soundness); those numbers are history. The
+current `provisionalAccounting`, recomputed by the ledger test, counts 560 source
+rows, 300 cases, 396 applicable open links and 164 non-census rows (114 FR, 63
+internal-error, 41 soundness) and publishes the partition counts
+(programme-owned 125, residual 0, shrinkage 0, unassigned 435). Duplicate
+sources have not been given invented reviewed convergence, and the candidate
+rows include historical uncertainty. Final diagnoses and combined observations
+belong to INT.
 
 The current source projection uses:
 
@@ -89,9 +94,10 @@ both before/after image/source/request tuples agree. The two captures are
 distinct executions, permanently retained in [replay results](replay-results.json)
 and their authentic public artifacts. No failed source/native outcome is cleared.
 
-Seven Join(a) inputs accepted/native42 against their rejection oracle; the
-actual producer summary, exported publication and every-failure-path facts
-remain missing. The result packet names the canonical owning mechanisms.
+Seven Join(a) inputs accepted/native42 against their rejection oracle. The
+Sprint 1 integration confirmed the defect (BP-R32): `facts failure` publishes
+`Save` parameter[1]=Committed(Eat) on the path where Eat never ran. The rows
+stay open, owned by FALLIBLE-JOIN-DISPOSITION-001. The result packet names the canonical owning mechanisms.
 Snapshot `package` stage is a route fact, not an inferred compiler phase.
 L6 check passed all gates, including33/33 architecture tests and ten locks.
 L6 is released; this is an IMPLEMENTED checkpoint, with no READY or acceptance.
