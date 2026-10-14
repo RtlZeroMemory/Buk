@@ -313,9 +313,13 @@ Read-only audit of the combined tree `6b1727aa0` against the sprint base and eve
   (`LlvmModule`). No `Parallel.*`, `Task.Run` dispatch, `ThreadPool` or processor-count read
   exists outside it (CompileHost's two pre-existing `Task.Run` calls are its frame read and
   per-connection serving, not compilation work).
-- **One flight owner per concept.** `WorkerBudget.SingleFlight` owns in-request query flights;
+- **One flight owner per concept.** `WorkerBudget.SingleFlight` is the in-request flight owner;
   `SingleFlightLru` (pre-existing, Sprint 2) owns the bounded cross-request process memo and
   waits through the same budget. They are different lifetimes, not two owners of one concept.
+  **Finding:** `WorkerSingleFlight` has no production caller. FRONT bound bodies on `Map`
+  roots without a flight adapter (S5-R87, P5), and MIR workers are demand-free (PAR.8). Only
+  tests use the flight API. S5-R112 rules that it is deleted in one commit after the INT-1
+  merge and before the golden recapture.
 - **One recorder and one replay owner.** `QueryWorkRecorder` is the only work collector
   (QueryExecutor capture, BodyReuse, MirWork); every captured trace replays through
   `QueryExecutor.ReplayWork`/`ReplayWorkOrRaise` in canonical order.

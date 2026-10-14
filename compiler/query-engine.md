@@ -164,8 +164,8 @@ memo offers do not alter the declaration catalog or bypass body write capture.
 The hash binds position-independent body lexemes and the declaration-layer
 fingerprint: header syntax, constants, bare-`fails` bodies, member identity and
 the driver's imports, authority and route inputs. This is stage 1 dependency
-recording; fine-grained lookup answers and signature-edit fan-out are carried to
-PERF-PARALLEL-001. A hit must also pass the current sharing-signature check and
+recording; fine-grained lookup answers and signature-edit fan-out were not
+delivered by PERF-PARALLEL-001 and are a priced follow-up. A hit must also pass the current sharing-signature check and
 constant budget. Unsupported shapes bind through the same binder, with counters
 `bodies-demanded`, `bodies-bound` and `bodies-replayed`. The executor replays its
 ordered work trace under the current identical limits; body replay separately
@@ -250,7 +250,8 @@ target identity. Unsafe syntax alone never changes authorization.
 Meta families and their request/receipt split are specified in
 [meta-evaluation](meta-evaluation.md); exact view reads are nested dependencies.
 
-The initial engine may be serial, in-memory, and coarse-grained, but it records
+The engine is in-memory and coarse-grained; its executor is single-threaded (see
+parallel execution below), and it records
 declared inputs and real edges, detects cycles, supports cancellation, publishes
 atomically, computes deterministic fingerprints, performs cutoff, and explains
 the exact rebuild cause.
@@ -290,8 +291,12 @@ MirLowered(function), Contracts(scc), Verified(function) and registered
 endomorphic phase passes use the same QueryExecutor as Body. Keys contain the
 package/target compile unit, stable FunctionKey or SCC digest and complete input
 fingerprint. Dense IDs and absolute ranges remain in conservative hashes: a
-shift recomputes through the ordinary owner. Total stable MIR translation is
-carried to PERF-PARALLEL-001, not an assumed renaming invariance.
+shift recomputes through the ordinary owner for contracts and verification.
+PERF-PARALLEL-001 added total identity translation for `MirLowered` only
+(MIR-LOWERED-TRANSPORT1): complete input and declared output numbering recommit
+through `MirIdentityRename` before work replay, and unmapped or unsupported
+references refuse reuse. It is a checked translation, not an assumed renaming
+invariance.
 
 ContractRow and BodyRow reads have distinct kinds. A pass reads its own SCC's
 input, including earlier visited members, and completed external SCC outputs;
@@ -306,3 +311,35 @@ The combined host indication proves one body bind and one MIR lowering for the
 package-wide and bsum dense/range/environment shifts miss conservatively.
 [The sprint record](../roadmap/assessments/perf-identity-001/README.md) separates
 these exact reuse proofs from pending quiet-machine timing and 50k heap gates.
+
+## Parallel execution (PERF-PARALLEL-001)
+
+The `QueryExecutor` stays single-threaded: only the request's canonical caller
+evaluates, publishes, captures or replays. Parallel work runs beside it under
+three rules.
+
+1. **One worker owner.** `Buk.Base.WorkerBudget` is the process-wide counting
+   ceiling (`WorkerBudget.shared`, logical CPUs); `BuildRequest` carries it with
+   the request's jobs width (JOBS1). `Map(jobs, cancellation, inputs, work)`
+   is the only dispatch: it returns results in input order, rethrows the first
+   failure in input order and stops on cancellation before returning. Same-thread
+   scopes reuse a permit and a nested `Map` runs inline; joins and `Await` waits
+   surrender the permit and restore it
+   afterwards, so a waiter never holds the permit its producer needs. Physical
+   memo waits (`SingleFlightLru`) wait through the request's budget (S5-R77).
+2. **Capture outside, replay inside.** A worker charges into its own
+   `QueryWorkRecorder` (extracted from Query.fs, S5-R7). The caller replays each
+   task's charges with `ReplayWorkOrRaise` in canonical order, inside the owning
+   evaluation, so totals, distinct-charge observations and the first capacity
+   crossing equal the serial run. Workers never read or write executor state;
+   MIR worker families refuse product, transience and count calls.
+3. **Canonical merge.** Products, diagnostics (DS1) and counters merge in
+   canonical order on the caller. Body binding merges in header order through the
+   one replay/commit owner; MIR uses `MirWork.mapCanonical` and the hit-only
+   `MirWorkSpeculation.map`, whose written speculations rerun serially. Work
+   tasks are demand-free: no worker demands another query, so re-entrancy never
+   reaches a worker.
+
+Job count is configuration, never key or output. Executed jobs 1/2/8 parity,
+capacity and cancellation evidence is in the
+[sprint record](../roadmap/assessments/perf-parallel-001/README.md).
