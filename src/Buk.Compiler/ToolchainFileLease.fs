@@ -286,7 +286,9 @@ module internal ToolchainFileLease =
 
     let observationsOnThread () = threadObservations.Value
 
-    let private observe (path: string) (stream: FileStream) =
+    // Returns the hash with the tuple it is valid for: the tuple a trusted record matched, or
+    // the tuple that held across this hashing; None when the tuple was unavailable or moved.
+    let private observeValidated (path: string) (stream: FileStream) =
         let canonical = AbsolutePath.normalize path
         threadObservations.Value <- threadObservations.Value + 1L
 
@@ -294,7 +296,7 @@ module internal ToolchainFileLease =
             let before = tuple canonical stream
 
             match before, records.TryGetValue canonical with
-            | Some current, (true, record) when record.Trusted && record.Tuple = current -> record.Hash
+            | Some current, (true, record) when record.Trusted && record.Tuple = current -> record.Hash, before
             | _ ->
                 let started = DateTime.UtcNow.Ticks
                 stream.Position <- 0L
@@ -307,9 +309,24 @@ module internal ToolchainFileLease =
                         { Tuple = current
                           Hash = hash
                           Trusted = max current.LastWrite current.Change < started - RacyWindow.Ticks }
-                | _ -> records.TryRemove canonical |> ignore
 
-                hash)
+                    hash, before
+                | _ ->
+                    records.TryRemove canonical |> ignore
+                    hash, None)
+
+    let private observe (path: string) (stream: FileStream) = observeValidated path stream |> fst
+
+    /// The SHA-256 of `path` with the identity tuple it was validated under (None when the
+    /// tuple was unavailable or changed while hashing), through a transient read-share handle.
+    let internal validatedIdentity (path: string) =
+        use stream = openShared path
+        observeValidated path stream
+
+    /// The current identity tuple of `path` (None when the file or volume has none).
+    let internal currentTuple (path: string) =
+        use stream = openShared path
+        tuple (AbsolutePath.normalize path) stream
 
     /// The SHA-256 of `path`, observed through a transient read-share handle.
     let identity (path: string) =
@@ -433,9 +450,11 @@ module internal ToolchainFileLease =
                                     else
                                         Error "held loaded image file changed since this scope observed it"
                                 | false, _ ->
-                                    let identity = observe canonical stream
+                                    // Exactly the tuple the hash was validated under (S5-R132): a
+                                    // later re-read could pair a newer tuple with an older hash.
+                                    let identity, validated = observeValidated canonical stream
 
-                                    match tuple canonical stream with
+                                    match validated with
                                     | Some observed -> observedIdentities[canonical] <- (observed, identity)
                                     | None -> ()
 

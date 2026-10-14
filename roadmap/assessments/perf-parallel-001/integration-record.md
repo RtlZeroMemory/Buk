@@ -609,3 +609,16 @@ re-reads the native image tuple on a cached hit. REV-LLVM's recheck4 cleared it.
 
 Build: 0 warnings. NativeImage, ToolchainFileLease, CompilerBuildIdentity,
 LibraryArtifactStore/Cache, NativePartition and `Slice=architecture`: 384/384, TRX `a57aa6ea`.
+
+## S5-R132: the loaded identity stores the validated tuple (INT-C2)
+
+REV-LLVM final N1 (P3, trust) is fixed. On the first observation, `LoadedIdentity` re-read the
+file tuple after `observe` had hashed the file, so a write between the two reads could pair a
+post-write tuple with a pre-write hash.
+- `observeValidated` now returns the hash together with the tuple it was validated under: the
+  tuple a trusted record matched, or the one that held across this hashing.
+- The scope stores exactly that tuple, and stores nothing when the tuple was unstable or
+  unavailable.
+
+A unit test pins the returned tuple. NativeImage, ToolchainFileLease, CompilerBuildIdentity and
+`Slice=architecture` pass 290/290 (TRX `47e3509d`).

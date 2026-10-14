@@ -347,6 +347,32 @@ type ToolchainFileLeaseTests() =
         Assert.Equal(None, CompilationHost.memoizedLinker cache "/opt/bin" (locate None))
         Assert.Equal(3, lookups)
 
+    // S5-R132: an observation returns the tuple its hash was validated under, from a trusted
+    // record or from the reads around its own hashing, so a lease never pairs a tuple read after
+    // hashing with the hash of earlier content.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``an observation returns exactly the tuple its hash was validated under``() =
+        let path = file "validated.exe" [| 1uy; 2uy; 3uy |]
+        settle ()
+        let hash, validated = ToolchainFileLease.validatedIdentity path
+        Assert.Equal(ContentHash.ofBytes [| 1uy; 2uy; 3uy |], hash)
+        Assert.True(validated.IsSome)
+        Assert.Equal(ToolchainFileLease.currentTuple path, validated)
+
+        // A trusted record answers with the tuple it matched.
+        let again, recorded = ToolchainFileLease.validatedIdentity path
+        Assert.Equal(hash, again)
+        Assert.Equal(validated, recorded)
+        Assert.Equal(1, ToolchainFileLease.hashCount path)
+
+        // After an in-place write the new hash comes with the new tuple, never the old one.
+        File.WriteAllBytes(path, [| 4uy |])
+        let written, rewritten = ToolchainFileLease.validatedIdentity path
+        Assert.Equal(ContentHash.ofBytes [| 4uy |], written)
+        Assert.True(rewritten.IsSome)
+        Assert.Equal(ToolchainFileLease.currentTuple path, rewritten)
+        Assert.NotEqual(validated, rewritten)
+
     [<Fact; Trait("Category", "Native")>]
     member _.``a write inside the racy window of its hashing is never trusted``() =
         let path = file "racy.exe" [| 1uy |]
