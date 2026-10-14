@@ -330,3 +330,30 @@ Read-only audit of the combined tree `6b1727aa0` against the sprint base and eve
   contract is hit-only speculation: any write makes the caller discard the fork whole and
   re-materialize serially. Neither replaces the other; no duplicate was found, so no source
   changed in this audit.
+
+## MIR INT-1 fix merge (14 October 2026, S5-R114)
+
+REVMIR-r3 cleared the MIR owner's INT-1 fix (`mir-claude-r3.md`). INT-C1 merged
+`9eb9f6cce27f4fdbe428a6daf03a9dc99262b72a` `--no-ff` as `276567d55`, without conflicts
+(`CompilationDriver.fs`, `MirWork.fs`, two test files, the MIR matrix). On the combined tree:
+
+- `build`: zero warnings and zero errors. `grants`: 20 lib packages, one grant pass.
+- Focused selection, run through the heavy wrapper with `-Slots 1` and no processor-count cap
+  so that jobs 1/2/8 are real. Filter: `NativePartitionTests`, `LibraryCompilationMemoTests`,
+  `CompilationDriverTests`, `MirWorkTests` and `Slice=architecture`. Result: **266/266**, zero
+  skips, TRX `10214133714b40f89644859474ef2700`.
+  - NativePartitionTests 31, including the build-level jobs parity that failed at INT-1.
+  - LibraryCompilationMemoTests 11, including the INT-1 jobs 1/8 RequestWork fact. The 10
+    memo rows that failed on the MIR tree only because of the R75 guard are green here.
+  - CompilationDriverTests 21, including the 2 rows that failed only because of the R75 guard.
+  - MirWorkTests 11, including the INT-1 cancellation-only fact.
+  - Architecture classes: WorkerBudgetArchitecture 2, NumericPolicy 143, primitive
+    inventory 18, and others.
+- `Category=IncrementalParity`: **31/31**, TRX `cfa7e8b92461489f8bc0dfe59555965f`. These are the
+  partitioned corpus/ordinary rows; the Scale rows run in Step 3.
+- `Category=PerfParity`: 21 passed, **427 failed**, TRX `7efe5b8e8cab49a7a87d65e10a9a2014`.
+  Every failure is a golden or sprint-base comparison: DeferPlan 122, ReclaimPlan 168,
+  Primitive 50, SpecializationResidual 50, T1 24, MirRenumbering groups 9, SealedShape 2, and
+  2 others. These are the rows awaiting the one attributed recapture (S5-R4/R23/R46). They are
+  not cleared here; Step 3.4 classifies every row against the named transitions before any
+  golden changes.
