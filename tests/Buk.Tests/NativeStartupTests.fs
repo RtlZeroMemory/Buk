@@ -142,7 +142,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 8, }; }
             run (
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    compiled.Artifact.ObjectBytes
+                    compiled.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
             )
@@ -395,7 +395,7 @@ path = "probe/vendor/probe.lib"
             run (
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    compiled.Artifact.ObjectBytes
+                    compiled.Artifact.Objects
                     [ nativeObject ]
                     (Path.Combine(root, "source-free"))
             )

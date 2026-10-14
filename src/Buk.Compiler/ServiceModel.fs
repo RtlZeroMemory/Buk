@@ -56,7 +56,7 @@ module CompilerFailure =
 
 type BuildArtifact =
     { ExecutablePath: string
-      ObjectPath: string
+      ObjectPaths: string list
       // Inspection demands one ordinary checked compilation on an authenticated object hit.
       Bound: Lazy<Result<BoundModule, CompilerFailure>>
       HirText: Lazy<Result<string, CompilerFailure>>

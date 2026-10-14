@@ -306,14 +306,15 @@ type SealedShapeParityTests() =
         let ready = Pipeline.codegenReady primitive |> Helpers.get
 
         // PERF-IDENTITY-001 FP1 (R90, #decided-delta): function-local locals (T4.5) and the MIR
-        // stable keys (T4.6); the `sealed-phase/*` rows of MirRenumberingParityTests show the
-        // decided forms equal the parent's.
+        // stable keys (T4.6); PERF-PARALLEL-001 (S5-R23/R46/R118): the StableFunctionKeys and
+        // SourceCoordinates metadata fields. The `sealed-phase/*` rows of
+        // MirRenumberingParityTests show the decided forms equal the parent's.
         Assert.Equal<string list>(
-            [ "9e33287fa34ab72aedbf8398f49b55a164e3b67c51139ed9268f183bba440c80"
-              "e9832233a43c626bbb674c9d431650ca8f4503238d3c613375d36966b642b7a4"
-              "052bc5af472ab2408d93733ad3c2bb3378071df4a27247f620a5a70aa9060a84"
-              "f9da164b65de47599cbc29a2726a5741a5fffed5ee9665263b121896f103d0dc"
-              "6a17ab525a241a697186e4951b2409e6f0849b091da461acbb61ed4e9b25ac0f" ],
+            [ "8f6d0d4b66442a3839421214aeecef544cd325816e0a7aeeb4ee89385c09deae"
+              "06d680dbe8185da139a0994ed845e668857a98557d56cefffbd7c5ccc53ccede"
+              "6dfec15dcd5c41b4d7ce534e75212b8465188a0a35dc96debf17a680a5d03721"
+              "1bba53e6b0560630a329c375aa5b70b5061be2bf6ad3537790b5791fc1173793"
+              "811e8db13b695eb86efa2b22938c7f12c67baa5c5e09ba3ebf4dbd5b2ef709c7" ],
             [ box generic; box instantiated; box specialized; box primitive; box ready ]
             |> List.map SealedShape.fingerprint
         )

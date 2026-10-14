@@ -86,7 +86,7 @@ type NativeExecutionTests() =
                 with
                 | Error(ConsumerDiagnostics diagnostics), Some id ->
                     Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = id && diagnostic.Stage = "binding")
-                | Ok compiled, None -> Assert.NotEmpty compiled.Artifact.ObjectBytes
+                | Ok compiled, None -> Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
                 | result, _ -> failwithf "imported %s expected %A, got %A" operation expected result
 
     [<Theory;
@@ -357,7 +357,7 @@ path = "probe/vendor/probe.lib"
             let executable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    compiled.Artifact.ObjectBytes
+                    compiled.Artifact.Objects
                     [ nativeObject ]
                     (Path.Combine(root, "source-free"))
 
@@ -673,7 +673,7 @@ export func Main(): i32
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
-        Assert.True(File.Exists artifact.ObjectPath)
+        Assert.All(artifact.ObjectPaths, fun path -> Assert.True(File.Exists path))
         Assert.True(File.Exists artifact.ExecutablePath)
         Assert.Equal(value, Helpers.run artifact.ExecutablePath)
 
@@ -785,7 +785,7 @@ export func Main(): i32
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -964,7 +964,7 @@ export func Main(): i32 {{
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 

@@ -13,18 +13,52 @@ open Xunit
 // Lowering through the MirLowered(function) family on a given executor (PERF-IDENTITY-001 T4.8):
 // one request, inside a query that declares the transient scope, as the driver's phases are.
 module internal QueryLowering =
+    /// Fresh HIR reuse fixtures observe source owners through the production binder.
+    /// The empty retained binder is released before MIR and never warms another request.
+    let bound source =
+        let binder = QueryExecutor(retained = true)
+        binder.BeginRequest()
+        let context = Helpers.semanticContext ()
+
+        let reuse: BodyReuseInputs =
+            { Queries = binder
+              Cancellation = CancellationToken.None
+              Package = "query-lowering-tests"
+              Environment = "fresh-observed-hir" }
+
+        try
+            Assert.Empty(binder.Records())
+            Assert.Equal(0L, binder.Statistics().CacheHits)
+
+            Helpers.parse source
+            |> Binding.bindPackageModuleObserving (fun _ _ -> ()) (Some reuse) "" None context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+        finally
+            binder.Release()
+
     /// The SemanticGeneric body and how many bodies this request lowered (the others were reused).
     let lowerOn (queries: QueryExecutor) builtins hir =
         let mutable lowered = 0L
         queries.BeginRequest()
-        let work = MirWork.ofExecutor queries CancellationToken.None "test" ignore ignore
+
+        let work =
+            MirWork.ofExecutor queries CancellationToken.None "test" true ignore ignore
 
         let counted =
             { work with
                 Families =
                     { new IMirFamilies with
-                        member _.Product<'T>(key: unit -> string, compute: unit -> 'T, fingerprint: 'T -> ContentHash) =
-                            work.Families.Product(key, compute, fingerprint)
+                        member _.Retained = work.Families.Retained
+
+                        member _.Product<'T>
+                            (
+                                key: unit -> string,
+                                compute: unit -> 'T,
+                                fingerprint: 'T -> ContentHash,
+                                ?current: 'T -> bool
+                            ) =
+                            work.Families.Product(key, compute, fingerprint, ?current = current)
 
                         member _.MarkTransient() = work.Families.MarkTransient()
 
@@ -46,6 +80,186 @@ module internal QueryLowering =
 
 [<Trait("Slice", "query")>]
 type QueryTests() =
+    [<Theory;
+      Trait("Category", "Query");
+      InlineData(false, 6);
+      InlineData(false, 7);
+      InlineData(false, 8);
+      InlineData(true, 6);
+      InlineData(true, 7);
+      InlineData(true, 8)>]
+    member _.``physical publication refusal keeps ordered work and refuses dependent ancestors``
+        (late: bool, maximum: int)
+        =
+        let queries = QueryExecutor(measure = true, retained = true)
+        let mutable current = true
+        let runs = Collections.Generic.Dictionary<string, int>()
+        let hash = string >> ContentHash.ofString
+
+        let charge count =
+            for _ in 1..count do
+                queries.CheckWork(CancellationToken.None, "native-pub-work", maximum)
+
+        let compute name count action () =
+            runs[name] <-
+                (match runs.TryGetValue name with
+                 | true, value -> value
+                 | _ -> 0)
+                + 1
+
+            charge count
+            action ()
+
+        let semantic () =
+            queries.Evaluate<int, string>(
+                QueryKey.create "semantic-sibling",
+                CancellationToken.None,
+                compute "semantic" 2 (fun () -> Ok 1),
+                hash,
+                QueryAccounting.Internal
+            )
+
+        let child () =
+            queries.Evaluate<int, string>(
+                QueryKey.create "physical-child",
+                CancellationToken.None,
+                compute "child" 3 (fun () ->
+                    if late then
+                        current <- false
+
+                    Ok 42),
+                hash,
+                QueryAccounting.Internal,
+                current = (fun _ -> current),
+                publish = (fun () -> late && current)
+            )
+
+        let parent () =
+            queries.Evaluate<int, string>(
+                QueryKey.create "physical-parent",
+                CancellationToken.None,
+                compute "parent" 1 (fun () ->
+                    semantic ()
+                    |> Result.bind (fun _ -> child ())
+                    |> Result.mapError (fun _ -> "child failed")),
+                hash,
+                QueryAccounting.Internal
+            )
+
+        let grandparent () =
+            queries.Evaluate<int, string>(
+                QueryKey.create "physical-grandparent",
+                CancellationToken.None,
+                compute "grandparent" 1 (fun () -> parent () |> Result.mapError (fun _ -> "parent failed")),
+                hash,
+                QueryAccounting.Internal
+            )
+
+        let mutable firstReceipt = None
+
+        for round in 1..3 do
+            queries.BeginRequest()
+            current <- true
+            let result, receipt = queries.CaptureWork grandparent
+            Assert.Equal(7L, receipt |> List.sumBy _.Amount)
+            Assert.Equal(7L, receipt |> List.sumBy _.Calls)
+
+            if maximum = 6 then
+                match result with
+                | Error(Capacity limit) ->
+                    Assert.Equal("native-pub-work", limit.Limit)
+                    Assert.Equal(6, limit.Maximum)
+                    Assert.Equal(7L, limit.Observed)
+                | _ -> failwith "expected the original first work crossing"
+            else
+                Assert.Equal(Ok 42, result)
+                Assert.Equal(7L, queries.RequestWorkTotal "native-pub-work")
+
+                for key in [ "physical-child"; "physical-parent"; "physical-grandparent" ] do
+                    Assert.Equal(Recomputed, (queries.Record(QueryKey.create<int> key)).Value.Disposition)
+
+            match firstReceipt with
+            | None -> firstReceipt <- Some receipt
+            | Some first -> Assert.Equal<WorkCharge list>(first, receipt)
+
+            Assert.Equal(round, runs["child"])
+            Assert.Equal(round, runs["parent"])
+            Assert.Equal(round, runs["grandparent"])
+            Assert.Equal(1, runs["semantic"])
+
+    [<Theory; InlineData("cancel"); InlineData("throw"); InlineData("capacity"); Trait("Category", "Query")>]
+    member _.``physical publication cancellation and failure keep terminal work and release retry``(mode: string) =
+        let queries = QueryExecutor(measure = true, retained = true)
+        use cancellation = new CancellationTokenSource()
+        let mutable computations = 0
+        let mutable disposals = 0
+        let failure = IOException "publication observation failure"
+
+        let run token publish =
+            queries.Evaluate<int, string>(
+                QueryKey.create "publication-terminal",
+                token,
+                (fun () ->
+                    computations <- computations + 1
+
+                    use owned =
+                        { new IDisposable with
+                            member _.Dispose() = disposals <- disposals + 1 }
+
+                    queries.CheckWork(token, "publication-terminal-work", 10)
+                    Ok 42),
+                (string >> ContentHash.ofString),
+                QueryAccounting.Internal,
+                publish = publish
+            )
+
+        let refused () =
+            if mode = "cancel" then
+                cancellation.Cancel()
+                true
+            elif mode = "capacity" then
+                queries.ChargeWork("publication-terminal-work", 1, 1L) |> ignore
+                true
+            else
+                raise failure
+
+        if mode = "cancel" then
+            let result, receipt = queries.CaptureWork(fun () -> run cancellation.Token refused)
+            Assert.Equal(Error Cancelled, result)
+            Assert.Equal(1L, receipt |> List.sumBy _.Amount)
+            Assert.Equal(1L, receipt |> List.sumBy _.Calls)
+        elif mode = "capacity" then
+            let result, receipt =
+                queries.CaptureWork(fun () -> run CancellationToken.None refused)
+
+            match result with
+            | Error(Capacity limit) ->
+                Assert.Equal("publication-terminal-work", limit.Limit)
+                Assert.Equal(1, limit.Maximum)
+                Assert.Equal(2L, limit.Observed)
+            | _ -> failwith "publication cannot hide a swallowed capacity crossing"
+
+            Assert.Equal(2L, receipt |> List.sumBy _.Amount)
+            Assert.Equal(2L, receipt |> List.sumBy _.Calls)
+        else
+            let observed =
+                Record.Exception(fun () -> queries.CaptureWork(fun () -> run cancellation.Token refused) |> ignore)
+
+            Assert.Same(failure, observed)
+
+        Assert.Equal(1, computations)
+        Assert.Equal(1, disposals)
+        Assert.Equal((if mode = "capacity" then 2L else 1L), queries.RequestWorkTotal "publication-terminal-work")
+        queries.BeginRequest()
+        Assert.Equal(Ok 42, run CancellationToken.None (fun () -> true))
+        Assert.Equal(2, computations)
+        Assert.Equal(2, disposals)
+        queries.BeginRequest()
+        Assert.Equal(Ok 42, run CancellationToken.None (fun () -> true))
+        Assert.Equal(2, computations)
+        Assert.Equal(2, disposals)
+        Assert.Equal(1L, queries.RequestWorkTotal "publication-terminal-work")
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Query")>]
     member _.``stage work owners survive family replay and transient folding``(transient: bool) =
         let hash = string >> ContentHash.ofString
@@ -473,15 +687,19 @@ type QueryTests() =
                 Sources = sources
                 Identity = Text.hash admitted }
 
-        let cold = session.Candidate(snapshot, QueryExecutor(measure = true))
+        let cold =
+            session.Candidate(snapshot, QueryExecutor(measure = true, retained = true))
+
+        Assert.Equal(0, cold.Queries.Statistics().CacheEntries)
+        Assert.Equal(0L, cold.Queries.Statistics().CacheHits)
         Assert.Equal(0L, session.Queries.Statistics().ExecutedQueries)
         session.CodegenUnit() |> Helpers.get |> ignore
-        let originalBytes = session.ObjectFile() |> Helpers.get |> _.ObjectBytes
+        let originalBytes = session.ObjectFile() |> Helpers.get |> _.Objects
         let originalDiagnostics = session.Diagnostics() |> Helpers.get
         let originalWork = session.Queries.Statistics().RequestWork
         let originalCounters = session.Queries.Counters()
         let coldReady = cold.Mir() |> Helpers.get
-        let coldBytes = cold.ObjectFile() |> Helpers.get |> _.ObjectBytes
+        let coldBytes = cold.ObjectFile() |> Helpers.get |> _.Objects
 
         let seededReady, seededBytes, seededWork, seededCounters =
             session.WithCandidate(
@@ -490,7 +708,7 @@ type QueryTests() =
                 true,
                 fun candidate ->
                     let ready = candidate.Mir() |> Helpers.get
-                    let bytes = candidate.ObjectFile() |> Helpers.get |> _.ObjectBytes
+                    let bytes = candidate.ObjectFile() |> Helpers.get |> _.Objects
                     ready, bytes, candidate.Queries.Statistics().RequestWork, candidate.Queries.Counters() |> Map.ofList
             )
 
@@ -498,13 +716,16 @@ type QueryTests() =
         Assert.Equal<Map<string, int64>>(cold.Queries.Statistics().RequestWork, seededWork)
         Assert.Equal(1L, seededCounters["functions-lowered"])
         let coldCounters = cold.Queries.Counters() |> Map.ofList
+        Assert.Equal(4L, coldCounters["functions-lowered"])
+        Assert.Equal(coldCounters["bodies-demanded"], coldCounters["bodies-bound"])
+        Assert.Equal(0L, coldCounters |> Map.tryFind "bodies-replayed" |> Option.defaultValue 0L)
         Assert.True(seededCounters["functions-verified"] < coldCounters["functions-verified"])
         Assert.Equal(4, (Pipeline.value seededReady).Functions.Length)
         Pipeline.tryAdmitCodegenReadyUnchecked id seededReady |> Helpers.get
-        Assert.Equal<byte>(coldBytes, seededBytes)
+        NativeSupport.assertObjects coldBytes seededBytes
         Assert.Equal<Map<string, int64>>(originalWork, session.Queries.Statistics().RequestWork)
         Assert.Equal<(string * int64) list>(originalCounters, session.Queries.Counters())
-        Assert.Equal<byte>(originalBytes, session.ObjectFile() |> Helpers.get |> _.ObjectBytes)
+        NativeSupport.assertObjects originalBytes (session.ObjectFile() |> Helpers.get |> _.Objects)
         Assert.Equal<Diagnostic list>(originalDiagnostics, session.Diagnostics() |> Helpers.get)
 
         let mirWork = cold.Queries.Statistics().RequestWork["mir-work"] |> int
@@ -520,6 +741,7 @@ type QueryTests() =
                     (BuildRequest.ofProcess ())
                     (QueryExecutor(limits))
                     snapshot
+                |> Helpers.get
 
             let budgetParent = session.Candidate(session.Snapshot, QueryExecutor(limits))
             budgetParent.Mir() |> ignore
@@ -575,6 +797,7 @@ type QueryTests() =
                 (BuildRequest.ofProcess ())
                 (QueryExecutor())
                 rejectedSnapshot
+            |> Helpers.get
 
         let freshDiagnostics = rejectedFresh.Diagnostics() |> Helpers.get
 
@@ -599,7 +822,7 @@ type QueryTests() =
 
         Assert.Equal(Pipeline.verifiedFingerprint seededReady, Pipeline.verifiedFingerprint repeatedReady)
 
-        Assert.Equal<byte>(originalBytes, session.ObjectFile() |> Helpers.get |> _.ObjectBytes)
+        NativeSupport.assertObjects originalBytes (session.ObjectFile() |> Helpers.get |> _.Objects)
         Assert.Equal<Diagnostic list>(originalDiagnostics, session.Diagnostics() |> Helpers.get)
         rejectedFresh.Queries.Release()
         cold.Queries.Release()
@@ -654,6 +877,7 @@ type QueryTests() =
                 (BuildRequest.ofProcess ())
                 (QueryExecutor())
                 edited
+            |> Helpers.get
 
         let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
 
@@ -676,7 +900,7 @@ type QueryTests() =
         let source =
             "module Main; func Pair(left: i32, right: i32): i32 [pure, noalloc, no_panic, no_trap] { return left; } func Identity[T](value: T, other: i32): T [pure, noalloc, no_panic, no_trap] requires T: Copy { Pair(other, other); return value; } func Buffered(value: i32): i32 [pure, noalloc, no_panic, no_trap] { return Pair(value, Identity[i32](value, value)); } func Later(value: i32): i32 [pure, noalloc, no_panic, no_trap] { return Pair(value, value); } export func Main(): i32 { return Buffered(42); }"
 
-        let bound = Helpers.bind source |> Helpers.get
+        let bound = QueryLowering.bound source
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
 
@@ -745,8 +969,7 @@ type QueryTests() =
 
         let changed =
             source.Replace("return Pair(value, Identity[i32](value, value));", "return value;")
-            |> Helpers.bind
-            |> Helpers.get
+            |> QueryLowering.bound
             |> Hir.lower
 
         let changedBody = changed.Bodies |> List.find (fun body -> body.Name = "Buffered")
@@ -819,7 +1042,7 @@ type QueryTests() =
             "module Main; struct Cell { Value: i32; } func First(value: i32): i32 { return value; } func Stay(value: i32): i32 { return value + 1; } export func Main(): i32 { return Stay(41); }"
 
         let hirOf source =
-            let bound = Helpers.bind source |> Helpers.get
+            let bound = QueryLowering.bound source
             let builtins = Helpers.builtins bound.Module.Context
             builtins, Hir.lower bound |> Hir.verify builtins |> Helpers.get
 
@@ -2759,7 +2982,7 @@ type QueryTests() =
         let bind text check =
             Binding.bindPackageModuleWithWork
                 None
-                check
+                (BodyExecutionInputs.serial check)
                 "Main"
                 None
                 None
@@ -2893,7 +3116,7 @@ type QueryTests() =
             |> Helpers.parse
             |> Binding.bindPackageModuleWithWork
                 None
-                (fun () -> count <- count + 1)
+                (BodyExecutionInputs.serial (fun () -> count <- count + 1))
                 "Main"
                 None
                 None
@@ -2947,7 +3170,15 @@ type QueryTests() =
         let tree = Helpers.parse source
 
         let bind check =
-            Binding.bindPackageModuleWithWork None check "Main" None None None (Helpers.semanticContext ()) tree
+            Binding.bindPackageModuleWithWork
+                None
+                (BodyExecutionInputs.serial check)
+                "Main"
+                None
+                None
+                None
+                (Helpers.semanticContext ())
+                tree
 
         let mutable fullWork = 0
         let reference = bind (fun () -> fullWork <- fullWork + 1) |> Helpers.get

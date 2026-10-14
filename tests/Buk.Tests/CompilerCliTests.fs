@@ -198,6 +198,7 @@ type CompilerCliTests() =
                     (BuildRequest.ofProcess ())
                     (QueryExecutor())
                     snapshot
+                |> Helpers.get
 
             let retained = session.Candidate(snapshot, QueryExecutor())
             let diagnostics = fresh.Diagnostics() |> Helpers.get
@@ -256,6 +257,7 @@ type CompilerCliTests() =
                     (BuildRequest.ofProcess ())
                     (QueryExecutor())
                     snapshot
+                |> Helpers.get
 
             let retained = session.Candidate(snapshot, QueryExecutor())
             let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
@@ -748,11 +750,31 @@ type CompilerCliTests() =
                   "import-selection"
                   "import-overlay"
                   "import-wire-closure"
-                  "import-wire-merge"
-                  "import-type-catalog"
-                  "import-declarations"
-                  "import-generic-inventory" ] do
+                  "import-wire-merge" ] do
                 Assert.Equal(1L, phases[phase])
+
+            // FRONT5 I1 (whole-closure import layer, members/front5-imports.md): the prepared
+            // import layer is a process-wide single-flight product. Each operation prepares it
+            // (a miss, or the unadmitted bypass) or is served it (a hit), never both, and a hit
+            // runs none of the preparation phases.
+            let count name =
+                phases |> Map.tryFind name |> Option.defaultValue 0L
+
+            let preparation =
+                [ "import-type-catalog"; "import-declarations"; "import-generic-inventory" ]
+
+            if count "import-layer-hit" = 1L then
+                Assert.Equal(0L, count "import-layer-miss")
+                Assert.Equal(0L, count "import-layer-refusal")
+
+                for phase in preparation do
+                    Assert.Equal(0L, count phase)
+            else
+                Assert.Equal(0L, count "import-layer-hit")
+                Assert.True(count "import-layer-miss" + count "import-layer-refusal" <= 1L)
+
+                for phase in preparation do
+                    Assert.Equal(1L, count phase)
 
         let last = Array.last operations
 
@@ -1123,18 +1145,28 @@ type CompilerCliTests() =
               "privateMemoryBytes" ] do
             Assert.True(report.GetProperty(field).GetInt64() > 0L, field)
 
-        let objectName = if OperatingSystem.IsWindows() then "app.obj" else "app.o"
+        let objectExtension = if OperatingSystem.IsWindows() then ".obj" else ".o"
 
-        Assert.Equal<byte[]>(
-            File.ReadAllBytes(Path.Combine(measuredOut, objectName)),
-            File.ReadAllBytes(Path.Combine(plainOut, objectName))
+        let objects directory =
+            NativeSupport.packageObjects directory "app" objectExtension
+
+        let objectBytes directory =
+            objects directory |> List.map File.ReadAllBytes
+
+        Assert.Equal<string list>(
+            objects measuredOut |> List.map Path.GetFileName,
+            objects plainOut |> List.map Path.GetFileName
         )
 
-        for name in [ objectName; (if OperatingSystem.IsWindows() then "app.exe" else "app") ] do
-            Assert.Equal<byte[]>(
-                File.ReadAllBytes(Path.Combine(unreportedOut, name)),
-                File.ReadAllBytes(Path.Combine(plainOut, name))
-            )
+        Assert.Equal<byte array list>(objectBytes measuredOut, objectBytes plainOut)
+        Assert.Equal<byte array list>(objectBytes unreportedOut, objectBytes plainOut)
+
+        let executableName = if OperatingSystem.IsWindows() then "app.exe" else "app"
+
+        Assert.Equal<byte[]>(
+            File.ReadAllBytes(Path.Combine(unreportedOut, executableName)),
+            File.ReadAllBytes(Path.Combine(plainOut, executableName))
+        )
 
     // COMPILE-SCALE-001: a library with a dependency is compiled through the same package
     // compile, so its phases are spans too, and only a library is projected (sf-projection).
@@ -1458,7 +1490,7 @@ type CompilerCliTests() =
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``every Flag spelling is parsed and every command-table flag is a Flag``() =
         let spellings = CommandLine.allFlags |> List.map CommandLine.spelling |> set
-        Assert.Equal(20, spellings.Count)
+        Assert.Equal(21, spellings.Count)
         Assert.Equal<Set<string>>(spellings, Set.union CommandLine.optionFlags CommandLine.switchFlags)
         Assert.Empty(Set.intersect CommandLine.optionFlags CommandLine.switchFlags)
 
@@ -1692,6 +1724,7 @@ type CompilerCliTests() =
                 (BuildRequest.ofProcess ())
                 (QueryExecutor())
                 edited
+            |> Helpers.get
 
         let reused = session.Candidate(edited, QueryExecutor())
         let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
@@ -1739,6 +1772,7 @@ type CompilerCliTests() =
                 (BuildRequest.ofProcess ())
                 (QueryExecutor())
                 edited
+            |> Helpers.get
 
         let reused = session.Candidate(edited, QueryExecutor())
         let freshDiagnostics = fresh.Diagnostics() |> Helpers.get

@@ -853,55 +853,17 @@ export func Main(in storage: Allocator): i32
                 publishedPackages
             |> Helpers.get
 
-        let link directory (objectBytes: byte array) =
-            Directory.CreateDirectory directory |> ignore
-            let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
-            let objectPath = Path.Combine(directory, "consumer" + extension)
-            File.WriteAllBytes(objectPath, objectBytes)
-
-            let dependencyObjects =
-                Directory.GetFiles(Path.GetDirectoryName artifact.ObjectPath, "*" + extension)
-                |> Array.filter (fun path -> Path.GetFullPath path <> Path.GetFullPath artifact.ObjectPath)
-                |> Array.toList
-
-            Assert.True(File.Exists artifact.ObjectPath)
-            Assert.NotEmpty dependencyObjects
-            let executable = Path.Combine(directory, "consumer.exe")
-
-            let plan =
-                Service.createLinkPlanMany
-                    (Target.admittedHost () |> Helpers.get)
-                    (Helpers.nativeLinker ())
-                    (objectPath :: dependencyObjects)
-                    executable
-                |> Service.verifyLinkPlan
-                |> Helpers.get
-                |> LinkPlan.value
-
-            let start =
-                ProcessStartInfo(
-                    plan.LinkerPath,
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                )
-
-            plan.Arguments |> List.iter start.ArgumentList.Add
-            use linkProcess = Process.Start start
-            let linkerOutput = linkProcess.StandardOutput.ReadToEnd()
-            let linkerError = linkProcess.StandardError.ReadToEnd()
-            linkProcess.WaitForExit()
-            Assert.True(linkProcess.ExitCode = 0, linkerOutput + linkerError)
-            executable
+        let link directory objects =
+            NativeSupport.linkPublishedConsumer artifact objects [] directory
 
         File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 20uy; 12uy |])
-        run 42 (link (Path.Combine(root, "source-free")) compiled.Artifact.ObjectBytes)
+        run 42 (link (Path.Combine(root, "source-free")) compiled.Artifact.Objects)
 
         File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 254uy; 12uy |])
-        run 254 (link (Path.Combine(root, "source-free-invalid-254")) compiled.Artifact.ObjectBytes)
+        run 254 (link (Path.Combine(root, "source-free-invalid-254")) compiled.Artifact.Objects)
 
         File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 255uy; 12uy |])
-        run 255 (link (Path.Combine(root, "source-free-invalid-255")) compiled.Artifact.ObjectBytes)
+        run 255 (link (Path.Combine(root, "source-free-invalid-255")) compiled.Artifact.Objects)
 
         File.Delete(Path.Combine(root, "records.bin"))
-        run 2 (link (Path.Combine(root, "source-free-missing")) compiled.Artifact.ObjectBytes)
+        run 2 (link (Path.Combine(root, "source-free-missing")) compiled.Artifact.Objects)

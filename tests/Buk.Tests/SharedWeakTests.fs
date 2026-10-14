@@ -442,16 +442,21 @@ type SharedWeakTests() =
               control.PayloadIndex ]
         )
 
-        let llvm = Backend.render unit |> Helpers.get
+        let llvm =
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+            |> Helpers.get
+
         Assert.Contains("atomicrmw", llvm)
 
         Assert.Contains(
             "cmpxchg",
-            Backend.render (
-                Helpers.codegenReadyKernelFixture upgradeSource
-                |> Abi.plan Helpers.target
-                |> Helpers.get
-            )
+            Backend.render
+                Buk.Base.WorkerBudget.shared
+                1
+                System.Threading.CancellationToken.None
+                (Helpers.codegenReadyKernelFixture upgradeSource
+                 |> Abi.plan Helpers.target
+                 |> Helpers.get)
             |> Helpers.get
         )
 
@@ -463,7 +468,10 @@ type SharedWeakTests() =
                     { unit.Layout with
                         SharedControlBlocks = [ { control with PayloadIndex = 3u } ] } }
 
-        Assert.True(Backend.render forged |> Result.isError)
+        Assert.True(
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged
+            |> Result.isError
+        )
 
         let duplicated =
             { unit with
@@ -471,7 +479,10 @@ type SharedWeakTests() =
                     { unit.Layout with
                         SharedControlBlocks = [ control; control ] } }
 
-        Assert.True(Backend.render duplicated |> Result.isError)
+        Assert.True(
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None duplicated
+            |> Result.isError
+        )
 
     [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "LLVM")>]
     member _.``the Linux control block uses the libc allocation ABI``() =
@@ -481,7 +492,10 @@ type SharedWeakTests() =
               LinkerKind = "clang" }
 
         let unit = Helpers.codegenReadySource source |> Abi.plan target |> Helpers.get
-        let llvm = Backend.render unit |> Helpers.get
+
+        let llvm =
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+            |> Helpers.get
 
         Assert.Equal("malloc", unit.Layout.SystemAllocator.AllocateSymbol)
         Assert.Equal("free", unit.Layout.SystemAllocator.FreeSymbol)
@@ -683,7 +697,7 @@ int HeapFree(void* heap, DWORD flags, void* value) {
                     | Ok compiled -> compiled
                     | Error failure -> failwithf "the caller-allocator Upgrade consumer failed: %A" failure
 
-            Assert.NotEmpty compiled.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
 
             let imported =
                 compiled.ProjectionBound.ImportedFunctions
@@ -792,7 +806,7 @@ int HeapFree(void* heap, DWORD flags, void* value) {
                     dependency
                 |> Helpers.get
 
-            Assert.NotEmpty compiled.Artifact.ObjectBytes
+            Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
 
             let imported =
                 compiled.ProjectionBound.ImportedFunctions

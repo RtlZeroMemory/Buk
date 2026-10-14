@@ -69,7 +69,17 @@ type BackendTests() =
             |> List.exactlyOne
 
         let planned = Abi.planVerified Helpers.target ready |> Helpers.get
-        let expected = Backend.emitVerifiedInspectedObject false planned |> Helpers.get
+
+        let expected =
+            Backend.emitVerifiedInspectedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                planned
+            |> Helpers.get
+
         let boundIdentity = StructuralFingerprint.ofValue bound
         let hirIdentity = Hir.value hir |> Hir.fingerprint
         let hirText = Hir.dump hir
@@ -87,23 +97,38 @@ type BackendTests() =
         Assert.Equal(mirText, Pipeline.dump ready)
         Assert.Equal(mirIdentity, Pipeline.verifiedFingerprint ready)
         Assert.Equal(mirIdentity, finish () |> Pipeline.verifiedFingerprint)
-        let actual = Backend.emitVerifiedInspectedObject false planned |> Helpers.get
+
+        let actual =
+            Backend.emitVerifiedInspectedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                planned
+            |> Helpers.get
+
         Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
         Assert.Equal(expected.Inspection.Value.LlvmText, actual.Inspection.Value.LlvmText)
         Assert.Equal(expected.CodegenIdentity, actual.CodegenIdentity)
-        Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
+        NativeSupport.assertObjects expected.Objects actual.Objects
 
         let repeated =
             finish ()
             |> Abi.planVerified Helpers.target
             |> Helpers.get
-            |> Backend.emitVerifiedInspectedObject false
+            |> Backend.emitVerifiedInspectedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
             |> Helpers.get
 
         Assert.Equal(expected.Inspection.Value.RawLlvmText, repeated.Inspection.Value.RawLlvmText)
         Assert.Equal(expected.Inspection.Value.LlvmText, repeated.Inspection.Value.LlvmText)
         Assert.Equal(expected.CodegenIdentity, repeated.CodegenIdentity)
-        Assert.Equal<byte>(expected.ObjectBytes, repeated.ObjectBytes)
+        NativeSupport.assertObjects expected.Objects repeated.Objects
 
         let rawHir = Hir.value hir
         let nullLiteral = Unchecked.defaultof<ImmutableBytes>
@@ -213,16 +238,39 @@ type BackendTests() =
 
         Assert.Equal(raw, Abi.value verified)
         Assert.True(Abi.verify raw)
-        Assert.Equal(Backend.render raw |> Helpers.get, Backend.renderVerified false verified |> Helpers.get)
-        let expected = Backend.emitInspectedObject raw |> Helpers.get
-        let actual = Backend.emitVerifiedInspectedObject false verified |> Helpers.get
+
+        Assert.Equal(
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None raw
+            |> Helpers.get,
+            Backend.renderVerified Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None false verified
+            |> Helpers.get
+        )
+
+        let expected =
+            Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None raw
+            |> Helpers.get
+
+        let actual =
+            Backend.emitVerifiedInspectedObject
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                verified
+            |> Helpers.get
+
         Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
         Assert.Equal(expected.Inspection.Value.LlvmText, actual.Inspection.Value.LlvmText)
-        Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
+        NativeSupport.assertObjects expected.Objects actual.Objects
         Assert.Equal(expected.CodegenIdentity, actual.CodegenIdentity)
         let forged = { raw with ModuleName = "forged" }
         Assert.True(Abi.admit forged |> Option.isNone)
-        Assert.Equal(Error $"LLVM001 unsupported target '{raw.Abi.Target.Triple}'", Backend.render forged)
+
+        Assert.Equal(
+            Error $"LLVM001 unsupported target '{raw.Abi.Target.Triple}'",
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged
+        )
 
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Async")>]
     member _.``planner sealed async plans preserve anchors and library object bytes``() =
@@ -236,31 +284,77 @@ type BackendTests() =
         let required = [ raw.Runtime.AsyncAbiSymbol ]
 
         let expected =
-            Backend.emitInspectedObjectWithAsyncAbiAnchors required raw |> Helpers.get
+            Backend.emitInspectedObjectWithAsyncAbiAnchors
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                required
+                raw
+            |> Helpers.get
 
         let actual =
-            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors false required verified
+            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                required
+                verified
             |> Helpers.get
 
         Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
-        Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
+        NativeSupport.assertObjects expected.Objects actual.Objects
         let provided = raw.Runtime.AsyncAbiSymbol
 
         let expectedLibrary =
-            Backend.emitInspectedLibraryObjectWithAsyncAbiAnchors Map.empty provided required raw
+            Backend.emitInspectedLibraryObjectWithAsyncAbiAnchors
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                Map.empty
+                provided
+                required
+                raw
             |> Helpers.get
 
         let actualLibrary =
-            Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors false Map.empty provided required verified
+            Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                Map.empty
+                provided
+                required
+                verified
             |> Helpers.get
 
         Assert.Equal(expectedLibrary.Inspection.Value.RawLlvmText, actualLibrary.Inspection.Value.RawLlvmText)
-        Assert.Equal<byte>(expectedLibrary.ObjectBytes, actualLibrary.ObjectBytes)
+        NativeSupport.assertObjects expectedLibrary.Objects actualLibrary.Objects
         let mismatch = [ provided + "_wrong" ]
-        let expectedMismatch = Backend.emitInspectedObjectWithAsyncAbiAnchors mismatch raw
+
+        let expectedMismatch =
+            Backend.emitInspectedObjectWithAsyncAbiAnchors
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                mismatch
+                raw
 
         let actualMismatch =
-            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors false mismatch verified
+            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
+                Buk.Base.WorkerBudget.shared
+                1
+                None
+                System.Threading.CancellationToken.None
+                false
+                mismatch
+                verified
 
         Assert.Equal(expectedMismatch, actualMismatch)
 
@@ -324,7 +418,11 @@ type BackendTests() =
         Assert.Equal(8, layout.Size)
         Assert.Equal(4, layout.Alignment)
         Assert.Equal<int list>([ 0; 4 ], layout.Fields |> List.map _.Offset)
-        Assert.True(Backend.render unit |> Result.isOk)
+
+        Assert.True(
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+            |> Result.isOk
+        )
 
         let forgedLayout =
             { layout with
@@ -336,7 +434,10 @@ type BackendTests() =
                     { unit.Layout with
                         Types = [ forgedLayout ] } }
 
-        Assert.True(Backend.render forged |> Result.isError)
+        Assert.True(
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged
+            |> Result.isError
+        )
 
         let captured = unit.Layout.CapturedCapabilities |> List.exactlyOne
 
@@ -346,20 +447,29 @@ type BackendTests() =
                     { unit.Layout with
                         CapturedCapabilities = [ { captured with Size = 8 } ] } }
 
-        Assert.True(Backend.render forgedCaptured |> Result.isError)
+        Assert.True(
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forgedCaptured
+            |> Result.isError
+        )
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``LLVM verifies and emits object from CodegenReady``() =
         let unit = Abi.plan Helpers.target (Helpers.codegenReady 42) |> Helpers.get
 
-        let artifact = Backend.emitObject unit |> Helpers.get
+        let artifact =
+            Backend.emitObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None unit
+            |> Helpers.get
 
-        Assert.NotEmpty artifact.ObjectBytes
+        Assert.NotEmpty(NativeObjects.entries artifact.Objects)
         Assert.True(artifact.Inspection.IsNone)
         Assert.Equal(0, artifact.LlvmTextRenderCount)
-        let inspected = Backend.emitInspectedObject unit |> Helpers.get
-        Assert.Equal(2, inspected.LlvmTextRenderCount)
-        Assert.Equal<byte[]>(artifact.ObjectBytes, inspected.ObjectBytes)
+
+        let inspected =
+            Backend.emitInspectedObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None unit
+            |> Helpers.get
+
+        Assert.Equal(2 * (NativeObjects.entries inspected.Objects).Length + 2, inspected.LlvmTextRenderCount)
+        NativeSupport.assertObjects artifact.Objects inspected.Objects
         Assert.Contains("ret i32", inspected.Inspection.Value.LlvmText)
 
     [<Theory; Trait("Category", "LLVM"); Trait("Category", "Native")>]
@@ -436,7 +546,9 @@ type BackendTests() =
         let unit =
             Abi.plan Helpers.target (Helpers.codegenReadySource source) |> Helpers.get
 
-        let text = Backend.render unit |> Helpers.get
+        let text =
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+            |> Helpers.get
 
         for operation in [ "allocate"; "list_reserve"; "reclaim"; "shared_release_implicit_weak" ] do
             Assert.Contains($"{operation}_allocator_provider_present", text)
@@ -467,7 +579,12 @@ type BackendTests() =
         let ready = Helpers.codegenReadySource source
 
         let allocationBytes target =
-            let llvm = ready |> Abi.plan target |> Helpers.get |> Backend.render |> Helpers.get
+            let llvm =
+                ready
+                |> Abi.plan target
+                |> Helpers.get
+                |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
+                |> Helpers.get
 
             llvm.Split('\n')
             |> Array.find (fun line -> line.Contains("%allocate_backing = call", StringComparison.Ordinal))
@@ -603,7 +720,7 @@ type BackendTests() =
         // This failure is raised by cleanup emission after a native context/module
         // exists. Repetition then exercises another context with unrelated facts.
         for _ in 1..3 do
-            match Backend.render unit with
+            match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit with
             | Error problem -> Assert.StartsWith("LLVM003 value cleanup emission exceeds", problem)
             | Ok _ -> failwith "exponential cleanup emission was admitted"
 
@@ -612,7 +729,9 @@ type BackendTests() =
                 |> Abi.plan Helpers.target
                 |> Helpers.get
 
-            Backend.render unrelated |> Helpers.get |> ignore
+            Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unrelated
+            |> Helpers.get
+            |> ignore
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``ABI target policy fails closed``() =
@@ -657,7 +776,7 @@ type BackendTests() =
             { unit with
                 Abi = { unit.Abi with ReturnType = "i64" } }
 
-        match Backend.render forged with
+        match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged with
         | Error message -> Assert.StartsWith("LLVM001", message)
         | Ok _ -> failwith "forged ABI reached LLVM emission"
 
@@ -676,6 +795,9 @@ type BackendTests() =
                   FailureExitCode = startup.FailureExitCode + 1 } ] do
             match
                 Backend.render
+                    Buk.Base.WorkerBudget.shared
+                    1
+                    System.Threading.CancellationToken.None
                     { unit with
                         Abi =
                             { unit.Abi with
@@ -686,6 +808,9 @@ type BackendTests() =
 
         match
             Backend.render
+                Buk.Base.WorkerBudget.shared
+                1
+                System.Threading.CancellationToken.None
                 { unit with
                     Abi =
                         { unit.Abi with
@@ -712,7 +837,7 @@ type BackendTests() =
 
             Assert.True(Abi.admit candidate |> Option.isNone)
 
-            match Backend.render candidate with
+            match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None candidate with
             | Error message -> Assert.StartsWith("LLVM001", message)
             | Ok _ -> failwith "forged cleanup dependency facts reached LLVM emission"
 
@@ -724,12 +849,15 @@ type BackendTests() =
 
         let unit = Abi.plan Helpers.target ready |> Helpers.get
         Assert.True(Abi.verify unit)
-        Backend.render unit |> Helpers.get |> ignore
+
+        Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+        |> Helpers.get
+        |> ignore
 
         let reject candidate =
             Assert.False(Abi.verify candidate)
 
-            match Backend.render candidate with
+            match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None candidate with
             | Error message -> Assert.StartsWith("LLVM001", message)
             | Ok _ -> failwith "mutated physical facts reached LLVM emission"
 
@@ -847,7 +975,10 @@ type BackendTests() =
 
         Assert.Equal<MirParameterPassing list list>([ [ PassByValue ]; [ PassByAddress ] ], callablePassing)
         Assert.True(Abi.verify unit)
-        Backend.render unit |> Helpers.get |> ignore
+
+        Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+        |> Helpers.get
+        |> ignore
 
         let forged =
             { unit with
@@ -857,7 +988,7 @@ type BackendTests() =
 
         Assert.False(Abi.verify forged)
 
-        match Backend.render forged with
+        match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged with
         | Error message -> Assert.StartsWith("LLVM001", message)
         | Ok _ -> failwith "a forged parameter passing plan reached LLVM emission"
 
@@ -876,7 +1007,10 @@ type BackendTests() =
         Assert.Equal(1, atomic.Size)
         Assert.Equal(1, atomic.Alignment)
         Assert.Equal<TypeId list>([ unit.Builtins.Bool ], atomic.Elements)
-        Backend.render unit |> Helpers.get |> ignore
+
+        Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+        |> Helpers.get
+        |> ignore
 
         let forged =
             { unit with
@@ -893,7 +1027,7 @@ type BackendTests() =
 
         Assert.True(Abi.admit forged |> Option.isNone)
 
-        match Backend.render forged with
+        match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None forged with
         | Error message -> Assert.StartsWith("LLVM001", message)
         | Ok _ -> failwith "forged atomic physical representation reached LLVM emission"
 
@@ -1062,8 +1196,8 @@ type BackendTests() =
 
         Assert.Empty plan.SdkLibraries
 
-    // RECURSIVE-STORAGE-001 evidence item 5 (RS4): one private reclaim routine per recursive
-    // cleanup component, named by its component index (stable: byte-identical IR across runs). A
+    // RECURSIVE-STORAGE-001 evidence item 5 (RS4): one content-named COMDAT reclaim routine per
+    // recursive cleanup component (stable: byte-identical IR across runs). A
     // linked list, a mutual forest and a generic tree at one argument are three components.
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     member _.``recursive reclaim routines are one per component with stable names``() =
@@ -1083,7 +1217,7 @@ type BackendTests() =
         let routines =
             Text.RegularExpressions.Regex.Matches(
                 first,
-                @"define private void @(__buk_helper_[0-9a-f]{64})\(i32 %0, ptr %1\)"
+                @"define linkonce_odr void @(__buk_helper_[0-9a-f]{64})\(i32 %0, ptr %1\) comdat"
             )
             |> Seq.map _.Groups[1].Value
             |> Seq.toList
@@ -1108,7 +1242,10 @@ type BackendTests() =
         let unit =
             Helpers.codegenReadySource source |> Abi.plan Helpers.target |> Helpers.get
 
-        Backend.render unit |> Helpers.get |> ignore
+        Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None unit
+        |> Helpers.get
+        |> ignore
+
         let cleanup = unit.Layout.Cleanup
         let recursive = cleanup.Recursive
         Assert.NotEmpty recursive.Components
@@ -1126,7 +1263,7 @@ type BackendTests() =
 
             Assert.True(Abi.admit candidate |> Option.isNone)
 
-            match Backend.render candidate with
+            match Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None candidate with
             | Error message -> Assert.StartsWith("LLVM001", message)
             | Ok _ -> failwith "a forged recursive cleanup plan reached LLVM emission"
 
@@ -1375,7 +1512,7 @@ export func Main(in storage: Allocator): i32
         Assert.Single(
             Text.RegularExpressions.Regex.Matches(
                 llvm,
-                @"define private void @__buk_helper_[0-9a-f]{64}\(i32 %0, ptr %1\)"
+                @"define linkonce_odr void @__buk_helper_[0-9a-f]{64}\(i32 %0, ptr %1\) comdat"
             )
         )
         |> ignore

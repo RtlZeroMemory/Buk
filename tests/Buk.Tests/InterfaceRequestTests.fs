@@ -115,7 +115,39 @@ type InterfaceRequestTests() =
                 (fun name -> name.StartsWith("Buk.Std.", StringComparison.Ordinal))
                 output
 
-        Assert.Equal(2 * packages.Length, actual.Length)
+        // Per package (CS-NATIVE2, S5-R4, S5-R126): exactly one .bki, exactly one support object
+        // and the contiguous bucket objects 000..N-1 with N a power of two; nothing else.
+        let names = actual |> Array.map (fun (name: string, _, _) -> name)
+
+        let owned =
+            packages
+            |> List.sumBy (fun package ->
+                let stem = $"std/Buk.{package}."
+
+                let own =
+                    names
+                    |> Array.filter (fun name -> name.StartsWith(stem, StringComparison.Ordinal))
+                    |> Array.map (fun name -> name.Substring stem.Length)
+                    |> Array.filter (fun rest ->
+                        rest = "bki"
+                        || rest = "support.obj"
+                        || Text.RegularExpressions.Regex.IsMatch(rest, "^bucket-[0-9]{3}[.]obj$"))
+
+                let buckets =
+                    own |> Array.filter (fun rest -> rest.StartsWith "bucket-") |> Array.sort
+
+                Assert.Equal(1, own |> Array.filter ((=) "bki") |> Array.length)
+                Assert.Equal(1, own |> Array.filter ((=) "support.obj") |> Array.length)
+
+                Assert.True(
+                    buckets.Length > 0 && (buckets.Length &&& (buckets.Length - 1)) = 0,
+                    $"{package}: {buckets.Length} buckets"
+                )
+
+                Assert.Equal<string array>(Array.init buckets.Length (fun index -> $"bucket-%03d{index}.obj"), buckets)
+                own.Length)
+
+        Assert.Equal(names.Length, owned)
         InterfaceRequestParity.check (repository ()) "std/" actual
 
     // The FRONT review r1 repro (F1): a library whose local conformances, one of them generic,

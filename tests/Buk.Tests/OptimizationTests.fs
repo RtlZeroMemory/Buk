@@ -73,7 +73,7 @@ type OptimizationTests() =
         )
 
         Assert.NotEmpty(artifact.RawLlvmText.Value |> Helpers.get)
-        Assert.NotEmpty(File.ReadAllBytes artifact.ObjectPath)
+        Assert.All(artifact.ObjectPaths, fun path -> Assert.NotEmpty(File.ReadAllBytes path))
 
         let evidence =
             Path.Combine(
@@ -112,7 +112,7 @@ type OptimizationTests() =
                 (artifact.LlvmText.Value |> Helpers.get)
             )
 
-            Assert.NotEmpty(File.ReadAllBytes artifact.ObjectPath)
+            Assert.All(artifact.ObjectPaths, fun path -> Assert.NotEmpty(File.ReadAllBytes path))
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``host observations bind baseline and O2 plans``() =
@@ -216,7 +216,11 @@ type OptimizationTests() =
             let forged = { unit with Policy = policy }
             Assert.False(Abi.verify forged)
             Assert.True(Abi.admit forged |> Option.isNone)
-            Assert.Equal(Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'", Backend.emitObject forged)
+
+            Assert.Equal(
+                Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'",
+                Backend.emitObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None forged
+            )
 
         Assert.False(
             Abi.verify
@@ -497,14 +501,16 @@ type OptimizationTests() =
                 |> Helpers.get
 
             let consumerObject = Path.Combine(output, $"{profile}-source-free.obj")
-            File.WriteAllBytes(consumerObject, sourceFree.Artifact.ObjectBytes)
+
+            let consumerObjects = NativeObjects.write consumerObject sourceFree.Artifact.Objects
+
             let executable = Path.Combine(output, $"{profile}-source-free.exe")
 
             let rawPlan =
                 Service.createLinkPlanMany
                     Helpers.target
                     (Helpers.executableOnPath "lld-link.exe")
-                    [ consumerObject; Path.Combine(output, "lib.obj") ]
+                    (consumerObjects @ [ yield! NativeSupport.packageObjects output "lib" ".obj" ])
                     executable
 
             match
@@ -524,18 +530,10 @@ type OptimizationTests() =
                 |> Helpers.get
                 |> LinkPlan.value
 
-            let start =
-                ProcessStartInfo(
-                    plan.LinkerPath,
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                )
-
+            let start = ProcessStartInfo(plan.LinkerPath)
             plan.Arguments |> List.iter start.ArgumentList.Add
-            use link = Process.Start start
-            link.WaitForExit()
-            let output = link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd()
+            let link = ChildProcess.run (BuildRequest.ofProcess ()) start
+            let output = link.StandardOutput + link.StandardError
             Assert.True(link.ExitCode = 0, output)
             Assert.Equal(42, Helpers.run executable)
             Assert.Contains($"{profile}|", sourceFree.Artifact.CodegenIdentity)

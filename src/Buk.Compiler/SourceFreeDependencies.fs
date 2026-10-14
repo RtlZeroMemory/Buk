@@ -842,7 +842,7 @@ module internal SourceFreeDependencies =
     /// (shared by every consumer of an admission made by admit) or a computation per call.
     [<NoEquality; NoComparison>]
     type SelectionIndexes =
-        { Table: SingleFlightLru.Table<BundleSelectionIndex> option
+        { Table: (SingleFlightLru.Table<BundleSelectionIndex> * WorkerBudget) option
           Cancellation: Threading.CancellationToken }
 
     /// Selection that computes every bundle's indexes per call.
@@ -862,11 +862,11 @@ module internal SourceFreeDependencies =
             | None -> compute ()
 
         match indexes.Table, Projection.admittedIdentity admitted with
-        | Some table, Some identity ->
+        | Some(table, workers), Some identity ->
             SingleFlightLru.obtain
                 table
                 indexes.Cancellation
-                (fun wait -> measure "import-index-wait" wait)
+                (fun wait -> measure "import-index-wait" (fun () -> workers.Await(indexes.Cancellation, wait)))
                 (selectionIndexKey CompilerBuildIdentity.value.Value identity)
                 (fun index -> measure "import-index-hit" (fun () -> Ok index))
                 (fun () -> measure "import-index-miss" compute)

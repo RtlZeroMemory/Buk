@@ -1,4 +1,4 @@
-// What this file is:
+﻿// What this file is:
 // CompilationDriver is the compiler's one package driver (PERF-IDENTITY-001 T4.7 item 6).
 // What it does:
 // Demands a package's parse, imports, binding, executable check, HIR, the five admitted MIR
@@ -40,10 +40,10 @@ open Buk.SourceSyntax
 /// `bukc facts` and `bukc build` resolve every name alike.
 module internal ConsumerBinding =
     /// Binds the package tree against the prepared imports.
-    let bind reuse checkWork prepared rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority tree =
+    let bind reuse execution prepared rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority tree =
         Binding.bindModuleWithImportsWithWork
             reuse
-            checkWork
+            execution
             (ImportedGenericHir.imports prepared)
             rawFfiPackage
             rawFfiAuthority
@@ -55,6 +55,10 @@ module internal ConsumerBinding =
     /// Lowers a bound program to HIR, completed with the imported generic templates it uses.
     let lowerHir prepared (program: ExecutableProgram) =
         ImportedGenericHir.complete prepared program (Hir.lower program)
+        |> Result.map _.Hir
+
+    let lowerHirWithReuse inputs builtins prepared (program: ExecutableProgram) =
+        ImportedGenericHir.complete prepared program (Hir.lowerWithReuse inputs builtins program)
         |> Result.map _.Hir
 
     /// Pairs imported templates with their resolved keys when publishing a consumer.
@@ -159,8 +163,9 @@ type internal DriverRoute =
 /// The work of one request (R52 builds it in one place): the binder's inference-work check and the
 /// MIR work capability (mir-work, verify-work, trace capture and replay through the executor).
 type internal DriverWork =
-    { Inference: unit -> unit
-      Mir: MirWork }
+    { Execution: BodyExecutionInputs
+      Mir: MirWork
+      NativeImages: NativeImageScope option ref }
 
 /// Everything a driver reads besides its executor and the request's cancellation.
 type internal DriverInputs =
@@ -187,6 +192,9 @@ type internal DriverInputs =
         ImportScope: Lazy<string list>
         Verification: Lazy<Result<DriverVerification, CompilerFailure>>
         Work: DriverWork
+        Workers: WorkerBudget
+        Jobs: int
+        Partitions: NativePartitionCache option
         LoaderProfile: string
         Target: TargetIdentity
         ToolchainIdentity: string
@@ -246,14 +254,20 @@ module internal DriverBindFailure =
 module internal DriverWork =
     /// The work checks of a physical compile (R52's one construction site on this base).
     let ofCompilation (work: CompilationHost.CompilationWork) (target: string) =
-        { Inference = CompilationHost.checkInferenceWork work
+        { Execution = CompilationHost.bodyExecution work
+          NativeImages = work.NativeImages
           Mir =
-            MirWork.ofExecutor
-                work.Queries
-                work.Cancellation
-                target
-                (CompilationHost.checkMirWork work)
-                (CompilationHost.checkVerifyWork work) }
+            { MirWork.ofExecutor
+                  work.Queries
+                  work.Cancellation
+                  target
+                  // checkMirWork/checkVerifyWork charge only in an aggregate session; workers
+                  // record exactly what the serial checks charge (INT-1).
+                  work.BoundAggregateWork
+                  (CompilationHost.checkMirWork work)
+                  (CompilationHost.checkVerifyWork work) with
+                Workers = work.Workers
+                Jobs = work.Jobs } }
 
 [<RequireQualifiedAccess>]
 module internal DriverInputs =
@@ -287,6 +301,9 @@ module internal DriverInputs =
            ImportScope = lazy []
            Verification = verification work snapshot.Sources
            Work = DriverWork.ofCompilation work snapshot.Target.Triple
+           Workers = work.Workers
+           Jobs = work.Jobs
+           Partitions = work.Partitions.Value
            LoaderProfile = loaderProfile
            Target = snapshot.Target
            ToolchainIdentity = toolchainIdentity }
@@ -348,6 +365,7 @@ module internal DriverParse =
     let parsePackage
         (queries: QueryExecutor)
         (cancellation: CancellationToken)
+        (workers: WorkerBudget)
         (key: string)
         (syntaxCapacity: bool)
         (sources: PackageSources)
@@ -356,7 +374,7 @@ module internal DriverParse =
             queries.Evaluate(
                 QueryKey.create key,
                 cancellation,
-                compute,
+                (fun () -> workers.Run(cancellation, compute)),
                 fingerprint,
                 QueryAccounting.Internal,
                 ownsWork = true
@@ -431,12 +449,12 @@ type internal CompilationDriver
     // One envelope for every phase: a source rejection is an inner, fingerprinted product;
     // cancellation, capacity and compiler failures are outer and never cached. `transience` is
     // `Scope` only for the phase that owns the shared verification catalogs (ruling R95).
-    let evaluateWith transience name compute =
+    let evaluateWith transience (physicalCurrent: ((unit -> bool) * (unit -> bool)) option) name compute =
         queries.Evaluate(
             QueryKey.create name,
             cancellation,
             (fun () ->
-                match compute () with
+                match inputs.Workers.Run(cancellation, compute) with
                 | Ok value -> Ok(Ok value)
                 | Error(UserDiagnostics diagnostics) -> Ok(Error diagnostics)
                 | Error failure -> Error failure),
@@ -450,13 +468,15 @@ type internal CompilationDriver
                 |> fun text -> ContentHash.ofString ("error|" + text)),
             QueryAccounting.Internal,
             transience,
+            ?current = (physicalCurrent |> Option.map (fun (check, _) -> fun _ -> check ())),
+            ?publish = (physicalCurrent |> Option.map snd),
             ownsWork = true
         )
         |> CompilerFailure.ofQueryResult
         |> Result.bind (Result.mapError UserDiagnostics)
 
     let evaluate name compute =
-        evaluateWith QueryTransience.Refuse name compute
+        evaluateWith QueryTransience.Refuse None name compute
 
     // Every phase demands the parse so that its query records the dependency; the route's parse
     // span times only this driver's first demand (later demands are retained hits), one span per
@@ -471,6 +491,7 @@ type internal CompilationDriver
             DriverParse.parsePackage
                 queries
                 cancellation
+                inputs.Workers
                 (DriverKey.name "ParsePackage" inputs.Package baseIdentity)
                 route.SyntaxCapacity
                 inputs.Sources)
@@ -487,7 +508,7 @@ type internal CompilationDriver
                 QueryKey.create name,
                 cancellation,
                 (fun () ->
-                    match inputs.Imports tree with
+                    match inputs.Workers.Run(cancellation, fun () -> inputs.Imports tree) with
                     | Ok product -> Ok(Ok product)
                     | Error(UserDiagnostics diagnostics) -> Ok(Error diagnostics)
                     | Error failure -> Error failure),
@@ -506,15 +527,28 @@ type internal CompilationDriver
 
     // A phase after Imports: its key binds the imports' identity. Import resolution problems
     // (SEM211, SEM212, ...) are this package's source diagnostics: no binding ran.
-    let phaseWith transience phase (detail: string list) compute =
+    let phaseWithReuse
+        transience
+        (physicalCurrent: ((unit -> bool) * (unit -> bool)) option)
+        phase
+        (detail: string list)
+        compute
+        =
         imports ()
         |> Result.bind (function
             | Error diagnostics -> Error(UserDiagnostics diagnostics)
             | Ok product ->
-                evaluateWith
-                    transience
-                    (DriverKey.name phase inputs.Package (identityOf product phase detail))
-                    (fun () -> compute product))
+                if physicalCurrent |> Option.forall (fun (check, _) -> check ()) then
+                    evaluateWith
+                        transience
+                        physicalCurrent
+                        (DriverKey.name phase inputs.Package (identityOf product phase detail))
+                        (fun () -> compute product)
+                else
+                    compute product)
+
+    let phaseWith transience phase detail compute =
+        phaseWithReuse transience None phase detail compute
 
     let phase phase detail compute =
         phaseWith QueryTransience.Refuse phase detail compute
@@ -577,7 +611,7 @@ type internal CompilationDriver
                         | ConsumerImports consumer ->
                             ConsumerBinding.bind
                                 (bodyReuse product)
-                                inputs.Work.Inference
+                                inputs.Work.Execution
                                 consumer.Prepared
                                 inputs.Package
                                 product.RawFfi
@@ -587,7 +621,7 @@ type internal CompilationDriver
                         | LeafImports ->
                             Binding.bindPackageModuleWithWork
                                 (bodyReuse product)
-                                inputs.Work.Inference
+                                inputs.Work.Execution
                                 inputs.Package
                                 product.RawFfi
                                 product.Trusted
@@ -622,9 +656,13 @@ type internal CompilationDriver
             |> Result.bind (fun program ->
                 measure route.Spans.HirLower (fun () ->
                     match product.Imports with
-                    | LeafImports -> Ok(Hir.lower program)
+                    | LeafImports -> Ok(Hir.lowerWithReuse (bodyReuse product) (builtinsOf product) program)
                     | ConsumerImports consumer ->
-                        ConsumerBinding.lowerHir consumer.Prepared program
+                        ConsumerBinding.lowerHirWithReuse
+                            (bodyReuse product)
+                            (builtinsOf product)
+                            consumer.Prepared
+                            program
                         |> Result.mapError (function
                             | ImportedCompletionDiagnostics diagnostics ->
                                 if route.Localized then
@@ -770,143 +808,179 @@ type internal CompilationDriver
     // The consumer emission: the layout agreement with the imported target overlay, then the
     // executable object, or the library's projection with symbols and its object.
     let emitted shape (library: DriverLibrary option) inspect =
-        let detail =
-            [ shapeName shape
-              string inspect
-              library |> Option.map (_.Key >> StableKey.value) |> Option.defaultValue "" ]
+        CompilerBuildIdentity.withNativeImages inputs.Work.NativeImages (fun native ->
+            let detail =
+                [ shapeName shape
+                  string inspect
+                  library |> Option.map (_.Key >> StableKey.value) |> Option.defaultValue ""
+                  native
+                  |> Result.map ContentHash.value
+                  |> Result.defaultValue "unqualified-native" ]
 
-        phase "Emit" detail (fun product ->
-            match product.Imports with
-            | LeafImports -> Error(CompilerInvariantFailure "a leaf library has no consumer emission")
-            | ConsumerImports consumer ->
-                bound ()
-                |> Result.bind (fun bound ->
-                    hirVerified shape
-                    |> Result.bind (fun hir ->
-                        generic shape
-                        |> Result.bind (fun generic ->
-                            ready shape
-                            |> Result.bind (fun mir ->
-                                codegenUnit shape
-                                |> Result.bind (fun verified ->
-                                    verifiesEachLlvmPass ()
-                                    |> Result.bind (fun verifyEach ->
-                                        let targetOverlay = consumer.TargetOverlay
-                                        let compilation = consumer.Compilation
-                                        let unit = Abi.value verified
-                                        let imports = ImportedGenericHir.imports consumer.Prepared
-                                        let projectionBound = ConsumerBinding.projectionBound imports bound
+            let current () =
+                CompilerBuildIdentity.nativeCurrent "driver-emit-current" inputs.Work.NativeImages
+                |> Result.isOk
 
-                                        let planned =
-                                            unit.Layout.Types
-                                            |> List.map (fun value -> value.TypeId, value)
-                                            |> Map.ofList
+            let publish () =
+                CompilerBuildIdentity.nativeCurrent "driver-emit-publish" inputs.Work.NativeImages
+                |> Result.isOk
 
-                                        let mismatch =
-                                            targetOverlay.Layouts
-                                            |> List.tryPick (fun (key, contract) ->
-                                                if contract.Size = 0 && contract.Alignment = 1 then
-                                                    None
-                                                else
-                                                    match Map.tryFind key consumer.Types with
-                                                    | None -> None
-                                                    | Some typeId ->
-                                                        match Map.tryFind typeId planned with
-                                                        | Some layout when
-                                                            layout.Size = contract.Size
-                                                            && layout.Alignment = contract.Alignment
-                                                            ->
-                                                            None
-                                                        | Some _ -> Some(StableKey.value key)
-                                                        | None -> None)
+            phaseWithReuse QueryTransience.Refuse (Some(current, publish)) "Emit" detail (fun product ->
+                match product.Imports with
+                | LeafImports -> Error(CompilerInvariantFailure "a leaf library has no consumer emission")
+                | ConsumerImports consumer ->
+                    bound ()
+                    |> Result.bind (fun bound ->
+                        hirVerified shape
+                        |> Result.bind (fun hir ->
+                            generic shape
+                            |> Result.bind (fun generic ->
+                                ready shape
+                                |> Result.bind (fun mir ->
+                                    codegenUnit shape
+                                    |> Result.bind (fun verified ->
+                                        verifiesEachLlvmPass ()
+                                        |> Result.bind (fun verifyEach ->
+                                            let targetOverlay = consumer.TargetOverlay
+                                            let compilation = consumer.Compilation
+                                            let unit = Abi.value verified
+                                            let imports = ImportedGenericHir.imports consumer.Prepared
+                                            let projectionBound = ConsumerBinding.projectionBound imports bound
 
-                                        let typeApplications =
-                                            compilation.TypeApplications @ consumer.ProjectionTypeApplications
-                                            |> List.distinctBy _.TypeKey
+                                            let planned =
+                                                unit.Layout.Types
+                                                |> List.map (fun value -> value.TypeId, value)
+                                                |> Map.ofList
 
-                                        match mismatch, library with
-                                        | Some key, _ ->
-                                            Error(
-                                                InfrastructureFailure
-                                                    $"BKI503 target layout mismatch for '{key}'"
-                                            )
-                                        | None, None ->
-                                            // An inspected build renders both texts in this one emission.
-                                            let emit =
-                                                (if inspect then
-                                                     Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
-                                                 else
-                                                     Backend.emitVerifiedObjectWithAsyncAbiAnchors)
-                                                    verifyEach
-
-                                            queries.Measure(
-                                                "llvm-emit",
-                                                fun () -> emit targetOverlay.AsyncAbiAnchors verified
-                                            )
-                                            |> Result.mapError InfrastructureFailure
-                                            |> Result.map (fun artifact -> artifact, Map.empty, None)
-                                        | None, Some library ->
-                                            let provided =
-                                                Projection.asyncAbiAnchor library.Key unit.Runtime.AsyncAbiDigest
-
-                                            queries.Measure(
-                                                "sf-projection",
-                                                fun () ->
-                                                    Projection.projectModuleWithClosureAndSymbols
-                                                        compilation.Contracts
-                                                        compilation.Generics
-                                                        compilation.Relations
-                                                        typeApplications
-                                                        library.Key
-                                                        ProjectionCohort.current
-                                                        consumer.Builtins
-                                                        projectionBound
-                                                        hir
-                                                        (Pipeline.contracts generic)
-                                                        []
+                                            let mismatch =
+                                                targetOverlay.Layouts
+                                                |> List.tryPick (fun (key, contract) ->
+                                                    if contract.Size = 0 && contract.Alignment = 1 then
                                                         None
-                                                        (library.Native projectionBound compilation.Contracts)
-                                            )
-                                            |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                                            |> Result.bind (fun (projection, symbols) ->
+                                                    else
+                                                        match Map.tryFind key consumer.Types with
+                                                        | None -> None
+                                                        | Some typeId ->
+                                                            match Map.tryFind typeId planned with
+                                                            | Some layout when
+                                                                layout.Size = contract.Size
+                                                                && layout.Alignment = contract.Alignment
+                                                                ->
+                                                                None
+                                                            | Some _ -> Some(StableKey.value key)
+                                                            | None -> None)
+
+                                            let typeApplications =
+                                                compilation.TypeApplications
+                                                @ consumer.ProjectionTypeApplications
+                                                |> List.distinctBy _.TypeKey
+
+                                            match mismatch, library with
+                                            | Some key, _ ->
+                                                Error(
+                                                    InfrastructureFailure
+                                                        $"BKI503 target layout mismatch for '{key}'"
+                                                )
+                                            | None, None ->
+                                                // An inspected build renders both texts in this one emission.
                                                 let emit =
                                                     (if inspect then
-                                                         Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
+                                                         Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
                                                      else
-                                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors)
+                                                         Backend.emitVerifiedObjectWithAsyncAbiAnchors)
+                                                        inputs.Workers
+                                                        inputs.Jobs
+                                                        inputs.Partitions
+                                                        cancellation
                                                         verifyEach
 
                                                 queries.Measure(
                                                     "llvm-emit",
                                                     fun () ->
-                                                        emit
-                                                            symbols
-                                                            provided
-                                                            targetOverlay.AsyncAbiAnchors
-                                                            verified
+                                                        CompilerBuildIdentity.nativeCurrent
+                                                            "driver-emit-backend"
+                                                            inputs.Work.NativeImages
+                                                        |> ignore
+
+                                                        emit targetOverlay.AsyncAbiAnchors verified
                                                 )
                                                 |> Result.mapError InfrastructureFailure
-                                                |> Result.map (fun artifact ->
-                                                    artifact, symbols, Some projection))
-                                        |> Result.map (fun (artifact, symbols, projection) ->
-                                            queries.Count(
-                                                "llvm-text-renders",
-                                                int64 artifact.LlvmTextRenderCount
-                                            )
+                                                |> Result.map (fun artifact -> artifact, Map.empty, None)
+                                            | None, Some library ->
+                                                let provided =
+                                                    Projection.asyncAbiAnchor
+                                                        library.Key
+                                                        unit.Runtime.AsyncAbiDigest
 
-                                            { Bound = bound
-                                              Projection = projection
-                                              FunctionSymbols = symbols
-                                              ProjectionBound = projectionBound
-                                              ProjectionDeclarations = compilation.Contracts
-                                              ProjectionGenerics = compilation.Generics
-                                              ProjectionRelations = compilation.Relations
-                                              ProjectionTypeApplications = typeApplications
-                                              Hir = hir
-                                              Contracts = Pipeline.contracts generic
-                                              Mir = mir
-                                              Abi = unit
-                                              Artifact = artifact }))))))))
+                                                queries.Measure(
+                                                    "sf-projection",
+                                                    fun () ->
+                                                        Projection.projectModuleWithClosureAndSymbols
+                                                            compilation.Contracts
+                                                            compilation.Generics
+                                                            compilation.Relations
+                                                            typeApplications
+                                                            library.Key
+                                                            ProjectionCohort.current
+                                                            consumer.Builtins
+                                                            projectionBound
+                                                            hir
+                                                            (Pipeline.contracts generic)
+                                                            []
+                                                            None
+                                                            (library.Native
+                                                                projectionBound
+                                                                compilation.Contracts)
+                                                )
+                                                |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                                |> Result.bind (fun (projection, symbols) ->
+                                                    let emit =
+                                                        (if inspect then
+                                                             Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
+                                                         else
+                                                             Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors)
+                                                            inputs.Workers
+                                                            inputs.Jobs
+                                                            inputs.Partitions
+                                                            cancellation
+                                                            verifyEach
+
+                                                    queries.Measure(
+                                                        "llvm-emit",
+                                                        fun () ->
+                                                            CompilerBuildIdentity.nativeCurrent
+                                                                "driver-emit-backend"
+                                                                inputs.Work.NativeImages
+                                                            |> ignore
+
+                                                            emit
+                                                                symbols
+                                                                provided
+                                                                targetOverlay.AsyncAbiAnchors
+                                                                verified
+                                                    )
+                                                    |> Result.mapError InfrastructureFailure
+                                                    |> Result.map (fun artifact ->
+                                                        artifact, symbols, Some projection))
+                                            |> Result.map (fun (artifact, symbols, projection) ->
+                                                queries.Count(
+                                                    "llvm-text-renders",
+                                                    int64 artifact.LlvmTextRenderCount
+                                                )
+
+                                                { Bound = bound
+                                                  Projection = projection
+                                                  FunctionSymbols = symbols
+                                                  ProjectionBound = projectionBound
+                                                  ProjectionDeclarations = compilation.Contracts
+                                                  ProjectionGenerics = compilation.Generics
+                                                  ProjectionRelations = compilation.Relations
+                                                  ProjectionTypeApplications = typeApplications
+                                                  Hir = hir
+                                                  Contracts = Pipeline.contracts generic
+                                                  Mir = mir
+                                                  Abi = unit
+                                                  Artifact = artifact })))))))))
 
     /// The request's verification of this driver (created when HIR first verifies).
     member _.Verification = inputs.Verification

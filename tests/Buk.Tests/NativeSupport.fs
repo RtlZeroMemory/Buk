@@ -1,8 +1,8 @@
 // What this file is:
-// NativeSupport owns published-consumer linking, Windows native probe compilation and
+// NativeSupport owns COFF symbol inspection, published-consumer linking, Windows native probe compilation and
 // launching a native executable without a standard-input handle.
 // What it does:
-// Links a Buk object with extra native objects, compiles clang/llvm-lib probes, starts a
+// Inspects emitted symbols, links a Buk object with extra native objects, compiles clang/llvm-lib probes, starts a
 // child whose standard input is closed (POSIX `<&-`, Windows a NULL handle), and runs one
 // through the host shell with a single redirection (write-only or directory stdin).
 // Why and how:
@@ -21,6 +21,8 @@ open Buk.Codegen
 open Buk.Compiler
 open Buk.Project
 open Xunit
+
+type internal NativeCoffSymbol = { Name: string; Section: int16 }
 
 // Win32 STARTUPINFOW and PROCESS_INFORMATION, for starting a child with NULL
 // standard handles; .NET Process always supplies inherited handles instead.
@@ -77,6 +79,36 @@ module internal NativeProcessApi =
     extern bool CloseHandle(nativeint handle)
 
 module internal NativeSupport =
+    /// One COFF symbol-table reader for emitted images; auxiliary records are not symbols.
+    let coffSymbolTable (bytes: byte array) =
+        let pointer = BitConverter.ToInt32(bytes, 8)
+        let count = BitConverter.ToInt32(bytes, 12)
+        let strings = pointer + count * 18
+        let symbols = ResizeArray<NativeCoffSymbol>()
+        let mutable index = 0
+
+        while index < count do
+            let offset = pointer + index * 18
+
+            let name =
+                if BitConverter.ToInt32(bytes, offset) = 0 then
+                    let start = strings + BitConverter.ToInt32(bytes, offset + 4)
+                    let finish = Array.IndexOf(bytes, 0uy, start)
+                    Encoding.UTF8.GetString(bytes, start, finish - start)
+                else
+                    Encoding.UTF8.GetString(bytes, offset, 8).TrimEnd(char 0)
+
+            symbols.Add
+                { Name = name
+                  Section = BitConverter.ToInt16(bytes, offset + 12) }
+
+            index <- index + 1 + int bytes[offset + 17]
+
+        List.ofSeq symbols
+
+    let coffSymbols path =
+        File.ReadAllBytes path |> coffSymbolTable |> List.map _.Name
+
     // Runs an argument-free executable through the host shell with one redirection
     // (cmd.exe on Windows, /bin/sh elsewhere) in `directory`; returns its exit code.
     let runWithShellRedirection (executable: string) (redirection: string) (directory: string) =
@@ -148,18 +180,64 @@ module internal NativeSupport =
             child.WaitForExit()
             child.ExitCode
 
-    let linkPublishedConsumer (artifact: BuildArtifact) (objectBytes: byte array) additionalObjects directory =
+    // Synthetic payloads for memo/store tests, which do not execute native code.
+    let syntheticObjects bytes =
+        [ "support"; "bucket-000" ]
+        |> List.map (fun key ->
+            let image = ImmutableBytes.ofArray bytes
+
+            { PartitionKey = key
+              CodegenIdentity = ContentHash.ofString (key + ":" + ContentHash.value (ContentHash.ofBytes bytes))
+              ImageIdentity = NativeObjects.imageIdentity image
+              Image = image
+              CleanupWork = [] })
+        |> NativeObjects.createSet
+        |> Helpers.get
+
+    let packageObjects (directory: string) (package: string) (extension: string) =
+        let prefix = package + "."
+
+        let objects =
+            Directory.GetFiles(directory, prefix + "*" + extension)
+            |> Array.choose (fun path ->
+                let stem = Path.GetFileNameWithoutExtension path
+                let key = stem.Substring prefix.Length
+                NativeObjects.partitionIndex key |> Option.map (fun index -> index, path))
+            |> Array.sortBy fst
+            |> Array.map snd
+            |> Array.toList
+
+        Assert.NotEmpty objects
+        objects
+
+    let objectIdentity paths =
+        paths
+        |> List.map (fun path ->
+            use stream = File.OpenRead path
+            ContentHash.ofStream stream)
+        |> StructuralFingerprint.ofValue
+
+    let assertObjects expected actual =
+        let expected = NativeObjects.entries expected
+        let actual = NativeObjects.entries actual
+        Assert.Equal<string list>(expected |> List.map _.PartitionKey, actual |> List.map _.PartitionKey)
+
+        List.iter2 (fun left right -> Assert.Equal<byte>(left.Image.ToArray(), right.Image.ToArray())) expected actual
+
+    let linkPublishedConsumer (artifact: BuildArtifact) (objects: NativeObjectSet) additionalObjects directory =
         Directory.CreateDirectory directory |> ignore
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
         let objectPath = Path.Combine(directory, "consumer" + extension)
-        File.WriteAllBytes(objectPath, objectBytes)
+        let objectPaths = NativeObjects.write objectPath objects
 
         let dependencyObjects =
-            Directory.GetFiles(Path.GetDirectoryName artifact.ObjectPath, "*" + extension)
-            |> Array.filter (fun path -> Path.GetFullPath path <> Path.GetFullPath artifact.ObjectPath)
+            Directory.GetFiles(Path.GetDirectoryName artifact.ObjectPaths.Head, "*" + extension)
+            |> Array.filter (fun path ->
+                artifact.ObjectPaths
+                |> List.forall (fun root -> Path.GetFullPath path <> Path.GetFullPath root))
             |> Array.toList
 
-        Assert.True(File.Exists artifact.ObjectPath)
+        Assert.All(artifact.ObjectPaths, fun path -> Assert.True(File.Exists path))
         Assert.NotEmpty dependencyObjects
         let executable = Path.Combine(directory, "consumer.exe")
 
@@ -167,7 +245,7 @@ module internal NativeSupport =
             Buk.Compiler.Service.createLinkPlanMany
                 (Target.admittedHost () |> Helpers.get)
                 (Helpers.nativeLinker ())
-                (objectPath :: dependencyObjects @ additionalObjects)
+                (objectPaths @ dependencyObjects @ additionalObjects)
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get

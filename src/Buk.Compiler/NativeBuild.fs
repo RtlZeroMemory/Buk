@@ -5,6 +5,8 @@
 // the attached store without writing outputs) and opt-in nested timing of that path.
 // Why and how:
 // Uses one build implementation, deterministic package ordering and existing staging/process cleanup behavior.
+// One outer native file lease also owns linker observations through complete root publication.
+// Nested memo/driver consumers borrow its status; unqualified native images emit fresh and publish no physical receipts.
 // Authenticated unchanged-root reuse requires full immutable import-content identity and replays
 // completed preparation/physical work; authority brackets and linking remain ordinary, and semantic inspections share a captured lazy compilation.
 // BuildOptions.Inspect asks for both LLVM texts up front: the build's one emission renders them (on an
@@ -81,9 +83,10 @@ module internal NativeBuild =
 
     // An unchanged output keeps its file (and last-write time); a missing or different one is
     // written in full, exactly as before.
-    let private writeOutput (destination: string) (bytes: byte array) (hash: unit -> byte array) =
-        if not (holds destination bytes.LongLength hash) then
-            File.WriteAllBytes(destination, bytes)
+    let private writeOutput (destination: string) (bytes: ImmutableBytes) (hash: unit -> byte array) =
+        if not (holds destination (int64 bytes.Length) hash) then
+            use stream = File.Create destination
+            stream.Write(bytes.AsSpan())
 
     // `hash` is the SHA-256 of `source`, computed at most once by its caller.
     let private copyHashedOutput (source: string) (hash: unit -> byte array) (destination: string) =
@@ -260,26 +263,34 @@ module internal NativeBuild =
             work.Queries.Measure(
                 "link-store-lookup",
                 fun () ->
-                    match LibraryArtifactStore.lookup store LibraryArtifactStore.Link key with
-                    | LibraryArtifactStore.Miss -> Error "miss"
-                    | LibraryArtifactStore.Rejected reason -> Error("rejected:" + reason)
-                    | LibraryArtifactStore.Hit entry ->
-                        match entry.Receipt with
-                        | LibraryArtifactStore.LinkCompletion receipt ->
-                            let destinations = payloadDestinations outputRoot plan
+                    if
+                        CompilerBuildIdentity.nativeCurrent "link-lookup" work.NativeImages
+                        |> Result.isError
+                    then
+                        Error "unqualified-native"
+                    else
+                        match LibraryArtifactStore.lookup store LibraryArtifactStore.Link key with
+                        | LibraryArtifactStore.Miss -> Error "miss"
+                        | LibraryArtifactStore.Rejected reason -> Error("rejected:" + reason)
+                        | LibraryArtifactStore.Hit entry ->
+                            match entry.Receipt with
+                            | LibraryArtifactStore.LinkCompletion receipt ->
+                                let destinations = payloadDestinations outputRoot plan
 
-                            if
-                                receipt.Payloads |> List.map fst = (destinations |> List.map fst)
-                                && fileHolds plan.OutputPath receipt.Executable
-                                && List.forall2
-                                    (fun (_, path) (_, expected) -> fileHolds path expected)
-                                    destinations
-                                    receipt.Payloads
-                            then
-                                Ok()
-                            else
-                                Error "outputs-changed"
-                        | _ -> Error "rejected:role"
+                                if
+                                    receipt.Payloads |> List.map fst = (destinations |> List.map fst)
+                                    && fileHolds plan.OutputPath receipt.Executable
+                                    && List.forall2
+                                        (fun (_, path) (_, expected) -> fileHolds path expected)
+                                        destinations
+                                        receipt.Payloads
+                                    && (CompilerBuildIdentity.nativeCurrent "link-current" work.NativeImages
+                                        |> Result.isOk)
+                                then
+                                    Ok()
+                                else
+                                    Error "outputs-changed"
+                            | _ -> Error "rejected:role"
             )
 
         match outcome with
@@ -302,17 +313,20 @@ module internal NativeBuild =
         work.Queries.Measure(
             "link-store-publish",
             fun () ->
-                LibraryArtifactStore.publish
-                    store
-                    key
-                    { Receipt =
-                        LibraryArtifactStore.LinkCompletion
-                            { Executable = executable
-                              Payloads =
-                                plan.Runtime.Payloads
-                                |> List.map (fun payload -> payload.Destination, payload.Identity) }
-                      Object = [||]
-                      Work = [] }
+                CompilerBuildIdentity.nativeCurrent "link-publish" work.NativeImages
+                |> Result.bind (fun _ ->
+                    LibraryArtifactStore.publish
+                        store
+                        key
+                        { Receipt =
+                            LibraryArtifactStore.LinkCompletion
+                                { Executable = executable
+                                  Payloads =
+                                    plan.Runtime.Payloads
+                                    |> List.map (fun payload -> payload.Destination, payload.Identity) }
+                          Objects = []
+                          Object = [||]
+                          Work = [] })
         )
         |> function
             | Ok() -> ()
@@ -360,484 +374,558 @@ module internal NativeBuild =
                         BoundAggregateWork = (measure = WorkMeasure.Aggregate) }
 
                 started.Value <- Some work.Queries
+                work.Partitions.Value <- LibraryCompilationMemo.partitionCache libraries work
                 session, linker, work))
         |> Result.bind (fun (session, linker, work) ->
-            try
-                if refreshLock && Loader.verifyLock session.Snapshot |> Result.isError then
-                    Loader.writeLock session.Snapshot |> ignore
+            CompilerBuildIdentity.withNativeImages work.NativeImages (fun _ ->
+                try
+                    if refreshLock && Loader.verifyLock session.Snapshot |> Result.isError then
+                        Loader.writeLock session.Snapshot |> ignore
 
-                let outputRoot = Path.GetFullPath(outputDirectory, session.Request.WorkingDirectory)
+                    let outputRoot = Path.GetFullPath(outputDirectory, session.Request.WorkingDirectory)
 
-                let staging =
-                    Path.Combine(
-                        BuildRequest.temporaryDirectory session.Request,
-                        "buk-build-" + Guid.NewGuid().ToString("N")
-                    )
-
-                Directory.CreateDirectory staging |> ignore
-
-                use stagingCleanup =
-                    { new IDisposable with
-                        member _.Dispose() =
-                            try
-                                Directory.Delete(staging, true)
-                            with _ ->
-                                () }
-
-                let authorities = captureAuthorities work session.Snapshot
-
-                let compiled, loadDependencyClosure, compileDependency =
-                    libraryCompiler libraries work session.Snapshot staging authorities
-
-                let compiledDependencies =
-                    work.Queries.Measure(
-                        "compile-dependencies",
-                        fun () ->
-                            session.Snapshot.Dependencies
-                            |> List.fold
-                                (fun state (_, dependency) ->
-                                    state
-                                    |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
-                                (Ok())
-                    )
-
-                let authorityInputs () =
-                    FfiBindgen.authorityInputs work.Cancellation work.Queries.Limits session.Snapshot
-
-                // The root's preparation of one work's driver: the selection this build made, prepared
-                // for that work (the build's own, or an inspection's fresh accounting).
-                let selection = ref None
-
-                let rawAuthority, trustedAuthority, canonicalAuthority =
-                    match authorities with
-                    | Ok authority -> FfiBindgen.authoritiesFor authority session.Snapshot
-                    | Error _ -> None, None, None
-
-                let driverFor (driverWork: CompilationWork) =
-                    CompilationDriver(
-                        driverWork.Queries,
-                        driverWork.Cancellation,
-                        DriverInputs.ofSnapshot
-                            driverWork
-                            session.Snapshot
-                            session.Snapshot.Profile
-                            session.Snapshot.ToolchainIdentity
-                            [ "root"
-                              DriverImportIdentity.ofAuthorities
-                                  "consumer"
-                                  rawAuthority
-                                  trustedAuthority
-                                  canonicalAuthority ]
-                            (fun _ ->
-                                match selection.Value with
-                                | None -> Error(CompilerInvariantFailure "root imports were not selected")
-                                | Some imports ->
-                                    driverWork.Queries.Measure(
-                                        "sf-import-prepare",
-                                        fun () ->
-                                            prepareConsumerImports
-                                                (LibraryCompilationMemo.importReuse libraries)
-                                                driverWork.Cancellation
-                                                driverWork.Queries
-                                                session.Snapshot.Target
-                                                imports
-                                    )
-                                    |> Result.mapError sourceFreeFailure
-                                    |> Result.map (
-                                        DriverImportProduct.consumer rawAuthority trustedAuthority canonicalAuthority
-                                    )),
-                        DriverRoute.consumer
-                    )
-
-                let driver = driverFor work
-
-                compiledDependencies
-                |> Result.bind (fun () -> authorities)
-                |> Result.bind (fun authority ->
-                    loadDependencyClosure session.Snapshot.Dependencies
-                    |> Result.bind (fun dependencies ->
-                        driver.Parse()
-                        |> Result.bind (fun tree ->
-                            sourceFreeImports work authority session.Snapshot tree dependencies))
-                    |> Result.map (fun imports ->
-                        selection.Value <- Some imports
-                        authority, imports))
-                |> Result.bind (fun (authority, imports) ->
-                    // Capture authority and admitted imports while staging exists. Inspection
-                    // later uses these exact inputs, with its own work accounting, never files.
-                    let explainAuthority = FfiBindgen.explainWithCaptured authority session.Snapshot
-
-                    let prepare (driver: CompilationDriver) =
-                        driver.Imports()
-                        |> Result.bind (fun product ->
-                            match product.Imports with
-                            | ConsumerImports consumer -> Ok consumer
-                            | LeafImports -> Error(CompilerInvariantFailure "a root has consumer imports"))
-
-                    let compilePrepared (driverWork: CompilationWork) (driver: CompilationDriver) =
-                        driverWork.Queries.Measure(
-                            "compile-consumer",
-                            fun () -> driver.Emitted(ExecutableShape, None, options.Inspect)
-                        )
-                        |> Result.mapError (
-                            DriverFailure.consumer driver.Verification
-                            >> sourceFreeFailure
-                            >> function
-                                | UserDiagnostics diagnostics -> UserDiagnostics(explainAuthority diagnostics)
-                                | failure -> failure
+                    let staging =
+                        Path.Combine(
+                            BuildRequest.temporaryDirectory session.Request,
+                            "buk-build-" + Guid.NewGuid().ToString("N")
                         )
 
-                    let mutable produced = None
+                    Directory.CreateDirectory staging |> ignore
 
-                    let compile inspectionWork =
-                        let driver = driverFor inspectionWork
-                        prepare driver |> Result.bind (fun _ -> compilePrepared inspectionWork driver)
+                    use stagingCleanup =
+                        { new IDisposable with
+                            member _.Dispose() =
+                                try
+                                    Directory.Delete(staging, true)
+                                with _ ->
+                                    () }
 
-                    let compilePhysical () =
-                        compilePrepared work driver
-                        |> Result.map (fun compilation ->
-                            produced <- Some compilation
-                            compilation.Artifact)
+                    let authorities = captureAuthorities work session.Snapshot
 
-                    let compileFresh () =
-                        prepare driver |> Result.bind (fun _ -> compilePhysical ())
+                    let compiled, loadDependencyClosure, compileDependency =
+                        libraryCompiler libraries work session.Snapshot staging authorities
 
-                    let physical =
-                        if LibraryCompilationMemo.executableReuseEnabled libraries work then
-                            Abi.identityForLoaderProfile
+                    let compiledDependencies =
+                        work.Queries.Measure(
+                            "compile-dependencies",
+                            fun () ->
+                                session.Snapshot.Dependencies
+                                |> List.fold
+                                    (fun state (_, dependency) ->
+                                        state
+                                        |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
+                                    (Ok())
+                        )
+
+                    let authorityInputs () =
+                        FfiBindgen.authorityInputs work.Cancellation work.Queries.Limits session.Snapshot
+
+                    // The root's preparation of one work's driver: the selection this build made, prepared
+                    // for that work (the build's own, or an inspection's fresh accounting).
+                    let selection = ref None
+
+                    let rawAuthority, trustedAuthority, canonicalAuthority =
+                        match authorities with
+                        | Ok authority -> FfiBindgen.authoritiesFor authority session.Snapshot
+                        | Error _ -> None, None, None
+
+                    let driverFor (driverWork: CompilationWork) =
+                        CompilationDriver(
+                            driverWork.Queries,
+                            driverWork.Cancellation,
+                            DriverInputs.ofSnapshot
+                                driverWork
+                                session.Snapshot
                                 session.Snapshot.Profile
-                                session.Snapshot.Target
-                                (ToolchainObservation.create session.Snapshot.ToolchainIdentity)
-                            |> function
-                                | Error _ ->
-                                    // A speculative lookup must not outrank preparation diagnostics.
-                                    compileFresh () |> Result.map (fun artifact -> artifact, None)
-                                | Ok identity ->
-                                    // Bind every direct and transitive image exactly as this build
-                                    // admitted it: the imports follow the closure's load order, one
-                                    // per member. A public contract alone cannot prove private
-                                    // capsules or target companions equal the receipt's inputs.
-                                    let key =
-                                        work.Queries.Measure(
-                                            "executable-cache-key",
+                                session.Snapshot.ToolchainIdentity
+                                [ "root"
+                                  DriverImportIdentity.ofAuthorities
+                                      "consumer"
+                                      rawAuthority
+                                      trustedAuthority
+                                      canonicalAuthority ]
+                                (fun _ ->
+                                    match selection.Value with
+                                    | None -> Error(CompilerInvariantFailure "root imports were not selected")
+                                    | Some imports ->
+                                        driverWork.Queries.Measure(
+                                            "sf-import-prepare",
                                             fun () ->
-                                                List.map2
-                                                    (fun (alias, snapshot: WorkspaceSnapshot) (_, dependency) ->
-                                                        if
-                                                            StableKey.value (Projection.package dependency.Bundle)
-                                                            <> snapshot.Manifest.Name
-                                                        then
-                                                            invalidOp "admitted imports differ from the closure"
-
-                                                        { LibraryCompilationMemo.Alias = alias
-                                                          LibraryCompilationMemo.Snapshot = snapshot
-                                                          LibraryCompilationMemo.Vector =
-                                                            Projection.interfaceVector dependency.Bundle })
-                                                    (dependencyClosure session.Snapshot.Dependencies)
-                                                    (fst imports)
-                                                |> fun closure ->
-                                                    LibraryCompilationMemo.executableKey
-                                                        session.Snapshot
-                                                        work
-                                                        authority
-                                                        closure
-                                                        identity
+                                                prepareConsumerImports
+                                                    driverWork.Workers
+                                                    (LibraryCompilationMemo.importReuse libraries)
+                                                    driverWork.Cancellation
+                                                    driverWork.Queries
+                                                    session.Snapshot.Target
+                                                    (rawAuthority, trustedAuthority, canonicalAuthority)
+                                                    imports
                                         )
+                                        |> Result.mapError sourceFreeFailure
+                                        |> Result.map (
+                                            DriverImportProduct.consumer
+                                                rawAuthority
+                                                trustedAuthority
+                                                canonicalAuthority
+                                        )),
+                            DriverRoute.consumer
+                        )
 
-                                    LibraryCompilationMemo.obtainExecutable
-                                        libraries
-                                        work
-                                        session.Snapshot.Manifest.Name
-                                        key
-                                        identity
-                                        (authorityBracketed
-                                            authorityInputs
-                                            (FfiBindgen.capturedInputs authority)
-                                            (fun () -> prepare driver))
-                                        (fun _ ->
+                    let driver = driverFor work
+
+                    compiledDependencies
+                    |> Result.bind (fun () -> authorities)
+                    |> Result.bind (fun authority ->
+                        loadDependencyClosure session.Snapshot.Dependencies
+                        |> Result.bind (fun dependencies ->
+                            driver.Parse()
+                            |> Result.bind (fun tree ->
+                                sourceFreeImports work authority session.Snapshot tree dependencies))
+                        |> Result.map (fun imports ->
+                            selection.Value <- Some imports
+                            authority, imports))
+                    |> Result.bind (fun (authority, imports) ->
+                        // Capture authority and admitted imports while staging exists. Inspection
+                        // later uses these exact inputs, with its own work accounting, never files.
+                        let explainAuthority = FfiBindgen.explainWithCaptured authority session.Snapshot
+
+                        let prepare (driver: CompilationDriver) =
+                            driver.Imports()
+                            |> Result.bind (fun product ->
+                                match product.Imports with
+                                | ConsumerImports consumer -> Ok consumer
+                                | LeafImports -> Error(CompilerInvariantFailure "a root has consumer imports"))
+
+                        let compilePrepared (driverWork: CompilationWork) (driver: CompilationDriver) =
+                            driverWork.Queries.Measure(
+                                "compile-consumer",
+                                fun () -> driver.Emitted(ExecutableShape, None, options.Inspect)
+                            )
+                            |> Result.mapError (
+                                DriverFailure.consumer driver.Verification
+                                >> sourceFreeFailure
+                                >> function
+                                    | UserDiagnostics diagnostics -> UserDiagnostics(explainAuthority diagnostics)
+                                    | failure -> failure
+                            )
+
+                        let mutable produced = None
+
+                        let compile inspectionWork =
+                            let driver = driverFor inspectionWork
+                            prepare driver |> Result.bind (fun _ -> compilePrepared inspectionWork driver)
+
+                        let compilePhysical () =
+                            compilePrepared work driver
+                            |> Result.map (fun compilation ->
+                                produced <- Some compilation
+                                compilation.Artifact)
+
+                        let compileFresh () =
+                            prepare driver |> Result.bind (fun _ -> compilePhysical ())
+
+                        let physical =
+                            if LibraryCompilationMemo.executableReuseEnabled libraries work then
+                                Abi.identityForLoaderProfile
+                                    session.Snapshot.Profile
+                                    session.Snapshot.Target
+                                    (ToolchainObservation.create session.Snapshot.ToolchainIdentity)
+                                |> function
+                                    | Error _ ->
+                                        // A speculative lookup must not outrank preparation diagnostics.
+                                        compileFresh () |> Result.map (fun artifact -> artifact, None)
+                                    | Ok identity ->
+                                        // Bind every direct and transitive image exactly as this build
+                                        // admitted it: the imports follow the closure's load order, one
+                                        // per member. A public contract alone cannot prove private
+                                        // capsules or target companions equal the receipt's inputs.
+                                        let key =
+                                            work.Queries.Measure(
+                                                "executable-cache-key",
+                                                fun () ->
+                                                    List.map2
+                                                        (fun (alias, snapshot: WorkspaceSnapshot) (_, dependency) ->
+                                                            if
+                                                                StableKey.value (
+                                                                    Projection.package dependency.Bundle
+                                                                )
+                                                                <> snapshot.Manifest.Name
+                                                            then
+                                                                invalidOp "admitted imports differ from the closure"
+
+                                                            { LibraryCompilationMemo.Alias = alias
+                                                              LibraryCompilationMemo.Snapshot = snapshot
+                                                              LibraryCompilationMemo.Vector =
+                                                                Projection.interfaceVector dependency.Bundle })
+                                                        (dependencyClosure session.Snapshot.Dependencies)
+                                                        (fst imports)
+                                                    |> fun closure ->
+                                                        LibraryCompilationMemo.executableKey
+                                                            session.Snapshot
+                                                            work
+                                                            authority
+                                                            closure
+                                                            identity
+                                            )
+
+                                        LibraryCompilationMemo.obtainExecutable
+                                            libraries
+                                            work
+                                            session.Snapshot.Manifest.Name
+                                            key
+                                            identity
                                             (authorityBracketed
                                                 authorityInputs
                                                 (FfiBindgen.capturedInputs authority)
-                                                compilePhysical) ())
-                                    |> Result.map (fun artifact -> artifact, Some key)
-                        else
-                            compileFresh () |> Result.map (fun artifact -> artifact, None)
-
-                    authorityBracketed authorityInputs (FfiBindgen.capturedInputs authority) (fun () -> physical) ()
-                    |> Result.bind (fun (artifact, executableKey) ->
-                        // Preparation can demand Parse/Imports even when the executable product
-                        // serves the root whole. Those reaches do not replace semantic backing.
-                        physicalCacheHit <- produced.IsNone
-
-                        let inspection =
-                            lazy
-                                (match produced with
-                                 | Some compilation -> Ok compilation
-                                 | None ->
-                                     // One shared demand, fresh counters and captured inputs.
-                                     try
-                                         compilationWork session.Request session.Queries.Limits
-                                         |> Result.bind compile
-                                         |> Result.mapError (CompilerFailure.localize session.Snapshot.Sources)
-                                     with
-                                     | :? OperationCanceledException -> Error CompilationCancelled
-                                     | problem -> Error(InfrastructureFailure $"CMP001 {problem}"))
-
-                        // Both texts come from the one inspecting emission: the physical compile's,
-                        // or on an executable-store hit the inspection compile's.
-                        let rawLlvmText, llvmText =
-                            if options.Inspect then
-                                let texts =
-                                    inspection.Value
-                                    |> Result.bind (fun compilation ->
-                                        match compilation.Artifact.Inspection with
-                                        | Some texts -> Ok texts
-                                        | None ->
-                                            Error(
-                                                CompilerInvariantFailure
-                                                    "an inspected compilation carries no LLVM text"
-                                            ))
-
-                                Some(texts |> Result.map _.RawLlvmText), Some(texts |> Result.map _.LlvmText)
+                                                (fun () -> prepare driver))
+                                            (fun _ ->
+                                                (authorityBracketed
+                                                    authorityInputs
+                                                    (FfiBindgen.capturedInputs authority)
+                                                    compilePhysical) ())
+                                        |> Result.map (fun artifact -> artifact, Some key)
                             else
-                                None, None
+                                compileFresh () |> Result.map (fun artifact -> artifact, None)
 
-                        let dependencyObjects =
-                            compiled.Values
-                            |> Seq.map _.ObjectPath
-                            |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
-                            |> Seq.toList
+                        authorityBracketed
+                            authorityInputs
+                            (FfiBindgen.capturedInputs authority)
+                            (fun () -> physical)
+                            ()
+                        |> Result.bind (fun (artifact, executableKey) ->
+                            // Preparation can demand Parse/Imports even when the executable product
+                            // serves the root whole. Those reaches do not replace semantic backing.
+                            physicalCacheHit <- produced.IsNone
 
-                        Directory.CreateDirectory outputRoot |> ignore
-                        let stem = session.Snapshot.Manifest.Name
-
-                        let objectPath =
-                            Path.Combine(outputRoot, stem + (if OperatingSystem.IsWindows() then ".obj" else ".o"))
-
-                        let executablePath =
-                            Path.Combine(outputRoot, stem + (if OperatingSystem.IsWindows() then ".exe" else ""))
-
-                        // PERF-PRODUCTS-001 R39: with a receipt store, one per-output lock spans the
-                        // object writes, the receipt check, the link, the payload copies and the
-                        // receipt publication, so concurrent builds sharing the store take turns on
-                        // the output (what a receipt records is the build's own link whatever other
-                        // writers do, R53). A held lock is waited for (cancellable, R44); only a lock
-                        // file that cannot be created at all leaves the build linking without a
-                        // receipt.
-                        let receiptStore =
-                            match LibraryCompilationMemo.linkStore libraries work, executableKey with
-                            | Some store, Some executableKey ->
-                                match
-                                    LibraryArtifactStore.tryHoldOutput
-                                        store
-                                        executablePath
-                                        work.Cancellation
-                                        (fun () -> linkHook "output-lock-contended" executablePath)
-                                with
-                                | Some held -> Some(store, executableKey, held)
-                                | None ->
-                                    work.Queries.Count "link-store-output-lock-unavailable"
-                                    None
-                            | _ -> None
-
-                        use _outputLock =
-                            { new IDisposable with
-                                member _.Dispose() =
-                                    receiptStore |> Option.iter (fun (_, _, held) -> held.Dispose()) }
-
-                        // Every linked object is hashed at most once: for its write-if-changed
-                        // publication and, when a receipt applies, for the receipt key.
-                        let objectHash = lazy (SHA256.HashData artifact.ObjectBytes)
-                        writeOutput objectPath artifact.ObjectBytes objectHash.Force
-
-                        let publishedObjects =
-                            dependencyObjects
-                            |> List.map (fun source ->
-                                let target = Path.Combine(outputRoot, Path.GetFileName source)
-                                let hash = lazy (fileHash source)
-                                copyHashedOutput source hash.Force target
-
-                                copyOutput
-                                    (Path.ChangeExtension(source, ".bki"))
-                                    (Path.ChangeExtension(target, ".bki"))
-
-                                target, hash)
-
-                        let linkedObjects = (objectPath, objectHash) :: publishedObjects
-
-                        let result () =
-                            // The build's QueryExecutor is caller-serialized; the text lazies may
-                            // be forced on several threads, so their measurements take turns.
-                            let rendering = obj ()
-
-                            let render name (text: unit -> string) =
-                                lock rendering (fun () -> work.Queries.Measure(name, text))
-
-                            let hirText =
+                            let inspection =
                                 lazy
-                                    (inspection.Value
-                                     |> Result.map (fun compilation ->
-                                         render "render-hir" (fun () -> Hir.dump compilation.Hir)))
+                                    (match produced with
+                                     | Some compilation -> Ok compilation
+                                     | None ->
+                                         // One shared demand, fresh counters and captured inputs.
+                                         try
+                                             compilationWork session.Request session.Queries.Limits
+                                             |> Result.bind compile
+                                             |> Result.mapError (CompilerFailure.localize session.Snapshot.Sources)
+                                         with
+                                         | :? OperationCanceledException -> Error CompilationCancelled
+                                         | problem -> Error(InfrastructureFailure $"CMP001 {problem}"))
 
-                            let mirText =
-                                lazy
-                                    (inspection.Value
-                                     |> Result.map (fun compilation ->
-                                         render "render-mir" (fun () -> Pipeline.dump compilation.Mir)))
+                            // Both texts come from the one inspecting emission: the physical compile's,
+                            // or on an executable-store hit the inspection compile's.
+                            let rawLlvmText, llvmText =
+                                if options.Inspect then
+                                    let texts =
+                                        inspection.Value
+                                        |> Result.bind (fun compilation ->
+                                            match compilation.Artifact.Inspection with
+                                            | Some texts -> Ok texts
+                                            | None ->
+                                                Error(
+                                                    CompilerInvariantFailure
+                                                        "an inspected compilation carries no LLVM text"
+                                                ))
 
-                            { ExecutablePath = executablePath
-                              ObjectPath = objectPath
-                              Bound = lazy (inspection.Value |> Result.map _.ProjectionBound)
-                              HirText = hirText
-                              MirText = mirText
-                              RawLlvmText = rawLlvmText
-                              LlvmText = llvmText
-                              CodegenIdentity = artifact.CodegenIdentity },
-                            work.Queries
+                                    Some(texts |> Result.map _.RawLlvmText), Some(texts |> Result.map _.LlvmText)
+                                else
+                                    None, None
 
-                        // One link-duration lease: every toolchain file, native input and payload the
-                        // plan observes stays open read-shared until linking and payload copies end.
-                        use linkScope = ToolchainFileLease.hold ()
+                            let dependencyObjects =
+                                compiled.Values
+                                |> Seq.sortWith (fun left right ->
+                                    StringComparer.Ordinal.Compare(left.BundlePath, right.BundlePath))
+                                |> Seq.collect _.ObjectPaths
+                                |> Seq.toList
 
-                        // The linker runs with the request's environment less LINK and _LINK_ (LK1b).
-                        let linkRequest = linkerRequest work.Request
+                            Directory.CreateDirectory outputRoot |> ignore
+                            let stem = session.Snapshot.Manifest.Name
 
-                        // The ordinary route: verification, the linker and the payload copies. The
-                        // verified plan names the published outputs; the linker runs it relocated
-                        // to build-private copies of the objects and a build-private executable,
-                        // which is then copied into place (written only when its bytes change).
-                        // The linked bytes do not depend on those paths (the msvc plan links
-                        // /Brepro without debug information; the parity goldens were captured from
-                        // direct links). Returns the staged executable's identity, the one file no
-                        // other writer can touch (PERF-PRODUCTS-001 R53).
-                        let link (plan: LinkPlan) =
-                            work.Queries.Measure(
-                                "link-verify",
-                                fun () ->
-                                    CompilationHost.verifyLinkPlanForToolchain
-                                        linkScope.Identity
-                                        session.Snapshot.ToolchainIdentity
-                                        plan
-                                    |> Result.mapError InfrastructureFailure
-                            )
-                            |> Result.bind (fun verifiedPlan ->
-                                let stagedLink = Path.Combine(staging, "link")
-                                Directory.CreateDirectory stagedLink |> ignore
-                                let stagedObject = Path.Combine(stagedLink, Path.GetFileName objectPath)
-                                File.WriteAllBytes(stagedObject, artifact.ObjectBytes)
-
-                                LinkPlan.relocate
-                                    verifiedPlan
-                                    (Path.Combine(stagedLink, Path.GetFileName executablePath))
-                                    (stagedObject :: dependencyObjects)
-                                |> Result.mapError InfrastructureFailure)
-                            |> Result.bind (fun stagedPlan ->
-                                let staged = LinkPlan.value stagedPlan
-                                let start = linkerStart linkRequest staged
-
-                                work.Queries.Measure(
-                                    "link-execute",
-                                    fun () ->
-                                        let linked = ChildProcess.run linkRequest start
-
-                                        if linked.ExitCode <> 0 then
-                                            Error(
-                                                InfrastructureFailure
-                                                    $"LNK006 linker failed ({linked.ExitCode}): {linked.StandardOutput}{linked.StandardError}"
-                                            )
-                                        else
-                                            Ok()
+                            let objectPath =
+                                Path.Combine(
+                                    outputRoot,
+                                    stem + (if OperatingSystem.IsWindows() then ".obj" else ".o")
                                 )
-                                |> Result.map (fun () ->
-                                    let linked = fileIdentity staged.OutputPath
 
-                                    copyHashedOutput
-                                        staged.OutputPath
-                                        (fun () -> Convert.FromHexString(ContentHash.value linked))
-                                        executablePath
+                            let executablePath =
+                                Path.Combine(
+                                    outputRoot,
+                                    stem + (if OperatingSystem.IsWindows() then ".exe" else "")
+                                )
 
-                                    for payload in staged.Runtime.Payloads do
-                                        let destination = Path.GetFullPath(payload.Destination, outputRoot)
-                                        let directory = Path.GetDirectoryName destination
-
-                                        if not (String.IsNullOrEmpty directory) then
-                                            Directory.CreateDirectory directory |> ignore
-
-                                        copyOutput payload.SourcePath destination
-
-                                    linked))
-
-                        let linked =
-                            resolveNativePlan session.Snapshot
-                            |> Result.mapError InfrastructureFailure
-                            |> Result.bind (fun (nativeInputs, nativeOrder, runtime) ->
-                                work.Queries.Measure(
-                                    "link-plan",
-                                    fun () ->
-                                        CompilationHost.createLinkPlanManyWithNativeAccounted
-                                            linkScope.Identity
-                                            (Some work.Queries)
-                                            (Some(ToolchainObservation.create session.Snapshot.ToolchainIdentity))
-                                            session.Snapshot.Target
-                                            linker
-                                            (linkedObjects |> List.map fst)
+                            // PERF-PRODUCTS-001 R39: with a receipt store, one per-output lock spans the
+                            // object writes, the receipt check, the link, the payload copies and the
+                            // receipt publication, so concurrent builds sharing the store take turns on
+                            // the output (what a receipt records is the build's own link whatever other
+                            // writers do, R53). A held lock is waited for (cancellable, R44); only a lock
+                            // file that cannot be created at all leaves the build linking without a
+                            // receipt.
+                            let receiptStore =
+                                match LibraryCompilationMemo.linkStore libraries work, executableKey with
+                                | Some store, Some executableKey ->
+                                    match
+                                        LibraryArtifactStore.tryHoldOutput
+                                            store
                                             executablePath
-                                            nativeInputs
-                                            nativeOrder
-                                            runtime
-                                        |> Result.mapError InfrastructureFailure
-                                ))
-                            |> Result.bind (fun plan ->
-                                // Toolchain and SDK records outlive the link; objects', native
-                                // inputs' and payloads' end with it (PERF-PRODUCTS-001 R46).
-                                linkScope.Retain(
-                                    plan.LinkerPath :: plan.SystemLibraryPaths
-                                    @ (plan.SdkLibraries |> List.choose _.Path)
+                                            work.Cancellation
+                                            (fun () -> linkHook "output-lock-contended" executablePath)
+                                    with
+                                    | Some held -> Some(store, executableKey, held)
+                                    | None ->
+                                        work.Queries.Count "link-store-output-lock-unavailable"
+                                        None
+                                | _ -> None
+
+                            use _outputLock =
+                                { new IDisposable with
+                                    member _.Dispose() =
+                                        receiptStore |> Option.iter (fun (_, _, held) -> held.Dispose()) }
+
+                            // Every linked object is hashed at most once: for its write-if-changed
+                            // publication and, when a receipt applies, for the receipt key.
+                            let rootObjects =
+                                NativeObjects.entries artifact.Objects
+                                |> List.map (fun object ->
+                                    let path = NativeObjects.partitionPath objectPath object.PartitionKey
+
+                                    let hash = lazy (Convert.FromHexString(ContentHash.value object.ImageIdentity))
+                                    writeOutput path object.Image hash.Force
+                                    path, hash, object.Image)
+
+                            // Under the same output lock: root objects of an earlier partition set
+                            // (`stem.<partition>.<ext>`) or the pre-partition `stem.<ext>` are no link
+                            // input, so they leave the directory. Other files are never touched.
+                            let currentObjects =
+                                HashSet<string>(
+                                    rootObjects |> Seq.map (fun (path, _, _) -> Path.GetFileName path),
+                                    StringComparer.OrdinalIgnoreCase
                                 )
 
-                                // Decision XR1: after admission, the authority brackets and the
-                                // physical compile above, a completed-link receipt whose outputs
-                                // still hash equal replaces verification, linking and payload
-                                // copies; anything else links and then publishes its receipt.
-                                let receipt =
-                                    match receiptStore with
-                                    | Some(store, executableKey, _) when LinkPlan.closed plan ->
-                                        let objects =
-                                            linkedObjects |> List.map (fun (path, hash) -> path, hash.Value)
+                            let objectExtension = Path.GetExtension objectPath
 
-                                        let key =
-                                            work.Queries.Measure(
-                                                "link-receipt-key",
-                                                fun () ->
-                                                    linkReceiptKey
-                                                        linkScope.Identity
-                                                        (LibraryCompilationMemo.keyValue executableKey)
-                                                        plan
-                                                        objects
-                                                        (linkerStart linkRequest plan)
-                                            )
+                            for stale in Directory.EnumerateFiles(outputRoot, stem + ".*") |> Seq.toList do
+                                let name = Path.GetFileName stale
 
-                                        Some(store, key)
-                                    | Some _ ->
-                                        work.Queries.Count "link-store-open-plan"
-                                        None
-                                    | None -> None
+                                let rootObject =
+                                    name.EndsWith(objectExtension, StringComparison.OrdinalIgnoreCase)
+                                    && (name.Length = stem.Length + objectExtension.Length
+                                        || (name.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase)
+                                            && name.Length > stem.Length + 1 + objectExtension.Length
+                                            && NativeObjects.partitionIndex (
+                                                name.Substring(
+                                                    stem.Length + 1,
+                                                    name.Length - stem.Length - 1 - objectExtension.Length
+                                                )
+                                               )
+                                               |> Option.isSome))
 
-                                match receipt with
-                                | Some(store, key) when completedLink work store key outputRoot plan -> Ok()
-                                | _ ->
-                                    link plan
-                                    |> Result.map (fun executable ->
-                                        receipt
-                                        |> Option.iter (fun (store, key) ->
-                                            linkHook "linked" executablePath
-                                            publishLinkReceipt work store key executable plan)))
-                            |> Result.map (fun () -> result ())
+                                if rootObject && not (currentObjects.Contains name) then
+                                    File.Delete stale
 
-                        linked))
-            with
-            | :? OperationCanceledException -> Error CompilationCancelled
-            | problem -> Error(InfrastructureFailure $"CMP001 {problem}"))
+                            // Interfaces follow explicit library records, never an object's extension.
+                            for library in compiled.Values do
+                                copyOutput
+                                    library.BundlePath
+                                    (Path.Combine(outputRoot, Path.GetFileName library.BundlePath))
+
+                            let publishedObjects =
+                                dependencyObjects
+                                |> List.map (fun source ->
+                                    let target = Path.Combine(outputRoot, Path.GetFileName source)
+                                    let hash = lazy (fileHash source)
+                                    copyHashedOutput source hash.Force target
+                                    target, hash)
+
+                            let linkedObjects =
+                                (rootObjects |> List.map (fun (path, hash, _) -> path, hash)) @ publishedObjects
+
+                            let result () =
+                                // The build's QueryExecutor is caller-serialized; the text lazies may
+                                // be forced on several threads, so their measurements take turns.
+                                let rendering = obj ()
+
+                                let render name (text: unit -> string) =
+                                    lock rendering (fun () -> work.Queries.Measure(name, text))
+
+                                let hirText =
+                                    lazy
+                                        (inspection.Value
+                                         |> Result.map (fun compilation ->
+                                             render "render-hir" (fun () -> Hir.dump compilation.Hir)))
+
+                                let mirText =
+                                    lazy
+                                        (inspection.Value
+                                         |> Result.map (fun compilation ->
+                                             render "render-mir" (fun () -> Pipeline.dump compilation.Mir)))
+
+                                { ExecutablePath = executablePath
+                                  ObjectPaths = rootObjects |> List.map (fun (path, _, _) -> path)
+                                  Bound = lazy (inspection.Value |> Result.map _.ProjectionBound)
+                                  HirText = hirText
+                                  MirText = mirText
+                                  RawLlvmText = rawLlvmText
+                                  LlvmText = llvmText
+                                  CodegenIdentity = artifact.CodegenIdentity },
+                                work.Queries
+
+                            // The root's existing native lease also covers linker inputs and all
+                            // completed-link/root publication. Nested memo/emission consumers
+                            // borrow that same scope instead of releasing it before linking.
+                            let linkScope =
+                                match work.NativeImages.Value with
+                                | Some scope -> scope.Lease
+                                | None -> invalidOp "native build has no held file scope"
+
+                            // The linker runs with the request's environment less LINK and _LINK_ (LK1b).
+                            let linkRequest = linkerRequest work.Request
+
+                            // The ordinary route: verification, the linker and the payload copies. The
+                            // verified plan names the published outputs; the linker runs it relocated
+                            // to build-private copies of the objects and a build-private executable,
+                            // which is then copied into place (written only when its bytes change).
+                            // The linked bytes do not depend on those paths (the msvc plan links
+                            // /Brepro without debug information; the parity goldens were captured from
+                            // direct links). Returns the staged executable's identity, the one file no
+                            // other writer can touch (PERF-PRODUCTS-001 R53).
+                            let link (plan: LinkPlan) =
+                                work.Queries.Measure(
+                                    "link-verify",
+                                    fun () ->
+                                        CompilationHost.verifyLinkPlanForToolchain
+                                            linkScope.Identity
+                                            session.Snapshot.ToolchainIdentity
+                                            plan
+                                        |> Result.mapError InfrastructureFailure
+                                )
+                                |> Result.bind (fun verifiedPlan ->
+                                    let stagedLink = Path.Combine(staging, "link")
+                                    Directory.CreateDirectory stagedLink |> ignore
+
+                                    let stagedObjects =
+                                        rootObjects
+                                        |> List.map (fun (path, _, image) ->
+                                            let staged = Path.Combine(stagedLink, Path.GetFileName path)
+                                            use stream = File.Create staged
+                                            stream.Write(image.AsSpan())
+                                            staged)
+
+                                    LinkPlan.relocate
+                                        verifiedPlan
+                                        (Path.Combine(stagedLink, Path.GetFileName executablePath))
+                                        (stagedObjects @ dependencyObjects)
+                                    |> Result.mapError InfrastructureFailure)
+                                |> Result.bind (fun stagedPlan ->
+                                    let staged = LinkPlan.value stagedPlan
+                                    let start = linkerStart linkRequest staged
+
+                                    work.Queries.Measure(
+                                        "link-execute",
+                                        fun () ->
+                                            let linked = ChildProcess.run linkRequest start
+
+                                            if linked.ExitCode <> 0 then
+                                                Error(
+                                                    InfrastructureFailure
+                                                        $"LNK006 linker failed ({linked.ExitCode}): {linked.StandardOutput}{linked.StandardError}"
+                                                )
+                                            else
+                                                Ok()
+                                    )
+                                    |> Result.map (fun () ->
+                                        let linked = fileIdentity staged.OutputPath
+
+                                        copyHashedOutput
+                                            staged.OutputPath
+                                            (fun () -> Convert.FromHexString(ContentHash.value linked))
+                                            executablePath
+
+                                        for payload in staged.Runtime.Payloads do
+                                            let destination = Path.GetFullPath(payload.Destination, outputRoot)
+                                            let directory = Path.GetDirectoryName destination
+
+                                            if not (String.IsNullOrEmpty directory) then
+                                                Directory.CreateDirectory directory |> ignore
+
+                                            copyOutput payload.SourcePath destination
+
+                                        linked))
+
+                            let linked =
+                                resolveNativePlan session.Snapshot
+                                |> Result.mapError InfrastructureFailure
+                                |> Result.bind (fun (nativeInputs, nativeOrder, runtime) ->
+                                    work.Queries.Measure(
+                                        "link-plan",
+                                        fun () ->
+                                            CompilationHost.createLinkPlanManyWithNativeAccounted
+                                                linkScope.Identity
+                                                (Some work.Queries)
+                                                (Some(
+                                                    ToolchainObservation.create session.Snapshot.ToolchainIdentity
+                                                ))
+                                                session.Snapshot.Target
+                                                linker
+                                                (linkedObjects |> List.map fst)
+                                                executablePath
+                                                nativeInputs
+                                                nativeOrder
+                                                runtime
+                                            |> Result.mapError InfrastructureFailure
+                                    ))
+                                |> Result.bind (fun plan ->
+                                    // Toolchain and SDK records outlive the link; objects', native
+                                    // inputs' and payloads' end with it (PERF-PRODUCTS-001 R46).
+                                    linkScope.Retain(
+                                        plan.LinkerPath :: plan.SystemLibraryPaths
+                                        @ (plan.SdkLibraries |> List.choose _.Path)
+                                    )
+
+                                    // Decision XR1: after admission, the authority brackets and the
+                                    // physical compile above, a completed-link receipt whose outputs
+                                    // still hash equal replaces verification, linking and payload
+                                    // copies; anything else links and then publishes its receipt.
+                                    let receipt =
+                                        match receiptStore with
+                                        | Some(store, executableKey, _) when
+                                            LinkPlan.closed plan
+                                            && (CompilerBuildIdentity.nativeCurrent "link-select" work.NativeImages
+                                                |> Result.isOk)
+                                            ->
+                                            let objects =
+                                                linkedObjects |> List.map (fun (path, hash) -> path, hash.Value)
+
+                                            let key =
+                                                work.Queries.Measure(
+                                                    "link-receipt-key",
+                                                    fun () ->
+                                                        linkReceiptKey
+                                                            linkScope.Identity
+                                                            (LibraryCompilationMemo.keyValue executableKey)
+                                                            plan
+                                                            objects
+                                                            (linkerStart linkRequest plan)
+                                                )
+
+                                            Some(store, key)
+                                        | Some _ ->
+                                            work.Queries.Count "link-store-open-plan"
+                                            None
+                                        | None -> None
+
+                                    match receipt with
+                                    | Some(store, key) when completedLink work store key outputRoot plan -> Ok()
+                                    | _ ->
+                                        link plan
+                                        |> Result.map (fun executable ->
+                                            receipt
+                                            |> Option.iter (fun (store, key) ->
+                                                linkHook "linked" executablePath
+                                                publishLinkReceipt work store key executable plan)))
+                                |> Result.map (fun () -> result ())
+
+                            linked))
+                with
+                | :? OperationCanceledException -> Error CompilationCancelled
+                | problem -> Error(InfrastructureFailure $"CMP001 {problem}")))
         |> fun outcome ->
             // A completed request (built, or rejected with source diagnostics) keeps its products;
             // cancellation, capacity and compiler or infrastructure failures drop them (HOST1).
@@ -1214,7 +1302,7 @@ module internal NativeBuild =
                     Path.Combine(evidenceDirectory, Path.GetFileNameWithoutExtension jsonPath)
 
                 Directory.CreateDirectory evidenceDirectory |> ignore
-                observedObjectBytes <- FileInfo(artifact.ObjectPath).Length
+                observedObjectBytes <- artifact.ObjectPaths |> List.sumBy (fun path -> FileInfo(path).Length)
                 observedExecutableBytes <- FileInfo(artifact.ExecutablePath).Length
 
                 let inspected =

@@ -46,6 +46,19 @@ module internal ConformanceDeclarations =
           Fulfilled = LayerSet(scope, HashSet<ConformanceId>())
           DefaultBindings = LayerMap(scope, Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId>()) }
 
+    /// The worker-private conformance-declaration state (T5.2): forked stores and a
+    /// copied active set (drafts are immutable records and are shared as values).
+    let fork (scope: LayerScope) (state: State) : State =
+        { Drafts = scope.Forked state.Drafts
+          Results = scope.Forked state.Results
+          Active = HashSet(state.Active, HashIdentity.Reference)
+          DefaultKeys = scope.Forked state.DefaultKeys
+          Defaults = scope.Forked state.Defaults
+          Parents = scope.Forked state.Parents
+          Completed = scope.Forked state.Completed
+          Fulfilled = scope.Forked state.Fulfilled
+          DefaultBindings = scope.Forked state.DefaultBindings }
+
     let registerDraft state normalization (draft: ConformanceDraft) =
         state.Drafts.Add draft
 

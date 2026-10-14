@@ -167,7 +167,7 @@ export func Main(): i32 {
             let executable =
                 NativeSupport.linkPublishedConsumer
                     artifact
-                    compiled.Artifact.ObjectBytes
+                    compiled.Artifact.Objects
                     []
                     (Path.Combine(root, "source-free"))
 
@@ -219,7 +219,7 @@ export func Main(): i32 {
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -615,31 +615,24 @@ export func Main(): i32 {
 
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
         let objectPath = Path.Combine(output, "consumer-free" + extension)
-        File.WriteAllBytes(objectPath, compiled.Artifact.ObjectBytes)
+        let objectPaths = NativeObjects.write objectPath compiled.Artifact.Objects
         let executable = Path.Combine(output, "consumer-free.exe")
 
         let plan =
             Buk.Compiler.Service.createLinkPlanMany
                 host
                 (Helpers.nativeLinker ())
-                [ objectPath; Path.Combine(output, "closuremodel" + extension) ]
+                (objectPaths
+                 @ [ yield! NativeSupport.packageObjects output "closuremodel" extension ])
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
             |> LinkPlan.value
 
-        let start =
-            ProcessStartInfo(
-                plan.LinkerPath,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            )
-
+        let start = ProcessStartInfo(plan.LinkerPath)
         plan.Arguments |> List.iter start.ArgumentList.Add
-        use link = Process.Start start
-        link.WaitForExit()
-        Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+        let link = ChildProcess.run (BuildRequest.ofProcess ()) start
+        Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
         Assert.Equal(42, Helpers.run executable)
 
     [<Theory; Trait("Category", "Callable"); Trait("Category", "Native")>]
@@ -953,7 +946,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -1009,7 +1002,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -1266,7 +1259,7 @@ path = "vendor/counter{extension}"
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 

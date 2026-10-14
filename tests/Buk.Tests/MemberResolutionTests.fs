@@ -74,7 +74,7 @@ type MemberResolutionTests() =
         |> fun compiled ->
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, name + "-source-free"))
             |> Helpers.run
@@ -109,7 +109,7 @@ type MemberResolutionTests() =
         |> fun compiled ->
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, name + "-source-free"))
             |> Helpers.run

@@ -17,7 +17,6 @@ namespace Buk.Tests
 
 open System
 open System.IO
-open System.Text
 open System.Text.RegularExpressions
 open Buk.Backend.Llvm
 open Buk.Base
@@ -33,32 +32,6 @@ module internal NativeSymbolFixture =
         let path = Path.Combine(root, relative)
         Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
         File.WriteAllText(path, text)
-
-    /// The names of a COFF object's symbol table (short names inline, long names from the string
-    /// table), auxiliary records skipped.
-    let coffSymbols (path: string) =
-        let bytes = File.ReadAllBytes path
-        let pointer = BitConverter.ToInt32(bytes, 8)
-        let count = BitConverter.ToInt32(bytes, 12)
-        let strings = pointer + count * 18
-
-        let rec read index names =
-            if index >= count then
-                List.rev names
-            else
-                let offset = pointer + index * 18
-
-                let name =
-                    if BitConverter.ToInt32(bytes, offset) = 0 then
-                        let start = strings + BitConverter.ToInt32(bytes, offset + 4)
-                        let finish = Array.IndexOf(bytes, 0uy, start)
-                        Encoding.UTF8.GetString(bytes, start, finish - start)
-                    else
-                        Encoding.UTF8.GetString(bytes, offset, 8).TrimEnd(char 0)
-
-                read (index + 1 + int bytes[offset + 17]) (name :: names)
-
-        read 0 []
 
     let private generatedName =
         Regex(@"@(__buk_[0-9a-f]{8}_[0-9a-f]{64}|__buk_helper_[0-9a-f]{64}|__buk_lit_[0-9a-f]{64})\b")
@@ -141,7 +114,7 @@ type NativeSymbolTests() =
 
             let objects =
                 Directory.GetFiles(output, "*.obj", SearchOption.AllDirectories)
-                |> Seq.collect NativeSymbolFixture.coffSymbols
+                |> Seq.collect NativeSupport.coffSymbols
                 |> Set.ofSeq
 
             llvm, objects
@@ -313,7 +286,7 @@ type NativeSymbolTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
         let literalSymbols path =
-            NativeSymbolFixture.coffSymbols path
+            NativeSupport.coffSymbols path
             |> List.filter (fun name -> name.StartsWith("__buk_lit_", StringComparison.Ordinal))
             |> Set.ofList
 
@@ -340,11 +313,22 @@ type NativeSymbolTests() =
                 "module Main; func Length(s: StringView): usize { return s.ByteLength(); } export func Main(): i32 { return i32.Truncate(Length(\"elf text\")); }"
 
         let render target =
-            ready |> Abi.plan target |> Helpers.get |> Backend.render |> Helpers.get
+            ready
+            |> Abi.plan target
+            |> Helpers.get
+            |> Backend.render Buk.Base.WorkerBudget.shared 1 System.Threading.CancellationToken.None
+            |> Helpers.get
 
         Assert.Matches(@"\$__buk_lit_[0-9a-f]{64} = comdat any", render linux)
         Assert.Matches(@"\$__buk_lit_[0-9a-f]{64} = comdat exactmatch", render windows)
-        Assert.True(ready |> Abi.plan linux |> Helpers.get |> Backend.emitObject |> Result.isOk)
+
+        Assert.True(
+            ready
+            |> Abi.plan linux
+            |> Helpers.get
+            |> Backend.emitObject Buk.Base.WorkerBudget.shared 1 None System.Threading.CancellationToken.None
+            |> Result.isOk
+        )
 
 /// HIR-side function keys (FunctionKeys.localKeys over the binder's recorded keys) equal the
 /// keys projection publishes for the same functions (FunctionKeys over projection's prepared
@@ -356,6 +340,32 @@ type FunctionKeyParityTests() =
         |> Array.map Path.GetFileName
         |> Array.sortWith (fun left right -> String.CompareOrdinal(left, right))
         |> Seq.map (fun name -> [| box name |])
+
+    [<Fact; Trait("Slice", "backend"); Trait("Category", "HIR")>]
+    member _.``complete function key transport refuses conflicting owners in either order``() =
+        let functionId = FunctionId.create 101
+
+        let declared text =
+            StableKey.create text |> Helpers.get |> FunctionKeys.declared
+
+        let first = declared "Library.First/Model/Value"
+        let second = declared "Library.Second/Model/Value"
+        let original = Map.ofList [ functionId, first ]
+
+        Assert.Equal<Map<FunctionId, FunctionKey>>(
+            original,
+            FunctionKeys.withFunctionKeys [ functionId, first; functionId, first ] original
+        )
+
+        for left, right in [ first, second; second, first ] do
+            let failure =
+                Assert.Throws<InvalidOperationException>(fun () ->
+                    FunctionKeys.withFunctionKeys [ functionId, left; functionId, right ] Map.empty
+                    |> ignore)
+
+            Assert.Equal("BKI216 one function identity has conflicting stable keys", failure.Message)
+
+        Assert.Equal(first, original[functionId])
 
     [<Theory;
       MemberData(nameof FunctionKeyParityTests.StdPackages);
@@ -384,6 +394,19 @@ type FunctionKeyParityTests() =
 
             // One package segment: the binder's identity package is projection's package key.
             Assert.Equal(StableKey.value projection.Package, bound.IdentityPackage)
+
+            let hir = Hir.lower { Module = bound; Main = None }
+
+            Assert.Equal<Map<FunctionId, FunctionKey>>(FunctionKeys.programFunctionKeys bound, hir.StableFunctionKeys)
+
+            for body in hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body) do
+                Assert.Equal(body.StableKey, hir.StableFunctionKeys[body.FunctionId])
+
+            for imported in bound.ImportedFunctions @ bound.ImportedFunctionTemplates do
+                Assert.Equal(
+                    FunctionKeys.declared (StableKey.create imported.DeclarationKey |> Helpers.get),
+                    hir.StableFunctionKeys[imported.FunctionId]
+                )
 
             // The keys HIR lowering records on every body (HirBody.StableKey).
             let hirKeys =

@@ -1147,7 +1147,14 @@ module internal MirTransforms =
 
         Set.ofSeq seen
 
-    let instantiateWithWork (checkWork: unit -> unit) builtins (semantic: UncheckedMir) =
+    let instantiateWithWork
+        (checkWork: unit -> unit)
+        // Some on the request's mir-work route: eligible applications may materialize
+        // speculatively at the request's job width (PERF-PARALLEL-001 T5.3).
+        (dispatchWork: MirWork option)
+        builtins
+        (semantic: UncheckedMir)
+        =
         let generic = withoutArgumentWindows checkWork builtins semantic
         let constantFailures = ResizeArray<Diagnostic>()
 
@@ -1171,6 +1178,7 @@ module internal MirTransforms =
         let functions, internedTypeApplications, internedStructuralTypes, context =
             materializeExtendedFunctionsWithWork
                 checkWork
+                dispatchWork
                 builtins
                 constantFailures
                 true
@@ -2304,7 +2312,19 @@ module internal MirTransforms =
                               yield final.FunctionId, block.Id, index, specialized ]
                 | _ -> []))
 
-    let primitiveWithWork (checkWork: unit -> unit) builtins (body: UncheckedMir) =
+    // The per-function stages (the disjoint-validation rewrite, defer expansion and reclaim
+    // insertion) run as separate canonical waves over `work` (T5.3): each wave preserves the
+    // serial charge order and the stage barrier the serial fold between expansion and reclaim
+    // insertion implies, each task builds its own cleanup/copy query instances (their complete
+    // root answers are pure and uncharged, so a private memo is exact), and the whole-program
+    // preparation above each wave plus MirAsync.primitive stay on the caller.
+    // prepareSpecializationWithWork has no such wave: its interface rewriter appends to one
+    // selections list and one constant-failure list in function order, and
+    // MirAsync.prepareSpecialization is a whole-program fixpoint under one cumulative planning
+    // budget, so specialization stays serial on the caller's Check.
+    let primitiveWithWork (work: MirWork) builtins (body: UncheckedMir) =
+        let checkWork = work.Check
+
         let definitions =
             body.Types
             |> List.map (fun definition -> definition.TypeId, definition)
@@ -2321,7 +2341,7 @@ module internal MirTransforms =
         // A MustDrop value's only admitted field store is the empty-case update
         // (MirFlowVerification, R2-5): its old value is a fieldless case that owns
         // nothing, and a reclaim cannot discharge a MustDrop payload, so none precedes it.
-        let requiresCleanup =
+        let cleanupQuery () =
             MirFacts.cleanupQuery
                 builtins
                 { Definitions = definitions
@@ -2356,7 +2376,7 @@ module internal MirTransforms =
                 | _ -> None)
             |> Set.ofList
 
-        let rec transferredPlace (value: MirValue) : MirRollbackPlace option =
+        let rec transferredPlace checkWork (value: MirValue) : MirRollbackPlace option =
             checkWork ()
 
             match value.Kind with
@@ -2366,20 +2386,20 @@ module internal MirTransforms =
                       FieldPath = []
                       Type = value.Type }
             | MirField(receiver, field) ->
-                transferredPlace receiver
+                transferredPlace checkWork receiver
                 |> Option.map (fun place ->
                     { place with
                         FieldPath = place.FieldPath @ [ receiver.Type, field ]
                         Type = value.Type })
-            | MirTransfer(true, _, transferred) -> transferredPlace transferred
+            | MirTransfer(true, _, transferred) -> transferredPlace checkWork transferred
             // A Take invocation passes its callee as a retiring Take pass, as it passes a
             // `take` argument, so a taken callee transfers the place it was passed from
             // (ERA1 A35).
-            | MirPass(_, Take, true, _, passed) -> transferredPlace passed
+            | MirPass(_, Take, true, _, passed) -> transferredPlace checkWork passed
             | _ -> None
 
-        let wholeTransferredLocal value =
-            transferredPlace value
+        let wholeTransferredLocal checkWork value =
+            transferredPlace checkWork value
             |> Option.bind (fun place -> if place.FieldPath.IsEmpty then Some place.Root else None)
 
         let invokeOperands =
@@ -2395,7 +2415,8 @@ module internal MirTransforms =
             | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> Some callable, arguments
             | _ -> None, []
 
-        let takenPlaces terminator =
+        let takenPlaces checkWork terminator =
+            let transferredPlace = transferredPlace checkWork
             let callable, arguments = invokeOperands terminator
 
             [ yield!
@@ -2413,7 +2434,8 @@ module internal MirTransforms =
                       | MirPass(_, Take, true, _, passed) -> transferredPlace passed
                       | _ -> None) ]
 
-        let inlineClosureTakenLocals terminator =
+        let inlineClosureTakenLocals checkWork terminator =
+            let wholeTransferredLocal = wholeTransferredLocal checkWork
             let callable, arguments = invokeOperands terminator
 
             let rec captures (value: MirValue) =
@@ -2435,7 +2457,10 @@ module internal MirTransforms =
                    | MirPass(_, Take, true, _, passed) -> captures passed
                    | _ -> []))
 
-        let expandDefers (function': MirFunction) =
+        let expandDefers checkWork (function': MirFunction) =
+            let transferredPlace = transferredPlace checkWork
+            let inlineClosureTakenLocals = inlineClosureTakenLocals checkWork
+
             // The plan decides every registered cleanup's execution and the stacks the
             // snapshots and closures read (MirDeferPlan); this rewrite only builds them.
             let deferPlan = MirDeferPlan.plan checkWork function'
@@ -2957,7 +2982,7 @@ module internal MirTransforms =
         // Reclaims are inserted from the body's reclaim plan (MirReclaimPlan, PERF-VERIFY-001
         // T3.3): on the expanded body every cleanup execution is an ordinary instruction, so no
         // execution is planned. Cancellation snapshots read the plan's availability.
-        let addReclaims (function': MirFunction) =
+        let addReclaims checkWork (function': MirFunction) =
             // Change retains restoration availability in the verifier, but neither
             // it nor a borrowed pattern alias owns final backing in this callee.
             let borrowed =
@@ -2972,7 +2997,7 @@ module internal MirTransforms =
                 MirReclaimPlan.plan
                     checkWork
                     { StorageOwnerTypes = storageOwnerTypes
-                      RequiresCleanup = requiresCleanup
+                      RequiresCleanup = cleanupQuery ()
                       Borrowed = borrowed
                       Planned = fun _ _ -> [] }
                     function'
@@ -3063,7 +3088,7 @@ module internal MirTransforms =
                                                     storageOwnerTypes
                                                     localTypes
                                                     order
-                                                    takenPlaces
+                                                    (takenPlaces checkWork)
                                                     kind
                                                     block.Terminator
                                                     available
@@ -3200,42 +3225,37 @@ module internal MirTransforms =
                 | None -> terminator
             | other -> other
 
+        let specializeFunction checkWork (function': MirFunction) =
+            checkWork ()
+
+            { function' with
+                Blocks =
+                    function'.Blocks
+                    |> List.map (fun block ->
+                        checkWork ()
+
+                        { block with
+                            Terminator =
+                                block.Terminator
+                                |> validateDisjointTerminator function'.FunctionId
+                                |> Option.map (function
+                                    | MirBoxCreate(payloadType, boxType, arguments, success, failure, initialization) ->
+                                        MirSystemBoxAllocate(
+                                            payloadType,
+                                            boxType,
+                                            arguments,
+                                            success,
+                                            failure,
+                                            initialization
+                                        )
+                                    | MirListReserve(receiver, additional, success, failure) ->
+                                        MirSystemListReserve(receiver, additional, success, failure)
+                                    | other -> other) }) }
+
         let specializedFunctions =
-            body.Functions
-            |> List.map (fun function' ->
-                checkWork ()
+            MirWork.mapCanonical work body.Functions (fun worker -> specializeFunction worker.Check)
 
-                { function' with
-                    Blocks =
-                        function'.Blocks
-                        |> List.map (fun block ->
-                            checkWork ()
-
-                            { block with
-                                Terminator =
-                                    block.Terminator
-                                    |> validateDisjointTerminator function'.FunctionId
-                                    |> Option.map (function
-                                        | MirBoxCreate(payloadType,
-                                                       boxType,
-                                                       arguments,
-                                                       success,
-                                                       failure,
-                                                       initialization) ->
-                                            MirSystemBoxAllocate(
-                                                payloadType,
-                                                boxType,
-                                                arguments,
-                                                success,
-                                                failure,
-                                                initialization
-                                            )
-                                        | MirListReserve(receiver, additional, success, failure) ->
-                                            MirSystemListReserve(receiver, additional, success, failure)
-                                        | other -> other) }) })
-
-        specializedFunctions
-        |> List.map expandDefers
+        MirWork.mapCanonical work specializedFunctions (fun worker -> expandDefers worker.Check)
         |> List.fold
             (fun state next ->
                 state
@@ -3243,7 +3263,9 @@ module internal MirTransforms =
             (Ok [])
         |> Result.bind (fun expanded ->
             let expanded = List.rev expanded
-            let reclaimed = expanded |> List.map (fst >> addReclaims)
+
+            let reclaimed =
+                MirWork.mapCanonical work expanded (fun worker (function', _) -> addReclaims worker.Check function')
 
             reclaimed
             |> MirAsync.primitive (MirClosureEnvironments.types body.Types body.FixedArrays)

@@ -27,7 +27,9 @@ type ComparisonTests() =
             |> Helpers.get
 
         let consumerObject = Path.Combine(output, "source-free.obj")
-        File.WriteAllBytes(consumerObject, compiled.Artifact.ObjectBytes)
+
+        let consumerObjects = NativeObjects.write consumerObject compiled.Artifact.Objects
+
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
 
         let linker =
@@ -44,26 +46,18 @@ type ComparisonTests() =
             Buk.Compiler.Service.createLinkPlanMany
                 host
                 linker
-                [ consumerObject
-                  Path.Combine(output, "Buk.Std.Kernel" + extension)
-                  Path.Combine(output, model + extension) ]
+                (consumerObjects
+                 @ NativeSupport.packageObjects output "Buk.Std.Kernel" extension
+                 @ NativeSupport.packageObjects output model extension)
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
             |> LinkPlan.value
 
-        let start =
-            ProcessStartInfo(
-                plan.LinkerPath,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            )
-
+        let start = ProcessStartInfo(plan.LinkerPath)
         plan.Arguments |> List.iter start.ArgumentList.Add
-        use link = Process.Start start
-        link.WaitForExit()
-        Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+        let link = ChildProcess.run (BuildRequest.ofProcess ()) start
+        Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
         Helpers.run executable
 
     let declarations =
@@ -692,31 +686,25 @@ export func Main(in storage: Allocator): i32
 
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
         let consumerObject = Path.Combine(output, "containers-source-free" + extension)
-        File.WriteAllBytes(consumerObject, compiled.Artifact.ObjectBytes)
+
+        let consumerObjects = NativeObjects.write consumerObject compiled.Artifact.Objects
+
         let executable = Path.Combine(output, "containers-source-free.exe")
 
         let plan =
             Buk.Compiler.Service.createLinkPlanMany
                 host
                 (Helpers.nativeLinker ())
-                [ consumerObject; Path.Combine(output, "Buk.Std.Kernel" + extension) ]
+                (consumerObjects @ NativeSupport.packageObjects output "Buk.Std.Kernel" extension)
                 executable
             |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
             |> LinkPlan.value
 
-        let start =
-            ProcessStartInfo(
-                plan.LinkerPath,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            )
-
+        let start = ProcessStartInfo(plan.LinkerPath)
         plan.Arguments |> List.iter start.ArgumentList.Add
-        use link = Process.Start start
-        link.WaitForExit()
-        Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+        let link = ChildProcess.run (BuildRequest.ofProcess ()) start
+        Assert.True(link.ExitCode = 0, link.StandardOutput + link.StandardError)
         Assert.Equal(42, Helpers.run executable)
 
     // RECURSIVE-STORAGE-001 evidence item 3: recursive storage and the Kernel's derived

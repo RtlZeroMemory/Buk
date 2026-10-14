@@ -40,6 +40,16 @@ module internal FunctionSignatures =
         { Results = LayerMap(scope, Dictionary<FunctionId, Result<ImportedFunction, Diagnostic list>>())
           Active = HashSet<FunctionId>() }
 
+    /// The worker-private signature-completion state (T5.2).
+    let fork (scope: LayerScope) (state: State) : State =
+        { Results = scope.Forked state.Results
+          Active = HashSet(state.Active) }
+
+    /// The worker-private extern-completion state (T5.2).
+    let forkExtern (scope: LayerScope) (state: ExternState) : ExternState =
+        { Results = scope.Forked state.Results
+          Active = HashSet(state.Active) }
+
     let sourceGenericParameters (header: FunctionHeader) =
         header.GenericParameters
         |> List.indexed

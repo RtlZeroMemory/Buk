@@ -356,6 +356,9 @@ ledger is in the [assessment](assessments/compiler-performance-baseline-2026-10-
 | Early cutoff exists for private Std edits | refuted (Kernel private edit = cold build) | interface-vector keys (Sprint 2) |
 | Cold-read implementer review of the five specs | 68 guess points, 10 dangerous | resolved in §10 |
 | Adversarial correctness review of the five specs | blocked: 6 blocking, 18 should-fix | blocking items resolved in §7 (ECUT1, CC1a deferred, Shadow-assert, capped `verify-work`) and §10 (per-bundle sharing only, cross-body fact inventory) |
+| Partitioned parallel emission removes the edit's LLVM cost (Sprint 5, T5.4/T5.5) | confirmed at GT5: host 50k edit `llvm-emit` 9.31 → 0.83 s; one partition of 128 re-emitted | done; cold LLVM 5.13 s at jobs 8 still misses ≤ 2 s (LLVM-F5) |
+| Parallel bind/MIR/emission reach the 50k targets on 8 cores (Sprint 5) | revised at GT5: CLI 50k cold 37.60 s at jobs 1 → 23.55 s at jobs 16 (37% parallel share), jobs 8 ≈ jobs 16; the retained host edit gains nothing (10.22 → 10.66 s) | remaining serial/whole-program front end and MIR carried to PERF-MIR-COLD-001, PERF-HIR-BODY-001, PERF-FINE-READS-001 and siblings |
+| Sprint 5 gate (GT5, [record](assessments/perf-parallel-001/gate.md)) | measured on code candidate `62af509a0`, N=5: mirWork 5,344,379 exact; host 50k edit 10.66 s (≤ 1 s), host bsum edit 0.494 s (≤ 0.3 s), host bsum unchanged 177.7 ms (≤ 30 ms, regressed), CLI 50k cold 23.55 s (≤ 8 s), S3 23.98 min (≤ 16), heap +27.1% (≤ 5%) | end-state targets not reached; misses carried under §5.9 to the follow-up slices; no target raised |
 
 ## 10. Implementation rulings (binding; they override spec text)
 

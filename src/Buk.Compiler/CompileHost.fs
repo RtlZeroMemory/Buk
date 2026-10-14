@@ -157,6 +157,10 @@ module CompileHost =
                           Error = error
                           Warnings = RequestWarnings error
                           Cancellation = pending.Cancellation.Token
+                          ParentHasConsole = host.ParentHasConsole
+                          Workers = host.Workers
+                          JobsOverride = None
+                          DefaultJobs = Buk.Base.WorkerBudget.shared.Capacity
                           UserStore = true }
 
                     match execute request with

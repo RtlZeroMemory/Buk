@@ -8,6 +8,8 @@
 // SemanticContext alone allocates IDs; every request returns its updated context.
 // Generated definitions remain separate from imported lookup facts so publication
 // keeps the existing discovery order and does not emit an imported type twice.
+// Prepared whole-closure imports freeze the initial structural maps and ordered imported
+// lists once; fresh consumer wrappers copy their backing only on a declaration/body write.
 namespace Buk.Semantics
 
 open System.Collections.Generic
@@ -43,6 +45,14 @@ and BuiltinTypeTemplate =
 
 [<RequireQualifiedAccess>]
 module SemanticTypeCatalog =
+    /// Expected unavailable identity owners; budgets, cycles and other invariants still throw.
+    type OwnerRefusal =
+        | MissingTypeOwner of TypeId
+        | UnsupportedTypeOwner of TypeId
+        | MissingInterfaceOwner of InterfaceId
+
+    exception private OwnerRefused of OwnerRefusal
+
     let templateId (builtins: BuiltinTypes) =
         function
         | DeclaredTemplate template -> template
@@ -271,6 +281,171 @@ module SemanticTypeCatalog =
     /// A catalog outside any package binding's frames.
     let create definitions arrays constructors =
         createIn (LayerScope()) definitions arrays constructors
+
+    /// The closed imported type stores, without a consumer scope, cursor, diagnostics or
+    /// completion state. The closure captures only frozen dictionaries and lists; every
+    /// consumer registers fresh store wrappers in the same order as createIn.
+    type ImportLayer = private ImportLayer of (LayerScope -> Catalog)
+
+    let prepareImports definitions arrays constructors =
+        let catalog = create definitions arrays constructors
+        let definitions = catalog.DefinitionsById.Share()
+        let borrows = catalog.BorrowTypes.Share()
+        let arraysById = catalog.ArraysById.Share()
+        let foreign = catalog.ForeignByShape.Share()
+        let callablesById = catalog.CallablesById.Share()
+        let tuplesById = catalog.TuplesById.Share()
+        let callablesByShape = catalog.CallablesByShape.Share()
+        let tuplesByShape = catalog.TuplesByShape.Share()
+        let arraysByShape = catalog.ArraysByShape.Share()
+        let failureSetsById = catalog.FailureSetsById.Share()
+        let failureSetsByShape = catalog.FailureSetsByShape.Share()
+        let constructorsById = catalog.ConstructorsById.Share()
+        let constructorsByShape = catalog.ConstructorsByShape.Share()
+        let arrays = catalog.Arrays.Share()
+        let constructors = catalog.Constructors.Share()
+
+        ImportLayer(fun scope ->
+            { Layers = scope
+              AssociatedConstantSignatures = LayerMap(scope)
+              ConstantArgumentsById = LayerMap(scope)
+              ConstantArgumentsByTerm = LayerMap(scope)
+              DefinitionsById = LayerMap(scope, definitions)
+              BorrowTypes = LayerMap(scope, borrows)
+              ArraysById = LayerMap(scope, arraysById)
+              ForeignByShape = LayerMap(scope, foreign)
+              CallablesById = LayerMap(scope, callablesById)
+              TuplesById = LayerMap(scope, tuplesById)
+              CallablesByShape = LayerMap(scope, callablesByShape)
+              TuplesByShape = LayerMap(scope, tuplesByShape)
+              ArraysByShape = LayerMap(scope, arraysByShape)
+              FailureSetsById = LayerMap(scope, failureSetsById)
+              FailureSetsByShape = LayerMap(scope, failureSetsByShape)
+              StableTypeKeys = LayerMap(scope)
+              StableInterfaceKeys = LayerMap(scope)
+              ConstructorsById = LayerMap(scope, constructorsById)
+              ConstructorsByShape = LayerMap(scope, constructorsByShape)
+              ApplicationsById = LayerMap(scope)
+              ApplicationsByShape = LayerMap(scope)
+              RepresentedApplications = LayerMap(scope)
+              GeneratedApplications = LayerList(scope).Owned()
+              ParametersById = LayerMap(scope)
+              DeclaredTemplates = LayerSet(scope)
+              TemplateParameters = LayerMap(scope)
+              PendingCallables = LayerSet(scope)
+              Foreign = LayerList(scope)
+              Callables = LayerList(scope)
+              Tuples = LayerList(scope)
+              FailureSets = LayerList(scope)
+              Arrays = LayerList(scope, arrays)
+              Constructors = LayerList(scope, constructors) })
+
+    let createFromImports scope (ImportLayer create) = create scope
+
+    /// The worker-private catalog over the canonical catalog's forked stores (T5.2): every
+    /// store is its `LayerScope.Fork` counterpart in `scope`, so interning in the private
+    /// catalog logs the same writes at the same locators without touching the canonical one.
+    let fork (scope: LayerScope) (catalog: Catalog) : Catalog =
+        { Layers = scope
+          AssociatedConstantSignatures = scope.Forked catalog.AssociatedConstantSignatures
+          ConstantArgumentsById = scope.Forked catalog.ConstantArgumentsById
+          ConstantArgumentsByTerm = scope.Forked catalog.ConstantArgumentsByTerm
+          ForeignByShape = scope.Forked catalog.ForeignByShape
+          DefinitionsById = scope.Forked catalog.DefinitionsById
+          BorrowTypes = scope.Forked catalog.BorrowTypes
+          ArraysById = scope.Forked catalog.ArraysById
+          CallablesByShape = scope.Forked catalog.CallablesByShape
+          CallablesById = scope.Forked catalog.CallablesById
+          TuplesByShape = scope.Forked catalog.TuplesByShape
+          TuplesById = scope.Forked catalog.TuplesById
+          FailureSetsByShape = scope.Forked catalog.FailureSetsByShape
+          FailureSetsById = scope.Forked catalog.FailureSetsById
+          StableTypeKeys = scope.Forked catalog.StableTypeKeys
+          StableInterfaceKeys = scope.Forked catalog.StableInterfaceKeys
+          ArraysByShape = scope.Forked catalog.ArraysByShape
+          ConstructorsById = scope.Forked catalog.ConstructorsById
+          ConstructorsByShape = scope.Forked catalog.ConstructorsByShape
+          ApplicationsById = scope.Forked catalog.ApplicationsById
+          ApplicationsByShape = scope.Forked catalog.ApplicationsByShape
+          RepresentedApplications = scope.Forked catalog.RepresentedApplications
+          GeneratedApplications = scope.Forked catalog.GeneratedApplications
+          ParametersById = scope.Forked catalog.ParametersById
+          DeclaredTemplates = scope.Forked catalog.DeclaredTemplates
+          TemplateParameters = scope.Forked catalog.TemplateParameters
+          PendingCallables = scope.Forked catalog.PendingCallables
+          Foreign = scope.Forked catalog.Foreign
+          Callables = scope.Forked catalog.Callables
+          Tuples = scope.Forked catalog.Tuples
+          FailureSets = scope.Forked catalog.FailureSets
+          Arrays = scope.Forked catalog.Arrays
+          Constructors = scope.Forked catalog.Constructors }
+
+    /// A private copy-on-write fork of `catalog` for speculative read-mostly work
+    /// (PERF-PARALLEL-001 T5.3): every map and list wrapper shares the original's frozen
+    /// backing until its first write, the two sets are copied, and all fork writes journal
+    /// in the fork's own scope (the original is never written). The returned predicate
+    /// reports whether the fork has written anything at all, a stable-key Offer included:
+    /// a caller that accepts only hit-only speculation discards a written fork whole. The
+    /// fork's scope records no body frame, exactly like a catalog from `create`.
+    let forkSpeculative (catalog: Catalog) : Catalog * (unit -> bool) =
+        let scope = LayerScope()
+        scope.Push()
+
+        let map (value: LayerMap<'K, 'V>) = LayerMap(scope, value.Share())
+        let list (value: LayerList<'T>) = LayerList(scope, value.Share())
+        let set (value: LayerSet<'T>) = LayerSet(scope, HashSet<'T>(value))
+
+        { Layers = scope
+          AssociatedConstantSignatures = map catalog.AssociatedConstantSignatures
+          ConstantArgumentsById = map catalog.ConstantArgumentsById
+          ConstantArgumentsByTerm = map catalog.ConstantArgumentsByTerm
+          ForeignByShape = map catalog.ForeignByShape
+          DefinitionsById = map catalog.DefinitionsById
+          BorrowTypes = map catalog.BorrowTypes
+          ArraysById = map catalog.ArraysById
+          CallablesByShape = map catalog.CallablesByShape
+          CallablesById = map catalog.CallablesById
+          TuplesByShape = map catalog.TuplesByShape
+          TuplesById = map catalog.TuplesById
+          FailureSetsByShape = map catalog.FailureSetsByShape
+          FailureSetsById = map catalog.FailureSetsById
+          StableTypeKeys = map catalog.StableTypeKeys
+          StableInterfaceKeys = map catalog.StableInterfaceKeys
+          ArraysByShape = map catalog.ArraysByShape
+          ConstructorsById = map catalog.ConstructorsById
+          ConstructorsByShape = map catalog.ConstructorsByShape
+          ApplicationsById = map catalog.ApplicationsById
+          ApplicationsByShape = map catalog.ApplicationsByShape
+          RepresentedApplications = map catalog.RepresentedApplications
+          GeneratedApplications = (list catalog.GeneratedApplications).Owned()
+          ParametersById = map catalog.ParametersById
+          DeclaredTemplates = set catalog.DeclaredTemplates
+          TemplateParameters = map catalog.TemplateParameters
+          PendingCallables = set catalog.PendingCallables
+          Foreign = list catalog.Foreign
+          Callables = list catalog.Callables
+          Tuples = list catalog.Tuples
+          FailureSets = list catalog.FailureSets
+          Arrays = list catalog.Arrays
+          Constructors = list catalog.Constructors },
+        fun () -> scope.JournalCount > 0
+
+    /// Opens a write watch on `catalog`: its writes journal until `endWatch`, and the
+    /// returned predicate reports (and forgets) whether any write landed since the last
+    /// call. A speculative consumer uses it to learn that a serial step changed the
+    /// catalog its outstanding speculations were forked from.
+    let watchWrites (catalog: Catalog) : unit -> bool =
+        catalog.Layers.Push()
+        let mutable seen = 0
+
+        fun () ->
+            let count = catalog.Layers.JournalCount
+            let changed = count <> seen
+            seen <- count
+            changed
+
+    /// Closes the frame `watchWrites` opened, keeping every watched write.
+    let endWatch (catalog: Catalog) = catalog.Layers.Commit()
 
     // These live read-only sequences preserve demand discovery. A body may intern
     // more types after its declaration input is prepared; freezing here loses them.
@@ -599,6 +774,11 @@ module SemanticTypeCatalog =
           FiniteScalar = None
           Origin = Buk.SourceSyntax.SyntheticOrigin.range }
 
+    /// Registers an already-allocated foreign-pointer shape from a raw phase schema.
+    let registerForeignIdentity catalog typeId convention parameters result =
+        definition typeId "<extern-function>" (CFunctionPointerType(convention, parameters, result)) false []
+        |> registerDefinition catalog
+
     let requestForeignFunction catalog context convention parameters result =
         match catalog.ForeignByShape.TryGetValue((convention, parameters, result)) with
         | true, existing -> readShape catalog existing.TypeId, context
@@ -770,7 +950,7 @@ module SemanticTypeCatalog =
         let mutable limitExceeded = false
 
         let rec parameters depth (current: ScalarConstantTerm) =
-            budget.Remaining <- budget.Remaining - 1
+            Meta.visitConstantWork budget
 
             if budget.Remaining < 0 || depth > 128 then
                 limitExceeded <- true
@@ -852,7 +1032,7 @@ module SemanticTypeCatalog =
     // Stable shape identity is independent of allocation order. Nominal and
     // parameter leaves come from their declaring owner or authenticated import;
     // structural nodes reuse the same byte-stable builders as projection.
-    let private stableTypeKeyWithParameters catalog (parameters: Map<TypeId, StableKey>) root =
+    let private stableTypeKeyWithParameters catalog (parameters: Map<TypeId, StableKey>) refuseOwners root =
         let active = HashSet<TypeId>()
         let memo = Dictionary<TypeId, StableKey>()
         let mutable work = 0
@@ -957,9 +1137,18 @@ module SemanticTypeCatalog =
                                     | ScalarValue value -> StableIdentity.Value(Some value), []
                                     | ScalarParameter value -> StableIdentity.Parameter(resolve value), []
                                     | ScalarAssociatedConstant value ->
+                                        let interfaceKey =
+                                            match catalog.StableInterfaceKeys.TryGetValue value.Interface with
+                                            | true, key -> key
+                                            | _ ->
+                                                if refuseOwners then
+                                                    raise (OwnerRefused(MissingInterfaceOwner value.Interface))
+
+                                                catalog.StableInterfaceKeys[value.Interface]
+
                                         StableIdentity.Associated(
                                             resolve value.Subject,
-                                            catalog.StableInterfaceKeys[value.Interface],
+                                            interfaceKey,
                                             List.map resolve value.Arguments,
                                             value.Name
                                         ),
@@ -980,6 +1169,18 @@ module SemanticTypeCatalog =
                                     (List.map resolve parameters)
                                     (resolve result)
                             | _ ->
+                                if refuseOwners then
+                                    let refusal =
+                                        if
+                                            catalog.DefinitionsById.ContainsKey typeId
+                                            || catalog.ParametersById.ContainsKey typeId
+                                        then
+                                            UnsupportedTypeOwner typeId
+                                        else
+                                            MissingTypeOwner typeId
+
+                                    raise (OwnerRefused refusal)
+
                                 let name =
                                     match tryParameter catalog typeId with
                                     | Some parameter -> parameter.Name
@@ -999,12 +1200,41 @@ module SemanticTypeCatalog =
         resolve root
 
     let stableTypeKey catalog root =
-        stableTypeKeyWithParameters catalog Map.empty root
+        stableTypeKeyWithParameters catalog Map.empty false root
+
+    /// Uses the same key walker, refusing only its explicit unavailable-owner leaves.
+    let tryStableTypeKey catalog root =
+        try
+            Ok(stableTypeKeyWithParameters catalog Map.empty true root)
+        with OwnerRefused refusal ->
+            Error refusal
+
+    /// Freezes every registered domain on the caller. Speculation restores key offers and
+    /// memo writes in the supplied catalog; the returned map has no mutable backing.
+    let identitySnapshot catalog =
+        if catalog.Layers.Recording then
+            invalidOp "BND002 stable identity preparation inside an active body frame"
+
+        catalog.Layers.Speculate(fun () ->
+            [ (catalog.StableTypeKeys.Keys :> seq<TypeId>)
+              (catalog.DefinitionsById.Keys :> seq<TypeId>)
+              (catalog.ArraysById.Keys :> seq<TypeId>)
+              (catalog.CallablesById.Keys :> seq<TypeId>)
+              (catalog.TuplesById.Keys :> seq<TypeId>)
+              (catalog.FailureSetsById.Keys :> seq<TypeId>)
+              (catalog.ConstructorsById.Keys :> seq<TypeId>)
+              (catalog.ApplicationsById.Keys :> seq<TypeId>)
+              (catalog.ConstantArgumentsById.Keys :> seq<TypeId>)
+              (catalog.ParametersById.Keys :> seq<TypeId>) ]
+            |> Seq.collect id
+            |> Set.ofSeq
+            |> Seq.map (fun identity -> identity, tryStableTypeKey catalog identity)
+            |> Map.ofSeq)
 
     /// A stable type key whose listed identities spell as the given keys (a body's owned
     /// types, named by role and ordinal at a replay commit).
     let stableTypeKeyWith catalog (overrides: Map<TypeId, StableKey>) root =
-        stableTypeKeyWithParameters catalog overrides root
+        stableTypeKeyWithParameters catalog overrides false root
 
     // Positional parameter identities make the head independent of parameter
     // names and allocation order. The same structural walker owns source and
@@ -1031,9 +1261,9 @@ module SemanticTypeCatalog =
 
         StableIdentity.conformanceKey
             prefix
-            (stableTypeKeyWithParameters catalog positional target)
+            (stableTypeKeyWithParameters catalog positional false target)
             catalog.StableInterfaceKeys[interfaceId]
-            (List.map (stableTypeKeyWithParameters catalog positional) arguments)
+            (List.map (stableTypeKeyWithParameters catalog positional false) arguments)
 
     let normalizeFailureMembers catalog never members =
         let pending =

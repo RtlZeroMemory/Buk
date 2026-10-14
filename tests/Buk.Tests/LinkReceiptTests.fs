@@ -79,7 +79,7 @@ module private LinkReceiptFixture =
             |> Helpers.get
 
         LibraryArtifactStore.open'
-            (Path.Combine(environment.Cache, "package-v4"))
+            (LibraryArtifactStore.entriesDirectory environment.Cache)
             key
             LibraryArtifactStore.defaultMaxBytes
 
@@ -104,7 +104,7 @@ module private LinkReceiptFixture =
             UserStore = true }
 
     let files (environment: Environment) pattern =
-        let directory = Path.Combine(environment.Cache, "package-v4")
+        let directory = LibraryArtifactStore.entriesDirectory environment.Cache
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, pattern) |> Array.sort

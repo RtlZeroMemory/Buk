@@ -34,6 +34,8 @@ module Hir =
     let extendPrimitiveAuthority = HirAuthority.extendPrimitiveAuthority
     let tryScalarConstantTerm = HirTypes.tryScalarConstantTerm
     let lower = HirLowering.lower
+
+    let lowerWithReuse = HirLowering.lowerWithReuse
     let createUnchecked = HirLowering.createUnchecked
     // Test conveniences (ruling R30): the Paranoid value, claims checked and every queried summary
     // re-solved, a difference being invariant HIR088. Production code passes its own

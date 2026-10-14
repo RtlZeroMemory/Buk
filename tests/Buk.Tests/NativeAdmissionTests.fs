@@ -113,7 +113,7 @@ type NativeAdmissionTests() =
             | Error(ConsumerVerification problem) when size = 16 ->
                 Assert.Contains("BKI503", problem)
                 Assert.Contains(StableKey.value callable.DeclarationKey, problem)
-            | Ok compiled when size = 24 -> Assert.NotEmpty(compiled.Artifact.ObjectBytes)
+            | Ok compiled when size = 24 -> Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
             | other -> failwithf "unexpected callable layout outcome for %d: %A" size other
 
     [<Theory; Trait("Category", "SemanticCore")>]

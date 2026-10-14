@@ -634,22 +634,86 @@ function Get-ProgramAuthorityHashes($Program) {
     return $hashes
 }
 
+# The current store directory, read from its one owner (LibraryArtifactStore.storeDirectoryName)
+# in this script's checkout, so the self-test follows the next store bump.
+function Get-CurrentStoreDirectoryName {
+    $source = Join-Path $PSScriptRoot '../src/Buk.Compiler/LibraryArtifactStore.fs'
+    $match = [regex]::Match([IO.File]::ReadAllText($source), 'let private storeDirectoryName = "(package-v\d+)"')
+    if (-not $match.Success) { throw 'LibraryArtifactStore.storeDirectoryName not found' }
+    return $match.Groups[1].Value
+}
+
+# The stored leaf identities one executable entry references (LibraryArtifactStore.encode:
+# magic, key id, key text, three lengths, then the receipt: role 1, codegen identity, then
+# the NativeObjectReference list of partition key, stored leaf identity, image identity).
+function Get-ExecutableLeafIdentities([string] $Path) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $magic = [Text.Encoding]::ASCII.GetBytes('BUKPCE04')
+    $header = $magic.Length + 32 + 64
+    if ($bytes.Length -lt $header + 12 -or [Text.Encoding]::ASCII.GetString($bytes, 0, $magic.Length) -cne 'BUKPCE04') { throw "unreadable executable entry $Path" }
+    $receiptLength = [BitConverter]::ToInt32($bytes, $header)
+    $offset = $header + 12
+    $end = $offset + $receiptLength
+    if ($receiptLength -lt 5 -or $end -gt $bytes.Length -or $bytes[$offset] -ne 1) { throw "unreadable executable receipt $Path" }
+    $offset++
+    function Read-EntryString {
+        $length = 0; $shift = 0
+        do {
+            if ($script:entryOffset -ge $end -or $shift -gt 28) { throw "unreadable executable receipt $Path" }
+            $byte = $bytes[$script:entryOffset]; $script:entryOffset++
+            $length = $length -bor (($byte -band 0x7f) -shl $shift); $shift += 7
+        } while ($byte -band 0x80)
+        if ($script:entryOffset + $length -gt $end) { throw "unreadable executable receipt $Path" }
+        $text = [Text.Encoding]::UTF8.GetString($bytes, $script:entryOffset, $length)
+        $script:entryOffset += $length
+        return $text
+    }
+    $script:entryOffset = $offset
+    $null = Read-EntryString
+    if ($script:entryOffset + 4 -gt $end) { throw "unreadable executable receipt $Path" }
+    $count = [BitConverter]::ToInt32($bytes, $script:entryOffset); $script:entryOffset += 4
+    if ($count -lt 0 -or $count -gt 257) { throw "unreadable executable receipt $Path" }
+    $leaves = @(for ($index = 0; $index -lt $count; $index++) {
+        $null = Read-EntryString
+        Read-EntryString
+        $null = Read-EntryString
+    })
+    if ($script:entryOffset -ne $end) { throw "unreadable executable receipt $Path" }
+    return $leaves
+}
+
 function Remove-ExecutableEntries([string] $Cache) {
     $prefix = [IO.Path]::GetFullPath($scratch).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     $cachePath = [IO.Path]::GetFullPath($Cache)
     if (-not $cachePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'executable cache removal escaped private scratch' }
-    # External historical benchmark binaries use their own schema; production
-    # only reads the current store (package-v4). Each removal stays in its private
-    # scratch. Completed-link receipts (link-*.entry) go too, so cold scenarios relink.
-    foreach ($version in @('package-v2', 'package-v3', 'package-v4')) {
-      $store = Join-Path $cachePath $version
-      if (Test-Path -LiteralPath $store) {
-        Assert-CleanTarget (Join-Path $store 'guard') $store (Split-Path -Parent (Split-Path -Parent $scratch))
-        foreach ($filter in @('executable-*.entry', 'link-*.entry')) {
-          foreach ($file in Get-ChildItem -LiteralPath $store -File -Filter $filter) {
-            if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'linked executable cache entry' }
-            Remove-Item -LiteralPath $file.FullName
-          }
+    # Every store version the measured compiler wrote (a baseline may write an older one);
+    # each removal stays in its private scratch. Completed-link receipts (link-*.entry) go
+    # too, so cold scenarios relink. Since package-v5 a root's objects are root-independent
+    # partition-*.entry leaves: exactly the leaves the root's executable entries reference
+    # are removed (dependency leaves stay warm), so the root emits cold. A store with leaves
+    # whose executable entry cannot be read is refused rather than measured warm.
+    if (-not (Test-Path -LiteralPath $cachePath)) { return }
+    foreach ($directory in Get-ChildItem -LiteralPath $cachePath -Directory -Filter 'package-v*') {
+      $store = $directory.FullName
+      Assert-CleanTarget (Join-Path $store 'guard') $store (Split-Path -Parent (Split-Path -Parent $scratch))
+      $leaves = [Collections.Generic.List[string]]::new()
+      $hasLeaves = @(Get-ChildItem -LiteralPath $store -File -Filter 'partition-*.entry').Count -gt 0
+      foreach ($file in Get-ChildItem -LiteralPath $store -File -Filter 'executable-*.entry') {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'linked executable cache entry' }
+        if ($hasLeaves) { foreach ($leaf in Get-ExecutableLeafIdentities $file.FullName) { $leaves.Add($leaf) } }
+      }
+      foreach ($leaf in $leaves) {
+        if ($leaf -notmatch '^[0-9a-fA-F]{64}$') { throw 'malformed partition leaf identity' }
+        $path = Join-Path $store "partition-$($leaf.ToLowerInvariant()).entry"
+        if (Test-Path -LiteralPath $path) {
+          if ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'linked partition cache entry' }
+          Remove-Item -LiteralPath $path
+        }
+      }
+      foreach ($filter in @('executable-*.entry', 'link-*.entry')) {
+        foreach ($file in Get-ChildItem -LiteralPath $store -File -Filter $filter) {
+          if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'linked executable cache entry' }
+          Remove-Item -LiteralPath $file.FullName
         }
       }
     }
@@ -1465,6 +1529,35 @@ function Invoke-SelfTest {
         [IO.File]::WriteAllText((Join-Path $store 'library-test.entry'), 'dependency')
         Remove-ExecutableEntries (Split-Path -Parent $store)
         if ((Test-Path -LiteralPath (Join-Path $store 'executable-test.entry')) -or -not (Test-Path -LiteralPath (Join-Path $store 'library-test.entry'))) { throw 'root-only cache removal failed' }
+        # The current store (partition leaves): exactly the root's referenced leaves go cold.
+        $current = Join-Path $scratch "cache/$(Get-CurrentStoreDirectoryName)"
+        $null = New-Item -ItemType Directory -Force -Path $current
+        $rootLeaves = @(('1' * 64), ('2' * 64)); $dependencyLeaf = '3' * 64
+        $receipt = [IO.MemoryStream]::new(); $writer = [IO.BinaryWriter]::new($receipt, [Text.UTF8Encoding]::new($false, $true))
+        $writer.Write([byte] 1); $writer.Write('c' * 64); $writer.Write([int] $rootLeaves.Count)
+        for ($index = 0; $index -lt $rootLeaves.Count; $index++) { $writer.Write($(if ($index -eq 0) { 'support' } else { 'bucket-000' })); $writer.Write($rootLeaves[$index]); $writer.Write('d' * 64) }
+        $writer.Flush(); $receiptBytes = $receipt.ToArray()
+        $entry = [IO.MemoryStream]::new()
+        $entry.Write([Text.Encoding]::ASCII.GetBytes('BUKPCE04')); $entry.Write([byte[]]::new(32)); $entry.Write([Text.Encoding]::ASCII.GetBytes('e' * 64))
+        foreach ($length in @($receiptBytes.Length, 0, 0)) { $entry.Write([BitConverter]::GetBytes([int] $length)) }
+        $entry.Write($receiptBytes); $entry.Write([byte[]]::new(32))
+        [IO.File]::WriteAllBytes((Join-Path $current 'executable-root.entry'), $entry.ToArray())
+        foreach ($leaf in $rootLeaves + @($dependencyLeaf)) { [IO.File]::WriteAllText((Join-Path $current "partition-$leaf.entry"), 'leaf') }
+        [IO.File]::WriteAllText((Join-Path $current 'link-root.entry'), 'link')
+        [IO.File]::WriteAllText((Join-Path $current 'library-test.entry'), 'dependency')
+        Remove-ExecutableEntries (Split-Path -Parent $current)
+        foreach ($name in @('executable-root.entry', 'link-root.entry') + @($rootLeaves | ForEach-Object { "partition-$_.entry" })) {
+            if (Test-Path -LiteralPath (Join-Path $current $name)) { throw "root entry $name stayed warm" }
+        }
+        foreach ($name in @("partition-$dependencyLeaf.entry", 'library-test.entry')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $current $name))) { throw "dependency entry $name was removed" }
+        }
+        [IO.File]::WriteAllText((Join-Path $current 'executable-torn.entry'), 'torn')
+        [IO.File]::WriteAllText((Join-Path $current "partition-$dependencyLeaf.entry"), 'leaf')
+        $refused = $false
+        try { Remove-ExecutableEntries (Split-Path -Parent $current) } catch { $refused = $_.Exception.Message -like '*unreadable executable entry*' }
+        if (-not $refused -or -not (Test-Path -LiteralPath (Join-Path $current "partition-$dependencyLeaf.entry"))) { throw 'an unreadable root entry beside leaves was accepted' }
+        Remove-Item -LiteralPath (Join-Path $current 'executable-torn.entry')
         if ($IsWindows) {
             $outside = Join-Path $runDirectory 'outside'; $null = New-Item -ItemType Directory -Path $outside
             [IO.File]::WriteAllText((Join-Path $outside 'executable-test.entry'), 'keep')

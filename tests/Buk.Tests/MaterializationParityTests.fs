@@ -86,6 +86,7 @@ type MaterializationParityTests() =
         let handed =
             MirMaterialization.materializeExtendedFunctionsWithWork
                 ignore
+                None
                 builtins
                 handedFailures
                 true
@@ -102,6 +103,7 @@ type MaterializationParityTests() =
         let fresh =
             MirMaterialization.materializeFunctionsWithWork
                 ignore
+                None
                 builtins
                 freshFailures
                 true
@@ -156,9 +158,17 @@ type MaterializationParityTests() =
 
         Assert.Equal(cases.Length * 2, golden.Count)
 
-        for key, hash in actual do
-            Assert.True(golden.ContainsKey key, $"no golden for {key}")
-            Assert.True((golden[key] = hash), $"{key}: {hash} differs from golden {golden[key]}")
+        let differences =
+            actual
+            |> List.choose (fun (key, hash) ->
+                if not (golden.ContainsKey key) then
+                    Some $"no golden for {key}"
+                elif golden[key] <> hash then
+                    Some $"{key}: {hash} differs from golden {golden[key]}"
+                else
+                    None)
+
+        Assert.True(differences.IsEmpty, String.concat "\n" differences)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``instantiation hands over closed applications and re-materializes an interned one``() =

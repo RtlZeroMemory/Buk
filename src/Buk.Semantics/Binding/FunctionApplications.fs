@@ -43,6 +43,23 @@ module internal FunctionApplications =
           ExecutionCalls = LayerMap(scope, Dictionary<FunctionId * ExecutionCall, FunctionId>())
           Growth = InstantiationGrowth.createIn scope }
 
+    /// The worker-private application state (T5.2): forked stores, with each draft
+    /// cloned so its mutable local-identity assignment is private scratch (the canonical
+    /// assignment runs after the merge, in draft order).
+    let fork (scope: LayerScope) (state: State) : State =
+        let drafts = scope.Forked state.Drafts
+
+        for index in 0 .. drafts.Count - 1 do
+            let draft = drafts[index]
+            drafts[index] <- { draft with LocalIds = draft.LocalIds }
+
+        { Drafts = drafts
+          Interfaces = scope.Forked state.Interfaces
+          Headers = scope.Forked state.Headers
+          InterfaceIds = scope.Forked state.InterfaceIds
+          ExecutionCalls = scope.Forked state.ExecutionCalls
+          Growth = InstantiationGrowth.fork scope state.Growth }
+
     let growth state = state.Growth
 
     // Declaration completion records the implementation it already selected.

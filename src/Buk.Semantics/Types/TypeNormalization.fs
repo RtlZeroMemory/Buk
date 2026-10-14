@@ -13,6 +13,12 @@
 // the wire adapter uses semantic shape demands to preserve reserved-key IDs.
 // Pure shape matching groups callable members so callers retain their established
 // traversal and work-accounting order while sharing exact authority/effect checks.
+// Two fork owners serve two different consumers. `fork` gives a body-binding worker (FRONT,
+// T5.2) a private state on its own LayerScope whose journal the canonical owner merges and
+// replays. `forkSpeculative` gives MIR speculation (T5.3) a copy-on-write state whose only
+// output is "changed or not": a changed fork is discarded and the work redone serially.
+// Layered stores are journaled; the plain registration tables count every write
+// (RegistrationWrites), so an overwrite at equal size is still a change.
 namespace Buk.Semantics
 
 open Buk.Base
@@ -84,6 +90,10 @@ module TypeNormalization =
               mutable AssociatedReady: bool
               mutable FromInterfaceId: InterfaceId option
               mutable NeverType: TypeId option
+              // Every write to the plain registration tables (Interfaces, Slots,
+              // AssociatedConstants, AssociatedConstantDefaults), counted so that the
+              // speculative fork and the write watch also see an overwrite at equal size.
+              mutable RegistrationWrites: int64
               // The structural Copy predicate (decision GC4), supplied by the binder that owns
               // type definitions; without it a Copy row holds only where a bound proves it.
               mutable CopyProof: (SemanticConstraint list -> TypeId -> bool) option }
@@ -105,9 +115,135 @@ module TypeNormalization =
           AssociatedReady = false
           FromInterfaceId = None
           NeverType = None
+          RegistrationWrites = 0L
           CopyProof = None }
 
     let create catalog = createIn (LayerScope()) catalog
+
+    /// The worker-private normalization state (T5.2): layered stores are their fork
+    /// counterparts, plain caches are copies seeded with the canonical contents, and the
+    /// Copy predicate is dropped — it closes over the canonical declaration state, so the
+    /// dispatcher registers the same producer rebound to the private state. A live
+    /// reconstruction's caches and cumulative work are copied with it.
+    let fork (scope: LayerScope) (catalog: SemanticTypeCatalog.Catalog) (state: State) : State =
+        { Catalog = catalog
+          Interfaces = Dictionary(state.Interfaces)
+          Slots = Dictionary(state.Slots)
+          Rules = scope.Forked state.Rules
+          AssociatedConstants = Dictionary(state.AssociatedConstants)
+          AssociatedConstantDefaults = Dictionary(state.AssociatedConstantDefaults)
+          ImportedRules = scope.Forked state.ImportedRules
+          DeclaredRules = scope.Forked state.DeclaredRules
+          RulesByInterface = scope.Forked state.RulesByInterface
+          RuleScope = scope
+          ActiveAssociated = HashSet(state.ActiveAssociated)
+          Reconstruction =
+            state.Reconstruction
+            |> Option.map (fun reconstruction ->
+                { Catalog = catalog
+                  Templates = reconstruction.Templates
+                  SymbolicTypes = reconstruction.SymbolicTypes
+                  ClosedFields = HashSet(reconstruction.ClosedFields)
+                  ConcreteTypes = Dictionary(reconstruction.ConcreteTypes)
+                  Products = ResizeArray(reconstruction.Products)
+                  ConcreteWork = reconstruction.ConcreteWork
+                  MatchWork = reconstruction.MatchWork })
+          AssociatedReady = state.AssociatedReady
+          FromInterfaceId = state.FromInterfaceId
+          NeverType = state.NeverType
+          RegistrationWrites = state.RegistrationWrites
+          CopyProof = None }
+
+    /// A private fork of `state` over the forked `catalog` for speculative read-mostly
+    /// work (PERF-PARALLEL-001 T5.3): layered stores share frozen backing until a first
+    /// write, plain registration dictionaries are copied, and the active-associated guard
+    /// starts from the original's (empty between selections). The returned predicate
+    /// reports whether the fork changed any of that state. A state with a live
+    /// reconstruction has no fork: its products and budgets are the owner's own.
+    let forkSpeculative (catalog: SemanticTypeCatalog.Catalog) (state: State) : (State * (unit -> bool)) option =
+        match state.Reconstruction with
+        | Some _ -> None
+        | None ->
+            let scope = LayerScope()
+            scope.Push()
+
+            let counts (state: State) =
+                state.RegistrationWrites,
+                state.Interfaces.Count,
+                state.Slots.Count,
+                state.AssociatedConstants.Count,
+                state.AssociatedConstantDefaults.Count,
+                state.ActiveAssociated.Count
+
+            let rulesByInterface =
+                let table = Dictionary<RuleOrigin * InterfaceId, LayerList<ConformanceId>>()
+
+                for KeyValue(key, rules) in state.RulesByInterface do
+                    table.Add(key, LayerList(scope, rules.Share()))
+
+                LayerMap(scope, table)
+
+            let forked: State =
+                { Catalog = catalog
+                  Interfaces = Dictionary(state.Interfaces)
+                  Slots = Dictionary(state.Slots)
+                  Rules = LayerMap(scope, state.Rules.Share())
+                  AssociatedConstants = Dictionary(state.AssociatedConstants)
+                  AssociatedConstantDefaults = Dictionary(state.AssociatedConstantDefaults)
+                  ImportedRules = LayerList(scope, state.ImportedRules.Share())
+                  DeclaredRules = LayerList(scope, state.DeclaredRules.Share())
+                  RulesByInterface = rulesByInterface
+                  RuleScope = scope
+                  ActiveAssociated = HashSet(state.ActiveAssociated)
+                  Reconstruction = None
+                  AssociatedReady = state.AssociatedReady
+                  FromInterfaceId = state.FromInterfaceId
+                  NeverType = state.NeverType
+                  RegistrationWrites = state.RegistrationWrites
+                  CopyProof = state.CopyProof }
+
+            let initial = counts forked
+
+            Some(
+                forked,
+                fun () ->
+                    scope.JournalCount > 0
+                    || counts forked <> initial
+                    || forked.Reconstruction.IsSome
+                    || forked.AssociatedReady <> state.AssociatedReady
+                    || forked.FromInterfaceId <> state.FromInterfaceId
+                    || forked.NeverType <> state.NeverType
+            )
+
+    /// Opens a write watch on `state`: layered writes journal until `endWatch`, and the
+    /// returned predicate reports (and forgets) whether any journaled write, plain
+    /// registration or readiness change landed since the last call.
+    let watchWrites (state: State) : unit -> bool =
+        state.RuleScope.Push()
+
+        let snapshot () =
+            state.RuleScope.JournalCount,
+            state.RegistrationWrites,
+            state.Interfaces.Count,
+            state.Slots.Count,
+            state.AssociatedConstants.Count,
+            state.AssociatedConstantDefaults.Count,
+            state.ActiveAssociated.Count,
+            state.Reconstruction.IsSome,
+            state.AssociatedReady,
+            state.FromInterfaceId,
+            state.NeverType
+
+        let mutable seen = snapshot ()
+
+        fun () ->
+            let current = snapshot ()
+            let changed = current <> seen
+            seen <- current
+            changed
+
+    /// Closes the frame `watchWrites` opened, keeping every watched write.
+    let endWatch (state: State) = state.RuleScope.Commit()
 
     // Represented applications carry exact field/case recipes. Their reconstruction
     // queries and work budgets live for this compilation, while the catalogue owns
@@ -224,6 +360,8 @@ module TypeNormalization =
     // Rehydration supplies only its real interface head facts. Member signatures
     // and associated type slots retain their separate registration owners.
     let registerInterfaceHead state interfaceId selfType parameters prerequisites =
+        state.RegistrationWrites <- state.RegistrationWrites + 1L
+
         state.Interfaces[interfaceId] <-
             { SelfTypeId = selfType
               Parameters = parameters
@@ -249,6 +387,8 @@ module TypeNormalization =
                 valueType
 
         for name, slot, _ in interface'.AssociatedTypes do
+            state.RegistrationWrites <- state.RegistrationWrites + 1L
+
             state.Slots[slot] <-
                 { InterfaceId = interface'.InterfaceId
                   Name = name
@@ -305,9 +445,11 @@ module TypeNormalization =
     // The binder/import owner registers validated, default-checked scalar recipes
     // in conformance parameter scope. Incomplete rules never supply a value.
     let registerAssociatedConstantDefaults state interfaceId values =
+        state.RegistrationWrites <- state.RegistrationWrites + 1L
         state.AssociatedConstantDefaults[interfaceId] <- values
 
     let completeAssociatedConstants state conformanceId values =
+        state.RegistrationWrites <- state.RegistrationWrites + 1L
         state.AssociatedConstants[conformanceId] <- values
 
     // Registration and completion are different phases. The initial declaration
@@ -964,7 +1106,7 @@ module TypeNormalization =
 
             while pending.Count > 0 && run.ConstantBudget.Remaining >= 0 do
                 let id = pending.Pop()
-                run.ConstantBudget.Remaining <- run.ConstantBudget.Remaining - 1
+                Meta.visitConstantWork run.ConstantBudget
 
                 if visited.Add id then
                     match SemanticTypeCatalog.tryParameter catalog id with

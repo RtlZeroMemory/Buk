@@ -107,7 +107,7 @@ module internal CapsuleChains =
         let executable =
             NativeSupport.linkPublishedConsumer
                 artifact
-                compiled.Artifact.ObjectBytes
+                compiled.Artifact.Objects
                 []
                 (Path.Combine(root, "source-free"))
 
@@ -1010,11 +1010,13 @@ type CapsuleDispatchTests() =
 
             let prepared =
                 SourceFreeCompilationHost.prepareConsumerImports
+                    (WorkerBudget.create 1 1)
                     { SourceFreeCompilationHost.noImportReuse with
                         Wires = memo }
                     System.Threading.CancellationToken.None
                     queries
                     target
+                    (None, None, None)
                     (selected (dependencies |> List.map fst))
                 |> Helpers.get
 
@@ -1070,7 +1072,7 @@ type CapsuleDispatchTests() =
 
         let freshCompilation = compile expected
         let reusedCompilation = compile current
-        Assert.Equal<byte>(freshCompilation.Artifact.ObjectBytes, reusedCompilation.Artifact.ObjectBytes)
+        NativeSupport.assertObjects freshCompilation.Artifact.Objects reusedCompilation.Artifact.Objects
 
         Assert.Equal(
             Pipeline.verifiedFingerprint freshCompilation.Mir,
@@ -1101,11 +1103,13 @@ type CapsuleDispatchTests() =
 
         match
             SourceFreeCompilationHost.prepareConsumerImports
+                (WorkerBudget.create 1 1)
                 { SourceFreeCompilationHost.noImportReuse with
                     Wires = Some memo }
                 System.Threading.CancellationToken.None
                 rejectedQueries
                 other
+                (None, None, None)
                 (selected currentDependencies)
         with
         | Error(DependencyFailure(WrongTarget message)) -> Assert.Contains("BKI501", message)
@@ -1396,7 +1400,7 @@ type CapsuleDispatchTests() =
 
             for shape in shapes do
                 match CapsuleChains.sourceFree output bundles (valid shape) with
-                | Ok compiled -> Assert.NotEmpty compiled.Artifact.ObjectBytes
+                | Ok compiled -> Assert.NotEmpty(NativeObjects.entries compiled.Artifact.Objects)
                 | Error failure -> failwithf "valid source-free capture shape failed: %A" failure
 
                 match CapsuleChains.sourceFree output bundles (invalid shape) with
