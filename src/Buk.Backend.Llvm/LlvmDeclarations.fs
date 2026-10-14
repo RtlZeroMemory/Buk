@@ -123,6 +123,39 @@ module internal LlvmDeclarations =
 
 
     /// Keeps required ABI symbols live through llvm.used so linking must resolve them.
+    let private requireAnchors (context: LLVMContextRef) (llvmModule: LLVMModuleRef) (symbols: string list) =
+        if not symbols.IsEmpty then
+            let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
+
+            let required =
+                symbols
+                |> List.map (fun symbol -> llvmModule.AddGlobal(context.Int8Type, symbol))
+                |> List.toArray
+
+            let requirementType = LLVMTypeRef.CreateArray2(pointerType, uint64 required.Length)
+
+            let mutable requirements =
+                llvmModule.AddGlobal(requirementType, "__buk_abi_requirements")
+
+            requirements.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+            requirements.IsGlobalConstant <- true
+            requirements.Initializer <- LLVMValueRef.CreateConstArray(pointerType, required)
+
+            let usedType = LLVMTypeRef.CreateArray2(pointerType, 1UL)
+            let mutable used = llvmModule.AddGlobal(usedType, "llvm.used")
+            used.Linkage <- LLVMLinkage.LLVMAppendingLinkage
+            used.Section <- "llvm.metadata"
+            used.Initializer <- LLVMValueRef.CreateConstArray(pointerType, [| requirements |])
+
+    /// A bucket partition of an instrumented build proves its own mode: it requires the mode's
+    /// anchor exactly as the support partition does, so a mixed partition set fails to link and
+    /// every non-empty partition of a poisoned set carries the anchor (BP-R18 M1). Ordinary
+    /// buckets require nothing, so ordinary object bytes are unchanged.
+    let declarePartitionMode (context: LLVMContextRef) (llvmModule: LLVMModuleRef) (unit: CodegenUnit) =
+        if unit.Policy.Instrumentation = RuntimeInstrumentation.poisonQuarantine then
+            requireAnchors context llvmModule [ RuntimeInstrumentation.anchor unit.Policy.Instrumentation ]
+
+    /// Declares and requires the ABI anchors of a support partition.
     let declareAbiAnchors
         (context: LLVMContextRef)
         (llvmModule: LLVMModuleRef)
@@ -167,30 +200,7 @@ module internal LlvmDeclarations =
                 && providedNativeThreadAbiAnchor <> Some required)
             |> List.distinct
 
-        if not requiredAsyncAbiAnchors.IsEmpty then
-            let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
-
-            let required =
-                requiredAsyncAbiAnchors
-                |> List.map (fun symbol -> llvmModule.AddGlobal(context.Int8Type, symbol))
-                |> List.toArray
-
-            let requirementType = LLVMTypeRef.CreateArray2(pointerType, uint64 required.Length)
-
-            let mutable requirements =
-                llvmModule.AddGlobal(requirementType, "__buk_abi_requirements")
-
-            requirements.Linkage <- LLVMLinkage.LLVMPrivateLinkage
-            requirements.IsGlobalConstant <- true
-            requirements.Initializer <- LLVMValueRef.CreateConstArray(pointerType, required)
-
-            let usedType = LLVMTypeRef.CreateArray2(pointerType, 1UL)
-            let mutable used = llvmModule.AddGlobal(usedType, "llvm.used")
-            used.Linkage <- LLVMLinkage.LLVMAppendingLinkage
-            used.Section <- "llvm.metadata"
-            used.Initializer <- LLVMValueRef.CreateConstArray(pointerType, [| requirements |])
-
-        ()
+        requireAnchors context llvmModule requiredAsyncAbiAnchors
 
     /// Declares callable signatures before bodies and checks reused native-symbol types.
     let declareFunctions

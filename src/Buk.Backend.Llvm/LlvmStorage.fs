@@ -193,6 +193,15 @@ module internal LlvmStorage =
     // BP-R20); a region end checks the canaries of and retires only its own records instead of
     // sweeping the whole quarantine at every scratch exit (BP-R23). Retired storage stays
     // quarantined and is verified (poison and canaries) by the sweep at process exit.
+    // The trap handler (declared first) and the oracle share one sweep declaration.
+    let private oracleSweepFunction (llvmModule: LLVMModuleRef) (trapType: LLVMTypeRef) =
+        let existing = llvmModule.GetNamedFunction "buk_oracle_sweep_v1"
+
+        if existing.Handle = IntPtr.Zero then
+            llvmModule.AddFunction("buk_oracle_sweep_v1", trapType)
+        else
+            existing
+
     let private declareOracle
         (context: LLVMContextRef)
         (llvmModule: LLVMModuleRef)
@@ -256,7 +265,7 @@ module internal LlvmStorage =
         let endRegion = llvmModule.AddFunction("buk_oracle_region_end_v1", retireType)
         let resize = llvmModule.AddFunction("buk_oracle_resize_v1", resizeType)
         let region = llvmModule.AddFunction("buk_oracle_region_enter_v1", regionType)
-        let sweep = llvmModule.AddFunction("buk_oracle_sweep_v1", trapType)
+        let sweep = oracleSweepFunction llvmModule trapType
         let fail = llvmModule.AddFunction("buk_oracle_violation_v1", trapType)
         let find = llvmModule.AddFunction("buk_oracle_find_v1", findType)
         let mutable head = llvmModule.AddGlobal(pointerType, "buk_oracle_quarantine_v1")
@@ -912,6 +921,23 @@ module internal LlvmStorage =
     let oracleEnabled (unit: CodegenUnit) =
         unit.Policy.Instrumentation = RuntimeInstrumentation.poisonQuarantine
 
+    /// The startup's logical-leak trap: the leak verdict takes precedence over a canary verdict,
+    /// so under the oracle it exits with the trap status without the handler's sweep.
+    let leakTrap (context: LLVMContextRef) (builder: LLVMBuilderRef) (unit: CodegenUnit) trapType trapFunction =
+        match unit.Abi.ProcessExitSymbol with
+        | Some symbol when oracleEnabled unit ->
+            let exitType =
+                LLVMTypeRef.CreateFunction(context.VoidType, [| context.Int32Type |], false)
+
+            builder.BuildCall2(
+                exitType,
+                builder.InsertBlock.Parent.GlobalParent.GetNamedFunction symbol,
+                [| LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 (unit.Abi.PanicExitCode + 2)), false) |],
+                ""
+            )
+            |> ignore
+        | _ -> builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+
     let sweepOracle (context: LLVMContextRef) (builder: LLVMBuilderRef) =
         let ty = LLVMTypeRef.CreateFunction(context.VoidType, Array.empty, false)
 
@@ -1317,6 +1343,12 @@ module internal LlvmStorage =
 
                     use builder = context.CreateBuilder()
                     builder.PositionAtEnd block
+
+                    // An abnormal exit through the runtime's handler verifies the quarantine
+                    // like a normal exit does (BP-R25); a violation exits through the oracle.
+                    if unit.Policy.Instrumentation = RuntimeInstrumentation.poisonQuarantine then
+                        builder.BuildCall2(trapType, oracleSweepFunction llvmModule trapType, Array.empty, "")
+                        |> ignore
 
                     builder.BuildCall2(
                         exitType,

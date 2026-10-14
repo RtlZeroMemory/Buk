@@ -486,3 +486,23 @@ c1 recorded ordinary42 and oracle125 with marker. H08-window-002 recorded its
 distinct control42/221 and restored ordinary SEM202. All results are
 provisional, and mandatory region acceptance and post-performance refresh remain
 explicit questions.
+
+## Integration amendments (BP-R20, BP-R23, BP-R25; Claude INT-B2)
+
+The integration changed the owner's data structures and exit checks; the guarantees above
+otherwise stand.
+- Lookup (BP-R20): every record is also on one bucket of a fixed lock-free address index, so
+  reclaim, region-child, resize and region-end lookups scan one bucket, not the process list.
+- Region end (BP-R23): each region threads its children through its own record. Region end checks
+  the canaries of its own records, retires its live descendants and then its reservation; it no
+  longer sweeps the process list. Records are 88 bytes of overhead (front guards at 64 and 72,
+  usable storage at 80, tail guard after the payload).
+- Exit checks (BP-R25): the full guard-and-poison sweep runs at normal startup teardown (also
+  after a panic, which reaches teardown as a status) and in the runtime's own trap handler
+  (`buk.trap`) before its fatal exit, so a stale write into retired storage is reported on those
+  paths. The startup logical-leak trap keeps its precedence over a canary verdict and exits
+  without the sweep.
+- Limits: the guarantee covers exits the runtime controls. A process ended outside the runtime's
+  handlers (an OS-level crash or fault, a foreign call to the process exit, or a target whose trap
+  is the bare `llvm.trap` because it has no process-exit ABI) gets no exit sweep, and a stale write
+  that happens before such an exit is not reported.

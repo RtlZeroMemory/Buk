@@ -574,7 +574,43 @@ module internal NativeBuild =
         else
             Ok()
 
+    /// Physical instrumentation guard shared by prepared builds, the source-free link entry and
+    /// hostile artifact tests. Under the oracle every emitted partition, support or bucket,
+    /// carries the mode anchor (support defines or requires it, LlvmDeclarations.declareAbiAnchors;
+    /// a bucket requires it, LlvmDeclarations.declarePartitionMode), so every non-empty Buk object
+    /// must carry it (ORC002). An ordinary build refuses any Buk object that carries it (ORC003).
+    /// Partition membership is irrelevant to the rule; an empty object carries no code.
+    let internal verifyDependencyInstrumentation mode (objects: string seq) =
+        let anchor =
+            Encoding.ASCII.GetBytes(RuntimeInstrumentation.anchor RuntimeInstrumentation.poisonQuarantine)
+
+        let carriesAnchor (path: string) =
+            MemoryExtensions.IndexOf(ReadOnlySpan<byte>(File.ReadAllBytes path), ReadOnlySpan<byte>(anchor))
+            >= 0
+
+        let nonEmpty =
+            objects |> Seq.filter (fun path -> FileInfo(path).Length > 0L) |> Seq.toList
+
+        if mode = RuntimeInstrumentation.poisonQuarantine then
+            match nonEmpty |> List.filter (carriesAnchor >> not) with
+            | [] -> Ok()
+            | missing ->
+                Error(
+                    InfrastructureFailure
+                        $"""ORC002 dependency object lacks oracle identity: {String.concat ", " missing}"""
+                )
+        else
+            match nonEmpty |> List.filter carriesAnchor with
+            | [] -> Ok()
+            | instrumented ->
+                Error(
+                    InfrastructureFailure
+                        $"""ORC003 oracle-instrumented object in an ordinary build: {String.concat ", " instrumented}"""
+                )
+
     /// Executes an already verified source-free plan; it never constructs an alternative plan.
+    /// It is a named test-support entry (the source-free consumer harnesses); it admits the
+    /// plan's Buk objects through the instrumentation guard itself, fail closed (BP-R18 M4).
     let linkVerifiedFor request identity (verified: VerifiedLinkPlan) =
         let plan = LinkPlan.value verified
         let outputRoot = AbsolutePath.normalize (Path.GetDirectoryName plan.OutputPath)
@@ -586,8 +622,19 @@ module internal NativeBuild =
         let request = linkerRequest request
         use lease = ToolchainFileLease.hold ()
 
-        CompilationHost.verifyLinkPlanWith lease.Identity plan
-        |> Result.mapError InfrastructureFailure
+        let nativeObjects =
+            plan.NativeInputs
+            |> List.choose _.Path
+            |> List.map AbsolutePath.normalize
+            |> Set.ofList
+
+        verifyDependencyInstrumentation
+            (BuildRequest.runtimeInstrumentation request)
+            (plan.ObjectPaths
+             |> List.filter (fun path -> not (nativeObjects.Contains(AbsolutePath.normalize path))))
+        |> Result.bind (fun () ->
+            CompilationHost.verifyLinkPlanWith lease.Identity plan
+            |> Result.mapError InfrastructureFailure)
         |> Result.bind (fun _ ->
             record "plan" None None
             let start = linkerStart request plan
@@ -686,34 +733,6 @@ module internal NativeBuild =
         |> function
             | Ok() -> ()
             | Error reason -> work.Queries.Count("link-store-publish-failed:" + reason)
-
-    /// Physical dependency guard shared by prepared builds and hostile artifact tests. A Buk
-    /// package's native partition set carries the oracle anchor in its support partition
-    /// (`stem.support.ext`, LlvmDeclarations.declareAbiAnchors); bucket partitions declare no
-    /// anchors. A set whose objects are all empty carries no code and is admitted.
-    let internal verifyDependencyInstrumentation mode (libraries: string list seq) =
-        if mode <> RuntimeInstrumentation.poisonQuarantine then
-            Ok()
-        else
-            let anchor = RuntimeInstrumentation.anchor RuntimeInstrumentation.poisonQuarantine
-
-            let carriesAnchor (path: string) =
-                Encoding.ASCII.GetString(File.ReadAllBytes path).Contains(anchor, StringComparison.Ordinal)
-
-            let isSupport (path: string) =
-                Path.GetFileNameWithoutExtension(path).EndsWith(".support", StringComparison.Ordinal)
-
-            libraries
-            |> Seq.tryFind (fun objectPaths ->
-                objectPaths |> List.exists (fun path -> FileInfo(path).Length > 0L)
-                && not (objectPaths |> List.exists (fun path -> isSupport path && carriesAnchor path)))
-            |> function
-                | Some objectPaths ->
-                    Error(
-                        InfrastructureFailure
-                            $"""ORC002 dependency object lacks oracle identity: {String.concat ", " objectPaths}"""
-                    )
-                | None -> Ok()
 
     // libraries is the library compilation memo: production routes pass the process-wide
     // LibraryCompilationMemo.shared; an isolated memo changes reuse, never the build result.
@@ -984,7 +1003,7 @@ module internal NativeBuild =
                         |> Result.bind (fun result ->
                             verifyDependencyInstrumentation
                                 (BuildRequest.runtimeInstrumentation work.Request)
-                                (compiled.Values |> Seq.map _.ObjectPaths)
+                                (compiled.Values |> Seq.collect _.ObjectPaths)
                             |> Result.map (fun () -> result))
                         |> Result.bind (fun (artifact, executableKey) ->
                             // Preparation can demand Parse/Imports even when the executable product

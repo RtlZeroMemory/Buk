@@ -41,6 +41,8 @@ module internal LlvmLowering =
                 emitStartup
                 (EmissionPlan.providedAnchor plan)
                 (EmissionPlan.requiredAnchors plan)
+        else
+            LlvmDeclarations.declarePartitionMode context llvmModule unit
 
         let moduleState: ModuleState =
             { Context = context

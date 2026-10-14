@@ -132,7 +132,7 @@ module internal MirFamilyRun =
     /// One request that compiles `source` to CodegenReady through `chain` (MirPhaseChain) under
     /// `policy` at job width `jobs`: the admitted body or its rejection, the request's work, and
     /// every family count.
-    let readyWithJobs jobs (queries: QueryExecutor) policy chain (source: string) =
+    let private stagesWithJobs jobs (queries: QueryExecutor) (source: string) stages =
         let bound = freshBound source
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
@@ -176,18 +176,28 @@ module internal MirFamilyRun =
             queries.EvaluateOrRaise(
                 QueryKey.create ("ReadyMir:test@" + string (Guid.NewGuid())),
                 CancellationToken.None,
-                (fun () ->
-                    Pipeline.lowerWithWork counted builtins hir
-                    |> Pipeline.instantiateWithWork policy counted
-                    |> Result.bind (Pipeline.specializeWithWork policy counted)
-                    |> Result.bind (Pipeline.primitiveWithWork policy counted)
-                    |> Result.bind (Pipeline.codegenReadyWithChain chain policy counted)),
+                (fun () -> stages counted builtins hir),
                 (fun _ -> ContentHash.ofString (string (Guid.NewGuid()))),
                 QueryAccounting.Internal,
                 QueryTransience.Scope
             )
 
         body, queries.Statistics().RequestWork, count
+
+    let readyWithJobs jobs (queries: QueryExecutor) policy chain (source: string) =
+        stagesWithJobs jobs queries source (fun counted builtins hir ->
+            Pipeline.lowerWithWork counted builtins hir
+            |> Pipeline.instantiateWithWork policy counted
+            |> Result.bind (Pipeline.specializeWithWork policy counted)
+            |> Result.bind (Pipeline.primitiveWithWork policy counted)
+            |> Result.bind (Pipeline.codegenReadyWithChain chain policy counted))
+
+    /// Lowering plus instantiation at job width `jobs`: the instantiated body (its reuse counts
+    /// carry the summary-inference facts that CodegenReady drops), work and family counts.
+    let instantiatedWithJobs jobs (queries: QueryExecutor) policy (source: string) =
+        stagesWithJobs jobs queries source (fun counted builtins hir ->
+            Pipeline.lowerWithWork counted builtins hir
+            |> Pipeline.instantiateWithWork policy counted)
 
     let ready (queries: QueryExecutor) policy chain (source: string) =
         readyWithJobs 1 queries policy chain source
@@ -1239,6 +1249,40 @@ entry = \"src/main.buk\"
             Assert.Equal<UncheckedMir>(expectedBody, body)
             Assert.Equal<Map<string, int64>>(expectedWork, work)
             Assert.True(precomputed >= 1L, $"no speculative contract batch was consumed at jobs {jobs}")
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``summary inference and component size counts are job independent under speculation``() =
+        // BP-R18 M2: a speculative contract solve counts privately and contributes only when
+        // its precomputed outcome is applied; a discarded solve counts in its serial re-run.
+        // The summary-inference and component-size counts are therefore the serial ones at
+        // jobs 1, 2 and 8, with at least one speculative batch consumed at width.
+        let source =
+            "module Main; func LeafA(text: StringView): StringView { return text; } func LeafB(text: StringView): StringView { return text; } func LeafC(text: StringView): StringView { return text; } func CallerA(text: StringView): StringView { return LeafA(text); } func CallerB(text: StringView): StringView { return LeafB(text); } export func Main(): i32 { let a = CallerA(\"abc\"); let b = CallerB(a); let c = LeafC(b); _ = c; return 42; }"
+
+        let measured (name: string) =
+            [ "summary-inference-"
+              "summary-component-size-"
+              "summary-recursive-component-size-" ]
+            |> List.exists (fun prefix -> name.StartsWith(prefix, StringComparison.Ordinal))
+
+        let run jobs =
+            let body, _, count =
+                MirFamilyRun.instantiatedWithJobs jobs (QueryExecutor()) Production source
+
+            let counts =
+                Pipeline.reuseCounts (Helpers.get body)
+                |> List.filter (fst >> measured)
+                |> List.sort
+
+            counts, count "contracts-precomputed"
+
+        let expected, _ = run 1
+        Assert.NotEmpty expected
+
+        for jobs in [ 2; 8 ] do
+            let counts, precomputed = run jobs
+            Assert.True(precomputed >= 1L, $"no speculative contract batch was consumed at jobs {jobs}")
+            Assert.Equal<(string * int64) list>(expected, counts)
 
     [<Fact; Trait("Category", "MirFamily")>]
     member _.``application templates and forwarded conformances stay out of speculative contract batches``() =
