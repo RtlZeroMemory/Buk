@@ -1,0 +1,35 @@
+{
+ "t1-11": {
+  "added .bucket-NNN.obj": 180,
+  "added .support.obj": 118,
+  "changed .exe": 23,
+  "changed optimized.ll": 22,
+  "changed raw.ll": 22,
+  "replaced .obj": 118,
+  "unchanged bki": 95
+ },
+ "t2-1": {
+  "added .bucket-NNN.obj": 233,
+  "added .support.obj": 144,
+  "changed .exe": 27,
+  "replaced .obj": 144,
+  "unchanged /diagnostics": 6,
+  "unchanged /selection": 33,
+  "unchanged bki": 117
+ },
+ "t1-7": {
+  "added .bucket-NNN.obj": 26,
+  "added .support.obj": 22,
+  "replaced .obj": 22,
+  "unchanged bki": 21
+ },
+ "t3-13": {
+  "added .bucket-NNN.obj": 82,
+  "added .support.obj": 40,
+  "changed .exe": 17,
+  "replaced .obj": 40,
+  "unchanged /closure": 33,
+  "unchanged /diagnostics": 16,
+  "unchanged bki": 23
+ }
+}

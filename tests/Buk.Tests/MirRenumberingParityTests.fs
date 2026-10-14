@@ -203,15 +203,20 @@ module internal MirRenumbering =
             "\"(closure_at_\\d+|defer_at_\\d+|Closure\\d+|closure_\\d+_environment|closure_\\d+|defer_\\d+)\""
         )
 
-    /// A rank text in the form PERF-IDENTITY-001's decided changes leave invariant: the stable key
-    /// fields T4.5/T4.6 add (`StableKey`, `IdentityPackage`, `StableInterfaceKeys`) and the
-    /// generated types' ID1 keys omitted, and generated names erased to their kind (ID1).
+    /// A rank text in the form the decided changes leave invariant: the stable key fields
+    /// PERF-IDENTITY-001 T4.5/T4.6 add (`StableKey`, `IdentityPackage`, `StableInterfaceKeys`), the
+    /// two metadata fields PERF-PARALLEL-001 adds to every sealed body (`StableFunctionKeys`,
+    /// STABLE-FUNCTION-TRANSPORT1; `SourceCoordinates`, SOURCE-COORDINATE-TRANSPORT1; ruling
+    /// S5-R118) and the generated types' ID1 keys omitted, and generated names erased to their
+    /// kind (ID1). Every other rendered field stays (the anti-vacuity fact below).
     let decidedText (text: string) =
         let text =
             text
             |> dropField "StableKey"
             |> dropField "IdentityPackage"
             |> dropField "StableInterfaceKeys"
+            |> dropField "StableFunctionKeys"
+            |> dropField "SourceCoordinates"
 
         generatedName.Replace(
             generatedTypeKey.Replace(text, ""),
@@ -440,6 +445,57 @@ type MirRenumberingParityTests() =
 
         Assert.Equal<Set<string>>(expected, Set.ofList grouped)
         Assert.Equal(expected.Count, grouped.Length)
+
+    // S5-R118 anti-vacuity control: the decided form drops exactly the two Sprint 5 metadata
+    // fields. A change inside either leaves the decided form equal; a change to any other rendered
+    // field (a type, block or local number) changes both the decided and the position-free form.
+    [<Fact>]
+    member _.``the decided form ignores only the decided metadata fields``() =
+        let bound =
+            Helpers.bind
+                "module Main; func Keep[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { return Keep(42); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let primitive =
+            Pipeline.lower builtins hir
+            |> Pipeline.instantiate
+            |> Helpers.get
+            |> Pipeline.specialize
+            |> Helpers.get
+            |> Pipeline.primitive
+            |> Helpers.get
+
+        let authority, body = ApplicationLocalsShape.parts (box primitive)
+        let text, _ = MirRenumbering.render (box (authority, body))
+        let decided = MirRenumbering.digest (MirRenumbering.decidedText text)
+        let positionFree = MirRenumbering.digest (MirRenumbering.positionFreeText text)
+
+        // Inserts a character right after the first `name=` that starts a field.
+        let mutate (name: string) (text: string) =
+            let at = text.IndexOf("(" + name + "=", StringComparison.Ordinal)
+
+            let at =
+                if at >= 0 then
+                    at
+                else
+                    text.IndexOf(";" + name + "=", StringComparison.Ordinal)
+
+            Assert.True(at >= 0, $"the rank text has no {name} field")
+            let value = at + name.Length + 2
+            text.Substring(0, value) + "9" + text.Substring value
+
+        for name in [ "StableFunctionKeys"; "SourceCoordinates" ] do
+            let changed = mutate name text
+            Assert.NotEqual<string>(text, changed)
+            Assert.Equal(decided, MirRenumbering.digest (MirRenumbering.decidedText changed))
+
+        for name in [ "TypeId"; "BlockId"; "LocalId" ] do
+            let changed = mutate name text
+            Assert.NotEqual<string>(decided, MirRenumbering.digest (MirRenumbering.decidedText changed))
+            Assert.NotEqual<string>(positionFree, MirRenumbering.digest (MirRenumbering.positionFreeText changed))
 
 [<Trait("Slice", "mir"); Trait("Category", "PerfParity")>]
 type MirRenumberingReclaim1ParityTests() =
