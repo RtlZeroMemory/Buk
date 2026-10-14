@@ -28,6 +28,8 @@
 // consumer inputs before physical reuse (LibraryCompilationMemo, PackageCompilation, NativeBuild).
 // Store settings come from the request's environment: BUK_CACHE_DIR (location), BUK_CACHE_MAX_BYTES
 // (size cap; 0 or an invalid value disables the store).
+// The process remembers entry files it authenticated or wrote (length and last write time) only
+// so that an unchanged content-addressed partition leaf is not rewritten (INT-4).
 namespace Buk.Compiler
 
 open System
