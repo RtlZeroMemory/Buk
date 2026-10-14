@@ -166,13 +166,7 @@ module internal LlvmState =
 
     /// The name of a module-cached helper from its cache identity in stable keys.
     let keyedHelperName (naming: HelperNaming) (role: string) (identity: string list) =
-        NativeSymbols.helper
-            naming.Package
-            ""
-            role
-            (naming.PolicyIdentity :: identity
-             |> List.map (fun part -> $"{part.Length}:{part}")
-             |> String.concat "")
+        NativeSymbols.keyedHelper naming.Package naming.PolicyIdentity role identity
 
     /// Duplicable helpers have one content-named COMDAT, like literals. Definition-local
     /// receipt equality is checked before any partition is admitted for publication.

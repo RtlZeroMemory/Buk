@@ -55,6 +55,12 @@ module NativeSymbols =
     let helper (package: string) (owner: string) (role: string) (discriminator: string) =
         "__buk_helper_" + sha256 (framed [ package; owner; role; discriminator ])
 
+    /// A module-cached helper's symbol from its role and its cache identity in stable keys under
+    /// the codegen policy (no owner symbol): runtime programs, allocator providers, shared
+    /// reclaim routines. Every partition that needs one names it identically.
+    let keyedHelper (package: string) (policyIdentity: string) (role: string) (identity: string list) =
+        helper package "" role (framed (policyIdentity :: identity))
+
     /// The literal COMDAT selection of an admitted target (the target owner classifies it).
     let literalComdatSelection (target: TargetIdentity) =
         match Target.classifyCodegen target with
