@@ -639,9 +639,10 @@ function Remove-ExecutableEntries([string] $Cache) {
     $cachePath = [IO.Path]::GetFullPath($Cache)
     if (-not $cachePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'executable cache removal escaped private scratch' }
     # External historical benchmark binaries use their own schema; production
-    # only reads the current store (package-v4). Each removal stays in its private
+    # only reads the current store (package-v5, PERF-PARALLEL-001 partition object
+    # sets; LibraryArtifactStore.storeDirectoryName). Each removal stays in its private
     # scratch. Completed-link receipts (link-*.entry) go too, so cold scenarios relink.
-    foreach ($version in @('package-v2', 'package-v3', 'package-v4')) {
+    foreach ($version in @('package-v2', 'package-v3', 'package-v4', 'package-v5')) {
       $store = Join-Path $cachePath $version
       if (Test-Path -LiteralPath $store) {
         Assert-CleanTarget (Join-Path $store 'guard') $store (Split-Path -Parent (Split-Path -Parent $scratch))
