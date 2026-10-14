@@ -91,3 +91,11 @@ Reviewer entry points are `New-BorrowPrograms`, `Measure-Pathology`,
 `MirSummaryScheduler.produceWithBudgetAndWork` component loop, the added
 `BorrowBaselineProductionTests` measurement methods, and the added
 `SummaryProductionTests` SCC theory.
+
+Post-performance correction (BP-R31 F7): the telemetry summary function is
+`Get-TelemetrySummary` in `tools/compile-scale.ps1` (no `Get-PathologyTelemetrySummary`
+exists). After the PERF-PARALLEL-001 merge, the component pass counting described above as
+`inferPass` lives in `MirSummaryScheduler`'s `SolveEnv.CountPass`; speculative solves count
+privately and add only when applied (`applyPrecomputed`), and component sizes are counted once
+over the schedule. The `inferPass` narrative above and `evidence/validation.json` are historical
+and stay as recorded.

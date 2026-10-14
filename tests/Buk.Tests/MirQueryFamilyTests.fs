@@ -1274,14 +1274,17 @@ entry = \"src/main.buk\"
                 |> List.filter (fst >> measured)
                 |> List.sort
 
-            counts, count "contracts-precomputed"
+            counts, count "contracts-precomputed", count "contracts-speculative-discarded"
 
-        let expected, _ = run 1
+        let expected, _, _ = run 1
         Assert.NotEmpty expected
 
         for jobs in [ 2; 8 ] do
-            let counts, precomputed = run jobs
+            let counts, precomputed, discarded = run jobs
             Assert.True(precomputed >= 1L, $"no speculative contract batch was consumed at jobs {jobs}")
+            // The discard path must be exercised too: a discarded solve that counted would
+            // double-count and break equality with jobs 1 (BP-R31 F6).
+            Assert.True(discarded >= 1L, $"no speculative contract solve was discarded at jobs {jobs}")
             Assert.Equal<(string * int64) list>(expected, counts)
 
     [<Fact; Trait("Category", "MirFamily")>]

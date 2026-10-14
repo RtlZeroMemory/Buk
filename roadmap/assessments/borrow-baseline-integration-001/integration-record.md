@@ -736,14 +736,14 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
 | Borrow solver facts, DenseParity live-field coverage and sensitivities (T1.5, R8, R9) | I1 / L10-002 at `f748b849`…`258f7b1d` | none: `src/Buk.Mir/Borrow*.fs`, `MirBorrow.fs` byte-unchanged base→main | unchanged | DenseParityTests and BorrowRelationTests pass in focused-3 |
 | Raw contracts C04/C05/C06/C07/C09 incl. C04 throw (T1.8, R10) | I1 | MIR lowering/locals/materialization changed (PERF identity/speculation) | unchanged (current raw assertions pass) | BorrowBaselineExperiment / Production in focused-3 |
 | C05 / C20 production experiments and the separate MIR051 row (R11, R12) | I1, eight rows | `materializeFunctionsWithWork` gained `dispatchWork`; experiments pass `None` (serial route) | moved (pins re-anchored above), outcomes unchanged | eight production rows pass in focused-3; producible/unproducible/unresolved labels unchanged |
-| Summary scheduler counts and SCC histogram (T1.6, CM01) | I4b `04a69c42` | `SolveEnv`, speculative component batches | moved: counts re-expressed through `SolveEnv.CountPass`, speculation counted on acceptance only | BorrowBaselineMeasurement + SummaryProductionTests pass; job-count parity of the counts (BUK_JOBS 1/2/8) still to run |
+| Summary scheduler counts and SCC histogram (T1.6, CM01) | I4b `04a69c42` | `SolveEnv`, speculative component batches | moved: counts re-expressed through `SolveEnv.CountPass`, speculation counted on acceptance only | BorrowBaselineMeasurement + SummaryProductionTests pass; job-count parity of the counts (BUK_JOBS 1/2/8) still to run. **Superseded:** job parity is proven by the M2 regression (BP-R18 entry below, TRX `0ad7d75e`) |
 | Census ledger, join provenance, policy, collection replay of the 25 fallible probes (T1.1, T1.3, BR25–28) | I3b `4526a…` | four pinned test files edited by main/merge | moved (pins only), every row still open, Join(a) still suspected, failed replay rows still open | BorrowBaselineLedger, Replay, ReplayConsumer, ReplayPolicy pass in focused-3 |
 | Diagnostic snapshots, C28 probes, CallableIdentity (T1.7, CM06, CM07) | I2 | none in borrow diagnostics; native outputs partitioned | unchanged | BorrowBaselineContractTests pass in focused-3 (C28 nine rows) |
 | Oracle native path: anchors, mixed-mode refusal, dependency guard, cache keys (T1.4, R1–R6) | ORACLE `c00aee72` / gzip adoption `b48d80a4` | native partitions, keyed helpers, partition object cache, `withNativeImages` | moved: anchor and guard per partition set; cache keys bind instrumentation through `CodegenPolicy.identity` (partition), library memo field and loader-profile identity | RuntimeOracleTests (incl. controls, c1/c3 C33, lexical scratch, request keyed normal/oracle/normal) and LinkReceiptTests pass in focused-3 |
 | Link observation transport (`--native-link-evidence`, observer scope) | consumer repairs 001–006 (unexecuted at `9fb46b2d7`) | partitioned link inputs | moved: rows list every partition object in link order | LinkReceipt + RuntimeOracle observer tests pass |
 | Ordinary (`none`) native output | not claimed before | PERF parity goldens now pin it | flipped against PERF goldens: Sprint 1 adds the `none` anchor and re-keys support helpers | see "PERF parity goldens" above; QUESTION to the coordinator; no verdict changes |
 | Measurement numbers, oracle overhead, 92 s attribution, gate table (T1.2, T1.6, CM02, CM04, CM05) | provisional, pre-PERF | whole pipeline | not re-anchorable: every number must be re-measured (N=5 quiet) on the post-performance candidate | pending (Step 3 plan) |
-| Corpus and matrix under the oracle (T1.4 "every corpus/matrix run") | ORACLE member runs | partitions | pending | corpus-wide oracle run and borrow-matrix sample not yet executed on the merged tree |
+| Corpus and matrix under the oracle (T1.4 "every corpus/matrix run") | ORACLE member runs | partitions | pending | corpus-wide oracle run and borrow-matrix sample not yet executed on the merged tree. **Superseded:** corpus 4829/4829 (TRX `5f6d9713`) and matrix sample 26/26 (TRX `4c56ee24`), see the A and BP-R26 entries below |
 
 ### BP-R8: parity golden recapture and an infrastructure collision
 
@@ -938,3 +938,18 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
     wrong-code: accepted, exit 125 with the violation marker (`.buk/int-b2/bpr28-run/report.md`).
   The census now counts 558 rows, 293 cases and 394 open (62 internal-error, 38 soundness).
   `Category=BorrowBaselineLedger` 76/76 (TRX `.buk/test-results/fb2685c6…`).
+- BP-R28 line-ending repin: three probes copied from the reviewer had CRLF/mixed working bytes,
+  which `.gitattributes` (eol=lf) normalizes. They are now LF and their three census cases were
+  re-projected and repinned, before any other use of those hashes.
+- BP-R31 "now" items (final review surface 3, REV-BB-METHOD round 1):
+  - F1: T1.9 and CM10 relabelled pending-final. INT moves the lane C head, the CONTEXT lane table and
+    the project-state nextGoal to BORROW-CORE-001 in the landing candidate before S3.
+  - F5: the two Step 2 rows now carry superseded-by pointers.
+  - F6: the M2 test also asserts `contracts-speculative-discarded` ≥ 1 at jobs 2 and 8.
+  - F7: the measurements README is annotated (`Get-TelemetrySummary`; `inferPass` → `SolveEnv.CountPass`).
+  - F8: the BP-R22 MIR062 row records its language-correct outcome as a located rejection (scratch
+    cannot escape, memory-allocation.md:121), never acceptance, and names its interaction with
+    SCRATCH-CLAIM-CONTAINER-ESCAPE-001.
+  - F4 (packet part only): the reviewer packet now uses the exclusive wrapper.
+  - F2, F3 and the rest of F4 belong to D.
+  `Category=BorrowBaselineLedger` + M2 77/77 (TRX `.buk/test-results/fce34f30…`).

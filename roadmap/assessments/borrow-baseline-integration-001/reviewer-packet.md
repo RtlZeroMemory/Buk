@@ -97,9 +97,12 @@ the row's kind, partition, open gaps and today's outcome yourself, then compare 
 ## One bounded benchmark per reviewer (run after D on the final candidate)
 
 These are single workloads at `-Repeat 1`, taken from the calibrated set in the measurements
-methodology. Run them through the heavy wrapper
-(`pwsh -NoProfile -File F:/Buk/.buk/orchestration/2026-10-11/perf-s4/heavy.ps1 -Slots 1 -Command "…"`),
-with no processor cap, and compare against D's gate table. **Run after D on the final candidate.**
+methodology. Run them through the exclusive wrapper, which holds both machine-wide heavy slots
+(`pwsh -NoProfile -File F:/Buk/.buk/orchestration/borrow-programme/tools/heavy-exclusive.ps1 -Command "…"`),
+with no processor cap, only inside a quiet window the coordinator announces. Record the process
+population and CPU noise before and after, then compare against D's gate table (BP-R31 F4; the
+earlier `heavy.ps1 -Slots 1` wording held only one of the two slots). **Run after D on the final
+candidate.**
 
 | Reviewer | Command |
 | --- | --- |
@@ -113,7 +116,8 @@ with no processor cap, and compare against D's gate table. **Run after D on the 
 
 - **C**: re-merge BUILD-RUNTIME-PATCH-001 after it lands (`git merge --no-ff origin/main`). Builds
   meanwhile use the cached restore; `NuGetAudit` has not been disabled.
-- **D**: the gate table under BP-R10/R11/R14 (N=5, quiet, serialized, `-Slots 1`, no processor cap)
+- **D**: the gate table under BP-R10/R11/R14 (N=5, quiet window, every timed run through
+  `heavy-exclusive.ps1`, no processor cap)
   on the post-C candidate, published as `roadmap/assessments/borrow-baseline-001/gate-table.md`. It
   includes the paired normal/oracle suite row (BP-R10(c)) and the C11 known exceedance (BP-R10(a)).
 - **H**: `test -Affected` pre-check on PRECHECK GO, then READY. Reviewers recheck the C/D delta on

@@ -8022,8 +8022,8 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-closure-drive-helper.buk",
       "variant": "reconstructed",
-      "inputSha256": "844ba16534cd9881b910609bf4be502aa6c51311f571fa262e6f2741fb4457ce",
-      "sourceSha256": "55a8927c5544a33352ac6d8dbac591f0da099df382d876345772f9e717b816dc",
+      "inputSha256": "aa210dcfc22e3213ebe2d0794f3d32dfaaa264b0b2a75d04dbcd0f5e1d73fbc3",
+      "sourceSha256": "b01424d9cba9b4e6f9eb401b064e906807f477266c42d8e1f1498ee861713b0d",
       "header": {
         "stage": null,
         "deps": [
@@ -8084,7 +8084,7 @@
       "kind": "source-path",
       "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-consumer-generic-step-abi002",
       "variant": "reconstructed",
-      "inputSha256": "db77a29780fe2e7f908d182163bb47324189b8b75832f00fce4c934325601f61",
+      "inputSha256": "cd7b7eaafdc944b83c52bdc107d9f24892acbf308b475d02cf03568e4973c56e",
       "sourceSha256": "3f97682308bc4763edb120d98308ef8f3a9fc1b4aca3458c7f75e8bdf0d15767",
       "header": {
         "stage": null,
@@ -8173,8 +8173,8 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-failure-payload-r3.buk",
       "variant": "reconstructed",
-      "inputSha256": "47405b4888be4fd1ad2c6e9a4e14e0634b144c5f8cf89eac4f2a4293c8927b07",
-      "sourceSha256": "a9fa390da2397440bff0fe2fb2d3a406c90d2506e20c41001eadfc9fe7f2495f",
+      "inputSha256": "37e01aa245bff18a8e1a8c00eb8b407fe2abd4ac9b676f3ab5689f1f8d5416ab",
+      "sourceSha256": "5177851a9fa50c15de4831447fb6dd7e637c6e9284b76cc16ab755c639a66fb6",
       "header": {
         "stage": null,
         "deps": [
@@ -42919,7 +42919,7 @@
       "owner": "BORROW-CORE-001 TOTAL-VERIFY (relation inference)",
       "mechanism": {
         "verdict": "unresolved",
-        "reason": "MIR062 \"relation contract of function#278 was not produced\" for a @must_drop Holder built from a change-self method result and returned out of a scratch block; compare FORWARDED-LENDING-DEFAULT-ICE-001.",
+        "reason": "MIR062 \"relation contract of function#278 was not produced\" for a @must_drop Holder built from a change-self method result and returned out of a scratch block; compare FORWARDED-LENDING-DEFAULT-ICE-001. Language-correct outcome: a located rejection, because scratch storage cannot escape its block (language/memory-allocation.md, \"scratch cannot escape\"): the Holder carries a Shared created in: temp. Removing the internal error must never turn it into acceptance. SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (landing after Sprint 1) repairs scratch claim escapes and may change which phase reports this case; the row is re-adjudicated after it lands.",
         "trigger": "owning sprint member adjudication",
         "stdImpact": "not yet adjudicated"
       },
@@ -42928,7 +42928,9 @@
         "current-execution-in-ledger",
         "owning-mechanism-adjudication",
         "forwarded-lending-mechanism-comparison",
-        "sibling-and-source-free-boundaries"
+        "sibling-and-source-free-boundaries",
+        "expected-located-rejection-not-acceptance",
+        "interaction-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
       ],
       "observations": [],
       "shrinkage": null,
