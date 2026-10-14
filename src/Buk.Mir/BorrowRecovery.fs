@@ -2734,11 +2734,15 @@ module internal BorrowRecovery =
             // result (a retained claim) into its operand (recoverOperationBacking), so the
             // operation names no allocation of its own: its operand's origins stand for it.
             | UnnamedOrigin when allocationBackingOnly && operationBacked calleeGraph origin -> []
-            // A producer the closure body built (a fresh aggregate stored into a Change
-            // capture) is no producer the invoking body can interpret: it names what the
-            // producer carries instead, recovered through the same body.
+            // In the backing recovery, a producer the closure body built (a fresh aggregate
+            // stored into a Change capture), or a call result of the closure body that a
+            // creator-side reading reported, is nothing the invoking body can interpret: it
+            // names the allocation backing the value carries instead, recovered through the
+            // same body with no call reported (its transfers, backed and undescribed
+            // arguments, BA1/G10B).
             | UnnamedOrigin when
-                producersOnly
+                allocationBackingOnly
+                && (producersOnly || (resultCall context.Boundary calleeGraph origin).IsSome)
                 && point.IsSome
                 && not (Set.contains (point.Value, origin) visited)
                 ->
@@ -2750,7 +2754,7 @@ module internal BorrowRecovery =
                           context
                           allocationBackingOnly
                           false
-                          reportsCall
+                          (fun _ -> false)
                           activeFunctions
                           work
                           calleeGraph
