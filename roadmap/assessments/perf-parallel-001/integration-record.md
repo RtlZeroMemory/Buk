@@ -512,3 +512,66 @@ REV-LLVM's INT-4 recheck (P3, `final-llvm-recheck2.md`) is applied in one commit
   for a leaf that is actually written, and `cold-publish-leaf` is the executing matrix row.
 
 Build: 0 warnings. LibraryArtifactStore/Cache and NativePartition: 95/95, TRX `7893f1d7`.
+
+## FRONT-INT3 merge, the one recapture and the post-merge proof (INT-C2)
+
+FRONT-INT3 `12594972d` (INT-3, INT-3b and DET-F2) merged `--no-ff` at `3b9fe1133` with no
+conflicts, and the build passed with 0 warnings. That was the last merge.
+
+The staged recapture was applied to the settled tree, which then passed `Category=PerfParity`,
+ImportFacts and WireClosure 536/536 (TRX `f7276bc2`) before anything was committed. It was
+committed as one commit, `1c1d79082`. See the [golden transition](golden-transition/README.md).
+
+The post-merge driver (`.buk/int-c2/post-merge.ps1`) ran every stage serially through the heavy
+wrapper:
+
+| Stage | Width | Result | TRX / output |
+| --- | --- | --- | --- |
+| `Buk.Tests.Incremental*` + BodyReuse + MirRenumbering | jobs 1 | 68/68 | `cd4be69a` |
+| `Buk.Tests.Incremental*` | jobs 2 | 32/32 | `30853bd6` |
+| `Buk.Tests.Incremental*` | jobs 8 | 32/32 | `937a954a` |
+| BodyReplay*, BodyReuse*, HostRetention* | jobs 8 | 49/49 | `06058bcc` |
+| Corpus | jobs 8 | 4,819/4,819 (jobs 1 and 2 were already on record) | `72866d37` |
+| Scale CLI, 50k + bsum | jobs 1 vs 8 | 15 samples each, all valid, 0 differences (`compare_scale.py`) | `.buk/int-c2/post/scale-cli-j*` |
+| Scale host (`-OrdinaryBuilds -ViaHost`) | jobs 1 vs 8 | 11 samples each, all valid, 0 differences; the 50k edit binds 1 body and replays 4,215 at both widths | `.buk/int-c2/post/scale-host-j*` |
+| Grants, then strict Production numeric policy (`BUK_VERIFY` absent) | default | 39 sources, 0 violations, mirWork **5,344,379**, distinct 1,019,595 | `.buk/int-c2/post/numeric.json` |
+
+**S3 composition (3.8).** The jobs-1 TRX discovers 67 composition rows, all passed, with no
+duplicates. All 52 original scenarios are present.
+- One scenario was split by MIR5 `7b1453d1d`: the capacity-boundary fact gained a `limit`
+  argument, so its two rows (aggregate false/true) became three, with `inference-work` and
+  `mir-work` limits.
+- One fact was added by MIR5 `a61c231f6`: "one shot source coordinates stay empty".
+- MirRenumbering has the 11 disjoint groups, the census, and the S5-R118 anti-vacuity fact.
+
+**S5-R117 screen (indicative; Repeat 1, quiet-check-free).** These are GT4's M2
+(`-OrdinaryBuilds`) and M3 (`-OrdinaryBuilds -ViaHost`) shapes, using workloads bsum, std and
+scale at size 50000, default jobs, run uncapped through the wrapper. The phase attribution
+compares exclusive times with the GT4 raw samples (`r117-phases.py`).
+
+Rows within 20% of GT4 or better:
+- CLI 50k cold 23.25 s (GT4 35.95 s) and CLI 50k edit 18.89 s (32.78 s);
+- host 50k edit 10.62 s (18.15 s);
+- the bsum CLI build rows, host bsum private edit 0.546 s (0.652 s) and host Kernel edit.
+
+Rows more than 20% worse than GT4 are all no-compile reuse rows:
+- CLI: bsum unchanged ×1.45, bsum missing-output ×1.38, 50k warm ×1.62, 50k missing-output ×1.56.
+- Host: bsum unchanged ×2.97, bsum cold ×1.90, bsum dependency-warm ×1.52, bsum missing-output
+  ×1.37, 50k cold ×2.19, 50k warm ×1.34, 50k missing-output ×1.21, std cold ×2.07, std
+  prepared ×1.69.
+
+The attribution points at the product-reuse paths, not at route, warm-up or Repeat. CLI rows
+are fresh processes, so warm-up does not apply to them.
+- `library-store-hit` rises from about 2 ms to 67-95 ms and `library-store-admit` from about
+  60 ms to 120-137 ms. `loadObjects` authenticates the partition object set per package, and
+  this sprint added the observation checks.
+- `executable-store-admit` is new and costs about 435 ms on the 50k CLI warm and missing-output
+  rows.
+- On the host, `library-cache-hit` rises from about 2 ms to 54-92 ms. It runs `publishServed`
+  with a per-partition `contains` probe and the `memo-publish-served` check. `library-cache-key`
+  rises from about 0.2 ms to 18 ms.
+- `executable-store-publish` on the host 50k cold row rises from 7 ms to 644 ms, and
+  `library-store-publish` from 35 ms to 152 ms.
+
+Reported to the coordinator as an S5-R117 finding. The owner is the PARTS store and memo
+reuse path.
