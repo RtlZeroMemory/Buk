@@ -280,6 +280,71 @@ type BodyReplayTests() =
                |> List.map (fun problem -> $"{problem.Id} {problem.Range} {problem.Message}")
                |> String.concat "; ")
 
+    // One retained executor at `width` binding source, source, edited, edited: each request's
+    // outcome, bodies bound and replayed, and charged `inference-work` (INT-3).
+    let retainedSteps (width: int) (source: string) (edited: string) =
+        let queries = QueryExecutor(QueryLimits.defaults, true, true)
+
+        let execution =
+            Buk.Compiler.CompilationHost.bodyExecutionOn
+                queries
+                CancellationToken.None
+                WorkerBudget.shared
+                width
+                (fun () -> queries.CheckWork(CancellationToken.None, "inference-work", queries.Limits.MaxInferenceWork))
+
+        let mutable request = 0
+
+        let run text =
+            queries.ResetStatistics()
+            queries.BeginRequest()
+            request <- request + 1
+
+            let reuse: BodyReuseInputs =
+                { Queries = queries
+                  Cancellation = CancellationToken.None
+                  Package = "Buk.Std.Kernel"
+                  Environment = "retained-shared-jobs" }
+
+            // The driver binds inside its phase evaluation, which owns the charged
+            // `inference-work`; a request-unique key keeps every request's bind live.
+            let result =
+                queries.Evaluate(
+                    QueryKey.create<Result<BoundModule, Diagnostic list>> $"bind-phase#{request}",
+                    CancellationToken.None,
+                    (fun () ->
+                        Ok(
+                            Binding.bindPackageModuleWithWork
+                                (Some reuse)
+                                execution
+                                "Buk.Std.Kernel"
+                                None
+                                None
+                                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                                (Helpers.semanticContext ())
+                                (Helpers.parse (kernel text))
+                        )),
+                    (fun _ -> ContentHash.ofString $"bind-phase#{request}")
+                )
+                |> function
+                    | Ok bound -> bound
+                    | Error(failure: QueryError<string>) -> failwithf "bind phase failed: %A" failure
+
+            let charged = queries.RequestWorkTotal "inference-work"
+            queries.RetainCurrent()
+
+            let counter name =
+                queries.Counters()
+                |> List.tryFind (fst >> (=) name)
+                |> Option.map snd
+                |> Option.defaultValue 0L
+
+            outcome result, counter "bodies-bound", counter "bodies-replayed", charged
+
+        let steps = [ run source; run source; run edited; run edited ]
+        queries.Release()
+        steps
+
     let corpus () =
         let root =
             Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "tests", "corpus")
@@ -728,72 +793,8 @@ type BodyReplayTests() =
 
         let edited = source.Replace("return Same(11);", "return Same(5 + 6);")
 
-        let session width =
-            let queries = QueryExecutor(QueryLimits.defaults, true, true)
-
-            let execution =
-                Buk.Compiler.CompilationHost.bodyExecutionOn
-                    queries
-                    CancellationToken.None
-                    WorkerBudget.shared
-                    width
-                    (fun () ->
-                        queries.CheckWork(CancellationToken.None, "inference-work", queries.Limits.MaxInferenceWork))
-
-            let mutable request = 0
-
-            let run text =
-                queries.ResetStatistics()
-                queries.BeginRequest()
-                request <- request + 1
-
-                let reuse: BodyReuseInputs =
-                    { Queries = queries
-                      Cancellation = CancellationToken.None
-                      Package = "Buk.Std.Kernel"
-                      Environment = "retained-shared-jobs" }
-
-                // The driver binds inside its phase evaluation, which owns the charged
-                // `inference-work`; a request-unique key keeps every request's bind live.
-                let result =
-                    queries.Evaluate(
-                        QueryKey.create<Result<BoundModule, Diagnostic list>> $"bind-phase#{request}",
-                        CancellationToken.None,
-                        (fun () ->
-                            Ok(
-                                Binding.bindPackageModuleWithWork
-                                    (Some reuse)
-                                    execution
-                                    "Buk.Std.Kernel"
-                                    None
-                                    None
-                                    (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
-                                    (Helpers.semanticContext ())
-                                    (Helpers.parse (kernel text))
-                            )),
-                        (fun _ -> ContentHash.ofString $"bind-phase#{request}")
-                    )
-                    |> function
-                        | Ok bound -> bound
-                        | Error(failure: QueryError<string>) -> failwithf "bind phase failed: %A" failure
-
-                let charged = queries.RequestWorkTotal "inference-work"
-                queries.RetainCurrent()
-
-                let counter name =
-                    queries.Counters()
-                    |> List.tryFind (fst >> (=) name)
-                    |> Option.map snd
-                    |> Option.defaultValue 0L
-
-                outcome result, counter "bodies-bound", counter "bodies-replayed", charged
-
-            let steps = [ run source; run source; run edited; run edited ]
-            queries.Release()
-            steps
-
-        let serial = session 1
-        let wide = session jobs
+        let serial = retainedSteps 1 source edited
+        let wide = retainedSteps jobs source edited
         let firstOutcome, demanded, _, _ = serial.Head
         Assert.StartsWith("ok ", firstOutcome)
         Assert.True(demanded >= 6L, $"the initial build bound {demanded} bodies")
@@ -809,6 +810,106 @@ type BodyReplayTests() =
 
         for (serialOutcome, _, _, _), (wideOutcome, _, _, _) in List.zip serial wide do
             Assert.Equal(serialOutcome, wideOutcome)
+
+    [<Theory; InlineData(2); InlineData(8)>]
+    member _.``a body reading its own earlier creation replays at width as at jobs 1``(jobs: int) =
+        // INT-3b: one body creates a failure set (ErrB | ErrA) and then the application of
+        // Read[ErrB] whose creation reads it. The merge copies the body's created entries and
+        // registers them only after the walk, so that read must name the failure set's copy,
+        // never the worker-fork entry; otherwise the kept product spells a foreign identity,
+        // its sharing passes on the wrong key and the next request crashed with BND003.
+        // An earlier body allocates first, so fork and canonical identities differ.
+        let source =
+            "module Main; "
+            + "export union Never {} enum ErrA { One } enum ErrB { Two } "
+            + "func Read[E](): i32 fails E | ErrA { fail ErrA.One; } "
+            + "func Alpha(): i32 { let pair: (i32, bool) = (1, true); return pair.0; } "
+            + "func Beta(): i32 { return Read[ErrB]() catch { error: ErrB => 1, error: ErrA => 2, }; } "
+            + "func Gamma(): i32 { return 3; } "
+            + "export func Main(): i32 { return Alpha() + Beta() + Gamma(); }"
+
+        let edited = source.Replace("return 3;", "return 1 + 2;")
+        let serial = retainedSteps 1 source edited
+        let wide = retainedSteps jobs source edited
+        let firstOutcome, demanded, _, _ = serial.Head
+        Assert.StartsWith("ok ", firstOutcome)
+
+        let counters steps =
+            steps
+            |> List.map (fun (_, bound, replayed, charged) -> bound, replayed, charged)
+
+        let _, editBound, editReplayed, _ = serial[2]
+        Assert.Equal((1L, demanded - 1L), (editBound, editReplayed))
+        Assert.Equal<(int64 * int64 * int64) list>(counters serial, counters wide)
+
+        for (serialOutcome, _, _, _), (wideOutcome, _, _, _) in List.zip serial wide do
+            Assert.Equal(serialOutcome, wideOutcome)
+
+    [<Fact>]
+    member _.``a commit maps everything under a held entry onto the target or refuses``() =
+        // DET-F2: a shared entry the target holds is the target's own, with everything its
+        // creation created. Committing a product that names an unheld entry under it would
+        // allocate identities nothing backs, so the commit raises BND003 instead.
+        let mutable captured = None
+
+        Binding.bindPackageModuleObserving
+            (fun _ product ->
+                if captured.IsNone then
+                    captured <- Some product)
+            None
+            "Buk.Std.Kernel"
+            (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+            (Helpers.semanticContext ())
+            (Helpers.parse (kernel "module Main; export func Main(): i32 { return 42; }"))
+        |> ignore
+
+        let real = captured.Value
+        let frontier = real.Before
+
+        let typeClaim offset =
+            { Domain = TypeDomain
+              Value = SemanticContext.next TypeDomain frontier + offset }
+
+        let product childKey =
+            let parent = OverlayEntry ShapeKey
+            let child = OverlayEntry childKey
+            child.Events.Add(Claimed(typeClaim 1))
+            parent.Events.Add(Claimed(typeClaim 0))
+            parent.Events.Add(Created child)
+
+            let spelled =
+                dict
+                    [ parent, "shape:held"
+                      if childKey <> OwnedKey "owned" then
+                          child, "shape:child" ]
+
+            { real with
+                Touches = [| Referenced parent |] },
+            (fun (entry: OverlayEntry) ->
+                match spelled.TryGetValue entry with
+                | true, key -> Some key
+                | _ -> None)
+
+        let target () =
+            let target = BinderNodes.commitTarget (SemanticContext.shifted 50 frontier)
+            target.Assigned["shape:held"] <- [ typeClaim 40 ]
+            target.Assigned["shape:child"] <- [ typeClaim 41 ]
+            target
+
+        // Positive control: a held child maps onto the target's identities.
+        let heldProduct, heldSpell = product ShapeKey
+        let map = BinderNodes.replayCommit (target ()) heldSpell heldProduct
+        Assert.Equal(typeClaim 41, map[typeClaim 1])
+
+        // An owned (unheld) entry under the held one refuses.
+        let ownedProduct, ownedSpell = product (OwnedKey "owned")
+
+        let failure =
+            Assert.Throws<InvalidOperationException>(fun () ->
+                BinderNodes.replayCommit (target ()) ownedSpell ownedProduct |> ignore)
+
+        Assert.Contains("BND003", failure.Message)
+        Assert.Contains("not held by the target", failure.Message)
 
     [<Fact>]
     member _.``a comment in the first body moves every later body and replay stays exact``() =
