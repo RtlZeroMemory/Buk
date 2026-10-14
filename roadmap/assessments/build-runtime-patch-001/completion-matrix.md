@@ -18,3 +18,12 @@ RUNTIME-PATCH1 (ruling BP-R3). Logs named below are in the writer worktree's ign
 | Acceptance: toolchain identity `dotnet-10.0.402` | open | T5. |
 | Acceptance: mirWork 5,344,379 | open | T7. |
 | Acceptance: S3 on the patched packs | open | Coordinator. |
+
+## Review round 1 (build definitions, ruling BP-R7)
+
+| Finding | State | Evidence |
+| --- | --- | --- |
+| F1 [P1] SDK-bundled runtime packs (PackageDownload, unlocked, unaudited) still 10.0.11 in nine projects | guard prepared, enabled in stage 2 | A root `Directory.Build.targets` target `BukAssertBundledRuntime` (before `CollectPackageReferences` and `_CheckForInvalidConfigurationAndPlatform`) fails when `BundledNETCoreAppPackageVersion` differs from `BukRuntimePackVersion` or the pin is empty. Probed on SDK 10.0.303: locked restore of `Buk.Base` fails with the guard's error (exit 1), the build-start target fails (exit 1), and with the pin overridden to the bundled 10.0.11 it passes (exit 0). It cannot pass on 10.0.303, so it lands with the SDK move, together with the fresh-cache `downloadDependencies` regression. |
+| F2 [P3] validation policy stale | done | `development/validation-policy.md` names `BukRuntimePackVersion` and the guard's direction, with no version literal. |
+| F3 [P3] no regression for the R2R pack guard | done | `Test-CompilerR2RPackGuard` in `harness-test` imports the live `tools/compiler-r2r.targets` into a fixture project with fake resolved pack items: pinned packs pass; a crossgen mismatch, a runtime mismatch, no resolved packs and an empty pin fail closed with the guard's text. Run in isolation: PASS. Mutation: with the runtime-pack `<Error>` removed from a copy of the targets, the self-test fails. |
+| F4 [P3] NativeAOT runtime pack outside the client facts | done | `Get-UserClientFacts` adds each `Microsoft.NETCore.App.Runtime.NativeAOT.<rid>` download dependency of the client by exact version and the restored package's `.nupkg.sha512`, failing closed on an inexact version, a missing or ambiguous restored location, or no such pack. `grants` computed the facts and republished the client (then stopped at the expected `bukc-host` 10.0.13 start failure). |
