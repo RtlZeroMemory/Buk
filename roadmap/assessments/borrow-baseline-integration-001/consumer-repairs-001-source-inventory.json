@@ -1,16 +1,16 @@
 {
-  "phase": "current SOURCE ONLY; unexecuted",
-  "sourceCommit": "0cb5a27f30b714a1b35730d8c1a401c5bc088303",
-  "sourceTree": "eb0c54b79eed76dbc6c3fea9e054b88a66deb14e",
+  "phase": "BR39 current SOURCE ONLY; UNEXECUTED",
+  "sourceCommit": "93bc66c43dbb3a4be4d72f039d4a4e7bd9b78b9f",
+  "sourceTree": "15c023278a5876e2a7b4deb12895f5fea3806029",
   "files": [
     {
       "path": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
-      "sourceSha256": "c87764b3a0782d0b3398fb22ddd22c36c02c2fa67bc485f617c61bf5a3995463",
-      "gitBlob": "21fd246fbdda8550122f6a122b691b06d41a4479",
+      "sourceSha256": "716541e2b35017d00c0983977470025a6a2d92f78b45a5a0b61460a0df0d1402",
+      "gitBlob": "140fbfef95866105f6e5ee3ecbc12c285fc8c70b",
       "declarations": [
         {
           "name": "retained sources live marks stubs and pins reconcile",
-          "line": 1455,
+          "line": 1477,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -18,7 +18,7 @@
         },
         {
           "name": "overlap projections keep admission and session evidence separate",
-          "line": 1464,
+          "line": 1486,
           "kind": "Theory",
           "inlineRows": 2,
           "staticRowCount": 2,
@@ -26,7 +26,7 @@
         },
         {
           "name": "injected reconciliation faults are refused",
-          "line": 1582,
+          "line": 1604,
           "kind": "Theory",
           "inlineRows": 34,
           "staticRowCount": 34,
@@ -34,7 +34,7 @@
         },
         {
           "name": "portable observation anchors independently reject identity drift",
-          "line": 1706,
+          "line": 1728,
           "kind": "Theory",
           "inlineRows": 16,
           "staticRowCount": 16,
@@ -42,7 +42,7 @@
         },
         {
           "name": "historical member TRX retains independent counts assembly provenance and identity evidence",
-          "line": 1770,
+          "line": 1792,
           "kind": "Theory",
           "inlineRows": 9,
           "staticRowCount": 9,
@@ -50,7 +50,7 @@
         },
         {
           "name": "retained member identity skipped counts agree with the sole harness owner",
-          "line": 1831,
+          "line": 1853,
           "kind": "Theory",
           "inlineRows": 3,
           "staticRowCount": 3,
@@ -58,7 +58,7 @@
         },
         {
           "name": "historical route provenance gaps cannot qualify current observations",
-          "line": 1873,
+          "line": 1895,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -66,7 +66,7 @@
         },
         {
           "name": "ordinal permutation preserves counts and empty inventory loses obligations",
-          "line": 1908,
+          "line": 1930,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -74,7 +74,7 @@
         },
         {
           "name": "ledger-only changes select the reconciliation tests",
-          "line": 1926,
+          "line": 1948,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -82,7 +82,7 @@
         },
         {
           "name": "metadata projection refuses malformed path arrays before discovery",
-          "line": 1946,
+          "line": 1968,
           "kind": "Theory",
           "inlineRows": 4,
           "staticRowCount": 4,
@@ -90,7 +90,7 @@
         },
         {
           "name": "metadata captures source tree and exact current engine bytes",
-          "line": 1968,
+          "line": 1990,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -139,8 +139,8 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowBaselineReplayTests.fs",
-      "sourceSha256": "eb4250b05559e75cb1535927f900aebf7fc041f8911c94b6ebbbca749e29a963",
-      "gitBlob": "55c824bee0f7455afa963af43b996a78f4e5c90f",
+      "sourceSha256": "8becab4593b0c4d48689cc63bc559dcd11798c412a9b641b2a835ca752f5f716",
+      "gitBlob": "afe3d03bfd0b84f8282caddf96f3bbc76deba0a4",
       "declarations": [
         {
           "name": "genuine native marker125 survives both engines snapshot replay and census projection",
@@ -152,7 +152,7 @@
         },
         {
           "name": "actual complete fault collection enters the ledger with failed replay rows still open",
-          "line": 422,
+          "line": 499,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -160,7 +160,7 @@
         },
         {
           "name": "raw failed cases stay open with absent optional tags and accept programme ejection",
-          "line": 473,
+          "line": 550,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -168,7 +168,7 @@
         },
         {
           "name": "consumed raw evidence refuses altered facts counts and failed case closure",
-          "line": 505,
+          "line": 582,
           "kind": "Theory",
           "inlineRows": 11,
           "staticRowCount": 11,
@@ -176,7 +176,7 @@
         },
         {
           "name": "original failed harness counts are measured without entering the strict publication gate",
-          "line": 569,
+          "line": 646,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -184,7 +184,7 @@
         },
         {
           "name": "actual collection refuses loss class drift identity drift and forbidden marks",
-          "line": 601,
+          "line": 678,
           "kind": "Theory",
           "inlineRows": 6,
           "staticRowCount": 6,
@@ -192,7 +192,7 @@
         },
         {
           "name": "captured source faults fail replay even outside a stated verdict",
-          "line": 636,
+          "line": 713,
           "kind": "Theory",
           "inlineRows": 3,
           "staticRowCount": 3,
@@ -200,7 +200,7 @@
         },
         {
           "name": "ordinary and pre-stated unsupported rows remain distinct passing replay outcomes",
-          "line": 652,
+          "line": 729,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -208,7 +208,7 @@
         },
         {
           "name": "all twenty five assessment source outcomes are retained before replay assertions",
-          "line": 667,
+          "line": 744,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -218,12 +218,12 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowMatrixToolTests.fs",
-      "sourceSha256": "197a6bd257d31e183ee36079b606274c11e21be401c163737f76936ac86e1a14",
-      "gitBlob": "f3351935c4467524271ff4a08dfa7571fb7a29a8",
+      "sourceSha256": "25c0469e70af5306f056b1f6b520ee46b7253ef67f039465dac8ec805d0db234",
+      "gitBlob": "423db0f3cd375e87641538efe88140633ae3bf39",
       "declarations": [
         {
           "name": "engine directory names the loaded compiler assemblies",
-          "line": 861,
+          "line": 889,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -231,7 +231,7 @@
         },
         {
           "name": "computed callable nesting admits twelve access cells and available twins",
-          "line": 874,
+          "line": 902,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -239,7 +239,7 @@
         },
         {
           "name": "one seed reproduces the generated files and another seed changes them",
-          "line": 910,
+          "line": 938,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -247,7 +247,7 @@
         },
         {
           "name": "a fully fixed slice selection writes exactly its one case",
-          "line": 960,
+          "line": 988,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -255,7 +255,7 @@
         },
         {
           "name": "a sample holds exactly its distinct rows, one seed reproduces it and another changes it",
-          "line": 973,
+          "line": 1001,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -263,7 +263,7 @@
         },
         {
           "name": "the triples selection places a row for every admissible C x K x W cell",
-          "line": 985,
+          "line": 1013,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -271,7 +271,7 @@
         },
         {
           "name": "the evidence selection has finite positive negative and last-use neighbors",
-          "line": 1017,
+          "line": 1045,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -279,7 +279,7 @@
         },
         {
           "name": "the in-process engine records each compiler failure as the command line does",
-          "line": 1058,
+          "line": 1086,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -287,7 +287,7 @@
         },
         {
           "name": "the in-process engine grants what a build names and builds again at most twice",
-          "line": 1103,
+          "line": 1131,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -295,7 +295,7 @@
         },
         {
           "name": "distinct native roots with empty declared dependencies never reuse another request grant",
-          "line": 1175,
+          "line": 1203,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -303,7 +303,7 @@
         },
         {
           "name": "resolved authority refuses a package absent from the current request",
-          "line": 1247,
+          "line": 1275,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -311,7 +311,7 @@
         },
         {
           "name": "a sample size outside 1 to 9999 is refused",
-          "line": 1265,
+          "line": 1293,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -319,7 +319,7 @@
         },
         {
           "name": "a compile over the case limit fails that case as timed out and does not hang",
-          "line": 1281,
+          "line": 1309,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -327,7 +327,7 @@
         },
         {
           "name": "outcomes are identical for any worker count and for shards that share their workers",
-          "line": 1361,
+          "line": 1389,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -335,7 +335,7 @@
         },
         {
           "name": "shards that share their workers build at most Jobs cases at once and share the timeout stop",
-          "line": 1445,
+          "line": 1473,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -343,7 +343,7 @@
         },
         {
           "name": "the runner's self-test passes",
-          "line": 1550,
+          "line": 1578,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -351,7 +351,7 @@
         },
         {
           "name": "an in-process snapshot records what a command-line snapshot records",
-          "line": 1564,
+          "line": 1592,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -359,7 +359,7 @@
         },
         {
           "name": "published artifact engines agree after scratch producer removal and preserve stages",
-          "line": 1663,
+          "line": 1691,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -367,7 +367,7 @@
         },
         {
           "name": "both engines record the same outcome of an internal error, a rejection and a timed-out compile",
-          "line": 1738,
+          "line": 1766,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -375,7 +375,7 @@
         },
         {
           "name": "the planned run named by BUK_BORROW_MATRIX_RUN is built in-process",
-          "line": 1842,
+          "line": 1870,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -383,7 +383,7 @@
         },
         {
           "name": "the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error",
-          "line": 1999,
+          "line": 2027,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -393,8 +393,8 @@
     },
     {
       "path": "tests/Buk.Tests/CompilationDriverTests.fs",
-      "sourceSha256": "f316ee621b99814630231f1c95427dac695f906701fb8a66ed7faed34b2c36dd",
-      "gitBlob": "ebe193802aca221a9cfd1662a6ce685e98c432d0",
+      "sourceSha256": "2adf18ae36c8d418982c7f6daf0274c48678c48acee02a5fcb8f193ac04deee1",
+      "gitBlob": "70461e7ab2ee6b96f2ffd59269f6d8f224617fab",
       "declarations": [
         {
           "name": "session and build demand the same driver phases",
@@ -462,7 +462,7 @@
         },
         {
           "name": "a session executor kept across a revoked grant prepares its imports again",
-          "line": 556,
+          "line": 560,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -470,7 +470,7 @@
         },
         {
           "name": "one library compiled for two roots with different authority keeps attribution exact",
-          "line": 593,
+          "line": 597,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -478,7 +478,7 @@
         },
         {
           "name": "a dependency chain at the load depth limit builds at default query limits",
-          "line": 616,
+          "line": 620,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -486,7 +486,7 @@
         },
         {
           "name": "a two-package build fits retained and evaluation limits the deleted root wrapper exceeded",
-          "line": 662,
+          "line": 666,
           "kind": "Theory",
           "inlineRows": 2,
           "staticRowCount": 2,
@@ -846,8 +846,8 @@
     },
     {
       "path": "tests/Buk.Tests/LibraryCompilationMemoTests.fs",
-      "sourceSha256": "4f84bddd1471852244260352e26343f9448dcc7237eb43c74ee287db587ceb44",
-      "gitBlob": "6de12091e18a148c830511702de6b4023b1bd549",
+      "sourceSha256": "58760921bdfdb140ec15988339a6a191c7d39d63606d614b2c69fe694a47becd",
+      "gitBlob": "646df1a7b2258641e0ce587736d9a2eff27ac1fd",
       "declarations": [
         {
           "name": "warm build reuses both libraries and reproduces the cold and unmemoized artifacts",
@@ -915,7 +915,7 @@
         },
         {
           "name": "a request cancelled while waiting on a compiling key leaves the entry to its compiler",
-          "line": 629,
+          "line": 634,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -923,7 +923,7 @@
         },
         {
           "name": "a replayed hit crosses request capacity exactly where recompiling would",
-          "line": 713,
+          "line": 718,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1187,8 +1187,8 @@
     },
     {
       "path": "tests/Buk.Tests/RequestInputTests.fs",
-      "sourceSha256": "4a7d816559a782f2ed4cdb4cf520f28ce75654df1eae8c592b22cdda8188a3a9",
-      "gitBlob": "7ea985c31a63b57a2e7f9382988ae52f51361fe3",
+      "sourceSha256": "e0046d738f2a79b2953ccd565fc5ebbf3779461e179d50e7e6038bb3d2185389",
+      "gitBlob": "56295380c51cf0cbeda73e8b9f5113e244fe70a1",
       "declarations": [
         {
           "name": "only BuildRequest reads the process environment, directory, console or temporary path",
@@ -1256,7 +1256,7 @@
         },
         {
           "name": "a command runs in the request directory and writes to the request writers",
-          "line": 351,
+          "line": 353,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1264,7 +1264,7 @@
         },
         {
           "name": "a child process receives exactly the request environment and directory",
-          "line": 383,
+          "line": 385,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1272,7 +1272,7 @@
         },
         {
           "name": "a child process reads an empty standard input",
-          "line": 427,
+          "line": 429,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1280,7 +1280,7 @@
         },
         {
           "name": "a bare program name is searched in the request PATH",
-          "line": 443,
+          "line": 445,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1288,7 +1288,7 @@
         },
         {
           "name": "a PATH search reads only the request PATH",
-          "line": 478,
+          "line": 480,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1296,7 +1296,7 @@
         },
         {
           "name": "a child process starts without a console and with redirected streams",
-          "line": 507,
+          "line": 509,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1304,7 +1304,7 @@
         },
         {
           "name": "only a Linux text-file-busy start failure is retried",
-          "line": 531,
+          "line": 533,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1312,7 +1312,7 @@
         },
         {
           "name": "a start retries while the executable is still open for writing",
-          "line": 565,
+          "line": 567,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1322,12 +1322,12 @@
     },
     {
       "path": "tests/Buk.Tests/RuntimeOracleTests.fs",
-      "sourceSha256": "ae7c3da1edbc17646bf9f84d22edb0dda183cdf6e75f3d1e92b730456e908147",
-      "gitBlob": "025816efb8cd66d396a2b6f589b387fbec07c602",
+      "sourceSha256": "28fccb45a52f933efffbe81aed1c6c2114d9ecf880d45ca320bff97395443bd5",
+      "gitBlob": "c1414fb4745c9f669ef5cae81ba6a416a7c8b10a",
       "declarations": [
         {
           "name": "native link observer restores nested failures and isolates concurrent siblings",
-          "line": 812,
+          "line": 818,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1335,7 +1335,7 @@
         },
         {
           "name": "prepared Buk dependency guard refuses missing poison anchor and admits empty objects",
-          "line": 986,
+          "line": 992,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1343,7 +1343,7 @@
         },
         {
           "name": "request mode is snapshotted closed and keyed through normal oracle normal",
-          "line": 1001,
+          "line": 1022,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1351,7 +1351,7 @@
         },
         {
           "name": "source deleted generic consumer and prepared dependencies keep the captured mode",
-          "line": 1047,
+          "line": 1068,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1359,7 +1359,7 @@
         },
         {
           "name": "valid raw owner allocations preserve output and balance",
-          "line": 1232,
+          "line": 1266,
           "kind": "Theory",
           "inlineRows": 4,
           "staticRowCount": 4,
@@ -1367,7 +1367,7 @@
         },
         {
           "name": "raw free then read authentic paired control",
-          "line": 1241,
+          "line": 1275,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1375,7 +1375,7 @@
         },
         {
           "name": "retired payload and both guards affect the process verdict",
-          "line": 1250,
+          "line": 1284,
           "kind": "Theory",
           "inlineRows": 3,
           "staticRowCount": 3,
@@ -1383,7 +1383,7 @@
         },
         {
           "name": "every successful resize moves preserves the prefix and retires old storage",
-          "line": 1259,
+          "line": 1293,
           "kind": "Theory",
           "inlineRows": 4,
           "staticRowCount": 4,
@@ -1391,7 +1391,7 @@
         },
         {
           "name": "failed moving resize leaves the original alive",
-          "line": 1268,
+          "line": 1302,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1399,7 +1399,7 @@
         },
         {
           "name": "physical allocation failure returns null without a quarantine record",
-          "line": 1277,
+          "line": 1311,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1407,7 +1407,7 @@
         },
         {
           "name": "writes through old resize storage are detected after successful movement",
-          "line": 1286,
+          "line": 1320,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1415,7 +1415,7 @@
         },
         {
           "name": "quarantine forbids reuse across intervening allocations",
-          "line": 1295,
+          "line": 1329,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1423,7 +1423,7 @@
         },
         {
           "name": "duplicate and unknown reclamations fail at the oracle boundary",
-          "line": 1306,
+          "line": 1340,
           "kind": "Theory",
           "inlineRows": 2,
           "staticRowCount": 2,
@@ -1431,7 +1431,7 @@
         },
         {
           "name": "same owner region end retires children preserves siblings and reentry",
-          "line": 1315,
+          "line": 1349,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1439,7 +1439,7 @@
         },
         {
           "name": "unobserved and self compared stale reads document non detection",
-          "line": 1340,
+          "line": 1374,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1447,7 +1447,7 @@
         },
         {
           "name": "scratch exits preserve return failure continue and controlled panic",
-          "line": 1372,
+          "line": 1406,
           "kind": "Theory",
           "inlineRows": 9,
           "staticRowCount": 9,
@@ -1455,7 +1455,7 @@
         },
         {
           "name": "inner scratch lexical retirement precedes the enclosing function exit",
-          "line": 1388,
+          "line": 1422,
           "kind": "Theory",
           "inlineRows": 3,
           "staticRowCount": 3,
@@ -1463,7 +1463,7 @@
         },
         {
           "name": "oracle scratch preserves alignment padding and capacity admission",
-          "line": 1437,
+          "line": 1471,
           "kind": "Theory",
           "inlineRows": 2,
           "staticRowCount": 2,
@@ -1471,7 +1471,7 @@
         },
         {
           "name": "oracle scratch keeps zero monotonic reclaim and multiple growth boundaries",
-          "line": 1456,
+          "line": 1490,
           "kind": "Theory",
           "inlineRows": 3,
           "staticRowCount": 3,
@@ -1479,7 +1479,7 @@
         },
         {
           "name": "captured allocator hostile native words reach existing authentication guards",
-          "line": 1474,
+          "line": 1508,
           "kind": "Theory",
           "inlineRows": 4,
           "staticRowCount": 4,
@@ -1487,14 +1487,6 @@
         },
         {
           "name": "null resize allocates through the captured System provider and balances reclaim",
-          "line": 1514,
-          "kind": "Fact",
-          "inlineRows": 0,
-          "staticRowCount": 1,
-          "attributes": "Fact"
-        },
-        {
-          "name": "logical outstanding trap remains before oracle sweep",
           "line": 1548,
           "kind": "Fact",
           "inlineRows": 0,
@@ -1502,8 +1494,16 @@
           "attributes": "Fact"
         },
         {
+          "name": "logical outstanding trap remains before oracle sweep",
+          "line": 1582,
+          "kind": "Fact",
+          "inlineRows": 0,
+          "staticRowCount": 1,
+          "attributes": "Fact"
+        },
+        {
           "name": "genuine nonzero System count traps in both runtime modes",
-          "line": 1570,
+          "line": 1604,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1511,7 +1511,7 @@
         },
         {
           "name": "logical leak wins over a real canary collision with a balanced sibling",
-          "line": 1588,
+          "line": 1622,
           "kind": "Theory",
           "inlineRows": 2,
           "staticRowCount": 2,
@@ -1519,7 +1519,7 @@
         },
         {
           "name": "Shared Weak and executable closure cleanup retain logical balance",
-          "line": 1627,
+          "line": 1661,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1527,7 +1527,7 @@
         },
         {
           "name": "abrupt trap preserves fatal exit without promising a canary sweep",
-          "line": 1641,
+          "line": 1675,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1535,7 +1535,7 @@
         },
         {
           "name": "H08 production sibling rejects and isolated control image exposes stale resize",
-          "line": 1655,
+          "line": 1689,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1543,7 +1543,7 @@
         },
         {
           "name": "C33 original probes retain contract unsoundness independently of detection",
-          "line": 1737,
+          "line": 1771,
           "kind": "Theory",
           "inlineRows": 2,
           "staticRowCount": 2,
@@ -1551,7 +1551,7 @@
         },
         {
           "name": "C33 read through escaped scratch claim authentic paired control",
-          "line": 1787,
+          "line": 1821,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1559,7 +1559,7 @@
         },
         {
           "name": "callee using caller scratch preserves the callers active reservation",
-          "line": 1839,
+          "line": 1873,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1567,7 +1567,7 @@
         },
         {
           "name": "C33 safe stable backing neighbour retains exact cleanup",
-          "line": 1853,
+          "line": 1887,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
@@ -1575,7 +1575,7 @@
         },
         {
           "name": "oracle marker distinguishes ordinary exit125 from a canary collision",
-          "line": 1867,
+          "line": 1901,
           "kind": "Fact",
           "inlineRows": 0,
           "staticRowCount": 1,
