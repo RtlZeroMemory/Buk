@@ -774,3 +774,18 @@ relabels an old pass. "New anchor" is the merged tree `a50af0923` with the consu
   `.buk/test-results/ebda480e…`), after 4/4 with the metadata, all-twenty-five and runner self-test tests
   (TRX `.buk/test-results/977cd763…`). A shell loop of 120 parallel `git write-tree` on the shared
   index reproduced the race once; the private-copy form passed 180/180. Test parallelism unchanged.
+- Census pin fix (coordinator FIX census-pin): `internal/VERIFIER-CONFORMANCE-EMPTY-SLOT-001` named three
+  historical pins under `tests/corpus/run/memory-safety/`, where no such path ever existed in git history;
+  the cases are the borrow-matrix packages `tests/borrow-matrix/g10b/g10b-sf-from-take-{generic-wrapper,list-u8}`
+  and `tests/borrow-matrix/g10r/g10r-sf-from-take-string` (added `11704fc5b`). Pins now name them as
+  present with their `main.buk` header hashes; the three `missing-pin:` gaps are removed, the row stays
+  open with its other gaps. Sweep of all 19 historical pins: the other 16 are private `.buk/product-workers/`
+  inputs, correctly absent with gaps. The ledger already refuses an unresolvable present pin and an absent
+  pin without a gap ("historical pin drift", "absent pin without gap"). Ledger + replay consumer 95/95
+  (TRX `.buk/test-results/8f3b0b84…`).
+- A: corpus-wide `Category=Corpus` on the merged tree (oracle request): 4822/4829, TRX
+  `.buk/test-results/87cf1090…`. The 7 failures are all `run/recursive-storage/deep-*` cases whose oracle
+  executables exceed the two-minute run limit (deep-chain-empty-kids, deep-inactive-case,
+  deep-right-chain-drop, deep-last-child-drop, deep-left-chain-drop, deep-cons-list-drop,
+  deep-linked-list-drop). Not yet triaged: likely the oracle's linear quarantine lookup
+  (`buk_oracle_find_v1`) on deep recursive drops; owner T1.4 (oracle cost), open.

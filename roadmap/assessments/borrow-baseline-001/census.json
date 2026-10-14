@@ -22107,22 +22107,22 @@
       "caseRefs": [],
       "historicalPins": [
         {
-          "path": "tests/corpus/run/memory-safety/g10b-sf-from-take-generic-wrapper",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "tests/borrow-matrix/g10b/g10b-sf-from-take-generic-wrapper",
+          "present": true,
+          "sourceSha256": "c3da6e4f9b5a3b6e4813838fbbf81032b5c353427bc2a92ad7d214899cdf100f",
+          "reason": "historical record named tests/corpus/run/memory-safety/, where the case never existed; the named case is this borrow-matrix package (added 11704fc5b); sourceSha256 is its main.buk header"
         },
         {
-          "path": "tests/corpus/run/memory-safety/g10b-sf-from-take-list-u8",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "tests/borrow-matrix/g10b/g10b-sf-from-take-list-u8",
+          "present": true,
+          "sourceSha256": "4ae1acbffc405a407e45ec444588f769547cb3ec9308ae3dad9d5437b8cfa21e",
+          "reason": "historical record named tests/corpus/run/memory-safety/, where the case never existed; the named case is this borrow-matrix package (added 11704fc5b); sourceSha256 is its main.buk header"
         },
         {
-          "path": "tests/corpus/run/memory-safety/g10r-sf-from-take-string",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "tests/borrow-matrix/g10r/g10r-sf-from-take-string",
+          "present": true,
+          "sourceSha256": "4a71dad54f394fa504f964685acef1cf30b95c84092ddc061499bd12341d80b9",
+          "reason": "historical record named tests/corpus/run/memory-safety/, where the case never existed; the named case is this borrow-matrix package (added 11704fc5b); sourceSha256 is its main.buk header"
         }
       ],
       "contractArgument": null,
@@ -22139,9 +22139,6 @@
       "openGaps": [
         "post-performance-refresh",
         "current-execution",
-        "missing-pin:tests/corpus/run/memory-safety/g10b-sf-from-take-generic-wrapper",
-        "missing-pin:tests/corpus/run/memory-safety/g10b-sf-from-take-list-u8",
-        "missing-pin:tests/corpus/run/memory-safety/g10r-sf-from-take-string",
         "complete-reproduction-route-and-current-stage",
         "sibling-and-source-free-boundaries",
         "missing-executable-pin",
