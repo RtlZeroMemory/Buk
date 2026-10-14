@@ -73,6 +73,11 @@ module Service =
     let cleanLibraryCacheFor = LibraryArtifactStore.cleanConfigured
     let build = NativeBuild.build
     let buildWithOptionsFor = NativeBuild.buildWithOptionsFor
+
+    /// Explicit native evidence uses the same scoped producer without changing build policy.
+    let withNativeLinkObserver = NativeBuild.withLinkObserver
+    let withNativeLinkEvidence = NativeBuild.withLinkEvidence
+    let linkVerifiedFor = NativeBuild.linkVerifiedFor
     let buildWithOptimization = NativeBuild.buildWithOptimization
     // Inspected builds also return both LLVM texts of the build's one emission.
     let buildInspected = NativeBuild.buildInspected
@@ -218,6 +223,8 @@ module Service =
 
     let findLinker () =
         CompilationHost.findLinker (BuildRequest.ofProcess ())
+
+    let resolvedNativePlan = PackageCompilation.resolveNativePlan
 
     let createLinkPlanManyWithNative = CompilationHost.createLinkPlanManyWithNative
     let createLinkPlanMany = CompilationHost.createLinkPlanMany

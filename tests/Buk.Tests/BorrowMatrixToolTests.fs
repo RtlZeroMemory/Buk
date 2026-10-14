@@ -166,7 +166,8 @@ module internal BorrowMatrixEngine =
     /// <packages>`, `build <manifest> --out <out> --diagnostics json` and `explain borrow
     /// <manifest>`.
     type Compiler =
-        { Grant: string -> string -> string list -> Invocation
+        { RequireNativeEvidence: bool
+          Grant: string -> string -> string list -> Invocation
           Build: string -> string -> string -> Invocation
           ExplainBorrow: string -> string -> Invocation }
 
@@ -211,7 +212,8 @@ module internal BorrowMatrixEngine =
     /// them to and with Program's rendering of their output. The command line's persistent
     /// library cache is not attached: the engine reuses libraries through the in-memory memo.
     let inProcess: Compiler =
-        { Grant =
+        { RequireNativeEvidence = true
+          Grant =
             fun directory manifest packages ->
                 command (fun value -> lines [ value ]) (humanFailure directory manifest) (fun () ->
                     Service.grantResolvedAuthority manifest packages)
@@ -220,7 +222,9 @@ module internal BorrowMatrixEngine =
                 command
                     (fun (artifact: BuildArtifact) -> lines [ artifact.ExecutablePath ])
                     (fun failure -> (buildFailure manifest failure).Stderr)
-                    (fun () -> Service.build manifest out)
+                    (fun () ->
+                        Service.withNativeLinkEvidence out (Path.Combine(Path.GetDirectoryName out, "native-link-evidence.json"))
+                            (fun () -> Service.buildWithOptionsFor (NativeSupport.oracleRequest ()) { Inspect = false } "baseline" manifest out))
           ExplainBorrow =
             fun directory manifest ->
                 command id (humanFailure directory manifest) (fun () ->
@@ -516,13 +520,11 @@ module internal BorrowMatrixEngine =
 
         if child.WaitForExit(TimeSpan.FromSeconds 60.0) then
             child.WaitForExit()
-            stderr.Result |> ignore
-            number child.ExitCode, stdout.Result
+            number child.ExitCode, stdout.Result, stderr.Result
         else
             child.Kill true
             child.WaitForExit()
-            stderr.Result |> ignore
-            text "timeout", stdout.Result
+            text "timeout", stdout.Result, stderr.Result
 
     // The explanation of an accepted case, with the case directory written as <case> so
     // snapshots of two runs compare, or the first line of the command's failure.
@@ -561,7 +563,12 @@ module internal BorrowMatrixEngine =
                 | [| executable |] ->
                     clock.Stop()
 
-                    let runExit, stdout =
+                    let stable =
+                        if compiler.RequireNativeEvidence then
+                            let path = Path.Combine(case.Directory, if case.Kind = "published-artifact" then "consumer-native-link.json" else "native-link-evidence.json")
+                            NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" path executable case.Directory
+                        else fun () -> ()
+                    let runExit, stdout, stderr =
                         runExecutable
                             executable
                             (if case.Kind = "published-artifact" then
@@ -569,10 +576,12 @@ module internal BorrowMatrixEngine =
                              else
                                  Path.GetDirectoryName manifest)
 
+                    stable ()
+                    File.WriteAllText(Path.Combine(case.Directory, "runtime-stderr.txt"), stderr)
                     clock.Start()
-
+                    let failure = if NativeSupport.hasRuntimeOracleViolation stderr then Some Buk.Codegen.RuntimeInstrumentation.violationMarker else None
                     let node =
-                        outcome "accepted" (Some built.ExitCode) runExit diagnostics None (Some stdout)
+                        outcome "accepted" (Some built.ExitCode) runExit diagnostics failure (Some stdout)
 
                     if case.Explain then
                         match
@@ -623,6 +632,7 @@ module internal BorrowMatrixEngine =
             writeOutcome case node
 
             match node["kind"].GetValue<string>() with
+            | "accepted" when node["failure"] <> null -> ()
             | "accepted"
             | "rejected" ->
                 for directory in Directory.GetDirectories case.Directory do
@@ -803,7 +813,8 @@ module internal BorrowMatrixEngineParity =
               Stdout = stdout.Result
               Stderr = stderr.Result }
 
-        { Grant = fun directory manifest packages -> invoke directory ([ "authority"; "grant"; manifest ] @ packages)
+        { RequireNativeEvidence = false
+          Grant = fun directory manifest packages -> invoke directory ([ "authority"; "grant"; manifest ] @ packages)
           Build =
             fun directory manifest out -> invoke directory [ "build"; manifest; "--out"; out; "--diagnostics"; "json" ]
           ExplainBorrow = fun directory manifest -> invoke directory [ "explain"; "borrow"; manifest ] }
@@ -1125,7 +1136,8 @@ type BorrowMatrixToolTests() =
                 let granted = ResizeArray<string list>()
 
                 let compiler: BorrowMatrixEngine.Compiler =
-                    { Grant =
+                    { RequireNativeEvidence = false
+                      Grant =
                         fun _ _ packages ->
                             granted.Add packages
 
@@ -1180,7 +1192,8 @@ type BorrowMatrixToolTests() =
                                 Notes = [] } ])
 
                 let compiler: BorrowMatrixEngine.Compiler =
-                    { Grant =
+                    { RequireNativeEvidence = false
+                      Grant =
                         fun _ manifest packages ->
                             let expected = [ Path.GetFileName(Path.GetDirectoryName manifest) ]
                             requests.Add(manifest, packages)
@@ -1285,7 +1298,8 @@ type BorrowMatrixToolTests() =
                 JsonNode.Parse(File.ReadAllText(Path.Combine(case.Directory, "outcome.json")))
 
             let compiler build : BorrowMatrixEngine.Compiler =
-                { Grant = fun _ _ _ -> failwith "no grant is asked"
+                { RequireNativeEvidence = false
+                  Grant = fun _ _ _ -> failwith "no grant is asked"
                   Build = build
                   ExplainBorrow = fun _ _ -> failwith "no explanation is asked" }
 
@@ -1367,7 +1381,8 @@ type BorrowMatrixToolTests() =
                             Notes = [] } ]
 
             let compiler: BorrowMatrixEngine.Compiler =
-                { Grant = fun _ _ _ -> failwith "no grant is asked"
+                { RequireNativeEvidence = false
+                  Grant = fun _ _ _ -> failwith "no grant is asked"
                   Build = fun _ manifest _ -> BorrowMatrixEngine.buildFailure manifest (answer manifest)
                   ExplainBorrow = fun _ _ -> failwith "no explanation is asked" }
 
@@ -1454,7 +1469,8 @@ type BorrowMatrixToolTests() =
                             Notes = [] } ])
 
             let compiler build : BorrowMatrixEngine.Compiler =
-                { Grant = fun _ _ _ -> failwith "no grant is asked"
+                { RequireNativeEvidence = false
+                  Grant = fun _ _ _ -> failwith "no grant is asked"
                   Build = build
                   ExplainBorrow = fun _ _ -> failwith "no explanation is asked" }
 

@@ -105,6 +105,7 @@ type CompilerCliTests() =
     [<InlineData("--out|o|build|m", "build [m] --out=o")>]
     [<InlineData("measure|native|m|--out|s", "measure native [m] --out=s")>]
     [<InlineData("build|m|--out|b|--report|s", "build [m] --out=b --report=s")>]
+    [<InlineData("build|m|--out|b|--native-link-evidence|l.json", "build [m] --native-link-evidence=l.json --out=b")>]
     [<InlineData("measure|native|m|--out|s|--profile|size", "measure native [m] --out=s --profile=size")>]
     [<InlineData("measure|native|m|--profile|size|--out|s", "measure native [m] --out=s --profile=size")>]
     [<InlineData("measure|native|m|--out|s|--build-out|b", "measure native [m] --build-out=b --out=s")>]
@@ -1458,7 +1459,7 @@ type CompilerCliTests() =
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``every Flag spelling is parsed and every command-table flag is a Flag``() =
         let spellings = CommandLine.allFlags |> List.map CommandLine.spelling |> set
-        Assert.Equal(20, spellings.Count)
+        Assert.Equal(21, spellings.Count)
         Assert.Equal<Set<string>>(spellings, Set.union CommandLine.optionFlags CommandLine.switchFlags)
         Assert.Empty(Set.intersect CommandLine.optionFlags CommandLine.switchFlags)
 

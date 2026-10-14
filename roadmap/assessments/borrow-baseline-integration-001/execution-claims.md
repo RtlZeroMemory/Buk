@@ -376,3 +376,5 @@ policy. The existing evidence attribute owner adds onlycr-at-eol,-blank-at-eof
 for the two names, with no blank-at-eol/diff/binary/wildcard/source/docs change.
 Standard Git metadata diff from pre-report custodyfc9 now exits0. No compiler,
 harness check, test, format, heavy replay or new qualification was performed.
+
+BR37 current checkpoint: reviewed gzip Oracle actually adopted through b48d80a4 and exact aced6876 custody. [Consumer source repair](consumer-repairs-001.md) is implemented but UNEXECUTED; no new qualification or repinned old tuple. Local delivery verified, remote delivery/final readiness pending. Final review requires five distinct surfaces, including dedicated SOLVER and CONTRACT. Current-only pin reconciliation and every heavy command await the separate serialized GO.

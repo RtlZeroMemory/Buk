@@ -202,3 +202,5 @@ starts here, and no historical generic Pass/Drop verdict is inferred or repinned
 T1.10's publication work is implemented; presentation at Sprint 1 landing and
 owner ratification remain pending. T1.9 remains incomplete until authentic
 post-performance truth/final evidence and actual sprint completion.
+
+BR37 current checkpoint: reviewed gzip Oracle actually adopted through b48d80a4 and exact aced6876 custody. [Consumer source repair](consumer-repairs-001.md) is implemented but UNEXECUTED; no new qualification or repinned old tuple. Local delivery verified, remote delivery/final readiness pending. Final review requires five distinct surfaces, including dedicated SOLVER and CONTRACT. Current-only pin reconciliation and every heavy command await the separate serialized GO.

@@ -696,7 +696,7 @@ module internal CompilationHost =
     let createLinkPlan target linker objectPath output =
         createLinkPlanMany target linker [ objectPath ] output
 
-    let private verifyLinkPlanWith identity (plan: LinkPlan) =
+    let internal verifyLinkPlanWith identity (plan: LinkPlan) =
         // Rediscover selected paths at verification, but do not hash eagerly: the
         // lower admission checks bytes at their original first-error position.
         let system = resolvedSystemLibraries plan.Target plan.LinkerPath

@@ -98,9 +98,10 @@ matrix remains required; compilation alone proves no runtime/cleanup claim.
 Final evidence is `test -Affected`, or the coordinator's one authorized full
 pre-check when it cannot narrow, plus required corpus, matrix sample,
 `Category=BorrowMatrix`, dogfood, strict numeric and warranted platform checks,
-then settled `check`. Three independent Tier-C reviewers cover distinct
-attestation surfaces and personally re-derive one census argument and run one
-benchmark each. Unreviewed members receive dedicated final surfaces; confirmed
+then settled `check`. Five independent final reviewers cover distinct attestation surfaces: three
+core Tier-C surfaces plus dedicated SOLVER and CONTRACT surfaces under coordinator
+BR37. The additional surfaces do not lower any harness floor. Each reviewer
+personally re-derives one census argument and runs one benchmark. Unreviewed members receive dedicated final surfaces; confirmed
 findings return to the same reviewers for rechecks. INT does not self-review.
 
 Combine authentic review and exact evidenceClaims. Run `grants`, then

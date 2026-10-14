@@ -57,6 +57,7 @@ module CommandLine =
         | Profile
         | BuildOut
         | Report
+        | NativeLinkEvidence
         | Module
         | Link
         | Target
@@ -80,6 +81,7 @@ module CommandLine =
         | Flag.Profile -> "--profile"
         | Flag.BuildOut -> "--build-out"
         | Flag.Report -> "--report"
+        | Flag.NativeLinkEvidence -> "--native-link-evidence"
         | Flag.Module -> "--module"
         | Flag.Link -> "--link"
         | Flag.Target -> "--target"
@@ -131,6 +133,7 @@ module CommandLine =
         | Flag.Profile
         | Flag.BuildOut
         | Flag.Report
+        | Flag.NativeLinkEvidence
         | Flag.Module
         | Flag.Link
         | Flag.Target
@@ -167,7 +170,7 @@ module CommandLine =
           Switches = switches }
 
     let commands =
-        [ command [ "build" ] 1 (Some 1) [ "--out"; "--profile"; "--report" ] [ "--out" ] [ "--locked" ]
+        [ command [ "build" ] 1 (Some 1) [ "--out"; "--profile"; "--report"; "--native-link-evidence" ] [ "--out" ] [ "--locked" ]
           command [ "measure"; "native" ] 1 (Some 1) [ "--out"; "--profile"; "--build-out" ] [ "--out" ] []
           command
               [ "measure"; "session" ]
@@ -202,7 +205,7 @@ module CommandLine =
         String.concat
             "\n"
             [ "usage:"
-              $"  bukc build [--locked] <buk.toml> --out <directory> [--profile {profiles}] [--report <sample.json>]"
+              $"  bukc build [--locked] <buk.toml> --out <directory> [--profile {profiles}] [--report <sample.json>] [--native-link-evidence <link.json>]"
               $"  bukc measure native <buk.toml> --out <sample.json> [--profile {profiles}] [--build-out <directory>]"
               "  bukc measure session <buk.toml> --out <sample.json> [--requests [--edit-member <member> --edit-source <replacement>]]"
               $"  bukc resolve [--locked] <buk.toml> [--profile {profiles}]"
@@ -307,7 +310,7 @@ module CommandLine =
     // Path-valued options; every other option names a member, module, dependency, triple,
     // profile or format and is never a path.
     let private pathOptions =
-        [ Flag.Out; Flag.BuildOut; Flag.Report; Flag.EditSource ]
+        [ Flag.Out; Flag.BuildOut; Flag.Report; Flag.EditSource; Flag.NativeLinkEvidence ]
         |> List.map spelling
         |> set
 

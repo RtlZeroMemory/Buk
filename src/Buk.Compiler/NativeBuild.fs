@@ -21,7 +21,7 @@
 // (PERF-PRODUCTS-001 R53). One per-output store lock spans the object writes, the receipt check,
 // the link and the publication (R39). Admission, authority brackets and the physical compile
 // always precede the receipt check.
-// An internal, single-request observation scope snapshots immutable plan/launch facts for tests;
+// One single-request observation scope supplies immutable facts to explicit Service/CLI/test capture;
 // absent observers add no hashing or IO and never alter the ordinary plan or receipt route.
 // A root that fails to bind without authority it requested reports PRJ032 instead of the cascade.
 // Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess
@@ -50,13 +50,14 @@ open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
 
-type internal NativeLinkObjectObservation =
+/// Immutable physical link facts; public getters also make explicit capture portable.
+type NativeLinkObjectObservation =
     { PublishedPath: string
       LinkedPath: string
       PublishedSha256: string
       LinkedSha256: string }
 
-type internal NativeLinkInputObservation =
+type NativeLinkInputObservation =
     { Dependency: string
       Id: string
       Kind: string
@@ -64,9 +65,9 @@ type internal NativeLinkInputObservation =
       RecordedSha256: string
       CurrentSha256: string option }
 
-type internal NativeLinkOrderObservation = { Kind: string; InputIds: string list }
+type NativeLinkOrderObservation = { Kind: string; InputIds: string list }
 
-type internal NativeLinkObservation =
+type NativeLinkObservation =
     { State: string
       OutputPath: string
       LinkedOutputPath: string
@@ -209,6 +210,48 @@ module internal NativeBuild =
                 linkObservationScope.Value <- previous
 
         result, (failures.ToArray() |> Array.toList)
+
+    /// Explicit evidence transport for the same scoped observer; ordinary callers do no extra IO.
+    let withLinkEvidence (outputRoot: string) (evidencePath: string) (action: unit -> Result<'T, CompilerFailure>) =
+        if not (Path.IsPathFullyQualified evidencePath) then invalidArg (nameof evidencePath) "native evidence requires an absolute path"
+        let observations = ResizeArray<NativeLinkObservation>()
+        let result, failures = withLinkObserver outputRoot observations.Add action
+
+        let written =
+            try
+                let protectedPaths =
+                    [ for row in observations do
+                        yield row.OutputPath
+                        yield row.LinkedOutputPath
+                        yield row.LinkerPath
+                        for item in row.Objects do
+                            yield item.PublishedPath
+                            yield item.LinkedPath
+                        for input in row.NativeInputs do yield! input.Path |> Option.toList ]
+                if protectedPaths |> List.exists (fun path -> BuildRequest.environmentComparer.Equals(AbsolutePath.normalize path, AbsolutePath.normalize evidencePath)) then
+                    invalidArg (nameof evidencePath) "native evidence cannot overwrite a linked input or output"
+                let directory = Path.GetDirectoryName evidencePath
+                if not (String.IsNullOrEmpty directory) then Directory.CreateDirectory directory |> ignore
+                File.WriteAllText(evidencePath, JsonSerializer.Serialize(observations.ToArray(), JsonSerializerOptions(WriteIndented = true)))
+                Ok()
+            with
+            | :? IOException as error -> Error(InfrastructureFailure $"native link evidence IO: {error.Message}")
+            | :? UnauthorizedAccessException as error -> Error(InfrastructureFailure $"native link evidence access: {error.Message}")
+
+        match result with
+        | Error failure -> Error failure
+        | Ok value ->
+            written
+            |> Result.bind (fun () ->
+                if failures.IsEmpty then Ok value
+                else Error(InfrastructureFailure ("native link observer failed: " + String.concat "; " (failures |> List.map _.Message))))
+
+    let private claimObserver (scope: LinkObservationScope option) (outputRoot: string) =
+        scope
+        |> Option.bind (fun scope ->
+            if BuildRequest.environmentComparer.Equals(scope.OutputRoot, outputRoot)
+               && Interlocked.CompareExchange(&scope.Claimed.contents, 1, 0) = 0 then Some scope.Record
+            else None)
 
     let private nativeKindName =
         function
@@ -389,6 +432,40 @@ module internal NativeBuild =
         | :? IOException
         | :? UnauthorizedAccessException -> false
 
+    let private recordObservation observer state identity published linked start result =
+        observer |> Option.iter (fun record -> record (fun () -> linkObservation state identity published linked start result))
+
+    // Both ordinary builds and source-free consumers launch through this one request-owned runner.
+    let private executeLink request record (start: ProcessStartInfo) =
+        let linked = ChildProcess.run request start
+        record linked
+        if linked.ExitCode <> 0 then
+            Error(InfrastructureFailure $"LNK006 linker failed ({linked.ExitCode}): {linked.StandardOutput}{linked.StandardError}")
+        else Ok()
+
+    /// Executes an already verified source-free plan; it never constructs an alternative plan.
+    let linkVerifiedFor request identity (verified: VerifiedLinkPlan) =
+        let plan = LinkPlan.value verified
+        let outputRoot = AbsolutePath.normalize (Path.GetDirectoryName plan.OutputPath)
+        let observer = claimObserver linkObservationScope.Value outputRoot
+        let record state start result = recordObservation observer state identity plan plan start result
+        let request = linkerRequest request
+        use lease = ToolchainFileLease.hold ()
+        CompilationHost.verifyLinkPlanWith lease.Identity plan
+        |> Result.mapError InfrastructureFailure
+        |> Result.bind (fun _ ->
+            record "plan" None None
+            let start = linkerStart request plan
+            record "launch" (Some start) None
+            executeLink request (fun result -> record "completed" (Some start) (Some result)) start
+            |> Result.map (fun () ->
+                for payload in plan.Runtime.Payloads do
+                    let destination = Path.GetFullPath(payload.Destination, outputRoot)
+                    let directory = Path.GetDirectoryName destination
+                    if not (String.IsNullOrEmpty directory) then Directory.CreateDirectory directory |> ignore
+                    copyOutput payload.SourcePath destination
+                plan.OutputPath))
+
     // The outputs a completed link left: the executable and each payload destination.
     let private payloadDestinations outputRoot (plan: LinkPlan) =
         plan.Runtime.Payloads
@@ -459,6 +536,17 @@ module internal NativeBuild =
             | Ok() -> ()
             | Error reason -> work.Queries.Count("link-store-publish-failed:" + reason)
 
+    /// Physical dependency guard shared by prepared builds and hostile artifact tests.
+    let internal verifyDependencyInstrumentation mode (objectPaths: string seq) =
+        if mode <> RuntimeInstrumentation.poisonQuarantine then Ok()
+        else
+            objectPaths |> Seq.tryFind (fun path ->
+                let bytes = File.ReadAllBytes path
+                bytes.Length > 0 && not (Encoding.ASCII.GetString(bytes).Contains(RuntimeInstrumentation.anchor RuntimeInstrumentation.poisonQuarantine, StringComparison.Ordinal)))
+            |> function
+                | Some path -> Error(InfrastructureFailure $"ORC002 dependency object lacks oracle identity: {path}")
+                | None -> Ok()
+
     // libraries is the library compilation memo: production routes pass the process-wide
     // LibraryCompilationMemo.shared; an isolated memo changes reuse, never the build result.
     // The request's QueryExecutor accompanies every outcome once the request's work exists (a
@@ -510,21 +598,9 @@ module internal NativeBuild =
 
                 let outputRoot = Path.GetFullPath(outputDirectory, session.Request.WorkingDirectory)
 
-                let observer =
-                    observationScope
-                    |> Option.bind (fun scope ->
-                        if
-                            BuildRequest.environmentComparer.Equals(scope.OutputRoot, outputRoot)
-                            && Interlocked.CompareExchange(&scope.Claimed.contents, 1, 0) = 0
-                        then
-                            Some scope.Record
-                        else
-                            None)
-
+                let observer = claimObserver observationScope outputRoot
                 let recordLink state identity published linked start result =
-                    observer
-                    |> Option.iter (fun record ->
-                        record (fun () -> linkObservation state identity published linked start result))
+                    recordObservation observer state identity published linked start result
 
                 let staging =
                     Path.Combine(
@@ -724,32 +800,8 @@ module internal NativeBuild =
 
                     authorityBracketed authorityInputs (FfiBindgen.capturedInputs authority) (fun () -> physical) ()
                     |> Result.bind (fun result ->
-                        if
-                            BuildRequest.runtimeInstrumentation work.Request
-                            <> RuntimeInstrumentation.poisonQuarantine
-                        then
-                            Ok result
-                        else
-                            compiled.Values
-                            |> Seq.tryFind (fun dependency ->
-                                let bytes = File.ReadAllBytes dependency.ObjectPath
-
-                                bytes.Length > 0
-                                && not (
-                                    Encoding.ASCII
-                                        .GetString(bytes)
-                                        .Contains(
-                                            RuntimeInstrumentation.anchor RuntimeInstrumentation.poisonQuarantine,
-                                            StringComparison.Ordinal
-                                        )
-                                ))
-                            |> function
-                                | Some dependency ->
-                                    Error(
-                                        InfrastructureFailure
-                                            $"ORC002 dependency object lacks oracle identity: {dependency.ObjectPath}"
-                                    )
-                                | None -> Ok result)
+                        verifyDependencyInstrumentation (BuildRequest.runtimeInstrumentation work.Request) (compiled.Values |> Seq.map _.ObjectPath)
+                        |> Result.map (fun () -> result))
                     |> Result.bind (fun (artifact, executableKey) ->
                         // Preparation can demand Parse/Imports even when the executable product
                         // serves the root whole. Those reaches do not replace semantic backing.
@@ -925,23 +977,9 @@ module internal NativeBuild =
                                 work.Queries.Measure(
                                     "link-execute",
                                     fun () ->
-                                        let linked = ChildProcess.run linkRequest start
-
-                                        recordLink
-                                            "completed"
-                                            artifact.CodegenIdentity
-                                            plan
-                                            staged
-                                            (Some start)
-                                            (Some linked)
-
-                                        if linked.ExitCode <> 0 then
-                                            Error(
-                                                InfrastructureFailure
-                                                    $"LNK006 linker failed ({linked.ExitCode}): {linked.StandardOutput}{linked.StandardError}"
-                                            )
-                                        else
-                                            Ok()
+                                        executeLink linkRequest
+                                            (fun linked -> recordLink "completed" artifact.CodegenIdentity plan staged (Some start) (Some linked))
+                                            start
                                 )
                                 |> Result.map (fun () ->
                                     let linked = fileIdentity staged.OutputPath

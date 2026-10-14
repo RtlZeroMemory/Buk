@@ -509,7 +509,39 @@ function Invoke-ArtifactCompiler([string] $Directory, [string] $Manifest, [strin
     return Invoke-Child 'dotnet' @('fsi', '--quiet', '--exec', $script) $Directory $Environment ([Math]::Max(1, $CaseSeconds - [int][Math]::Floor($Compile.Elapsed.TotalSeconds)))
 }
 
+# Native evidence is produced by NativeBuild; this boundary verifies current physical bytes.
+function Get-NativeRunWitness([string] $File, [string] $Executable) {
+    $rows = @(Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -Depth 32)
+    $row = @($rows | Where-Object { $_.State -cin @('completed', 'receipt-reused') })[-1]
+    if (-not $row -or -not $row.CodegenIdentity.Contains('|poison-quarantine-v1|') -or -not @($row.Objects).Count) { throw 'native evidence has no captured oracle completion' }
+    $paths = [Collections.Generic.List[string]]::new()
+    foreach ($object in @($row.Objects)) {
+        $actual = (Get-FileHash -LiteralPath $object.PublishedPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -cne $object.PublishedSha256 -or $actual -cne $object.LinkedSha256) { throw 'native object differs from the actual link witness' }
+        $ffi = @($row.NativeInputs | Where-Object { $_.Kind -ceq 'object' -and $_.Path -ceq $object.PublishedPath }).Count
+        if (-not $ffi) {
+            $bytes = [IO.File]::ReadAllBytes($object.PublishedPath)
+            if ($bytes.Length -and -not [Text.Encoding]::ASCII.GetString($bytes).Contains('__buk_runtime_instrumentation_poison_quarantine_v1')) { throw 'Buk object lacks captured oracle anchor' }
+        }
+        $paths.Add($object.PublishedPath)
+    }
+    foreach ($input in @($row.NativeInputs)) {
+        if ($input.Path) {
+            $actual = (Get-FileHash -LiteralPath $input.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -cne $input.CurrentSha256) { throw 'native input differs from link witness' }
+            $paths.Add($input.Path)
+        }
+    }
+    $paths.Add($row.LinkerPath); $paths.Add($Executable); $paths.Add($File)
+    $files = @($paths | ForEach-Object { [ordered]@{ path = $_; sha256 = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant() } })
+    if ($files[-2].sha256 -cne $row.ExecutableSha256) { throw 'executable differs from link witness' }
+    return [ordered]@{ runtimeInstrumentation = 'poison-quarantine-v1'; nativeLink = $row; files = $files; physical = (Get-ExecutionIdentity (Resolve-Engine)) }
+}
+
 function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environment, [Diagnostics.Stopwatch] $Compile, [switch] $Explain) {
+    $Environment['BUK_RUNTIME_ORACLE'] = 'poison-quarantine-v1'
+    $linkEvidence = Join-Path $Directory 'native-link-evidence.json'
+    if ($Case.kind -ceq 'published-artifact') { $linkEvidence = Join-Path $Directory 'consumer-native-link.json' }
     $outcome = [ordered]@{ kind = $null; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $null; stdout = $null; explain = $null; seconds = $null }
     $timedOut = { param([string] $Step) $script:TimedOutCompiles++; New-FailedOutcome 'internal' "timed out after $CaseSeconds s: bukc $Step did not finish" $null }
     if ($Case.header.problems.Count) { $outcome.kind = 'tool-error'; $outcome.failure = 'invalid header: ' + ($Case.header.problems -join '; '); return [pscustomobject]$outcome }
@@ -517,7 +549,7 @@ function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environ
     $packageDirectory = if ($Case.kind -ceq 'published-artifact') { Join-Path $Directory 'consumer' } else { Split-Path -Parent $manifest }
     $out = Join-Path $Directory 'out'
     for ($pass = 0; ; $pass++) {
-        $build = if ($Case.kind -ceq 'published-artifact') { Invoke-ArtifactCompiler $Directory $manifest $out $Environment $Compile } else { Invoke-CaseCompiler @('build', $manifest, '--out', $out, '--diagnostics', 'json') $Directory $Environment $Compile }
+        $build = if ($Case.kind -ceq 'published-artifact') { Invoke-ArtifactCompiler $Directory $manifest $out $Environment $Compile } else { Invoke-CaseCompiler @('build', $manifest, '--out', $out, '--diagnostics', 'json', '--native-link-evidence', $linkEvidence) $Directory $Environment $Compile }
         if ($build.timedOut) { return & $timedOut 'build' }
         $document = Read-DiagnosticsDocument $build.stderr
         $pending = @(if ($build.exitCode -eq 1) { Get-DocumentDiagnostics $document | Where-Object { $_.id -ceq 'PRJ032' } })
@@ -553,10 +585,17 @@ function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environ
     $executable = @(Get-ChildItem -LiteralPath $out -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ceq $extension } | Sort-Object FullName)
     if ($executable.Count -ne 1) { $outcome.kind = 'tool-error'; $outcome.failure = "the build wrote $($executable.Count) executables, not one"; return [pscustomobject]$outcome }
     $Compile.Stop()
+    $beforeNative = Get-NativeRunWitness $linkEvidence $executable[0].FullName
+    [IO.File]::WriteAllText((Join-Path $Directory 'runtime-instrumentation-before.json'), ($beforeNative | ConvertTo-Json -Depth 32), $utf8)
     $run = Invoke-Child $executable[0].FullName @() $packageDirectory $null 60
+    $afterNative = Get-NativeRunWitness $linkEvidence $executable[0].FullName
+    [IO.File]::WriteAllText((Join-Path $Directory 'runtime-instrumentation-after.json'), ($afterNative | ConvertTo-Json -Depth 32), $utf8)
+    if (($beforeNative | ConvertTo-Json -Depth 32 -Compress) -cne ($afterNative | ConvertTo-Json -Depth 32 -Compress)) { throw 'native object/executable/compiler/driver identity changed during execution' }
+    [IO.File]::WriteAllText((Join-Path $Directory 'runtime-stderr.txt'), $run.stderr, $utf8)
     $Compile.Start()
     $outcome.kind = 'accepted'
     $outcome.stdout = $run.stdout
+    if (@($run.stderr -split '\r?\n') -ccontains 'BUK_RUNTIME_ORACLE_VIOLATION_V1') { $outcome.failure = 'BUK_RUNTIME_ORACLE_VIOLATION_V1' }
     if ($run.timedOut) { $outcome.runExit = 'timeout' } else { $outcome.runExit = $run.exitCode }
     if ($Explain) {
         # The explanation names the case's files; the case directory becomes <case> so snapshots of two runs compare.
@@ -576,6 +615,7 @@ function Get-MatrixClass($Verdict, $Outcome) {
         'tool-error' { return 'tool-error' }
         'internal' { return 'internal-error' }
     }
+    if ($Outcome.kind -ceq 'accepted' -and $Outcome.failure -ceq 'BUK_RUNTIME_ORACLE_VIOLATION_V1') { return 'wrong-code' }
     if ($null -eq $Verdict) { return 'no-verdict' }
     if ($Verdict.kind -ceq 'unsupported') { return 'unsupported' }
     if ($Outcome.kind -ceq 'accepted') {
@@ -703,6 +743,7 @@ function Get-ExecutionIdentity($Compiler, [string] $BinaryPath) {
     $binary = if ($BinaryPath) { $BinaryPath } elseif ($Compiler.engine -ceq 'in-process') { Join-Path $Compiler.compiler 'Buk.Tests.dll' } elseif ($Compiler.engine -ceq 'selftest') { Join-Path $Compiler.compiler 'engine.dll' } else { $Bukc }
     return [ordered]@{
         compiler = $Compiler
+        runtimeInstrumentation = 'poison-quarantine-v1'
         engineBinary = [ordered]@{ path = $binary; sha256 = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant() }
         libraryInputSha256 = (Get-LibraryInputHash); driverSources = $drivers
         runnerRevision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -720,6 +761,7 @@ function Read-ExecutionIdentity([string] $RunDirectory) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "$RunDirectory has no captured execution identity" }
     $captured = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -Depth 12
     $current = Get-ExecutionIdentity (Get-CompilerIdentity $captured.compiler.engine $captured.compiler.compiler) $captured.engineBinary.path
+    if ($captured.PSObject.Properties.Name -contains 'runtimeInstrumentation' -and $captured.runtimeInstrumentation -cne $current.runtimeInstrumentation) { throw 'execution runtime instrumentation changed after the run' }
     foreach ($name in @('engineBinary', 'libraryInputSha256', 'driverSources', 'runnerRevision', 'generatorRevision')) {
         if (($captured.$name | ConvertTo-Json -Depth 8 -Compress) -cne ($current[$name] | ConvertTo-Json -Depth 8 -Compress)) { throw "execution identity changed after the run: $name" }
     }
@@ -1755,6 +1797,11 @@ function Invoke-SelfTest {
     & $check 'reject: accepted is wrong code' ((Get-MatrixClass $reject (& $accepted 7)) -ceq 'wrong-code')
     & $check 'reject: accepted with the model exit is still wrong code' ((Get-MatrixClass $reject (& $accepted 42)) -ceq 'wrong-code')
     & $check 'accept: the model exit is ok' ((Get-MatrixClass $accept (& $accepted 42)) -ceq 'ok')
+    $exit125 = ConvertFrom-Verdict 'accept 125'
+    & $check 'ordinary expected exit125 remains ok' ((Get-MatrixClass $exit125 (& $accepted 125)) -ceq 'ok')
+    $marker125 = & $accepted 125
+    $marker125.failure = 'BUK_RUNTIME_ORACLE_VIOLATION_V1'
+    & $check 'native marker wins over colliding expected125' ((Get-MatrixClass $exit125 $marker125) -ceq 'wrong-code')
     & $check 'accept: another exit is wrong code' ((Get-MatrixClass $accept (& $accepted 7)) -ceq 'wrong-code')
     & $check 'accept: a timeout is wrong code' ((Get-MatrixClass $accept (& $accepted 'timeout')) -ceq 'wrong-code')
     & $check 'accept: a rejection is a false rejection' ((Get-MatrixClass $accept (& $rejected @('SEM202'))) -ceq 'false-rejection')

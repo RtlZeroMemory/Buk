@@ -63,6 +63,8 @@ module internal BorrowBaselineLedger =
                 else outcome
             )
 
+        if field "failure" record = "BUK_RUNTIME_ORACLE_VIOLATION_V1" then
+            facts.["nativeFailure"] <- record.["failure"].DeepClone()
         facts.["oracleClass"] <- record.["class"].DeepClone()
         facts.["replayResult"] <- JsonValue.Create(replayResult [ record ])
 
@@ -84,6 +86,22 @@ module internal BorrowBaselineLedger =
                 record.["runExit"].DeepClone()
 
         facts :> JsonNode
+
+    // Consumes the canonically judged raw case, including native failures; never reclassifies it.
+    let collectedObservationProblems (record: JsonNode) (observation: JsonNode) status =
+        let facts = collectedObservationFacts record
+        let problems = ResizeArray<string>()
+        for name in [ "caseId"; "inputSha256"; "outcome"; "diagnosticIds"; "stage"; "snapshotStage"; "exitCode" ] do
+            if not (observation.AsObject().ContainsKey name) || not (JsonNode.DeepEquals(observation.[name], facts.[name])) then
+                problems.Add("observation raw " + name)
+        for name in [ "oracleClass"; "replayResult"; "nativeFailure" ] do
+            if observation.AsObject().ContainsKey name && not (JsonNode.DeepEquals(observation.[name], facts.[name])) then
+                problems.Add("observation raw " + name)
+        if facts.AsObject().ContainsKey "nativeFailure" && not (observation.AsObject().ContainsKey "nativeFailure") then
+            problems.Add "observation raw nativeFailure deleted"
+        if field "replayResult" facts = "failed" && status <> "open" && status <> "ejected" then
+            problems.Add "failed replay closure"
+        List.ofSeq problems
 
     // Reuse the matrix's one canonical snapshot judge. All generated comparison
     // files stay in test artifacts; retained input bytes are never rewritten.
@@ -1273,24 +1291,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                                     (JsonNode.DeepEquals(record.["expected"], cases.[caseId].["header"].["verdict"]))
                                     ("observation raw oracle " + id)
 
-                            for name in
-                                [ "caseId"
-                                  "inputSha256"
-                                  "outcome"
-                                  "diagnosticIds"
-                                  "stage"
-                                  "snapshotStage"
-                                  "exitCode" ] do
-                                check
-                                    (observation.AsObject().ContainsKey name
-                                     && JsonNode.DeepEquals(observation.[name], facts.[name]))
-                                    ("observation raw " + name + " " + id)
-
-                            for name in [ "oracleClass"; "replayResult" ] do
-                                if observation.AsObject().ContainsKey name then
-                                    check
-                                        (JsonNode.DeepEquals(observation.[name], facts.[name]))
-                                        ("observation raw " + name + " " + id)
+                            for problem in collectedObservationProblems record observation status do
+                                problems.Add(problem + " " + id)
 
                     if rawFailed || field "replayResult" observation = "failed" then
                         check (status = "open" || status = "ejected") ("failed replay closure " + id)

@@ -620,3 +620,5 @@ Actual-result reconciliation by the same reviewer is pending; no self-review,
 final TierC/receipt/numerical/native42/C11/post-PERF/lane or nextGoal claim.
 All first I4 failures/exact packet copy, original member/source/time tuples,
 classification/safety/twin/pin gaps and failed native25 obligations stay unchanged.
+
+BR37 current checkpoint: reviewed gzip Oracle actually adopted through b48d80a4 and exact aced6876 custody. [Consumer source repair](consumer-repairs-001.md) is implemented but UNEXECUTED; no new qualification or repinned old tuple. Local delivery verified, remote delivery/final readiness pending. Final review requires five distinct surfaces, including dedicated SOLVER and CONTRACT. Current-only pin reconciliation and every heavy command await the separate serialized GO.

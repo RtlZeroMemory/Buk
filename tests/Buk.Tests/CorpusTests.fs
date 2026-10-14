@@ -515,12 +515,13 @@ module internal CorpusCase =
             Helpers.labelShadowCase root ("corpus/" + path)
 
             let result =
-                Service.buildWithOptionsFor
-                    (NativeSupport.oracleRequest ())
-                    { Inspect = false }
-                    "baseline"
-                    manifest
-                    (Path.Combine(root, "out"))
+                NativeSupport.captureLink (Path.Combine(root, "out")) (fun () ->
+                    Service.buildWithOptionsFor
+                        (NativeSupport.oracleRequest ())
+                        { Inspect = false }
+                        "baseline"
+                        manifest
+                        (Path.Combine(root, "out")))
 
             let sources () = Service.rootDiagnosticSource manifest
 
@@ -546,16 +547,9 @@ module internal CorpusCase =
             | Corpus.Run, Ok artifact ->
                 Assert.Contains("|poison-quarantine-v1|", artifact.CodegenIdentity)
 
-                let objects =
-                    Directory.GetFiles(
-                        Path.GetDirectoryName artifact.ObjectPath,
-                        if OperatingSystem.IsWindows() then "*.obj" else "*.o"
-                    )
-                    |> Array.sort
-                    |> Array.toList
-
-                NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" objects artifact.ExecutablePath root
+                let stable = NativeSupport.recordRuntimeInstrumentation "poison-quarantine-v1" (Path.Combine(root, "out", "native-link-evidence.json")) artifact.ExecutablePath root
                 let exitCode, stdout, stderr = Corpus.execute artifact.ExecutablePath root
+                stable ()
 
                 let expectedStdout =
                     case.Stdout
