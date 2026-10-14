@@ -79,3 +79,13 @@ Base evidence (Sprint 1 INT, `replay-l6b/native`, executed): `cleanup-opposite-o
     `BLOCKED` immediately with the reproduction. It is never deferred.
 - (b) MTP's primary regression is the spec's exact `return match Make() {...}` line with the
   minimal `Make`/`Drop` the spec text implies. The exact source used is recorded here at GO.
+
+## Added scope (BP-R28)
+
+| ID | Item | DONE WHEN | Test / acceptance | State |
+| --- | --- | --- | --- | --- |
+| TM-34 | `internal: MIR032 implicit Take requires Copy` (bukc exit 5) from `Move(change from: List[Resource], change into: List[Resource], take spare: Resource)`, which calls `GetMutChecked(0)` and `slot.Replace(take spare)`, with `spare` built from a `Shared` created in `storage` before a `scratch` block (reviewer rev-c33-sound probes `cases/c2-replace-move-out-outer-spare.buk` and `extra/q1.buk`, copied to the ignored `.buk/bp-r28-probes/`) | Both probes give the outcome the language owners specify, never an internal error. The probes declare `expect-verdict: reject SEM351` (the scratch-backed element escapes into `items`), so the expected outcome is that located rejection (EXITS T2.12/C33), not acceptance. A scratch-free twin of the `Move` helper is accepted and runs natively. | Fail cases for c2 and q1 (SEM351 once EXITS lands; until then the located MIR032 owner fix is checked against the twin); run case for the valid twin | open |
+
+Check site re-anchored: `MirFlowVerification` call-argument passing check (~466, `implicit Take
+requires Copy`). The producer, the lowering of `slot.Replace(take spare)` through a `GetMutChecked`
+match binding, is confirmed from a MIR dump at GO.
