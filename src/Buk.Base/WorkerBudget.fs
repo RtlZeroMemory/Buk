@@ -64,20 +64,24 @@ type WorkerBudget internal (capacity: int) =
     member _.Acquire(cancellation: CancellationToken) : IDisposable =
         cancellation.ThrowIfCancellationRequested()
 
-        let state =
+        // A scope entered inside a surrendered wait takes a permit for itself only: its exit
+        // surrenders it again, so the wait's restore leaves the waiter exactly one permit.
+        let state, reacquired =
             match lease.Value with
             | Some state ->
-                if not state.Owned then
+                let reacquired = not state.Owned
+
+                if reacquired then
                     acquire cancellation
                     state.Owned <- true
 
                 state.Depth <- state.Depth + 1
-                state
+                state, reacquired
             | None ->
                 acquire cancellation
                 let state = { Depth = 1; Owned = true }
                 lease.Value <- Some state
-                state
+                state, false
 
         let ownerThread = Environment.CurrentManagedThreadId
         let mutable disposed = false
@@ -94,9 +98,9 @@ type WorkerBudget internal (capacity: int) =
                     if state.Depth = 0 then
                         lease.Value <- None
 
-                        if state.Owned then
-                            state.Owned <- false
-                            release () }
+                    if (state.Depth = 0 || reacquired) && state.Owned then
+                        state.Owned <- false
+                        release () }
 
     member this.Run(cancellation: CancellationToken, action: unit -> 'T) : 'T =
         use scope = this.Acquire cancellation
@@ -166,8 +170,6 @@ type WorkerBudget internal (capacity: int) =
     member _.Await(cancellation: CancellationToken, wait: unit -> 'T) : 'T =
         cancellation.ThrowIfCancellationRequested()
         surrender wait
-
-
 
 [<RequireQualifiedAccess>]
 module WorkerBudget =
