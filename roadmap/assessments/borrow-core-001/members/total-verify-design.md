@@ -1,5 +1,4 @@
 # TOTAL-VERIFY design note (Phase A, base `ef13ad251`)
-
 Five T2.13 rows; each fixes its owning phase and never weakens a verifier. Order: TV-2, TV-1,
 TV-4, TV-3, TV-5 (smallest owner first; TV-5 waits for its ruling).
 **TV-2 CLOSURE-RAW (HIR083), binding.** Owner: site naming in binding.
