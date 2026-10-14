@@ -789,3 +789,8 @@ Writer MIR-INT2-C1, branch `slice/perf-parallel-001-mir-int2` from `e84bca6c0`.
   HIR lower (+0.6 s). MIR's +0.65 s in `sf-mir-lower` is the retained transport per hit
   (scope, joint capture, recommit) plus 35 refused fresh lowerings; a memo of the double
   `restore` per product showed no measurable change (N=4, 2.27-2.53 s) and was not kept.
+- **PerfParity** at fa4772c00: 21/448 pass, 427 fail (TRX `.buk/test-results/6d2effef19c046428fb95ed1b6d07bda`);
+  the failed-name multiset and every failure message (paths normalized) equal INT's pre-INT-2
+  PerfParity TRX `7efe5b8e8cab49a7a87d65e10a9a2014` (integration tree 276567d55; no PerfParity
+  run exists at e84bca6c0). Strict numeric, `check`, corpus and IncrementalParity were skipped
+  under S5-R119 (INT runs them once on the merged tree).
