@@ -29,6 +29,14 @@ Coordination passed from Sol through Muse to Claude (S5-R82, S5-R111).
 > `F:/Buk-worktrees/perf-parallel-001/.buk/receipts/stdlib-core/2d5e2a3bb2a0c69fadfe7b52ebc1e71e1f47cc20-1f7501e462f7a6c106dc676193f48a02f390239403c68e4ab6758350214da03d.json`
 > (SHA-256 `312a023bab6a7b4bab2fffb2aa881ba1af61e0094e3a5947aad5930b27a8917e`). The first attempt,
 > on `50527e49b`, passed the suite (11,474/11,474) but failed its `native-run` step (NR-1 below).
+>
+> **Owner item (S5-R135):** fresh restores now fail with NU1902/NU1903 advisories on
+> `Microsoft.NETCore.App.Runtime` 10.0.11 (win-x64 and linux-x64): GHSA-3rxq-g8rj-r2cf,
+> GHSA-4mpw-cpwj-hxxj, GHSA-87vj-4hqv-22p9, GHSA-mc4q-93x5-f6hj and GHSA-wxxw-5cvc-53j7.
+> S3 passed on a cached restore. The GT5 gate builds with `NuGetAudit=false`, a disclosed
+> deviation. [BUILD-RUNTIME-PATCH-001](../../slices/BUILD-RUNTIME-PATCH-001.md) updates the
+> pinned runtime pack to a patched 10.0.x and re-qualifies. It comes first, before any new work,
+> because no fresh worktree restores until then.
 
 - [Integration record](integration-record.md): every merge, conflict decision, the INT-1
   defect, the shared-ownership audit and combined evidence with executed counts.
@@ -146,6 +154,7 @@ Follow-up slice stubs (one per priced remainder; GT5 misses add rows after the g
 - [NATIVE-IMAGE-DELAY-STATUS-001](../../slices/NATIVE-IMAGE-DELAY-STATUS-001.md): R81.
 - [PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md): reuse-row gate costs, batched leaf publication, gate granularity (owner decision).
 - [PERF-HIR-SPAN-OWNER-001](../../slices/PERF-HIR-SPAN-OWNER-001.md): HIR catalog coverage for span iteration and imported Std bodies.
+- [BUILD-RUNTIME-PATCH-001](../../slices/BUILD-RUNTIME-PATCH-001.md): patched .NET runtime pack (NEW; first, before new work).
 
 ## Decided output changes (one recapture, executed at `1c1d79082`)
 

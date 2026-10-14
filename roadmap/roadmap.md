@@ -1101,3 +1101,6 @@ in lane C:
 [NATIVE-IMAGE-DELAY-STATUS-001](slices/NATIVE-IMAGE-DELAY-STATUS-001.md),
 [PERF-REUSE-GATES-001](slices/PERF-REUSE-GATES-001.md) and
 [PERF-HIR-SPAN-OWNER-001](slices/PERF-HIR-SPAN-OWNER-001.md).
+Before any new work, [BUILD-RUNTIME-PATCH-001](slices/BUILD-RUNTIME-PATCH-001.md)
+updates the pinned .NET runtime pack, whose 10.0.11 advisories fail every fresh restore
+(S5-R135).
