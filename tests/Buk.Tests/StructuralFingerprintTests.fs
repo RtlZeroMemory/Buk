@@ -365,11 +365,14 @@ type StructuralFingerprintTests() =
             // (T4.5) and MIR carries its stable keys (T4.6: StableKey, IdentityPackage,
             // StableInterfaceKeys); the `sealed-phase/*` rows of MirRenumberingParityTests show
             // the decided forms equal the parent's at every phase.
-            [ "7d50bbfef8b1f00638051d94a37afa2f9259a1699f55cab9ddb6cf4a717adcb0"
-              "a8412a5988a3eaa375cad8fbe252be32a593e65ac9966f733dc7d8baec73e770"
-              "6650719b74a7451d03c8f7ac35c741100d509ced1687d6dec263578295c6ddc8"
-              "b97523e8f303994fa699c1ab2eb6f7f7a0d428fac48f2d14b916ea33e9bcfe9d"
-              "e9ad0640f3686064f8501b5f3d82af48159ce722431d17f69800bcbfa948e28c" ]
+            // PERF-PARALLEL-001 (S5-R23/R46/R118, #decided-delta): every sealed root gains exactly
+            // one UncheckedMir.StableFunctionKeys and one (empty) UncheckedMir.SourceCoordinates
+            // field; the golden transition's rank-text classification attributes these five rows.
+            [ "cc53dc1dca14fd9789cf3e60787b1cac835d6f5075225792592f13adf36f0abb"
+              "22cc2ee7e61f8c3f5b035c52b4a6478e7e78f17d82996467d1a2630d8329a448"
+              "285598f41d6285eb41f47c9f0ca4d204c350d9a0ed29866fd995f28a555b78db"
+              "9da0760fd9c1b7fdecfa56307d075830e816b7809d5b9b823e98049700a0eacc"
+              "304135579299855953ebf26351edf4136f3a582f6906ed021cd4279a09fe5a48" ]
 
         if actual <> expected then
             let captured = String.concat "|" actual

@@ -17,8 +17,12 @@ merges. On that tree, `Category=PerfParity`, ImportFacts and WireClosure pass 53
 
 ## Sealed MIR (STABLE-FUNCTION-TRANSPORT1, SOURCE-COORDINATE-TRANSPORT1)
 
-Rows: t1-4, t1-5, t1-6, t3-2, t3-3, the `t3-fp1` SealedShape form of the same bodies, and
-the five sealed-phase fingerprints in ApplicationLocalsTests. These were compared against the
+Rows: t1-4, t1-5, t1-6, t3-2, t3-3, the `t3-fp1` SealedShape form of the same bodies, the five
+sealed-phase SealedShape fingerprints in ApplicationLocalsTests and the five complete sealed-phase
+root fingerprints in StructuralFingerprintTests. The full pre-check found that last inline set:
+it is outside `Category=PerfParity`, so the first commit missed it. Pre-check fix PC-1 (S5-R129)
+completes the one recapture with the same classified old/new hashes (the sealed-phase rows of
+`mir-rows.json`). These were compared against the
 golden-era capture `e5cc0dda`, whose complete hashes equal the old goldens.
 
 - 515 rows were compared. 415 changed (t1-4 50, t1-5 20, t1-6 50, t3-2 122, t3-3 168,
