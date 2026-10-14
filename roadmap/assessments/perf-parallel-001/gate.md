@@ -201,13 +201,18 @@ raised and no target changed.
 
 **Spec T5.2/T5.3/T5.5 at jobs 8:** front 3.29 s against ≤ 1.5 s, MIR 9.63 s against ≤ 3 s, LLVM
 5.13 s against ≤ 2 s. All three missed. Jobs 8 and jobs 16 differ little, so dispatch width is not
-the bottleneck. These are the same owners as above.
+the bottleneck.
+- Front end: `sf-bind` 2,186 ms, `sf-hir-verify` 710 ms, `sf-hir-lower` 324 ms
+  ([PERF-FRONT-COLD-001](../../slices/PERF-FRONT-COLD-001.md)).
+- MIR: [PERF-MIR-COLD-001](../../slices/PERF-MIR-COLD-001.md).
+- LLVM: `llvm-emit` 5,126 ms over 151 partitions; LLVM-F5 re-derives whole-program tables per
+  partition ([PERF-LLVM-COLD-001](../../slices/PERF-LLVM-COLD-001.md)).
 
 **S3: 23.98 min against ≤ 16 min.** GT4 was 21.43 min.
 - The tests step had 1,304.99 s wall and 14,932.40 test-seconds, an average concurrency of 11.44.
 - The last four one-minute concurrency bins were 11.96, 11.98, 7.86 and 1.18, so the serial tail
   is gone. The cost is suite volume (11,474 tests).
-- Owner: the S3 composition and test cost owners (REPAIR).
+- Owner: the S3 composition and test cost owners (REPAIR; [PERF-S3-WALL-001](../../slices/PERF-S3-WALL-001.md)).
 
 **R125 heap: +27.11% against ≤ 5%.** Details are below; the owner is the LibraryCompilationMemo
 physical-product retention REPAIR ([PERF-HOST-HEAP-001](../../slices/PERF-HOST-HEAP-001.md)).
@@ -217,10 +222,16 @@ physical-product retention REPAIR ([PERF-HOST-HEAP-001](../../slices/PERF-HOST-H
 | Row | GT4 | GT5 | Main change |
 | --- | ---: | ---: | --- |
 | Host 50k cold | 0.756 s | 1.633 s | `executable-store-publish` 7 → 540 ms |
-| Host 50k edit allocation | 12.76 GB | 25.49 GB | — |
+| Host bsum first build memory (Std prepared) | 0.159 s | 0.213 s (+34%; whole range above GT4) | `library-cache-hit` 1.9 → 33.0 ms, `library-cache-key` 0.2 → 10.9 ms, `executable-store-publish` 3.4 → 15.7 ms; allocation 16 → 145 MB |
 | CLI bsum unchanged | 0.678 s | 0.891 s | `library-store-hit` 2 → 43 ms, `library-store-admit` 64 → 103 ms; allocation 170 → 336 MB |
 
-Owners are PARTS and the library store/receipt owners (REPAIR; [PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md), which
+Host 50k edit allocation rose from 12.76 to 25.49 GB. It is **unattributed** and is carried as investigation row
+ALLOC.1 in [PERF-HOST-HEAP-001](../../slices/PERF-HOST-HEAP-001.md), not under the reuse gates.
+
+Informative, small: CLI bsum private edit 2.984 → 3.104 s (+4%) and CLI 50k edit allocation
+21.89 → 22.55 GB (+3%).
+
+Owners of the three table rows are PARTS and the library store/receipt owners (REPAIR; [PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md), which
 prices the per-leaf gates and the publication of all 151 leaves). The host 50k edit
 `sf-hir-lower` excess (603 ms against GT4's 184 ms) belongs to [PERF-HIR-SPAN-OWNER-001](../../slices/PERF-HIR-SPAN-OWNER-001.md) (retained
 HIR lowering refusals).
@@ -249,7 +260,7 @@ HIR lowering refusals).
 
 - repeat-4096 equals GT4, and chained-8000 is faster than GT4.
 - independent-8000 is slower than GT4 by 35 ms (+1.2%), so the strict no-regression check is
-  missed for that fixture.
+  missed for that fixture. It is carried to [PERF-PATH-001](../../slices/PERF-PATH-001.md) (row M5.1).
 - chained-generic-8000 fails, as it did in GT3 and GT4: the result is `CMP001` with
   `BND001 relation solving exceeds the admitted input/fact budget`, in all five runs. It now takes
   22.85 s to fail, against 11.54 s in GT4.
@@ -316,13 +327,15 @@ base source hash equals M3's base.
 - every Sprint 5 timing target: host 50k edit, host bsum edit and unchanged, CLI 50k cold, the spec
   phase rows and S3;
 - the heap criterion;
-- M5 independent-8000, by +1.2%.
+- M5 independent-8000, by +1.2% (PERF-PATH-001).
 
 **Improved against GT4 but still missing their targets:** host 50k edit (−41%), CLI 50k cold
 (−34%), host bsum edit (−24%), CLI 50k edit (−40%), Kernel edit host (−27%).
 
-**Measured regressions against GT4:** host bsum unchanged, host 50k cold, CLI bsum unchanged,
-host 50k edit allocation, S3 wall.
+**Measured regressions against GT4:** host bsum unchanged, host bsum first build memory, host 50k
+cold, CLI bsum unchanged (all PERF-REUSE-GATES-001); host 50k edit allocation (unattributed,
+PERF-HOST-HEAP-001 ALLOC.1); S3 wall (PERF-S3-WALL-001). Small and informative: CLI bsum private
+edit +4%, CLI 50k edit allocation +3%.
 
 No target or budget was raised, and no wrong-code acceptance is deferred. Every actual result and
 failed attempt remains in the raw directory.

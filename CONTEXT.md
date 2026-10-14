@@ -19,9 +19,9 @@
 > [ERA1 integration](roadmap/slices/ERA1-INTEGRATION-001.md) lands PR69, PR67,
 > PR68, PR70, RECURSIVE-STORAGE-001 and CALLABLE-ENV-DROP-001 as one candidate
 > (owner instruction of 8 October). ERA1 landed at `8c1767cb`.
-> **Current work is the compiler performance pass** ([plan](roadmap/compiler-performance-plan.md),
-> sprints PERF-REDUNDANT-001 → PERF-PRODUCTS-001 → PERF-VERIFY-001 → PERF-IDENTITY-001 →
-> PERF-PARALLEL-001); language and Std work wait for it. Sprint 1, PERF-REDUNDANT-001, landed
+> **The compiler performance pass** ([plan](roadmap/compiler-performance-plan.md), Sprints 1–5:
+> PERF-REDUNDANT-001 → PERF-PRODUCTS-001 → PERF-VERIFY-001 → PERF-IDENTITY-001 →
+> PERF-PARALLEL-001) lands through PR #78. Sprint 1, PERF-REDUNDANT-001, landed
 > at `423a623d` ([sprint record](roadmap/assessments/perf-redundant-001/README.md); timing gates
 > measured under decision GT1). Sprint 2, PERF-PRODUCTS-001, landed
 > ([sprint record](roadmap/assessments/perf-products-001/README.md): early cutoff, prepared Std,
@@ -44,7 +44,9 @@
 > ([gate](roadmap/assessments/perf-parallel-001/gate.md)): mirWork stayed exact and a one-body edit re-emits one partition;
 > the end-state timing targets, S3 ≤ 16 min and the heap criterion are missed and carried. It is the plan's last sprint;
 > its priced remainders are follow-up slices in lane C.
-> **Current work is the [Final Borrow Checker plan](roadmap/borrow-final-plan.md)** (accepted 13 October 2026,
+> **Current work: first [BUILD-RUNTIME-PATCH-001](roadmap/slices/BUILD-RUNTIME-PATCH-001.md)** (lane H: the pinned
+> .NET runtime pack 10.0.11 fails every fresh restore on NU1902/NU1903 advisories, S5-R135), **then the
+> [Final Borrow Checker plan](roadmap/borrow-final-plan.md)** (accepted 13 October 2026,
 > decisions FN1–FN7): five sprints, [BORROW-BASELINE-001](roadmap/slices/BORROW-BASELINE-001.md) →
 > [BORROW-CORE-001](roadmap/slices/BORROW-CORE-001.md) → [BORROW-WITNESS-001](roadmap/slices/BORROW-WITNESS-001.md) →
 > [BORROW-PRECISION-001](roadmap/slices/BORROW-PRECISION-001.md) → [BORROW-QUALIFY-001](roadmap/slices/BORROW-QUALIFY-001.md),
@@ -123,7 +125,7 @@ holds the conflict decisions and the bugs the wave fixed.
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
 | C: compiler core | [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (landed via PR66; lane C continues with the [Final Borrow Checker plan](roadmap/borrow-final-plan.md) after PERF-PARALLEL-001; the plan's Sprint 1, BORROW-BASELINE-001, moves this head) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) and [CALLABLE-ENV-DROP-001](roadmap/slices/CALLABLE-ENV-DROP-001.md) landed with the ERA1 wave) |
 | G: generics and iterator foundation | [CONST-HEAD-DISPATCH-001](roadmap/slices/CONST-HEAD-DISPATCH-001.md) (PR63 delivered call anchors and inline arrays) |
-| H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) |
+| H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) ([BUILD-RUNTIME-PATCH-001](roadmap/slices/BUILD-RUNTIME-PATCH-001.md) first, see the delivery order) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 
 Delivery mode: the Delivery order in the [roadmap](roadmap/roadmap.md) is the

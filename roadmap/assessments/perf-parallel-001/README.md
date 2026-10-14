@@ -55,31 +55,34 @@ was raised.
 
 | Scenario | Sprint 4 (GT4) | Sprint 5 target | Sprint 5 measured | Verdict |
 | --- | --- | --- | --- | --- |
-| CLI 50k cold, prepared Std | 35.949802 s | ≤ 8 s (aspiration 5 s) | 23.551074 s [22.797574–24.634448]; jobs 1 37.595470 s | missed (MIR 9.5 s, LLVM 4.6 s, front 3.1 s; [PERF-MIR-COLD-001](../../slices/PERF-MIR-COLD-001.md), LLVM-F5) |
+| CLI 50k cold, prepared Std | 35.949802 s | ≤ 8 s (aspiration 5 s) | 23.551074 s [22.797574–24.634448]; jobs 1 37.595470 s | missed (MIR 9.5 s, LLVM 4.6 s, front 3.1 s; [PERF-MIR-COLD-001](../../slices/PERF-MIR-COLD-001.md), [PERF-LLVM-COLD-001](../../slices/PERF-LLVM-COLD-001.md), [PERF-FRONT-COLD-001](../../slices/PERF-FRONT-COLD-001.md)) |
 | Host 50k private edit | 18.145204 s | ≤ 1 s | 10.656619 s [10.459389–11.841491]; jobs 1 10.217609 s | missed (`llvm-emit` 9.3 → 0.83 s; MIR 5.6 s and front 2.35 s remain; T5.8 carries below, [PERF-HIR-SPAN-OWNER-001](../../slices/PERF-HIR-SPAN-OWNER-001.md)) |
 | Host bsum private edit | 0.652246 s | ≤ 0.3 s | 0.493775 s [0.481259–0.509159] | missed (all 45 bodies bind; [PERF-FINE-READS-001](../../slices/PERF-FINE-READS-001.md)) |
 | Host bsum unchanged | 0.125417 s | ≤ 30 ms | 177.690 ms [175.336–195.273] | missed and regressed (`library-cache-hit` 2 → 33 ms; [PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md)) |
-| S3 minutes | 21.428986 | ≤ 16 | 23.977762 (receipt on `62af509a0`; serial tail gone, average concurrency 11.4) | missed |
+| S3 minutes | 21.428986 | ≤ 16 | 23.977762 (receipt on `62af509a0`; serial tail gone, average concurrency 11.4) | missed ([PERF-S3-WALL-001](../../slices/PERF-S3-WALL-001.md)) |
 | Parity matrix (jobs 1/2/8 × fresh/incremental; bsum, 50k, corpus) | not applicable | identical | INT jobs 1/2/8 matrix ([integration record](integration-record.md)); S3 parity, partition and incremental-corpus classes passed | met |
 | Corpus and native suites | S3 11,067/11,067 | green | S3 11,474/11,474, zero skips | met |
 | 50k 50-cycle compacted heap after cycle 10 | +32.044916% | ≤ 5% | +27.106105% (653,411,504 → 830,525,912 bytes) | missed ([PERF-HOST-HEAP-001](../../slices/PERF-HOST-HEAP-001.md)) |
 | mirWork (Production numeric policy) | 5,344,379 | exact 5,344,379 unless a ruling removes work | 5,344,379 ×3, compliant | met |
-| T5.2: 50k cold front end, parse through HIR verify, jobs 8 | not measured | ≤ 1.5 s | 3.294950 s (exclusive phase sum, indicative) | missed |
+| T5.2: 50k cold front end, parse through HIR verify, jobs 8 | not measured | ≤ 1.5 s | 3.294950 s (exclusive phase sum, indicative) | missed (`sf-bind` 2.19 s, HIR verify 0.71 s; [PERF-FRONT-COLD-001](../../slices/PERF-FRONT-COLD-001.md)) |
 | T5.3: 50k cold MIR, jobs 8 | not measured | ≤ 3 s | 9.628779 s (exclusive phase sum, indicative) | missed ([PERF-MIR-COLD-001](../../slices/PERF-MIR-COLD-001.md)) |
-| T5.5: 50k cold LLVM, jobs 8 | 9.312736 s `llvm-emit` (host edit) | ≤ 2 s | 5.125819 s (exclusive phase sum, indicative) | missed (LLVM-F5) |
+| T5.5: 50k cold LLVM, jobs 8 | 9.312736 s `llvm-emit` (host edit) | ≤ 2 s | 5.125819 s (exclusive phase sum, indicative) | missed (LLVM-F5; [PERF-LLVM-COLD-001](../../slices/PERF-LLVM-COLD-001.md)) |
 | T5.5: one-body edit re-emits partitions | whole module | ≤ 2 | 1 of 128 (`partition-store-published`, every sample) | met |
 
-Regressions against GT4 on rows without a Sprint 5 target, all owned by
-[PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md):
+Regressions against GT4 on rows without a Sprint 5 target:
 
-| Row | GT4 | GT5 | Main change |
-| --- | ---: | ---: | --- |
-| Host 50k cold | 0.756 s | 1.633 s | `executable-store-publish` 7 → 540 ms |
-| CLI bsum unchanged | 0.678 s | 0.891 s | library store hit and admit |
-| Host 50k edit allocation | 12.76 GB | 25.49 GB | — |
+| Row | GT4 | GT5 | Main change | Owner |
+| --- | ---: | ---: | --- | --- |
+| Host 50k cold | 0.756 s | 1.633 s | `executable-store-publish` 7 → 540 ms | [PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md) |
+| Host bsum first build memory (Std prepared) | 0.159 s | 0.213 s (+34%; whole range above GT4) | `library-cache-hit` 1.9 → 33.0 ms, `library-cache-key` 0.2 → 10.9 ms, `executable-store-publish` 3.4 → 15.7 ms; allocation 16 → 145 MB | [PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md) |
+| CLI bsum unchanged | 0.678 s | 0.891 s | `library-store-hit` 2 → 43 ms, `library-store-admit` 64 → 103 ms; allocation 170 → 336 MB | [PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md) |
+| Host 50k edit allocation | 12.76 GB | 25.49 GB | **unattributed** | investigation row ALLOC.1 in [PERF-HOST-HEAP-001](../../slices/PERF-HOST-HEAP-001.md) |
 
-M5 pathology: independent-8000 is 1.2% slower than GT4, a missed no-regression check;
-repeat-4096 and chained-8000 did not regress. chained-generic-8000 still fails with BND001
+Informative, small: CLI bsum private edit 2.984 → 3.104 s (+4%) and CLI 50k edit allocation
+21.89 → 22.55 GB (+3%).
+
+M5 pathology: independent-8000 is 1.2% slower than GT4, a missed no-regression check carried to
+[PERF-PATH-001](../../slices/PERF-PATH-001.md); repeat-4096 and chained-8000 did not regress. chained-generic-8000 still fails with BND001
 (RELATION-BUDGET-CAPACITY-001). Deviations: `NuGetAudit=false` was set for the build steps only
 (S5-R135), and the ignored heap probe binds the `Result` that `sessionFromSnapshot` now returns.
 
@@ -135,13 +138,14 @@ each fix carries a regression that fails without it.
 | Row | Owner | Current evidence | REPAIR or NEW |
 | --- | --- | --- | --- |
 | T5.3 50k cold MIR ≤ 3 s | MIR phase owners | GT5 9.63 s at jobs 8 (9.50 s at jobs 16); dispatch width is not the bottleneck | REPAIR within existing waves plus FINE.1 (NEW) |
-| RF-2 retained route builds every worker task early | binder (`BinderNodes.ordinaryBodies`) | priced; correctness unaffected | REPAIR |
+| T5.2 50k cold front end ≤ 1.5 s | binder and HIR owners | GT5 3.29 s at jobs 8 (`sf-bind` 2.19 s, `sf-hir-verify` 0.71 s, `sf-hir-lower` 0.32 s) | REPAIR ([PERF-FRONT-COLD-001](../../slices/PERF-FRONT-COLD-001.md)) |
+| Host 50k edit allocation 12.76 → 25.49 GB | unattributed | GT5 N=5 | investigation ([PERF-HOST-HEAP-001](../../slices/PERF-HOST-HEAP-001.md) ALLOC.1) |
 | R125 compile-host heap | `LibraryCompilationMemo` physical-product retention | GT5 +27.11% (cycle 10 → max 11–50); 99.63% physical byte arrays (FRONT5 census) | REPAIR |
 | No-compile reuse rows worse than GT4 (S5-R117, S5-R130) | PARTS store/memo, native image observation owner | GT5 (N=5): CLI bsum unchanged 0.891 s, host bsum unchanged 0.178 s, host 50k cold 1.633 s (`executable-store-publish` 540 ms). Earlier, after INT-5 (Repeat 1, indicative): CLI bsum unchanged 0.862 s vs 0.678 s; host bsum unchanged 0.312 s vs 0.125 s; host 50k cold `executable-store-publish` 571 ms vs 7 ms (151 leaves × gate + fsync'd entry + index append); `library-cache-hit` 31.6 ms vs 2.2 ms (R79/R80 gates per library hit and per leaf) | REPAIR + owner decision ([PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md)) |
 | Dependency route ~0.17 s vs GT4 0.01 s | same | four ~3.5 ms gates per library hit plus keys | REPAIR ([PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md)) |
 | Retained HIR lowering refusals on the host 50k edit (~0.46 s) | FRONT/HIR catalog owner | `MissingOwner` for span iteration (398 per edit) and `InvalidSource` for imported Std bodies; `sf-hir-lower` 786-931 ms vs GT4 332 ms | REPAIR ([PERF-HIR-SPAN-OWNER-001](../../slices/PERF-HIR-SPAN-OWNER-001.md)) |
 | RF-2/P11 eager retained worker tasks | binder (`BinderNodes.ordinaryBodies`) | a warm retained request at width privately binds every body | REPAIR ([PERF-BIND-DEMAND-001](../../slices/PERF-BIND-DEMAND-001.md)) |
-| S3 wall ≤ 16 min | S3 composition / suite owners | 23 min 59 s on `62af509a0` (Sprint 4: 21.4 min) | REPAIR |
+| S3 wall ≤ 16 min | S3 composition / suite owners | 23 min 59 s on `62af509a0` (Sprint 4: 21.4 min) | REPAIR ([PERF-S3-WALL-001](../../slices/PERF-S3-WALL-001.md)) |
 | Per-body HIR (D3: H1, H3, H4) | front-end/HIR query owner | raw lowering product done; verification and admission open | REPAIR |
 | Fine lookup answers and signature fan-out (F1–F5) | Body validity owner | not started | REPAIR |
 | Contract/verification identity translation and environment slices (ID.3, ID.4) | MIR identity owner | `MirLowered` only | NEW |
@@ -153,7 +157,7 @@ each fix carries a regression that fails without it.
 | PATH remainders (O2, PATH.1, PATH.2) | binder/HIR/flow/reclaim owners | not repriced | REPAIR |
 | Generic Handle sharing refusal (G1) | sharing/translation owner | not started | REPAIR |
 | Genuine non-success delay-loader status (R81) | native image observation owner | refusal path, never executed | REPAIR (evidence) |
-| Whole-program tables re-derived per partition (LLVM-F5) | LLVM backend (`MirTypeKeys.ofProgram` and siblings per partition) | final review S5-R121/R122; GT5 50k cold LLVM 5.13 s at jobs 8 against ≤ 2 s | REPAIR |
+| Whole-program tables re-derived per partition (LLVM-F5) | LLVM backend (`MirTypeKeys.ofProgram` and siblings per partition) | final review S5-R121/R122; GT5 50k cold LLVM 5.13 s at jobs 8 against ≤ 2 s | REPAIR ([PERF-LLVM-COLD-001](../../slices/PERF-LLVM-COLD-001.md)) |
 | `NativePartitionCache.Publish` is a production no-op (LLVM-F4) | compiler store owner | documented as a test seam; the memo's `publishObjects` is the only store writer | recorded |
 | `WorkerBudget` `Active`/`Peak` kept as test instrumentation (SCHED-F5) | BUDGET | recorded exception to S5-R112's "only members src calls" | recorded |
 | Explain workspace/witness lifecycle | [EXPLAIN-BORROW-QUERY-001](../../slices/EXPLAIN-BORROW-QUERY-001.md) | separate slice | REPAIR |
@@ -172,6 +176,9 @@ Follow-up slice stubs (one per priced remainder; the GT5 misses map to them as t
 - [NATIVE-IMAGE-DELAY-STATUS-001](../../slices/NATIVE-IMAGE-DELAY-STATUS-001.md): R81.
 - [PERF-REUSE-GATES-001](../../slices/PERF-REUSE-GATES-001.md): reuse-row gate costs, batched leaf publication, gate granularity (owner decision).
 - [PERF-HIR-SPAN-OWNER-001](../../slices/PERF-HIR-SPAN-OWNER-001.md): HIR catalog coverage for span iteration and imported Std bodies.
+- [PERF-S3-WALL-001](../../slices/PERF-S3-WALL-001.md): S3 wall ≤ 16 min.
+- [PERF-LLVM-COLD-001](../../slices/PERF-LLVM-COLD-001.md): LLVM-F5 and the T5.5 cold LLVM row.
+- [PERF-FRONT-COLD-001](../../slices/PERF-FRONT-COLD-001.md): the T5.2 cold front-end row.
 - [BUILD-RUNTIME-PATCH-001](../../slices/BUILD-RUNTIME-PATCH-001.md): patched .NET runtime pack (NEW; first, before new work).
 
 ## Decided output changes (one recapture, executed at `1c1d79082`)

@@ -22,6 +22,7 @@ Owner: binder, HIR, flow-verification and reclaim owners.
 | O2 | REPAIR | Remaining PATH binder/HIR work and allocation. |
 | PATH.1 | REPAIR | Remaining flow verification work. |
 | PATH.2 | REPAIR | Remaining `addReclaims` work, with explicit backing and cleanup; no alternative borrow solver. |
+| M5.1 | REPAIR | GT5 M5 no-regression miss: independent-8000 3.042 s [3.026–3.079] against GT4 3.007 s (+1.2%). Reprice it with the fixtures above. |
 
 ## Acceptance
 
