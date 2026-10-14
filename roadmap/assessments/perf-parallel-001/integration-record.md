@@ -381,3 +381,40 @@ REVMIR-r3 cleared the MIR owner's INT-1 fix (`mir-claude-r3.md`). INT-C1 merged
   - The 27 failures are exactly the known `T2` import-facts goldens (S5-R86), which wait for
     the Step 3.4 recapture. WorkerBudgetTests runs 32 rows, WorkerConfiguration 6 and
     WorkerBudgetArchitecture 2.
+
+## Step 3.1/3.2: combined integration-only rows and parity matrix (14 October 2026)
+
+All runs are on `e84bca6c0` (combined tree plus the scale-harness store-version fix). Each run
+went through the heavy wrapper. Job-count runs used `-Slots 1` with no processor-count cap and
+`BUK_JOBS` set. Evidence is in the ignored `.buk/int-c1/`.
+
+| Run | Result | Evidence |
+| --- | --- | --- |
+| Corpus, `BUK_JOBS=1` | 4,819/4,819, 0 skips | TRX `fdd2cbb230bd457187162b62a2c1d20d` |
+| Corpus, `BUK_JOBS=2` | 4,819/4,819, 0 skips | TRX `208ab5c2adc14f719d41e65ccc99699e` |
+| Corpus, `BUK_JOBS=8` | 4,819/4,819, 0 skips | TRX `2810eaff017f46a09c2bf8eae0eddb58` |
+| `Category=BorrowMatrixSample` (MIR guard-blocked cell, S5-R96) | 4/4 shards | TRX `cbda3b0abd504223aa83d3872107ce33` |
+| `scale` CLI one-shot, bsum + 50k, jobs 1/2/8 | every row valid; 15 samples × 3 runs, **0 differences** | `scale-cli-jobs{1,2,8}-b/results.json`, `compare_scale.py` |
+| `scale -ViaHost -OrdinaryBuilds`, bsum + 50k, jobs 1 and 8 | every row valid; no CMP001 (host 50k route repaired, FRONT P2c) | `scale-host-jobs{1,8}-b/results.json` |
+
+- **What the comparison covers.** Non-`.bki` output hashes (support/bucket objects and
+  executables), `.bki` section hashes (`bkiContents`), compiler counters, runtime check exits and
+  stdout/stderr, and cache hit/miss events. `.bki` container file hashes differ between every
+  sample, even inside one run, because of per-run private signing keys, so the section hashes
+  are the comparison. Work totals are compared by numeric policy and the test oracles, not by
+  `scale`.
+- **The dependency-cache scenarios now run on the CLI.** The MIR member recorded them as
+  guard-blocked (S5-R96).
+- **Scheduling counters.** `functions-verified-speculative`, `functions-materialized-speculative`
+  and `contracts-precomputed` appear only at jobs > 1. They count dispatch decisions, not work
+  or outputs, and are reported separately.
+- **Host route, jobs 8 vs 1.** Outputs and `.bki` sections are equal. One counter pair differs on
+  the 50k edit: `bodies-bound` 1 vs 1,035 and `bodies-replayed` 4,215 vs 3,181. This is FRONT P8's
+  recorded REPAIR remainder (retained body reuse degrades at width, outputs equal). It goes to
+  the coordinator as a job-dependent reuse counter.
+- **INT-2 (blocking, S5-R115).** The host 50k private edit takes **131.2 s at jobs 1** and
+  **167.8 s at jobs 8**; GT4 measured 18.1 s. `sf-mir-lower` is 111.1 s and 142.3 s exclusive.
+  At jobs 1: functions-lowered 36, mir-lowered-refused 35, application elisions 5,316,610. The
+  CLI edit's MIR total is 11.5 s. The MIR owner repairs this in
+  `slice/perf-parallel-001-mir-int2`; INT merges it on order, before the single recapture and
+  the final parity/comparator re-proof.
