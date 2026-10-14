@@ -622,3 +622,17 @@ post-write tuple with a pre-write hash.
 
 A unit test pins the returned tuple. NativeImage, ToolchainFileLease, CompilerBuildIdentity and
 `Slice=architecture` pass 290/290 (TRX `47e3509d`).
+
+## NR-1: native-run checks the partition set (S5-R133, INT-C2)
+
+S3 passed the suite, 11,474/11,474 (TRX `ea59d2c5`). Its `native-run` step then failed, because
+`Invoke-NativeRun` still expected the single object `native-spine-basic.obj`. Under CS-NATIVE2
+the build emits `native-spine-basic.support.obj` plus `.bucket-000.obj`.
+
+The step now checks the partition set strictly: exactly one support object, contiguous buckets
+`000..N-1` with N a power of two, and no other `native-spine-basic*` object (so no plain stem
+object). The executable and exit-42 checks are unchanged. No other tool in `tools/` assumes a
+single `<stem>.obj` or `.o`.
+
+Proof: the step, invoked as `validate` invokes it, passed with exit 42 and the set
+`support` + `bucket-000`. `harness-test` and `check` also pass.
