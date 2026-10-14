@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 58:26
 // C33 round-1 F4 (h): a callable parameter's result stored into the other Change input.
 module Main;
 import Std.Kernel.{Discharge};

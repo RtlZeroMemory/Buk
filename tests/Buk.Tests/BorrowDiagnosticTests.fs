@@ -514,3 +514,43 @@ type BorrowDiagnosticTests() =
         Assert.Contains("goes out of scope", value.Message)
         Assert.Contains(value.Related, fun note -> note.Label.Contains("borrowed", StringComparison.Ordinal))
         Assert.DoesNotContain(value.Notes, fun note -> note.Contains("clone", StringComparison.OrdinalIgnoreCase))
+
+    // C33 (SCRATCH-CLAIM-CONTAINER-ESCAPE-001, round-1 P1/P2/A4): an allocation-backing escape
+    // lends nothing, so it names the input whose backing the stored value keeps and the Change
+    // input it lands in, or the scratch region it leaves, with its own advice. A dependency's
+    // generic body is named by its declaration key at the instantiating call, with the body
+    // note.
+    [<Theory;
+      InlineData("tests/corpus/fail/memory-safety/claim-change-to-change-store.buk",
+                 "'Move' stores a value that keeps the allocation backing of Change input 'source' into Change input 'items'",
+                 "decision CB1",
+                 "");
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-stated-look.buk",
+                 "'Step' stores a value that keeps the allocation backing of Look input 's' into Change input 'items'",
+                 "`backed_by(items, s)`",
+                 "");
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-closure-store.buk",
+                 "a value in 'Run' keeps the allocation backing of scratch region 'temp' and leaves the region",
+                 "inside the scratch block",
+                 "");
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk",
+                 "'Std.Kernel.CollectStep' stores a value that keeps the allocation backing of one Change input into another Change input",
+                 "decision CB1",
+                 "the operation is in the body of 'Std.Kernel.CollectStep', instantiated by this call")>]
+    member _.``allocation-backing escapes name their inputs or region``
+        (path: string, message: string, advice: string, note: string)
+        =
+        let value = rejected (read path) |> diagnostic "SEM351"
+        Assert.Equal(message, value.Message)
+        Assert.Contains(value.Notes, fun text -> text.Contains(advice, StringComparison.Ordinal))
+
+        if note <> "" then
+            Assert.Contains(note, value.Notes)
+
+
+    // A violation in a closure inside a local generic keeps the closure subject (round-1 P2).
+    [<Fact>]
+    member _.``a closure in a local generic keeps its subject``() =
+        let source = read "tests/borrow-matrix/m8/g-generic-container-closure-downgrade.buk"
+        let value = rejected source |> diagnostic "SEM202"
+        Assert.Contains("a closure reaches the write token", value.Message)

@@ -3,7 +3,7 @@
 // expect-exit: 41
 // Mirror of tests/borrow-matrix case tests/borrow-matrix/g3c/collect-fail-path-closes-valid.buk.
 // Collect whose iterator fails after yielding one Resource: the collected item is discharged on the
-// failure path (Close sets the counter; exit = 40 + 1). Valid variant of the flipped
+// failure path (Close counts its calls; exit = 40 + closes, so a double discharge exits 42). Valid variant of the flipped
 // fail/memory-safety/g3c-default-collect-claim-change-helper (SCRATCH-CLAIM-CONTAINER-ESCAPE-001,
 // ruling BP-R24): its items keep no allocation backing of the iterator (a raw counter pointer, the
 // unsafe code's obligation), so Std.Kernel CollectStep's store is no Change-to-Change escape.
@@ -21,7 +21,7 @@ enum RunError { Failed }
     {
         unsafe "Hits points at Run's counter, which outlives every Resource"
         {
-            self.Hits.Write(1);
+            self.Hits.Write(self.Hits.Read().WrappingAdd(1));
         }
         return;
     }

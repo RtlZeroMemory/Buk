@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 57:36
 // C33 round-1 F4 (p2): a Look MutView write token's target receives the claim (`slot.Replace`).
 module Main;
 import Std.Kernel.{Discharge};

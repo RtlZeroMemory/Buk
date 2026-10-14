@@ -2462,7 +2462,7 @@ module internal BorrowIssue =
     // allocator of this body outlives that scratch region, whose block always ends
     // before the exit. A stored value carries a backing loan that the exports
     // authenticate; a call result returned directly has no carrier, so it is checked
-    // here through the same recovery (BorrowedResultEscape, SEM351).
+    // here through the same recovery (AllocationBackingEscape PastScratchRegion, SEM351).
     let private rejectExitScratchBacking (context: LoanIssueContext) =
         let recovery = context.Recovery
 
@@ -2478,7 +2478,7 @@ module internal BorrowIssue =
                             recovery.Problem
                             { BorrowRecoveryFacts.violation
                                   recovery
-                                  BorrowedResultEscape
+                                  (AllocationBackingEscape PastScratchRegion)
                                   (Some(block.Id, block.Instructions.Length)) with
                                 SourceLocal = Some owner }
                             "MIR061 a value backed by a scratch region of this body leaves the body"

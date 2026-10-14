@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM329
+// expect-error: SEM329 @ 57:5
 // C33 round-1 F1: a closure stores a scratch claim into a List declared before the scratch block;
 // the List still holds it when the region ends.
 module Main;

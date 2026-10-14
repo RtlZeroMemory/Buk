@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 57:26
 // C33 round-1 F4 (j): the claim reaches the outer List inside a Box.
 module Main;
 import Std.Kernel.{Discharge};

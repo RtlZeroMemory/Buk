@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 54:5
 // C33 round-1 F4 (d): a Change Shared moved into a Change List by a helper (BA8 callee escape).
 module Main;
 import Std.Kernel.{Discharge};

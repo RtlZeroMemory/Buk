@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 63:9
 // C33 round-1 F1 (g5): as closure-store with the Shared captured by `change`. Before: oracle exit 125.
 module Main;
 import Std.Kernel.{Discharge};

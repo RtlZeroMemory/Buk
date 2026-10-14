@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 73:9
 // C33 round-1 F1 (g4): the closure of closure-iterator handed to a callable parameter and invoked
 // there. Before: oracle exit 125.
 module Main;

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 67:5
 // C33 round-1 F2 twin (p3): the inferred contract retains Look input `s`; the caller sees the
 // scratch backing in `items`.
 module Main;

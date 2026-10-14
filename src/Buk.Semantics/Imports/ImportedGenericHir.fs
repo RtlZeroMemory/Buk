@@ -1061,11 +1061,8 @@ module ImportedGenericHir =
                         let concrete = arguments |> List.forall isConcreteType
 
                         match byKey.TryGetValue key with
-                        | true, existing -> demandedBy outer.FunctionId existing.FunctionId
-                        | _ -> ()
-
-                        match byKey.TryGetValue key with
                         | true, existing when concrete && not existing.Concrete ->
+                            demandedBy outer.FunctionId existing.FunctionId
                             let upgraded = { existing with Concrete = true }
                             byKey[key] <- upgraded
                             byId[existing.FunctionId] <- upgraded
@@ -1089,7 +1086,7 @@ module ImportedGenericHir =
                                 byKey.Add(key, application)
                                 recordGrowth outer site application size
                                 pending.Enqueue application
-                        | true, _ -> ()
+                        | true, existing -> demandedBy outer.FunctionId existing.FunctionId
                     | _ ->
                         match Map.tryFind target templatesById with
                         | Some nestedTemplate ->
@@ -1102,11 +1099,8 @@ module ImportedGenericHir =
                             let concrete = arguments |> List.forall isConcreteType
 
                             match byKey.TryGetValue key with
-                            | true, existing -> demandedBy outer.FunctionId existing.FunctionId
-                            | _ -> ()
-
-                            match byKey.TryGetValue key with
                             | true, existing when concrete && not existing.Concrete ->
+                                demandedBy outer.FunctionId existing.FunctionId
                                 let upgraded = { existing with Concrete = true }
                                 byKey[key] <- upgraded
                                 byId[existing.FunctionId] <- upgraded
@@ -1145,7 +1139,7 @@ module ImportedGenericHir =
 
                                     recordGrowth outer site application size
                                     pending.Enqueue application
-                            | _ -> ()
+                            | true, existing -> demandedBy outer.FunctionId existing.FunctionId
                         | None -> ()
 
                 for subject, interfaceId, interfaceArguments, slot in Hir.bodyInterfaceCalls template.Body do

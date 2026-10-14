@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 55:5
 // C33 round-1 F2 (p1): a stated contract `backed_by(items, t)` does not retain Look input `s`, so
 // storing a claim of `s` into `items` breaks it (BA8). Before: accepted, oracle exit 125.
 module Main;

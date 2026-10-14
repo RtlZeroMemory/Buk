@@ -452,16 +452,16 @@ module internal MirSourceDiagnostics =
     let private ruleDiagnosticsWith tokens (source: SourceText) (violations: SourcedRuleViolation list) =
         violations
         |> List.map (fun sourced ->
+            // A function with no source name of its own is a dependency's generic body
+            // (named by its declaration key, TemplateName) or a closure.
             let functionName =
                 quoted
-                    (if sourced.InstantiationOrigin.IsSome then
-                         "the generic body instantiated by this call"
-                     else
-                         "a closure")
+                    "a closure"
                     (functionNameIn tokens sourced.EnclosingFunctionOrigin
                      |> Option.orElse sourced.TemplateName)
 
             let backing = quoted "what it borrows from" (nameIn tokens sourced.SourceOrigin)
+            let targetInput = quoted "the Change input" (nameIn tokens sourced.TargetOrigin)
             let lentArgument = quoted "an argument" (nameIn tokens sourced.SourceOrigin)
             let holder = quoted "an owner" (nameIn tokens sourced.SourceOrigin)
 
@@ -483,6 +483,43 @@ module internal MirSourceDiagnostics =
                     "SEM351",
                     $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives {backing}",
                     "return or store an owned value instead of the borrowed one"
+                | AllocationBackingEscape(IntoChangeInput(_, sourceMode)) ->
+                    let mode =
+                        match sourceMode with
+                        | Look -> "Look"
+                        | Change -> "Change"
+                        | Take -> "Take"
+
+                    let inputName = nameIn tokens sourced.SourceOrigin
+                    let targetName = nameIn tokens sourced.TargetOrigin
+
+                    // A dependency's body has no source names: the inputs are then named by mode.
+                    let input =
+                        match inputName with
+                        | Some name -> $"{mode} input '{name}'"
+                        | None -> $"one {mode} input"
+
+                    let into =
+                        match targetName with
+                        | Some name -> $"Change input '{name}'"
+                        | None -> "another Change input"
+
+                    let stated =
+                        $"""`backed_by({targetName |> Option.defaultValue "target"}, {inputName |> Option.defaultValue "source"})`"""
+
+                    "SEM351",
+                    $"{functionName} stores a value that keeps the allocation backing of {input} into {into}",
+                    (match sourceMode with
+                     | Change ->
+                         "pass the source by look or take, so the contract can retain it, or store the value in the caller (decision CB1, a Change input as a retention source of allocation backing, is open)"
+                     | Look
+                     | Take -> $"state the retention in the contract ({stated}), or store the value in the caller")
+                | AllocationBackingEscape PastScratchRegion ->
+                    let region = quoted "a scratch region" (nameIn tokens sourced.SourceOrigin)
+
+                    "SEM351",
+                    $"a value in {functionName} keeps the allocation backing of scratch region {region} and leaves the region",
+                    "keep the value and what it holds inside the scratch block, or allocate what it keeps outside the scratch region"
                 | ScratchRegionExitHolder ->
                     "SEM329",
                     $"this exit from a scratch block in {functionName} ends its scratch region while {holder} still holds storage allocated in it; dropping that owner later would use the freed scratch allocator",
@@ -585,6 +622,7 @@ module internal MirSourceDiagnostics =
               Related =
                 related
                     [ sourced.SourceOrigin, $"{backing} is declared here"
+                      sourced.TargetOrigin, $"{targetInput} is declared here"
                       sourced.InstantiationOrigin, "this call instantiates the generic body"
                       sourced.ContractOrigin, "the interface contract is declared here"
                       sourced.SuppliedContractOrigin, "the supplied implementation's contract is declared here"

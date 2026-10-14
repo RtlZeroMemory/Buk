@@ -1,8 +1,9 @@
 // deps: Std.Kernel
 // expect-verdict: accept 41
 // Collect whose iterator fails after yielding one Resource: the collected item is discharged on the
-// failure path. Valid variant of g3c/default-collect-claim-change-helper (items keep no backing of
-// the iterator; SCRATCH-CLAIM-CONTAINER-ESCAPE-001, ruling BP-R24). CB1 would restore the original.
+// failure path exactly once (Close counts its calls; exit = 40 + closes, a double discharge exits 42).
+// Valid variant of g3c/default-collect-claim-change-helper (items keep no backing of the iterator;
+// SCRATCH-CLAIM-CONTAINER-ESCAPE-001, ruling BP-R24). CB1 would restore the original.
 module Main;
 import Std.Kernel.{Discharge, From, Iterator};
 
@@ -16,7 +17,7 @@ enum RunError { Failed }
     {
         unsafe "Hits points at Run's counter, which outlives every Resource"
         {
-            self.Hits.Write(1);
+            self.Hits.Write(self.Hits.Read().WrappingAdd(1));
         }
         return;
     }

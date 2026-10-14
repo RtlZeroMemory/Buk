@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 64:9
 // C33 round-1 F1 (g3): a closure invoked in the scratch block stores a claim of its Look capture
 // into its Change capture `items`, which is returned. Before the fix: accepted, oracle exit 125.
 module Main;

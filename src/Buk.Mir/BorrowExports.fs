@@ -831,6 +831,16 @@ module internal BorrowExports =
             || BorrowIssue.captureDependencies recovery context.Origins value
                |> List.contains BorrowIssue.FrameEnvironment
 
+        // A returned value that keeps a scratch region's allocation backing lends nothing
+        // of it: its escape names the region (C33, round-1 P1), whatever else it carries.
+        let scratchLocals = (MirFacts.functionStructures () function').ScratchLocals
+
+        let scratchBacking =
+            unauthenticated
+            |> List.tryFind (fun (issue, _) ->
+                context.State.AllocationBackingLoans.Contains issue.Loan
+                && scratchLocals.Contains issue.Place.Root)
+
         match forgedDisjoint, unauthenticated, frameEnvironment with
         | true, _, _ ->
             RecoveryProblem.set recoveryProblem
@@ -840,10 +850,18 @@ module internal BorrowExports =
                 recoveryProblem
                 (violation FrameEnvironmentEscape (Some(block.Id, block.Instructions.Length)))
                 $"MIR061 a callable's frame environment cannot escape function#{FunctionId.value function'.FunctionId}"
-        | false, (issue, carrier) :: _, false ->
+        | false, first :: _, false ->
+            let issue, carrier = scratchBacking |> Option.defaultValue first
+
+            let rule =
+                if scratchBacking.IsSome then
+                    AllocationBackingEscape PastScratchRegion
+                else
+                    BorrowedResultEscape
+
             RecoveryProblem.setRule
                 recoveryProblem
-                { violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)) with
+                { violation rule (Some(block.Id, block.Instructions.Length)) with
                     SourceLocal = Some issue.Place.Root }
                 $"MIR061 borrowed result cannot escape without an authenticated relation in function#{FunctionId.value function'.FunctionId}: {issue.Kind} {issue.Place} via {carrier}; declared={RelationDescriptor.relations function'.Relations}"
         | false, [], false -> ()
@@ -929,7 +947,7 @@ module internal BorrowExports =
                 recovery.Problem
                 { BorrowRecoveryFacts.violation
                       recovery
-                      BorrowedResultEscape
+                      (AllocationBackingEscape PastScratchRegion)
                       (Some(block.Id, block.Instructions.Length)) with
                     SourceLocal = Some owner }
                 "MIR061 a failure value is backed by a scratch region of this function"

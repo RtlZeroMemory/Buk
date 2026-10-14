@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 68:22
 // C33 round-1 F3 (r3): the same failure propagated out of the scratch block with `try`.
 // Before: oracle exit 125.
 module Main;
