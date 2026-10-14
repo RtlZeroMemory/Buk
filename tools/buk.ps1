@@ -3555,6 +3555,52 @@ function Test-UserCompilerReferenceCatalogs {
     Write-Host 'PASS user compiler reference catalogs: transitive/diamond closure, unrelated cutoff, own-ref cutoff and missing-image refusal'
 }
 
+# The R2R publish guard (tools/compiler-r2r.targets) fails closed unless the SDK resolved
+# exactly the pinned BukRuntimePackVersion for both the crossgen and the runtime pack. A
+# fixture project imports the live targets with fake resolved pack items and runs only the
+# guard's hook target.
+function Test-CompilerR2RPackGuard {
+    $root = New-GeneratedDirectory 'buk-harness-r2r-guard-'
+    try {
+        $targets = [Security.SecurityElement]::Escape((Join-Path $script:RepositoryRoot 'tools/compiler-r2r.targets'))
+        $project = Join-Path $root 'guard.proj'
+        [IO.File]::WriteAllText($project, @"
+<Project>
+  <PropertyGroup>
+    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+    <PublishReadyToRunUseCrossgen2>true</PublishReadyToRunUseCrossgen2>
+    <Crossgen2TasksOverriden>false</Crossgen2TasksOverriden>
+    <PublishReadyToRunUseRuntimePackOptimizationData>false</PublishReadyToRunUseRuntimePackOptimizationData>
+    <BukR2RCompiledList>`$(MSBuildThisFileDirectory)compiled.txt</BukR2RCompiledList>
+  </PropertyGroup>
+  <ItemGroup>
+    <ResolvedCrossgen2Pack Include="Microsoft.NETCore.App.Crossgen2.fixture" NuGetPackageVersion="`$(FixtureCrossgen)" Condition="'`$(FixtureCrossgen)' != ''" />
+    <ResolvedRuntimePack Include="Microsoft.NETCore.App.Runtime.fixture" NuGetPackageVersion="`$(FixtureRuntime)" Condition="'`$(FixtureRuntime)' != ''" />
+  </ItemGroup>
+  <Import Project="$targets" />
+  <Target Name="_CreateR2RImages" />
+</Project>
+"@)
+        $pin = '1.2.3'; $other = '1.2.4'
+        foreach ($case in @(
+            @('pinned packs', $pin, $pin, $pin, $null),
+            @('unpinned crossgen pack', $pin, $other, $pin, 'unpinned crossgen pack'),
+            @('unpinned runtime pack', $pin, $pin, $other, 'unpinned runtime pack'),
+            @('no resolved packs', $pin, '', '', 'unpinned crossgen pack'),
+            @('empty pin', '', $pin, $pin, 'unpinned crossgen pack')
+        )) {
+            $output = & dotnet msbuild $project -nologo -nodeReuse:false -t:_CreateR2RImages "-p:BukRuntimePackVersion=$($case[1])" "-p:FixtureCrossgen=$($case[2])" "-p:FixtureRuntime=$($case[3])" 2>&1 | Out-String
+            $exitCode = $LASTEXITCODE
+            if ($null -eq $case[4]) {
+                if ($exitCode -ne 0) { throw "R2R pack guard refused $($case[0]): $output" }
+            }
+            elseif ($exitCode -eq 0 -or $output -notlike "*$($case[4])*") { throw "R2R pack guard case '$($case[0])' expected '$($case[4])', got exit $exitCode`: $output" }
+        }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-r2r-guard-*' }
+    Write-Host 'PASS R2R pack guard: pinned packs pass; a crossgen or runtime mismatch, no resolved pack or an empty pin fails closed'
+}
+
 function Test-UserCompilerImages {
     $root = Join-Path ([IO.Path]::GetTempPath()) ('buk-harness-user-' + [guid]::NewGuid().ToString('N'))
     $parent = Join-Path $root 'images'
@@ -3631,6 +3677,7 @@ function Test-Harness([switch] $WithCompiler) {
     Test-ShadowAssertRouting
     Test-ScaleGenerator
     Test-UserCompilerReferenceCatalogs
+    Test-CompilerR2RPackGuard
     Test-UserCompilerImages
     Test-TestAffinity
     Test-InvocationRoot
