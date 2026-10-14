@@ -1,9 +1,14 @@
-// corpus: run
+// corpus: fail
 // deps: Std.Kernel, Std.Memory, Std.Sync
-// expect-exit: 41
-// Twin of tests/borrow-matrix/g3c/default-collect-fail-path-closes.buk.
-// Collect whose iterator fails after yielding one Resource: the collected item must be discharged
-// on the failure path (Close adds 1; exit = 40 + closes).
+// expect-error: SEM351
+// Twin of tests/borrow-matrix/g3c/default-collect-claim-change-helper.buk.
+// Collect over an iterator that fails after yielding one claim-holding Resource (formerly the
+// run case g3c-default-collect-fail-path-closes, exit 41: the item discharged on the failure path).
+// Flipped by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (ruling BP-R21; was an accepted -valid case):
+// Std.Kernel's CollectStep, specialized to this iterator, stores the claim Next retains from its
+// Change iterator into its Change list: a callee escape (BA8). The helper contract is unsound in
+// general; C33 probes c1/c3 reproduce it with a scratch-backed claim. The instantiation inside Std
+// reports no source span yet. Census residual: proposed decision CB1.
 module Main;
 import Std.Kernel.{Discharge, From, Iterator};
 import Std.Sync.{LoadOrder, RmwOrder};

@@ -1068,7 +1068,13 @@ module internal BorrowForwarding =
     // (BoundarySignature.isRetentionSource). The allocation-backing recovery follows
     // callables to the parameters they come from. A closure's captures stored into
     // each other are its creator's to check.
-    let private storesIncomingCallable (check: RetentionCheck) capturedTogether target pointId value =
+    // C33 (BA8, ruling BP-R21 B): allocation backing is a dependency too. A value that
+    // carries another Change input's allocation backing (a Shared claim retained from
+    // it, though it lends nothing of it, or an owner moved out of it) is derived from
+    // that input, and a Change input is never a retention source, so storing it into
+    // this Change input escapes: the caller cannot see that its container now lives in
+    // the other argument's allocations (a scratch region's, c3).
+    let private storesIncomingDependency (check: RetentionCheck) capturedTogether target pointId value =
         let context = check.Context
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -1085,8 +1091,11 @@ module internal BorrowForwarding =
             (Some pointId)
             value
         |> List.exists (fun (nested: MirValue, _, selection, origin) ->
+            let callable = recovery.CallableTypes.Contains nested.Type
+            let allocationBacked = recovery.AllocationBackedTypes.Contains nested.Type
+
             origin = EntryOrigin
-            && recovery.CallableTypes.Contains nested.Type
+            && (callable || allocationBacked)
             && (place [] nested
                 |> Option.exists (fun source ->
                     let source =
@@ -1097,7 +1106,8 @@ module internal BorrowForwarding =
                     && not (capturedTogether source)
                     && not (retainedSource check target source)
                     && function'.Parameters
-                       |> List.exists (fun (parameter: MirParameter) -> parameter.LocalId = source.Root))))
+                       |> List.exists (fun (parameter: MirParameter) ->
+                           parameter.LocalId = source.Root && (callable || parameter.Mode = Change)))))
 
     // A Change parameter that carries the allocation backing of a local allocator (a
     // scratch block's) outlives that allocation (G10B2), and one carrying a parameter
@@ -1251,7 +1261,7 @@ module internal BorrowForwarding =
         // capture refers to storage the store outlives. A copied closure-holding
         // place carries its closures' capture loans, unless it is a retained
         // source's value (a Take callable parameter); another parameter's callable
-        // is storesIncomingCallable's.
+        // is storesIncomingDependency's.
         let storesCapture =
             captureDependencies recovery origins value
             |> List.exists (function
@@ -1271,7 +1281,7 @@ module internal BorrowForwarding =
         || storesDirectBorrow
         || storesCarriedLoan
         || (writable && storesCapture)
-        || (writable && storesIncomingCallable check capturedTogether target pointId value)
+        || (writable && storesIncomingDependency check capturedTogether target pointId value)
         || (writable
             && storesRetainedValue check visited target throughToken destination pointId (storedPlaces false))
         || (writable

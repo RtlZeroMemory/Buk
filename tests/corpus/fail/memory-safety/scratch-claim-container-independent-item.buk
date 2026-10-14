@@ -1,8 +1,8 @@
+// corpus: fail
 // deps: Std.Kernel
-// expect-verdict: accept 42
-// G10B regression (finisher 4): Iterator Collect over an iterator whose Next retains a Shared
-// claim from its Change receiver. The claim is an allocation-backed owner; it borrows nothing of the
-// receiver, so the collected List does not hold the iterator (no SEM125 in CollectIntoList).
+// expect-error: SEM356 @ 46:5
+// C33 neighbour: c1 whose conformance states ItemRelation = .Independent: Next keeps self's
+// allocation backing, so it does not refine that slot (CONFREF1).
 module Main;
 import Std.Kernel.{Discharge, Iterator};
 
@@ -50,19 +50,22 @@ struct Resources
         return .Some(Resource { State: self.State.Retain() });
     }
 }
-conform Resources to Iterator;
+conform Resources to Iterator { relation ItemRelation = .Independent; }
 
-func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
 {
-    use state = try Shared[State].Create(State { Value: 40 });
-    use source = Resources.Create(take state.Retain());
-    use items = try await source.Collect(in: storage);
-    if items.Count() == 2 { return state.Get().Value + 2; }
-    return 0;
+    scratch 256 as temp
+    {
+        use state = Shared[State].Create(State { Value: 40 }, in: temp) catch { _ => panic, };
+        use source = Resources.Create(take state.Retain());
+        use items = try source.Collect(in: storage);
+        return take items;
+    }
 }
 
 export func Main(in storage: Allocator): i32
 {
     let policy = ResourcePolicy.Active;
-    return await Run(policy: policy) catch { _ => 0, };
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
 }
