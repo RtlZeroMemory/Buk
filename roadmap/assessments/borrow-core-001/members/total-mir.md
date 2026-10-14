@@ -69,3 +69,13 @@ Base evidence (Sprint 1 INT, `replay-l6b/native`, executed): `cleanup-opposite-o
    neighbour, recorded "not reproducible at base", no further search.
 4. AGC-5: delete the ModeParityTests ICE pin; replace it with a corpus run case under the
    ModeParity corpus scope.
+
+### BP-R15 amendment (both corrections accepted)
+
+- (a) CJT-6 runs a real one-branch-only take (`if Flag() { Consume(take a, take b); }`).
+  - Accepted with its cleanup run once on the not-taken path: a must-stay-accepted regression.
+  - An internal error that needs a drop flag: data and a QUESTION.
+  - Accepted with wrong cleanup (run twice, never, or on the taken path): wrong code, reported
+    `BLOCKED` immediately with the reproduction. It is never deferred.
+- (b) MTP's primary regression is the spec's exact `return match Make() {...}` line with the
+  minimal `Make`/`Drop` the spec text implies. The exact source used is recorded here at GO.
