@@ -53,3 +53,19 @@ Base evidence (Sprint 1 INT, `replay-l6b/native`, executed): `cleanup-opposite-o
 | X-5 | mirWork | Delta 0, or reported with attribution | numeric policy | open |
 | X-6 | Records | Member specs marked landed-with-sprint; `roadmap/borrow-checker-finishing.md`; ledger blockers with evidence | `check` (truth) | open |
 | X-7 | Pre-review gate | `pwsh ./tools/buk.ps1 check` passes; branch pushed | check log | open |
+
+## Rulings received (BP-R15)
+
+1. MDI-7: fix the non-generic MustDrop temporary disposition; a generic shape still internal after
+   that fix is a QUESTION first; if it needs GENERIC-PANIC-EDGE-001's gate it moves there with a
+   REPAIR/NEW verdict and the row stays programme-owned.
+2. CJT-6: the join fix keeps accepted shapes accepted with each cleanup run exactly once on the
+   not-taken path, verified natively under the T1.4 oracle; reuse the existing mechanism; a
+   disagreeing-stack internal error that needs a new drop-flag mechanism is reported with data and a
+   QUESTION. Note: probe `cleanup-single-branch` has no `if` (an unconditional `Consume`), so a
+   one-branch-only take is a separate case to be executed at GO.
+3. MTP: the spec's exact program is the primary regression, run as written; then the bounded
+   variant search; if nothing reproduces, close on executed accept regressions plus the negative
+   neighbour, recorded "not reproducible at base", no further search.
+4. AGC-5: delete the ModeParityTests ICE pin; replace it with a corpus run case under the
+   ModeParity corpus scope.
