@@ -37,7 +37,11 @@
 > (11,067/11,067) passed on code candidate `a0be1b5c`; GT4 was measured there, and its misses
 > (host 50k and bsum edit, M5 pathology, the 50-cycle heap) are carried to PERF-PARALLEL-001
 > T5.4/T5.5/T5.7/T5.8. A post-review fix round removed the one-shot MIR family overhead. These
-> landed-through texts describe the state after owner merge. PERF-PARALLEL-001 is next. The [roadmap](roadmap/roadmap.md) owns the full order.
+> landed-through texts describe the state after owner merge. Sprint 5, PERF-PARALLEL-001, lands through owner merge of
+> [PR #78](https://github.com/RtlZeroMemory/Buk/pull/78) ([sprint record](roadmap/assessments/perf-parallel-001/README.md):
+> one worker budget, parallel body binding, MIR by component and function, native emission per stable partition with a
+> partition object cache; gate and evidence in the record). It is the plan's last sprint; its priced remainders are
+> follow-up slices in lane C. The [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.
