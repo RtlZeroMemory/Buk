@@ -23,6 +23,12 @@
 // BUK_PERF_PARITY_CAPTURE=1 rewrites the golden from a fresh selection; run it only at the parent
 // commit, or at integration under that recorded delta. The golden was verified unchanged at the
 // sprint base efbff990.
+// BORROW-BASELINE-001 T1.5 adds the live-field golden (borrow-baseline-live.json) over
+// `relationInput seed`: one fixed shape per seed, its IDs offset by seed * 100, populating every
+// live field of BorrowSolve.relationInput (the sole production constructor; the eight fields it
+// fixes to [] stay empty, FN4). The sensitivity test clears each of the 19 live fields per seed
+// and requires a field-specific semantic change, so its 1,900 sensitivities are 19 fields times
+// 100 ID offsets of one shape, not 1,900 independent witnesses.
 namespace Buk.Tests
 
 open System

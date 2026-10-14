@@ -63,7 +63,7 @@ type BorrowBaselineProductionTests() =
                                 actual <> point && List.contains (target, actual) input.LoanUses))))
             | _ -> false)
 
-    // Read the existing stages and the sole input owner. No raw mutation is admitted
+    // Read the sole production owner through its solve observer. No raw mutation is admitted
     // as production evidence; phase admission below remains an independent prerequisite.
     let productionRelationInputs builtins states (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
@@ -109,69 +109,30 @@ type BorrowBaselineProductionTests() =
         MirBorrow.boundaryFunctions
             ignore
             (fun program canonical mutableLocals function' ->
-                let collection =
-                    MirBorrow.collectBoundaryLoans
-                        program
-                        (BorrowModel.functionLookup (fun _ _ -> ()) program.Functions)
-                        (BorrowModel.functionLookup (fun _ _ -> ()) program.Functions)
-                        canonical
-                        mutableLocals
-                        function'
+                // The production reconstruction reports its own recovery problem, schedule and
+                // input (MirBorrow.verifyBoundaryLoansSolveObserved); nothing is re-derived here.
+                let observed = ResizeArray()
 
-                BorrowForwarding.forwardLoans
-                    collection.Origins
-                    collection.Recovery
-                    collection.Loans
-                    program.ClosureCaptures
-                    program.ViewTypes
-                    collection.RepeatedAllocations
-                    collection.Entries
-                    collection.Retentions
-                    collection.InvokedEnvironments
+                MirBorrow.verifyBoundaryLoansSolveObserved
+                    (fun recovery scheduled (input: Lazy<RelationInput>) ->
+                        let problem = recovery.Problem
 
-                BorrowExports.verifyBoundaryExports
-                    program.RelationCatalog
-                    (Map.tryFind function'.FunctionId program.ContractStates
-                     |> Option.map _.RelationState)
-                    (program.Templates.Contains function'.FunctionId)
-                    collection.Origins
-                    collection.Recovery
-                    collection.Loans
-                    collection.Entries
-                    collection.Retentions
+                        observed.Add(
+                            function'.FunctionId,
+                            problem,
+                            if problem.IsSome then
+                                None
+                            else
+                                Some(input.Value, scheduled, Relations.solve input.Value)
+                        ))
+                    program
+                    canonical
+                    mutableLocals
+                    function'
+                |> ignore
 
-                let accessFacts: BorrowModel.BorrowAccessFacts =
-                    { AffineFacts = collection.AffineFacts
-                      Edges = collection.Edges
-                      Crossing = program.Crossing
-                      StableOwners = program.StableOwners
-                      OwnerPaths = collection.OwnerPaths
-                      RepeatedAllocations = collection.RepeatedAllocations }
-
-                if collection.RecoveryProblem.Problem.IsSome then
-                    [ function'.FunctionId, collection.RecoveryProblem.Problem, None ]
-                else
-                    let generated =
-                        BorrowAccesses.generateAccesses
-                            collection.Origins
-                            collection.Recovery
-                            collection.Loans
-                            accessFacts
-                            collection.Entries
-
-                    let input =
-                        BorrowSolve.relationInput collection.Recovery collection.Loans accessFacts generated
-
-                    let scheduled =
-                        collection.RecoveryProblem.Problem.IsNone
-                        && (not input.Loans.IsEmpty
-                            || not input.ChangeReservations.IsEmpty
-                            || not input.CrossingDemands.IsEmpty
-                            || not input.SuspensionDemands.IsEmpty)
-
-                    [ function'.FunctionId,
-                      collection.RecoveryProblem.Problem,
-                      Some(input, scheduled, Relations.solve input) ])
+                Assert.Equal(1, observed.Count)
+                List.ofSeq observed)
             builtins
             states
             body
@@ -468,6 +429,85 @@ type BorrowBaselineProductionTests() =
                                     .Contains("current", StringComparison.Ordinal))
                     )
                 | _ -> failwith "overlap session diagnostic owner changed"
+
+            // Exact outcome per remaining row (REV-BB-SOLVER final r1 F3): admission, the session
+            // result and each row's key fact. Every row but the overlap control (MIR061, above)
+            // is admitted at SemanticGeneric today.
+            if name <> "c05-overlap-control" then
+                Assert.True(Result.isOk admission, "SemanticGeneric admission changed")
+
+            let runId () =
+                (session.Hir() |> Helpers.get |> Hir.value).Bodies
+                |> List.find (fun row -> row.Name = "Run")
+                |> _.FunctionId
+
+            if name = "c05-kill-at-write" || name = "c05-divergent-kill" then
+                // Accepted today: the scheduled Run solve reports nothing, and the write goes
+                // through a carrier whose loan is live at the write (it is killed later, C05).
+                ready |> Helpers.get |> ignore
+                let run = runId ()
+
+                let _, problem, solved =
+                    facts |> List.find (fun (functionId, _, _) -> functionId = run)
+
+                Assert.True(problem.IsNone, "Run input collection failed")
+                let input, scheduled, solution = solved |> Option.get
+                Assert.True(scheduled, "Run's solve is not production-scheduled")
+                Assert.Empty solution.Errors
+                Assert.NotEmpty input.LoanKills
+
+                Assert.True(
+                    input.Accesses
+                    |> List.exists (fun access ->
+                        match access.Kind with
+                        | WriteThroughAccess carrier ->
+                            input.LoanCarriers
+                            |> List.exists (fun (loan, actual) ->
+                                actual = carrier
+                                && List.contains (loan, access.Point) solution.LoanStates.Value.LiveLoans)
+                        | _ -> false),
+                    "Run lacks a live carrier write-through"
+                )
+
+            let runPlan () =
+                let readyBody = ready |> Helpers.get |> Pipeline.value
+                let run = runId ()
+                (readyBody.Functions |> List.find (fun function' -> function'.FunctionId = run)).AwaitPlan
+
+            if name = "c20-whole-local" then
+                // The awaited whole local is cancelled by its static cleanup.
+                Assert.Contains(
+                    runPlan (),
+                    fun point ->
+                        point.Cancellation.Origins
+                        |> List.exists (function
+                            | MirCanonicalLocalCleanup(local, typeId), MirStaticCleanup(actual, actualType, _) ->
+                                local = actual && typeId = actualType
+                            | _ -> false)
+                )
+
+            if name = "c20-deferred-thunk" then
+                // The registered defer is cancelled through its deferred thunk on both paths.
+                let isThunk =
+                    function
+                    | MirRegisteredCleanup _, MirDeferredThunk _ -> true
+                    | _ -> false
+
+                Assert.Contains(
+                    runPlan (),
+                    fun point ->
+                        List.exists isThunk point.Cancellation.Origins
+                        && point.InvokeCancellation
+                           |> Option.exists (fun plan -> List.exists isThunk plan.Origins)
+                )
+
+            if name = "c20-take-callable-field" then
+                // The census MIR051 row: an admitted program reaches a CodegenReady invariant.
+                match ready with
+                | Error(CompilerInvariantFailure message) ->
+                    Assert.StartsWith("MIR051 unresolved Selectable execution", message)
+                | Ok _ -> Assert.Fail "the MIR051 row now compiles; re-adjudicate its census row"
+                | Error other -> Assert.Fail $"expected today's MIR051 invariant, got %A{other}"
 
             if name = "c20-static-field" then
                 let readyBody = ready |> Helpers.get |> Pipeline.value

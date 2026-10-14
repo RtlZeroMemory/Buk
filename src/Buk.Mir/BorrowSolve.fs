@@ -391,7 +391,11 @@ module internal BorrowSolve =
 
     // Access construction consumes completed loan/export facts once, then freezes one
     // RelationInput. The original conditional solve and witness ordering are retained.
+    // `observeSolve` sees the recovery problem, whether production schedules the solve and the
+    // one input it would solve (lazy: production passes an observer that never forces it), so
+    // evidence reads this owner instead of re-deriving its prefix.
     let internal solveAccesses
+        (observeSolve: BorrowRecoveryProblem -> bool -> Lazy<RelationInput> -> unit)
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
         (state: BorrowCollectedLoans)
@@ -412,13 +416,17 @@ module internal BorrowSolve =
         let suspensionConflicts = ResizeArray<SuspensionConflict>()
         let solverRules = ResizeArray<MirRuleViolation>()
 
-        if
+        let scheduled =
             recoveryProblem.Problem.IsNone
             && (issues.Count > 0
                 || structuredReservations.Count > 0
                 || crossingDemands.Count > 0
                 || suspensionDemands.Count > 0)
-        then
+
+        let input = lazy (relationInput recovery state accessFacts generated)
+        observeSolve recoveryProblem scheduled input
+
+        if scheduled then
             let solvedProblem, solved =
                 solveBoundaryLoans
                     recoveryProblem.Order
@@ -430,7 +438,7 @@ module internal BorrowSolve =
                      |> Seq.map _.Loan
                      |> Seq.append state.StructuredSharedLoans
                      |> Set.ofSeq)
-                    (relationInput recovery state accessFacts generated)
+                    input.Value
 
             RecoveryProblem.set recoveryProblem <| solvedProblem
             conflicts.AddRange solved.Borrows

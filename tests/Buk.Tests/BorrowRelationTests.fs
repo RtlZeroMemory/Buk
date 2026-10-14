@@ -4472,7 +4472,11 @@ type BorrowRelationTests() =
                 unrelated.Errors
             )
         else
-            Assert.Contains(ConflictingLoans(point 0, loan 1, loan 2), unrelated.Errors)
+            Assert.Equal<RelationError list>(
+                [ ConflictingLoans(point 0, loan 1, loan 2)
+                  ConflictingAccess(point 1, loan 1, WriteThroughAccess carrier) ],
+                unrelated.Errors
+            )
 
         let liveSelf =
             Relations.solve
@@ -4525,6 +4529,34 @@ type BorrowRelationTests() =
                     Accesses = [] }
 
         Assert.Equal<RelationError list>([ DeadLoanUse(loan 7, point 2) ], after.Errors)
+
+        // BP-R32 (REV-BB-SOLVER final r1 F1): a loan whose only use is at its own kill point is
+        // live nowhere, its issue point included, so a write between issue and use is accepted.
+        // Production reaches this (census integration-observation/BP-R32/c06-coincident-use-after-free,
+        // an oracle-confirmed use-after-free). COINCIDENT-USE-LIVENESS-001 must change these lines.
+        Assert.DoesNotContain((loan 7, point 0), coincident.LoanStates.Value.LiveLoans)
+
+        let intervening =
+            Relations.solve
+                { raw with
+                    Points = [ point 0; point 1; point 2 ]
+                    Edges = [ point 0, point 1; point 1, point 2 ]
+                    LoanUses = [ loan 7, point 2 ]
+                    LoanKills = [ loan 7, point 2 ] }
+
+        Assert.Empty intervening.Errors
+        Assert.Empty intervening.LoanStates.Value.LiveLoans
+
+        let withoutKill =
+            Relations.solve
+                { raw with
+                    Points = [ point 0; point 1; point 2 ]
+                    Edges = [ point 0, point 1; point 1, point 2 ]
+                    LoanUses = [ loan 7, point 2 ]
+                    LoanKills = [] }
+
+        Assert.Contains((loan 7, point 1), withoutKill.LoanStates.Value.LiveLoans)
+        Assert.Equal<RelationError list>([ ConflictingAccess(point 1, loan 7, WriteAccess) ], withoutKill.Errors)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``C07 raw reservation own use before activation differs from use at kill``() =
