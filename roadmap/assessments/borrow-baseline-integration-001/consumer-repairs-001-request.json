@@ -1,5 +1,5 @@
 {
-  "phase": "L11-PREP-002 FORMATTER PASS, current95 metadata PREPARATION READY; known regression-owner delta and source consultation pending; NO execution GO",
+  "phase": "BR42 DG1-DG4 SOURCE READY; current finite95 and full input pins; unexecuted pending same-reviewer delta and separate ROOT GO",
   "intHead": "fd53c2fd1d398e5ab20b99108ae19e006d9e8ff6",
   "intTree": "ae7ce4ceaaccadcd7c7bcb2cccaea4fbdd4fb82a",
   "originalOracleHead": "c00aee7275ff13c7e6694911c4e8982a4d905496",
@@ -7,19 +7,19 @@
   "candidateDeliveryHead": "02cb0e7126eb6afac97dcf78b227b0043ff3c9c0",
   "candidateDeliveryTree": "a7ecb2b978b6d2421d366ac85a768460e98fb639",
   "prerequisites": [
-    "Complete same-reviewer source consultation and ROOT-assigned coherent regression-owner delta; formatter pass does not clear the known unsupported-Engine test",
-    "Fresh exact current source/input/request/wrapper pins after any future authorized source change",
-    "Fresh matching ROOT L11 execution GO; no preparation message grants build/test/native",
-    "Successful ordinary build before exact95 bounded selection/check; preserve first failure and authentic attempted evidence"
+    "Same retained reviewer necessary exact DG/formatted delta, no duplicate broad review",
+    "Any formatter only under new explicit ROOT heavy GO; preserve actual result and reconcile current-only pins afterward",
+    "Fresh matching ROOT execution source/tree/request lease and actual host availability; unrelated PID32392 is never stopped or claimed",
+    "Successful ordinary build then exact95/check under authorized lease; actual native/replay/cleanup evidence required"
   ],
   "groups": [
     {
       "id": "oracle-combined-interactions",
       "selections": [
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/RuntimeOracleTests.fs",
-          "sourceSha256": "f36e2dc47b6bb2a4c59fa595224cb3f2727fdc97e852afec55738814f42995bf",
+          "sourceSha256": "ca02222515e46bb9aaae24ed549732dc805230720ae6252e8f82ee2c45292674",
           "definitions": [
             {
               "name": "native link observer restores nested failures and isolates concurrent siblings",
@@ -31,7 +31,7 @@
             },
             {
               "name": "request mode is snapshotted closed and keyed through normal oracle normal",
-              "line": 1030,
+              "line": 1038,
               "kind": "Fact",
               "inlineRows": 0,
               "staticRowCount": 1,
@@ -39,7 +39,7 @@
             },
             {
               "name": "source deleted generic consumer and prepared dependencies keep the captured mode",
-              "line": 1076,
+              "line": 1084,
               "kind": "Fact",
               "inlineRows": 0,
               "staticRowCount": 1,
@@ -47,7 +47,7 @@
             },
             {
               "name": "raw free then read authentic paired control",
-              "line": 1283,
+              "line": 1291,
               "kind": "Fact",
               "inlineRows": 0,
               "staticRowCount": 1,
@@ -55,7 +55,7 @@
             },
             {
               "name": "H08 production sibling rejects and isolated control image exposes stale resize",
-              "line": 1697,
+              "line": 1705,
               "kind": "Fact",
               "inlineRows": 0,
               "staticRowCount": 1,
@@ -63,7 +63,7 @@
             },
             {
               "name": "oracle marker distinguishes ordinary exit125 from a canary collision",
-              "line": 1909,
+              "line": 1917,
               "kind": "Fact",
               "inlineRows": 0,
               "staticRowCount": 1,
@@ -72,7 +72,7 @@
           ],
           "expectedExistingRows": 6,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         }
       ],
       "expectedExistingRows": 6,
@@ -83,7 +83,7 @@
       "id": "request-cache-key-owners",
       "selections": [
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/RequestInputTests.fs",
           "sourceSha256": "e0046d738f2a79b2953ccd565fc5ebbf3779461e179d50e7e6038bb3d2185389",
           "definitions": [
@@ -98,10 +98,10 @@
           ],
           "expectedExistingRows": 1,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/LibraryCompilationMemoTests.fs",
           "sourceSha256": "58760921bdfdb140ec15988339a6a191c7d39d63606d614b2c69fe694a47becd",
           "definitions": [
@@ -116,10 +116,10 @@
           ],
           "expectedExistingRows": 1,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/CompilationDriverTests.fs",
           "sourceSha256": "2adf18ae36c8d418982c7f6daf0274c48678c48acee02a5fcb8f193ac04deee1",
           "definitions": [
@@ -134,10 +134,10 @@
           ],
           "expectedExistingRows": 8,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/LinkReceiptTests.fs",
           "sourceSha256": "3671ad69d621a57acd30ddcb3cc194fbdb7742561f5db1d67e845ae969a4d6c0",
           "definitions": [
@@ -152,7 +152,7 @@
           ],
           "expectedExistingRows": 1,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         }
       ],
       "expectedExistingRows": 11,
@@ -163,9 +163,9 @@
       "id": "matrix-shared-consumers",
       "selections": [
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/BorrowMatrixToolTests.fs",
-          "sourceSha256": "0116fe92aeb3b5d25d9705f80c2fc61833e84db154bde719ba039aac74187246",
+          "sourceSha256": "1bbedbc232461981775010aafa12a54ebfc70ade91c1a91cc674ee86974c2fac",
           "definitions": [
             {
               "name": "the runner's self-test passes",
@@ -185,7 +185,7 @@
             },
             {
               "name": "published artifact engines agree after scratch producer removal and preserve stages",
-              "line": 1851,
+              "line": 1862,
               "kind": "Fact",
               "inlineRows": 0,
               "staticRowCount": 1,
@@ -194,7 +194,7 @@
           ],
           "expectedExistingRows": 3,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         }
       ],
       "expectedExistingRows": 3,
@@ -205,7 +205,7 @@
       "id": "ssr1-ssr3-current-guards",
       "selections": [
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/DenseParityTests.fs",
           "sourceSha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e",
           "definitions": [
@@ -260,10 +260,10 @@
           ],
           "expectedExistingRows": 9,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
           "sourceSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
           "definition": "baseline production experiments retain actual phase and solve facts",
@@ -271,10 +271,10 @@
           "expectedExistingRows": 1,
           "authenticPriorSelection": "L10-002 ordinary21 source-linked filter; no new execution",
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
           "sourceSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
           "definitions": [
@@ -289,10 +289,10 @@
           ],
           "expectedExistingRows": 8,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
           "sourceSha256": "716541e2b35017d00c0983977470025a6a2d92f78b45a5a0b61460a0df0d1402",
           "definitions": [
@@ -315,7 +315,7 @@
           ],
           "expectedExistingRows": 3,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         }
       ],
       "expectedExistingRows": 21,
@@ -326,7 +326,7 @@
       "id": "census-consumer-guards",
       "selections": [
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/BorrowBaselineReplayTests.fs",
           "sourceSha256": "8becab4593b0c4d48689cc63bc559dcd11798c412a9b641b2a835ca752f5f716",
           "definitions": [
@@ -389,7 +389,7 @@
           ],
           "expectedExistingRows": 24,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         }
       ],
       "expectedExistingRows": 24,
@@ -400,7 +400,7 @@
       "id": "changed-native-collection",
       "selections": [
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/BorrowBaselineReplayTests.fs",
           "sourceSha256": "8becab4593b0c4d48689cc63bc559dcd11798c412a9b641b2a835ca752f5f716",
           "definitions": [
@@ -415,7 +415,7 @@
           ],
           "expectedExistingRows": 1,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         }
       ],
       "expectedExistingRows": 1,
@@ -426,7 +426,7 @@
       "id": "summary-and-msr-siblings",
       "selections": [
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/SummaryProductionTests.fs",
           "sourceSha256": "dd0372f7da61f1ad6effe1ff762f5e000187cddc9731ee3da7fc582189e427bc",
           "definitions": [
@@ -457,10 +457,10 @@
           ],
           "expectedExistingRows": 3,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
           "sourcePath": "tests/Buk.Tests/MirQueryFamilyTests.fs",
           "sourceSha256": "99f1625bda71ccf87baec1a43585a9ab63469562bfa7043ad706283f1fa69693",
           "definitions": [
@@ -475,7 +475,7 @@
           ],
           "expectedExistingRows": 1,
           "executed": false,
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82"
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e"
         }
       ],
       "expectedExistingRows": 4,
@@ -484,7 +484,7 @@
     },
     {
       "id": "corpus-direct-consumer",
-      "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+      "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
       "sourcePath": "tests/Buk.Tests/CorpusTests.fs",
       "casePaths": [
         "run/memory-safety/g4a2-w3-self-assign-copy-valid.buk",
@@ -497,8 +497,8 @@
       "executed": false,
       "selections": [
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e",
           "sourcePath": "tests/Buk.Tests/CorpusTests.fs",
           "sourceSha256": "958e76adccc57ca4678409066f16b62107e93c2945d97d2c96a97bcd99525cda",
           "casePaths": [
@@ -512,7 +512,7 @@
         }
       ],
       "lineageOriginalConsumerCommit": "c00aee7275ff13c7e6694911c4e8982a4d905496",
-      "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
+      "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e",
       "sourceSha256": "958e76adccc57ca4678409066f16b62107e93c2945d97d2c96a97bcd99525cda",
       "fixtureFiles": [
         {
@@ -574,14 +574,14 @@
       "id": "new-seam-and-current-grammar",
       "selections": [
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e",
           "sourcePath": "tests/Buk.Tests/RuntimeOracleTests.fs",
-          "sourceSha256": "f36e2dc47b6bb2a4c59fa595224cb3f2727fdc97e852afec55738814f42995bf",
+          "sourceSha256": "ca02222515e46bb9aaae24ed549732dc805230720ae6252e8f82ee2c45292674",
           "definitions": [
             {
               "name": "prepared Buk dependency guard refuses missing poison anchor and admits empty objects",
-              "line": 1000,
+              "line": 1008,
               "kind": "Fact",
               "inlineRows": 0,
               "staticRowCount": 1,
@@ -593,8 +593,8 @@
           "executed": false
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e",
           "sourcePath": "tests/Buk.Tests/BorrowBaselineReplayTests.fs",
           "sourceSha256": "8becab4593b0c4d48689cc63bc559dcd11798c412a9b641b2a835ca752f5f716",
           "definitions": [
@@ -612,8 +612,8 @@
           "executed": false
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e",
           "sourcePath": "tests/Buk.Tests/CompilerCliTests.fs",
           "sourceSha256": "2354ceb287bf66156fe1f827648b33f5867c62c0e6df05c82c06be9905862844",
           "definitions": [
@@ -631,8 +631,8 @@
           "executed": false
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e",
           "sourcePath": "tests/Buk.Tests/RequestInputTests.fs",
           "sourceSha256": "e0046d738f2a79b2953ccd565fc5ebbf3779461e179d50e7e6038bb3d2185389",
           "definitions": [
@@ -650,8 +650,8 @@
           "executed": false
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e",
           "sourcePath": "tests/Buk.Tests/CompilerCliTests.fs",
           "sourceSha256": "2354ceb287bf66156fe1f827648b33f5867c62c0e6df05c82c06be9905862844",
           "definitions": [
@@ -677,8 +677,8 @@
       "id": "native-evidence-supporting-invariants",
       "selections": [
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e",
           "sourcePath": "tests/Buk.Tests/LinkReceiptTests.fs",
           "sourceSha256": "3671ad69d621a57acd30ddcb3cc194fbdb7742561f5db1d67e845ae969a4d6c0",
           "definitions": [
@@ -735,10 +735,10 @@
           "executed": false
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e",
           "sourcePath": "tests/Buk.Tests/BorrowMatrixToolTests.fs",
-          "sourceSha256": "0116fe92aeb3b5d25d9705f80c2fc61833e84db154bde719ba039aac74187246",
+          "sourceSha256": "1bbedbc232461981775010aafa12a54ebfc70ade91c1a91cc674ee86974c2fac",
           "definitions": [
             {
               "name": "both real engines retain payload deployment and selected SDK occurrence witnesses",
@@ -750,7 +750,7 @@
             },
             {
               "name": "source-free evidence retains producer-private native and runtime payload bytes",
-              "line": 1772,
+              "line": 1783,
               "kind": "Fact",
               "inlineRows": 0,
               "staticRowCount": 1,
@@ -761,8 +761,8 @@
           "executed": false
         },
         {
-          "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
-          "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
+          "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
+          "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e",
           "sourcePath": "tests/Buk.Tests/BackendTests.fs",
           "sourceSha256": "1c80424fd825878004cfddb203e7e5a03e1da7fddc53ec178b4fd13b540e97cd",
           "definitions": [
@@ -786,8 +786,8 @@
   ],
   "currentSourceInventoryRows": 95,
   "requestedCommandsAfterSeparateGo": [
-    "ROOT-assigned coherent source regression repair and current consultation resolution",
-    "Any further formatter/current pin refresh only under its separately granted boundary",
+    "pwsh ./tools/buk.ps1 format only if separately granted by ROOT",
+    "canonical current-only pin/request refresh and clean source tuple",
     "pwsh ./tools/buk.ps1 build",
     "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~native link observer restores nested failures and isolates concurrent siblings|FullyQualifiedName~request mode is snapshotted closed and keyed through normal oracle normal|FullyQualifiedName~source deleted generic consumer and prepared dependencies keep the captured mode|FullyQualifiedName~raw free then read authentic paired control|FullyQualifiedName~H08 production sibling rejects and isolated control image exposes stale resize|FullyQualifiedName~oracle marker distinguishes ordinary exit125 from a canary collision|FullyQualifiedName~only BuildRequest reads the process environment, directory, console or temporary path|FullyQualifiedName~every key input beyond the snapshot identity separates compilations|FullyQualifiedName~each driver input separates the phase keys on one executor|FullyQualifiedName~each current identity and the linker environment change the receipt key on their own|FullyQualifiedName~the runner's self-test passes|FullyQualifiedName~an in-process snapshot records what a command-line snapshot records|FullyQualifiedName~published artifact engines agree after scratch producer removal and preserve stages|FullyQualifiedName~DenseParityTests|(FullyQualifiedName~BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts&DisplayName~c05-overlap-control)|FullyQualifiedName~overlap control refuses unrelated phase and diagnostic neighbors|FullyQualifiedName~retained sources live marks stubs and pins reconcile|FullyQualifiedName~overlap projections keep admission and session evidence separate|FullyQualifiedName~actual complete fault collection enters the ledger with failed replay rows still open|FullyQualifiedName~raw failed cases stay open with absent optional tags and accept programme ejection|FullyQualifiedName~consumed raw evidence refuses altered facts counts and failed case closure|FullyQualifiedName~original failed harness counts are measured without entering the strict publication gate|FullyQualifiedName~actual collection refuses loss class drift identity drift and forbidden marks|FullyQualifiedName~captured source faults fail replay even outside a stated verdict|FullyQualifiedName~ordinary and pre-stated unsupported rows remain distinct passing replay outcomes|FullyQualifiedName~all twenty five assessment source outcomes are retained before replay assertions|FullyQualifiedName~P5 infers the binder's mode-based access summary on MIR|FullyQualifiedName~re-verification rejects a Verified access summary that differs from its body|FullyQualifiedName~projection accepts only contracts covering exactly the verified bodies|FullyQualifiedName~an equal-contract body edit infers one component and a contract edit reaches its callers|(FullyQualifiedName~CorpusTests&DisplayName~run/memory-safety/g4a2-w3-self-assign-copy-valid.buk)|(FullyQualifiedName~CorpusTests&DisplayName~fail/memory-safety/g4a2-w4-local-assign-explicit-take-copy.buk)|(FullyQualifiedName~CorpusTests&DisplayName~run/memory-safety/g10r2/source-free-scalar)|FullyQualifiedName~prepared Buk dependency guard refuses missing poison anchor and admits empty objects|FullyQualifiedName~genuine native marker125 survives both engines snapshot replay and census projection|FullyQualifiedName~every Flag spelling is parsed and every command-table flag is a Flag|FullyQualifiedName~only path-valued arguments are resolved|(FullyQualifiedName~every accepted command form parses independent of flag order&DisplayName~native-link-evidence)|FullyQualifiedName~native evidence preserves payload and SDK facts on cold link and receipt reuse|FullyQualifiedName~Service evidence collisions refuse every canonical protected domain|FullyQualifiedName~evidence failures preserve action error exception and restored observer scope|FullyQualifiedName~SDK witness detects isolated selected-byte mutation without changing installed SDK|FullyQualifiedName~CLI evidence paths render typed JSON failures and resolve request-relative output|FullyQualifiedName~a changed runtime payload source or destination is relinked and recopied|FullyQualifiedName~both real engines retain payload deployment and selected SDK occurrence witnesses|FullyQualifiedName~source-free evidence retains producer-private native and runtime payload bytes|FullyQualifiedName~resolved link observations preserve SDK occurrences and reject changed hashes\"",
     "pwsh ./tools/buk.ps1 check"
@@ -832,15 +832,16 @@
     "Stop on the first actual build/focus/check failure without widening selection or updating expected verdicts. Retain all attempted tuples and actual partial counts, terminate only owned processes, and report explicit RELEASE with zero scoped owned processes.",
     "The current95 rows are earlier78 plus15 new supporting-invariant rows and2 existing supporting Facts. SDK-copy mutation is structural negative coverage only, not a real native result. Actual user32 paths, payload deployment and both real engine facts require actual outcomes.",
     "Complete current source input catalogue includes CorpusTests, NativeSupport, artifact/CLI/tool/fixture owners and every tracked corpus case member; future generated native/runtime/BKI bytes are captured at their actual owning boundaries, not inferred from sorted inventory.",
-    "Native evidence protects payload sources/deployed outputs and selected system/SDK files, preserves SDK occurrences and opaque domains, verifies deployment against authenticated source before run and checks all source/SDK/destination bytes after run."
+    "Native evidence protects payload sources/deployed outputs and selected system/SDK files, preserves SDK occurrences and opaque domains, verifies deployment against authenticated source before run and checks all source/SDK/destination bytes after run.",
+    "BR42 repairs only existing current snapshot/engine/header/retained-hash test consumers. DG4 verifies both actual before/after path+HASH records after intentional successful cleanup; ordinary pre-copy optional DeployedSha256 is not used as deployment proof. No new SHA algorithm, parser, runner or cleanup escape is added."
   ],
   "finalGates": "Actual PERF landing/re-anchoring, authoritative measurements, -Affected or one authorized full pre-check, required corpus/matrix/dogfood/numeric/platform checks, five distinct final personal census/benchmark review surfaces (three core TierC plus dedicated SOLVER and CONTRACT), grants then stdlib-core validate and authentic receipt remain pending",
   "executed": false,
   "qualifyingEvidence": false,
   "heavyGoGranted": false,
-  "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
-  "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
-  "sourceManifest": "consumer-repairs-003-source-inventory.json",
+  "sourceCommit": "d9bff83b699248a0551af70d8b0479856149ed1a",
+  "sourceTree": "c9e03b8acf30f52f53ef0d0d8799730bab08b89e",
+  "sourceManifest": "consumer-repairs-004-source-inventory.json",
   "expectedHarnessRows": 95,
   "filter": "FullyQualifiedName~native link observer restores nested failures and isolates concurrent siblings|FullyQualifiedName~request mode is snapshotted closed and keyed through normal oracle normal|FullyQualifiedName~source deleted generic consumer and prepared dependencies keep the captured mode|FullyQualifiedName~raw free then read authentic paired control|FullyQualifiedName~H08 production sibling rejects and isolated control image exposes stale resize|FullyQualifiedName~oracle marker distinguishes ordinary exit125 from a canary collision|FullyQualifiedName~only BuildRequest reads the process environment, directory, console or temporary path|FullyQualifiedName~every key input beyond the snapshot identity separates compilations|FullyQualifiedName~each driver input separates the phase keys on one executor|FullyQualifiedName~each current identity and the linker environment change the receipt key on their own|FullyQualifiedName~the runner's self-test passes|FullyQualifiedName~an in-process snapshot records what a command-line snapshot records|FullyQualifiedName~published artifact engines agree after scratch producer removal and preserve stages|FullyQualifiedName~DenseParityTests|(FullyQualifiedName~BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts&DisplayName~c05-overlap-control)|FullyQualifiedName~overlap control refuses unrelated phase and diagnostic neighbors|FullyQualifiedName~retained sources live marks stubs and pins reconcile|FullyQualifiedName~overlap projections keep admission and session evidence separate|FullyQualifiedName~actual complete fault collection enters the ledger with failed replay rows still open|FullyQualifiedName~raw failed cases stay open with absent optional tags and accept programme ejection|FullyQualifiedName~consumed raw evidence refuses altered facts counts and failed case closure|FullyQualifiedName~original failed harness counts are measured without entering the strict publication gate|FullyQualifiedName~actual collection refuses loss class drift identity drift and forbidden marks|FullyQualifiedName~captured source faults fail replay even outside a stated verdict|FullyQualifiedName~ordinary and pre-stated unsupported rows remain distinct passing replay outcomes|FullyQualifiedName~all twenty five assessment source outcomes are retained before replay assertions|FullyQualifiedName~P5 infers the binder's mode-based access summary on MIR|FullyQualifiedName~re-verification rejects a Verified access summary that differs from its body|FullyQualifiedName~projection accepts only contracts covering exactly the verified bodies|FullyQualifiedName~an equal-contract body edit infers one component and a contract edit reaches its callers|(FullyQualifiedName~CorpusTests&DisplayName~run/memory-safety/g4a2-w3-self-assign-copy-valid.buk)|(FullyQualifiedName~CorpusTests&DisplayName~fail/memory-safety/g4a2-w4-local-assign-explicit-take-copy.buk)|(FullyQualifiedName~CorpusTests&DisplayName~run/memory-safety/g10r2/source-free-scalar)|FullyQualifiedName~prepared Buk dependency guard refuses missing poison anchor and admits empty objects|FullyQualifiedName~genuine native marker125 survives both engines snapshot replay and census projection|FullyQualifiedName~every Flag spelling is parsed and every command-table flag is a Flag|FullyQualifiedName~only path-valued arguments are resolved|(FullyQualifiedName~every accepted command form parses independent of flag order&DisplayName~native-link-evidence)|FullyQualifiedName~native evidence preserves payload and SDK facts on cold link and receipt reuse|FullyQualifiedName~Service evidence collisions refuse every canonical protected domain|FullyQualifiedName~evidence failures preserve action error exception and restored observer scope|FullyQualifiedName~SDK witness detects isolated selected-byte mutation without changing installed SDK|FullyQualifiedName~CLI evidence paths render typed JSON failures and resolve request-relative output|FullyQualifiedName~a changed runtime payload source or destination is relinked and recopied|FullyQualifiedName~both real engines retain payload deployment and selected SDK occurrence witnesses|FullyQualifiedName~source-free evidence retains producer-private native and runtime payload bytes|FullyQualifiedName~resolved link observations preserve SDK occurrences and reject changed hashes",
   "actualNativeExecutions": 0,
@@ -861,11 +862,11 @@
     "dedicated CONTRACT diagnostic/truth"
   ],
   "sourceCompiled": false,
-  "formatExecuted": true,
-  "currentPinProtocol": "Actual single supported formatter passed, canonical current-only census projection/reconciliation needed zero pin edits. Raw census b08/549/279, old records/observations/anchors and every golden stay unchanged. Current full source/fixture/helper/driver catalogue and95 method lines/hashes refreshed to the actual clean formatted source.",
+  "formatExecuted": false,
+  "currentPinProtocol": "No canonical source/corpus/library fixture input changed; censusb08 and historical pins/records remain unchanged. Full current tracked input and method/source definitions refreshed on actual clean DG source. After separately authorized format reconcile current-only pins at the same canonical owner and refresh true source/request/wrapper tuple; never repin old observations.",
   "artifactChangesDoNotRegenerateGoldens": true,
   "sourceInspectionLimits": "Static declaration cardinality and file byte/Git catalogue only. No F# formatter/compiler/discovery/harness/native outcome or cleanup proof. Windows guards may pass without running native code; real TRX/case outcomes must prove actual route counts without selection widening.",
-  "remaining": "Finish formatter-only RELEASE; same-reviewer original consultation/current regression-owner repair; separate execution GO; actual PERF landing/re-anchor, authoritative measurements, final-Affected, five final surfaces, authentic stdlib-core S3 and readiness",
+  "remaining": "Same-reviewer necessary DG/formatted delta; separate Root format/execution GO and actual host availability; post-PERF authoritative measures/final-Affected/fivefaces/stdlib-core/readiness",
   "priorFormatAttempt": {
     "head": "b2fc35e8c37516433f5f85d2f1317a6a1e16086b",
     "tree": "ad061cdb064f5153b5505b6e1cea88ad4b2a7d80",
@@ -875,30 +876,30 @@
     "report": "l11-preparation-001-format-failure.json",
     "meaning": "one real failed attempt retained; no corrected-source formatter retry or pass"
   },
-  "currentSourceFullyFormatted": true,
+  "currentSourceFullyFormatted": false,
   "currentPinReport": "l11-preparation-002-current-pins.json",
   "currentPinReportSha256": "f15868174a46b5803cdaecf9e991506e869fbca478f2e261d6af68ae672e7c63",
   "previousRequest": {
-    "path": "evidence/l11-prep-002-format/consumer-repairs-001-request-4aad-original.snapshot",
-    "sha256": "4aad8a89fd6dc48882a9be1278904a7ca7bf3831b4d398c6be95aced24084bb9",
-    "sourceCommit": "8fb123b38cd98defbea31c937a36d58f76042247",
-    "sourceTree": "468ba648850979a6f9e6b57d7826697ff1ada8b3",
+    "path": "evidence/br42-test-consumers-001/consumer-repairs-001-request-973-original.snapshot",
+    "sha256": "973f1708debca4a8236db12778249a5543a1f23ce73991fe6e8a775fda937cbd",
+    "sourceCommit": "225ac17b7322b2ff55097ea57c91b53d32b9c8b3",
+    "sourceTree": "abdaea7b0c7dcd4510eefbf573dac879a4afde82",
     "expectedRows": 95,
     "unexecuted": true
   },
   "preparedWrappers": [
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-current/capture-identity.ps1",
-      "sha256": "f061b9c2579edfcb8480a4e3a5b4d540ac3b001131ee8d02dd7c5992df93dc55",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br42-test-consumers-001/capture-identity.ps1",
+      "sha256": "ba34f9583419ef734bb89cc9cef566e36c9d8d0b216e175e271c307d24930eee",
       "executed": false
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-current/execute-l11.ps1",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br42-test-consumers-001/execute-l11.ps1",
       "sha256": "317b19f5e92b391aacde45fe02e6ed439ef54b773e4f8f8293ce8b60bf3fd6ee",
       "executed": false
     },
     {
-      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-prep-002-current/read-run-evidence.ps1",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br42-test-consumers-001/read-run-evidence.ps1",
       "sha256": "a6668e4b55471960ed68e3934a576d6d6c13df29fcbea2e92b8632d19a29d954",
       "executed": false
     }
@@ -917,9 +918,9 @@
     "sourceTree": "actual HEAD tree",
     "requestSha256": "exact refreshed request SHA256"
   },
-  "sourceManifestSha256": "b114c84350a3479531a313e2daa0a3e6e1475ad0db70c33cd3486a63149cd79d",
-  "currentInputManifest": "consumer-repairs-003-input-inventory.json",
-  "currentInputManifestSha256": "c75eda343d9aa9b1935a460ff84d1ab492748ad49c2b4d2ce6152c738f22f4ca",
+  "sourceManifestSha256": "d39584eef6b3ea05684d4d877204eea0ed7e728072978ac2b54c20b31792cde9",
+  "currentInputManifest": "consumer-repairs-004-input-inventory.json",
+  "currentInputManifestSha256": "43f5c4c9af3165806102dc313a68bcba340198cbd16dd98822ca90b4f662b089",
   "previousExpectedRows": 78,
   "addedSelectedRows": 17,
   "newRegressionRows": 15,
@@ -972,11 +973,22 @@
     "oldFailedFormatterReport": "l11-preparation-001-format-failure.json",
     "meaning": "real formatting pass only; no compiler/type/runtime/cleanup proof"
   },
-  "pendingRegressionOwnerFinding": {
-    "source": "ROOT preliminary frozen8fb consultation update; complete original not yet supplied",
-    "finding": "new both-engine payload/SDK Fact passes unsupported -Engine; canonical engine selection is absent -Bukc versus explicit -Bukc current compiler",
-    "disposition": "unchanged under ROOT instruction; complete original consultation and coherent assigned regression-owner delta pending",
-    "newEngineParameterAuthorized": false,
-    "executedCoverage": false
+  "DGSourceDisposition": {
+    "DG1": "current17/nested snapshot consumer fixed with original scope assertions kept",
+    "DG2": "supported name/Bukc args pair, exact plan/chunk metadata",
+    "DG3": "closed canonical accept42 grammar",
+    "DG4": "retained before/after source/deployed hashes equal authenticated identity plus accepted42/cleanup, no removed-file read",
+    "newTests": 0,
+    "selectionWidened": false,
+    "currentSourceReviewed": false,
+    "currentDeltaReviewPending": true
+  },
+  "originalDeltaConsultation": {
+    "path": "evidence/source-consultations-001/visible-tooling-consumer-8fb123b3-source-delta-original.md",
+    "sha256": "3eabcda4561d82942947c81933778128fd0533409438805a987a5c3a9362321a",
+    "bytes": 37095,
+    "rawGitBlob": "92939bad2a1f29313e96fc044b5e37164a170af5",
+    "reviewedSource": "8fb123b38cd98defbea31c937a36d58f76042247",
+    "meaning": "original frozen preliminary findings; does not clear current DG candidate or execute any route"
   }
 }
