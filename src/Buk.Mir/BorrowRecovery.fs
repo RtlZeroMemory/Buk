@@ -1619,27 +1619,36 @@ module internal BorrowRecovery =
     // that can carry backing, an invoked callable's captures included (a claim retained
     // from a scratch-backed Change input, moved into `fail`). The backing recovery follows
     // a caught or propagated failure into each of them; the borrow recovery does not.
+    // The callable an invoke terminator calls (MirCallableInvoke), followed like an argument:
+    // its closure's captures can carry allocation backing.
+    let private invokedCallable (recovery: BorrowValueRecovery) predecessor =
+        match Map.tryFind predecessor recovery.Graph.BlocksById |> Option.bind _.Terminator with
+        | Some(MirCallableInvoke(callee, _, _, _, _)) -> [ callee ]
+        | Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirInterfaceInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirReturn _ | MirFail _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirSmallListAdd _ | MirSmallListSet _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
+        | None -> []
+
+    // C33 (round-1 F3, ruling BP-R27): a contract states no fact of a call's failure
+    // payload, so an allocation-backed payload may live in the allocations of any argument
+    // that can carry backing, an invoked callable's captures included (a claim retained
+    // from a scratch-backed Change input, moved into `fail`). The backing recovery follows
+    // a caught or propagated failure into each of them; the borrow recovery does not.
     let private failureBacking (recovery: BorrowValueRecovery) (value: MirValue) =
-        match value.Kind with
-        | MirInvokeFailure predecessor when
+        match BorrowForms.invokeFailure value with
+        | Some predecessor when
             recovery.AllocationBackingOnly
             && recovery.Facts.AllocationBackedTypes.Contains value.Type
             ->
             let terminator =
                 Map.tryFind predecessor recovery.Graph.BlocksById |> Option.bind _.Terminator
 
-            let invokedCallable =
-                match terminator with
-                | Some(MirCallableInvoke(callee, _, _, _, _)) -> [ callee ]
-                | _ -> []
-
             match terminatorCall recovery.Facts.Boundary terminator with
             | Some(_, _, _, _, arguments) ->
-                arguments @ invokedCallable
+                arguments @ invokedCallable recovery predecessor
                 |> List.filter (fun argument -> carriesBacking recovery argument.Type)
                 |> List.map (fun argument -> [], argument, [])
             | None -> []
-        | _ -> []
+        | Some _
+        | None -> []
 
     let private undescribedBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         let facts = recovery.Facts
@@ -1666,14 +1675,10 @@ module internal BorrowRecovery =
 
         // A callable call may also return a value in the allocation its closure captured
         // (G10B2): the invoked callable is followed like an argument.
-        let invokedCallable =
+        let callee =
             match BorrowForms.call value with
             | ValueCall.CallableCall(callee, _) -> [ callee ]
-            | ValueCall.InvokedCall predecessor ->
-                match Map.tryFind predecessor recovery.Graph.BlocksById |> Option.bind _.Terminator with
-                | Some(MirCallableInvoke(callee, _, _, _, _)) -> [ callee ]
-                | Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirInterfaceInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirReturn _ | MirFail _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirSmallListAdd _ | MirSmallListSet _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
-                | None -> []
+            | ValueCall.InvokedCall predecessor -> invokedCallable recovery predecessor
             | ValueCall.DirectCall _
             | ValueCall.ScopeCall _
             | ValueCall.InterfaceCall _
@@ -1687,7 +1692,7 @@ module internal BorrowRecovery =
                 facts.AllocationBackedTypes.Contains resultType
                 && not (describesResult relations)
                 ->
-                arguments @ invokedCallable
+                arguments @ callee
                 |> List.filter (fun argument -> carriesBacking recovery argument.Type)
                 |> List.map (fun argument -> [], argument, [])
             | Some _

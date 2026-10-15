@@ -646,6 +646,66 @@ module internal BorrowIssue =
 
     let internal viewedAliases origins target = viewedAliasesWith true origins target
 
+    // A write token's referent is caller storage no contract can name (OD2b). A call
+    // may store any of its other arguments through a write-token argument, so that
+    // token's referent retains each of them (ruling BP-R46 B, as BA1/BA8 treat an
+    // unverifiable boundary); the callee admits such stores
+    // (BorrowForwarding.incomingDependencies). A closure invoked here, or handed to a
+    // call that may invoke it, may store any capture through a captured token, which
+    // its body admits as a store between captures (ruling BP-R49), so a captured
+    // token's referent retains every other capture. An input that holds a write token
+    // is no retention source (OD2b): the callee may store nothing it leads to
+    // (BorrowForwarding keeps that an escape). A referent that can hold nothing
+    // (`MutableSpan[u8]`) keeps nothing. A token this body cannot name as a place
+    // keeps that dependency unseen, so the call is rejected (fail closed).
+    let private writeTokenRetentions
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        canHold
+        argumentPlace
+        point
+        issuePoint
+        (inputs: MirValue list)
+        =
+        let referentHolds (token: MirValue) =
+            MirParameterPassing.writeToken origins.Boundary.Calls.Definitions token.Type
+            && Map.tryFind token.Type origins.Boundary.Calls.Definitions
+               |> Option.exists (fun definition ->
+                   match definition.Kind with
+                   | MirMutView payload
+                   | MirMutableSpan payload -> canHold payload
+                   | _ -> true)
+
+        [ for index, token in List.indexed inputs do
+              if referentHolds token then
+                  let sources =
+                      inputs
+                      |> List.indexed
+                      |> List.filter (fun (other, value) ->
+                          other <> index
+                          && not (holdsWriteToken origins value.Type)
+                          && (canHold value.Type || value.Type = recovery.Builtins.Allocator))
+                      |> List.map snd
+
+                  match argumentPlace token with
+                  | Some targetPlace ->
+                      for value in sources do
+                          for alias in viewedAliasesWith (not (holdsWriteToken origins value.Type)) origins targetPlace do
+                              yield
+                                  { Point = point
+                                    IssuePoint = issuePoint
+                                    Target = alias
+                                    Value = value }
+                  | None when not sources.IsEmpty ->
+                      RecoveryProblem.setRule
+                          recovery.Problem
+                          (BorrowRecoveryFacts.violation
+                              recovery
+                              BorrowedResultEscape
+                              (BorrowRecoveryFacts.locationOf recovery point))
+                          "MIR061 a store through an unnamed write token is not admitted"
+                  | None -> () ]
+
     // Every retention of one body's calls (CARRIED-LOAN-CONTAINERS-001): a target
     // argument whose type can hold a borrow or a callable keeps each source argument
     // that can hold one, or an allocator argument, whose scratch block's storage the
@@ -677,58 +737,7 @@ module internal BorrowIssue =
                     (affineValueFor origins.Blocks origins.Affine)
                     [])
 
-        // A write token's referent is caller storage no contract can name (OD2b). A call
-        // may store any of its other arguments through a write-token argument, so that
-        // token's referent retains each of them (ruling BP-R46 B, as BA1/BA8 treat an
-        // unverifiable boundary); the callee admits such stores
-        // (BorrowForwarding.incomingDependencies). A closure invoked here, or handed to a
-        // call that may invoke it, may store any capture through a captured token, which
-        // its body admits as a store between captures (ruling BP-R49), so a captured
-        // token's referent retains every other capture. An input that holds a write token
-        // is no retention source (OD2b): the callee may store nothing it leads to
-        // (BorrowForwarding keeps that an escape). A referent that can hold nothing
-        // (`MutableSpan[u8]`) keeps nothing. A token this body cannot name as a place
-        // keeps that dependency unseen, so the call is rejected (fail closed).
-        let tokenRetained point issuePoint (inputs: MirValue list) =
-            let referentHolds (token: MirValue) =
-                MirParameterPassing.writeToken origins.Boundary.Calls.Definitions token.Type
-                && Map.tryFind token.Type origins.Boundary.Calls.Definitions
-                   |> Option.exists (fun definition ->
-                       match definition.Kind with
-                       | MirMutView payload
-                       | MirMutableSpan payload -> canHold payload
-                       | _ -> true)
-
-            [ for index, token in List.indexed inputs do
-                  if referentHolds token then
-                      let sources =
-                          inputs
-                          |> List.indexed
-                          |> List.filter (fun (other, value) ->
-                              other <> index
-                              && not (holdsWriteToken origins value.Type)
-                              && (canHold value.Type || value.Type = recovery.Builtins.Allocator))
-                          |> List.map snd
-
-                      match argumentPlace token with
-                      | Some targetPlace ->
-                          for value in sources do
-                              for alias in
-                                  viewedAliasesWith (not (holdsWriteToken origins value.Type)) origins targetPlace do
-                                  yield
-                                      { Point = point
-                                        IssuePoint = issuePoint
-                                        Target = alias
-                                        Value = value }
-                      | None when not sources.IsEmpty ->
-                          RecoveryProblem.setRule
-                              recovery.Problem
-                              (BorrowRecoveryFacts.violation
-                                  recovery
-                                  BorrowedResultEscape
-                                  (BorrowRecoveryFacts.locationOf recovery point))
-                              "MIR061 a store through an unnamed write token is not admitted"
-                      | None -> () ]
+        let tokenRetained = writeTokenRetentions origins recovery canHold argumentPlace
 
         let environmentRetained point issuePoint =
             [ for _, captures in DenseMap.tryFind point graph.Environments |> Option.defaultValue [] do

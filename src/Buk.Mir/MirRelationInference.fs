@@ -976,8 +976,8 @@ module internal MirRelationInference =
         // carry a relation or allocation backing, as the borrow recovery's caller reading
         // does (BorrowRecovery.failureBacking).
         let failurePayloadCall (value: MirValue) =
-            match value.Kind with
-            | MirInvokeFailure predecessor when catalog.AllocationBackedTypes.Contains value.Type ->
+            match BorrowForms.invokeFailure value with
+            | Some predecessor when catalog.AllocationBackedTypes.Contains value.Type ->
                 resolveCall
                     { Kind = MirInvokeSuccess predecessor
                       Type = builtins.Unit }
@@ -998,7 +998,8 @@ module internal MirRelationInference =
                         RelationDescriptor.create [ BackedBy({ Root = ResultRoot; Path = [] }, sources) ]
                         |> Result.toOption
                         |> Option.map (fun relations -> signature, value.Type, relations, arguments, isForeign))
-            | _ -> None
+            | Some _
+            | None -> None
 
         let relationCall value =
             let calls =
