@@ -85,14 +85,22 @@ module internal FuzzReference =
     /// Decides one input. Fields outside the fragment make it Unmodeled.
     let decide (input: RelationInput) : Verdict =
         let outside =
-            [ if not input.AffineFacts.IsEmpty then "AffineFacts"
-              if not input.SharedStrongClaims.IsEmpty then "SharedStrongClaims"
-              if not input.SharedLoanBackings.IsEmpty then "SharedLoanBackings"
-              if not input.SharedBackingReleases.IsEmpty then "SharedBackingReleases"
-              if not input.CrossingEvidence.IsEmpty then "CrossingEvidence"
-              if not input.CrossingDemands.IsEmpty then "CrossingDemands"
-              if not input.SuspensionDemands.IsEmpty then "SuspensionDemands"
-              if not input.SyntheticPoints.IsEmpty then "SyntheticPoints"
+            [ if not input.AffineFacts.IsEmpty then
+                  "AffineFacts"
+              if not input.SharedStrongClaims.IsEmpty then
+                  "SharedStrongClaims"
+              if not input.SharedLoanBackings.IsEmpty then
+                  "SharedLoanBackings"
+              if not input.SharedBackingReleases.IsEmpty then
+                  "SharedBackingReleases"
+              if not input.CrossingEvidence.IsEmpty then
+                  "CrossingEvidence"
+              if not input.CrossingDemands.IsEmpty then
+                  "CrossingDemands"
+              if not input.SuspensionDemands.IsEmpty then
+                  "SuspensionDemands"
+              if not input.SyntheticPoints.IsEmpty then
+                  "SyntheticPoints"
               if
                   input.Loans
                   |> List.exists (fun loan -> loan.Kind <> SharedLoan && loan.Kind <> ExclusiveLoan)
@@ -110,7 +118,8 @@ module internal FuzzReference =
                   "boundary-event accesses"
               if
                   (input.Loans |> List.exists (fun loan -> (placeOf loan.Place).IsNone))
-                  || (input.ChangeReservations |> List.exists (fun loan -> (placeOf loan.Place).IsNone))
+                  || (input.ChangeReservations
+                      |> List.exists (fun loan -> (placeOf loan.Place).IsNone))
                   || (input.Accesses
                       |> List.exists (fun access ->
                           (placeOf access.Place).IsNone
@@ -145,7 +154,11 @@ module internal FuzzReference =
                 problem $"loan {id} is issued twice"
 
             let duplicated =
-                allIds |> List.countBy id |> List.filter (fun (_, n) -> n > 1) |> List.map fst |> Set.ofList
+                allIds
+                |> List.countBy id
+                |> List.filter (fun (_, n) -> n > 1)
+                |> List.map fst
+                |> Set.ofList
 
             for loan, at in input.LoanUses @ input.LoanKills do
                 if not (known.Contains(LoanId.value loan)) then
@@ -164,7 +177,11 @@ module internal FuzzReference =
                         problem $"same-authority names unknown loan {LoanId.value loan}"
 
             for a, b in input.DisjointLoans do
-                if a = b || not (known.Contains(LoanId.value a)) || not (known.Contains(LoanId.value b)) then
+                if
+                    a = b
+                    || not (known.Contains(LoanId.value a))
+                    || not (known.Contains(LoanId.value b))
+                then
                     problem $"contradictory disjoint loans {LoanId.value a},{LoanId.value b}"
 
             for access in input.Accesses do
@@ -253,7 +270,11 @@ module internal FuzzReference =
                                   && reached.Contains p
                                   && (uses |> Set.exists (fun used -> (pathEnds predecessors kills used).Contains p)))
 
-                          yield loan, (live |> Set.toList |> List.map (fun p -> p, (if loan.Exclusive then ExclusiveMode else SharedMode)))
+                          yield
+                              loan,
+                              (live
+                               |> Set.toList
+                               |> List.map (fun p -> p, (if loan.Exclusive then ExclusiveMode else SharedMode)))
                       | Some(activation, completion) ->
                           if activation.IsNone && completion.IsSome then
                               problem $"reservation {loan.Id} completes without activation"
@@ -289,7 +310,12 @@ module internal FuzzReference =
                           yield
                               loan,
                               [ for p in live do
-                                    yield p, (if (Set.difference activeReach stops).Contains p then ActiveMode else ReservedMode) ] ]
+                                    yield
+                                        p,
+                                        (if (Set.difference activeReach stops).Contains p then
+                                             ActiveMode
+                                         else
+                                             ReservedMode) ] ]
 
             let modeAt (loan: LoanR) point =
                 modes
@@ -364,7 +390,8 @@ module internal FuzzReference =
                                     && covers loan.Place place
                                     && loans
                                        |> List.exists (fun authority ->
-                                           (authority.Id = loan.Id || pairIn input.SameAuthorityLoans authority.Id loan.Id)
+                                           (authority.Id = loan.Id
+                                            || pairIn input.SameAuthorityLoans authority.Id loan.Id)
                                            && authority.Exclusive
                                            && covers authority.Place place
                                            && carriers authority.Id |> List.contains carrier
@@ -377,7 +404,4 @@ module internal FuzzReference =
                             problem $"loan {loan.Id} conflicts with {access.Kind} at {at}"
                     | _ -> ()
 
-            if problems.Count = 0 then
-                Accept
-            else
-                Reject problems[0]
+            if problems.Count = 0 then Accept else Reject problems[0]

@@ -44,11 +44,22 @@ module internal FuzzBki =
     let private chance (random: Random) percent = random.Next 100 < percent
 
     let private place (random: Random) =
-        { Root = pick random [| ResultRoot; ResultRoot; ReceiverRoot; EnvironmentRoot; ParameterRoot 0; ParameterRoot 1; ParameterRoot 2 |]
+        { Root =
+            pick
+                random
+                [| ResultRoot
+                   ResultRoot
+                   ReceiverRoot
+                   EnvironmentRoot
+                   ParameterRoot 0
+                   ParameterRoot 1
+                   ParameterRoot 2 |]
           Path = [ for _ in 1 .. pick random [| 0; 0; 1; 2 |] -> pick random [| "Bytes"; "Count"; "S" |] ] }
 
     let private sources (random: Random) =
-        [ for _ in 1 .. random.Next(1, 4) -> place random ] |> List.distinct |> List.sort
+        [ for _ in 1 .. random.Next(1, 4) -> place random ]
+        |> List.distinct
+        |> List.sort
 
     let private atom (random: Random) =
         match random.Next 10 with
@@ -60,7 +71,11 @@ module internal FuzzBki =
         | 5 -> BackedBy(place random, sources random)
         | 6 -> Disjoint(place random, place random)
         | 7 -> GenerationBound(place random, place random)
-        | 8 -> InvalidatedBy(place random, pick random [| NextChange(place random); Reset(place random); Release(place random) |])
+        | 8 ->
+            InvalidatedBy(
+                place random,
+                pick random [| NextChange(place random); Reset(place random); Release(place random) |]
+            )
         | _ -> CrossingRequirement(place random, pick random [| SendRequired; ShareRequired; NoSuspendRequired |])
 
     let private render relations =
@@ -70,7 +85,9 @@ module internal FuzzBki =
         Encoding.UTF8.GetBytes((rows |> String.concat "\n") + "\n")
 
     let private canonical (rows: string list) =
-        rows |> List.distinct |> List.sortWith (fun l r -> StringComparer.Ordinal.Compare(l, r))
+        rows
+        |> List.distinct
+        |> List.sortWith (fun l r -> StringComparer.Ordinal.Compare(l, r))
 
     let draw (random: Random) : Case =
         let shapes = ResizeArray<string>()
@@ -87,8 +104,13 @@ module internal FuzzBki =
                     | 0 -> [ ExclusiveBorrow(p, []) ], "empty-exclusive-sources"
                     | 1 -> [ SharedBorrow(p, []) ], "empty-shared-sources"
                     | 2 -> [ Disjoint(p, q) ], "overlapping-disjoint"
-                    | 3 -> [ ExclusiveBorrow(p, sources random); SharedBorrow(q, sources random) ], "exclusive-beside-shared"
-                    | _ -> [ ExclusiveBorrow(p, [ { Root = ParameterRoot 0; Path = [] } ]); ExclusiveBorrow(q, [ { Root = ParameterRoot 1; Path = [] } ]) ], "exclusive-split-sources"
+                    | 3 ->
+                        [ ExclusiveBorrow(p, sources random); SharedBorrow(q, sources random) ],
+                        "exclusive-beside-shared"
+                    | _ ->
+                        [ ExclusiveBorrow(p, [ { Root = ParameterRoot 0; Path = [] } ])
+                          ExclusiveBorrow(q, [ { Root = ParameterRoot 1; Path = [] } ]) ],
+                        "exclusive-split-sources"
 
                 shapes.Add $"hostile={name}"
                 relations @ hostile
@@ -96,10 +118,7 @@ module internal FuzzBki =
                 relations
 
         for relation in relations do
-            shapes.Add(
-                "atom="
-                + (RelationAtom.render relation).Split('|')[0]
-            )
+            shapes.Add("atom=" + (RelationAtom.render relation).Split('|')[0])
 
         let rows = canonical (render relations)
 
@@ -128,7 +147,11 @@ module internal FuzzBki =
                     copy[index] <- byte (random.Next 256)
                     copy
                 | 1 -> Array.append copy[.. index - 1] copy[index + 1 ..]
-                | 2 -> Array.concat [ copy[.. index - 1]; [| pick random [| byte '|'; byte ','; byte '/'; byte '\n' |] |]; copy[index..] ]
+                | 2 ->
+                    Array.concat
+                        [ copy[.. index - 1]
+                          [| pick random [| byte '|'; byte ','; byte '/'; byte '\n' |] |]
+                          copy[index..] ]
                 | _ -> copy[.. copy.Length - 2]
             else
                 bytes
@@ -146,7 +169,8 @@ module internal FuzzBki =
             | x :: xs, y :: ys -> x = y && prefix xs ys
             | _ -> false
 
-        left.Root = right.Root && (prefix left.Path right.Path || prefix right.Path left.Path)
+        left.Root = right.Root
+        && (prefix left.Path right.Path || prefix right.Path left.Path)
 
     /// The first structural invariant an admitted descriptor's relations violate, if any.
     let violation (relations: BoundaryRelation list) =
@@ -185,7 +209,12 @@ module internal FuzzBki =
         |> List.tryHead
 
     let checkBytes (bytes: byte array) =
-        match (try Ok(ProjectionCodec.decodeRelation bytes) with error -> Error error) with
+        match
+            (try
+                Ok(ProjectionCodec.decodeRelation bytes)
+             with error ->
+                 Error error)
+        with
         | Error error -> Some("exception", $"{error.GetType().Name}: {error.Message}")
         | Ok(Error _) -> None
         | Ok(Ok descriptor) ->
@@ -211,17 +240,30 @@ module internal FuzzBki =
             case
         else
             let rows =
-                FuzzCore.shrinkList (fun rows -> not rows.IsEmpty && keep { case with Rows = rows; Bytes = frame rows }) case.Rows
+                FuzzCore.shrinkList
+                    (fun rows ->
+                        not rows.IsEmpty
+                        && keep
+                            { case with
+                                Rows = rows
+                                Bytes = frame rows })
+                    case.Rows
 
-            { case with Rows = rows; Bytes = frame rows }
+            { case with
+                Rows = rows
+                Bytes = frame rows }
 
     let witness (case: Case) =
         let text = Encoding.UTF8.GetString case.Bytes
-        "bytes as text, one row per line (a final newline frames the set):" + Environment.NewLine + text
+
+        "bytes as text, one row per line (a final newline frames the set):"
+        + Environment.NewLine
+        + text
 
     let cover (case: Case) = case.Shapes
 
-    let run options = FuzzCore.run options draw check shrink witness cover
+    let run options =
+        FuzzCore.run options draw check shrink witness cover
 
     // ---- The genuine twin ----
 
@@ -246,7 +288,11 @@ module internal FuzzBki =
             "module Picks.Pick; export struct Buffer { Bytes: [u8; 4]; export func First(self): u8 { return self.Bytes[0]; } export func Set(change self, value: u8) { self.Bytes[0] = value; } } export func Make(seed: u8): Buffer { return Buffer { Bytes: [seed; 4] }; } export func Pick(change left: Buffer, change right: Buffer, first: bool): MutableSpan[u8] { if first { return left.Bytes.AsMutableSpan(); } return right.Bytes.AsMutableSpan(); } export func PickView(left: Buffer, right: Buffer, first: bool): Span[u8] [relation result = .SharedFrom(left, right)] { if first { return left.Bytes.AsSpan(); } return right.Bytes.AsSpan(); }"
         )
 
-        File.WriteAllText(Path.Combine(library, "buk.toml"), "[package]\nname = \"picks\"\nkind = \"library\"\nroot = \"src\"\n")
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"picks\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
         let manifest = Path.Combine(root, "buk.toml")
         File.AppendAllText(manifest, "\n[dependencies]\npicks = { path = \"picks\" }\n")
         let output = Path.Combine(root, "out")

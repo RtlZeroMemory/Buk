@@ -1568,16 +1568,63 @@ function Invoke-FuzzTests([string] $Filter, [hashtable] $Environment, $Image, [s
 }
 
 # One run of a fuzz target; returns its fuzz-run.json.
-function Invoke-FuzzTarget([string] $Target, [string] $Directory, [int] $RunSeed, [int] $RunCases, [int] $RunSeconds, [string] $ControlName, $Image) {
+function Invoke-FuzzTarget([string] $Target, [string] $Directory, [int] $RunSeed, [int] $RunCases, [int] $RunSeconds, [string] $ControlName, $Image, [string[]] $Detect = @()) {
     New-Item -ItemType Directory -Force -Path $Directory | Out-Null
+    if ($Target -ceq 'borrow-program') { return Invoke-BorrowProgramFuzz $Directory $RunSeed $RunCases $RunSeconds $ControlName $Image }
     $environment = @{
         BUK_FUZZ_TARGET = $Target; BUK_FUZZ_SEED = "$RunSeed"; BUK_FUZZ_CASES = "$RunCases"; BUK_FUZZ_SECONDS = "$RunSeconds"
-        BUK_FUZZ_OUTPUT = $Directory; BUK_FUZZ_CONTROL = $ControlName
+        BUK_FUZZ_OUTPUT = $Directory; BUK_FUZZ_CONTROL = $ControlName; BUK_FUZZ_DETECT = ($Detect -join ',')
     }
     Invoke-FuzzTests 'FullyQualifiedName~FuzzTests.soak' $environment $Image (Join-Path $Directory 'results')
     $record = Join-Path $Directory 'fuzz-run.json'
     if (-not (Test-Path -LiteralPath $record -PathType Leaf)) { throw "fuzz target $Target wrote no run record ($record)" }
     return Read-Json $record
+}
+
+# The borrow-program target: tools/borrow-matrix.ps1 generates `fuzz:<cases>` (half model rows
+# with their metamorphic and source-free twins, half notCovered family cases), builds each case
+# in-process and runs every accepted case natively under the T1.4 oracle. A second run with one
+# worker must agree case by case (determinism). Findings are the soundness and crash classes
+# (wrong-code, internal-error, tool-error), an unlocated rejection of a family case and any
+# disagreement between the two runs; precision classes of model rows are recorded as observations.
+function Invoke-BorrowProgramFuzz([string] $Directory, [int] $RunSeed, [int] $RunCases, [int] $RunSeconds, [string] $ControlName, $Image) {
+    $root = if ($Image) { $Image.directory } else { $script:RepositoryRoot }
+    $runs = foreach ($jobs in @(4, 1)) {
+        $output = Join-Path $Directory "matrix-jobs$jobs"
+        $prior = $env:GIT_CEILING_DIRECTORIES
+        try {
+            if ($Image) { $env:GIT_CEILING_DIRECTORIES = Split-Path -Parent $root }
+            Push-Location $root
+            try { & pwsh -NoProfile -File (Join-Path $root 'tools/borrow-matrix.ps1') run -Selection "fuzz:$RunCases" -Seed $RunSeed -Twins -Jobs $jobs -Output $output -FailOn 'stale-known-failure' | Out-Host }
+            finally { Pop-Location }
+        } finally { $env:GIT_CEILING_DIRECTORIES = $prior }
+        $results = Join-Path $output 'results.json'
+        if (-not (Test-Path -LiteralPath $results -PathType Leaf)) { throw "borrow-program fuzz: the matrix run wrote no results ($output)" }
+        , @((Read-Json $results).cases)
+    }
+    $first, $second = $runs
+    $byId = @{}
+    foreach ($record in $second) { $byId[$record.id] = $record }
+    $shape = { param($Record) "$($Record.class)|$($Record.outcome.kind)|$($Record.outcome.runExit)|$(@($Record.outcome.diagnostics | ForEach-Object { $_.id }) -join ',')" }
+    $findings = [Collections.Generic.List[object]]::new()
+    $observations = [Collections.Generic.SortedDictionary[string, int]]::new([StringComparer]::Ordinal)
+    for ($index = 0; $index -lt $first.Count; $index++) {
+        $record = $first[$index]
+        $family = $record.id -match '(^|/)f-[^/]+$'
+        $kind = if ($record.class -cin @('wrong-code', 'internal-error', 'tool-error')) { $record.class }
+            elseif ($family -and $record.class -ceq 'wrong-diagnostic') { 'unlocated-rejection' }
+            elseif (-not $byId.ContainsKey($record.id) -or (& $shape $record) -cne (& $shape $byId[$record.id])) { 'nondeterministic' }
+            else { $null }
+        if ($kind) { $findings.Add([ordered]@{ case = $index; kind = $kind; detail = "$($record.id): $(& $shape $record) $($record.outcome.failure)" }) }
+        elseif ($record.class -cnotin @('ok', 'known-failure')) { $observations[$record.class] = 1 + $(if ($observations.ContainsKey($record.class)) { $observations[$record.class] } else { 0 }) }
+    }
+    $run = [ordered]@{
+        schemaVersion = 'buk.fuzz-run.v1'; target = 'borrow-program'; seed = $RunSeed; casesBudget = $RunCases; secondsBudget = $RunSeconds
+        control = $ControlName; completed = $first.Count; findings = @($findings); firstFinding = $(if ($findings.Count) { $findings[0].case } else { $null })
+        observations = $observations; coverage = [ordered]@{ families = @($first | Where-Object { $_.id -match '(^|/)f-[^/]+$' }).Count; modelRows = @($first | Where-Object { $_.id -notmatch '(^|/)f-[^/]+$' }).Count }
+    }
+    Write-HarnessJson (Join-Path $Directory 'fuzz-run.json') $run
+    return Read-Json (Join-Path $Directory 'fuzz-run.json')
 }
 
 # `fuzz`: a recorded soak of one target on the verified build, or one control on its image.
@@ -1615,7 +1662,7 @@ function Invoke-Fuzz([string] $Target, [string] $ControlName, [int] $RunSeed, [i
             Invoke-FuzzTests $control.filter $environment $image (Join-Path $directory 'results')
             $verdict = 'detected'
         } else {
-            $run = Invoke-FuzzTarget $control.target (Join-Path $directory 'control') $RunSeed $RunCases $RunSeconds $control.name $image
+            $run = Invoke-FuzzTarget $control.target (Join-Path $directory 'control') $RunSeed $RunCases $RunSeconds $control.name $image @($control.detect)
             $record.target = $control.target
             $record.run = $run
             $detection = @($run.findings | Where-Object { @($control.detect) -ccontains $_.kind } | Select-Object -First 1)

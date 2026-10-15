@@ -29,8 +29,8 @@ module internal FuzzCore =
           Seconds: float
           Output: string option
           Control: string option
-          // Stop at the first finding (a control run measures its first detection).
-          StopAtFirst: bool }
+          // A control run stops at its first finding of one of these kinds (its detection).
+          StopOn: string list }
 
     type Finding =
         { Case: int
@@ -63,6 +63,11 @@ module internal FuzzCore =
 
             let control = text "BUK_FUZZ_CONTROL"
 
+            let stopOn =
+                text "BUK_FUZZ_DETECT"
+                |> Option.map (fun value -> value.Split(',', StringSplitOptions.RemoveEmptyEntries) |> List.ofArray)
+                |> Option.defaultValue []
+
             Some
                 { Target = target
                   Seed = int (number "BUK_FUZZ_SEED" 1.0)
@@ -70,7 +75,7 @@ module internal FuzzCore =
                   Seconds = number "BUK_FUZZ_SECONDS" 600.0
                   Output = text "BUK_FUZZ_OUTPUT"
                   Control = control
-                  StopAtFirst = control.IsSome }
+                  StopOn = stopOn }
         | _ -> None
 
     /// The fixed in-suite settings of a target.
@@ -81,14 +86,18 @@ module internal FuzzCore =
           Seconds = 600.0
           Output = None
           Control = None
-          StopAtFirst = false }
+          StopOn = [] }
 
     /// The Random of case `index` of a run seeded `seed`.
     let caseRandom seed index =
         Random(HashCode.Combine(seed, index, 0x5eed))
 
     let private writeJson (path: string) value =
-        File.WriteAllText(path, JsonSerializer.Serialize(value, JsonSerializerOptions(WriteIndented = true)) + "\n")
+        File.WriteAllText(
+            path,
+            JsonSerializer.Serialize(value, JsonSerializerOptions(WriteIndented = true))
+            + "\n"
+        )
 
     /// Runs one target: `draw` makes a case from its Random, `check` returns its failure,
     /// `shrink` minimises a failing case under a predicate, `witness` prints a case and
@@ -103,22 +112,29 @@ module internal FuzzCore =
         =
         let clock = Stopwatch.StartNew()
         let findings = ResizeArray<Finding>()
-        let coverage = Collections.Generic.SortedDictionary<string, int>(StringComparer.Ordinal)
+
+        let coverage =
+            Collections.Generic.SortedDictionary<string, int>(StringComparer.Ordinal)
+
         let mutable completed = 0
 
         options.Output |> Option.iter (Directory.CreateDirectory >> ignore)
 
         while completed < options.Cases
               && clock.Elapsed.TotalSeconds < options.Seconds
-              && not (options.StopAtFirst && findings.Count > 0) do
+              && not (
+                  findings
+                  |> Seq.exists (fun finding -> List.contains finding.Kind options.StopOn)
+              ) do
             let index = completed
             let case = draw (caseRandom options.Seed index)
 
             for cell in cover case do
-                coverage[cell] <- (match coverage.TryGetValue cell with
-                                   | true, count -> count
-                                   | _ -> 0)
-                                  + 1
+                coverage[cell] <-
+                    (match coverage.TryGetValue cell with
+                     | true, count -> count
+                     | _ -> 0)
+                    + 1
 
             match check case with
             | None -> ()
@@ -177,7 +193,10 @@ module internal FuzzCore =
                               kind = finding.Kind
                               detail = finding.Detail |} |]
                    firstFinding =
-                    (if findings.Count = 0 then Nullable() else Nullable findings[0].Case)
+                    (if findings.Count = 0 then
+                         Nullable()
+                     else
+                         Nullable findings[0].Case)
                    coverage = summary.Coverage |})
 
         summary
@@ -190,7 +209,10 @@ module internal FuzzCore =
         while index < current.Length do
             let candidate = current |> List.removeAt index
 
-            if keep candidate then current <- candidate else index <- index + 1
+            if keep candidate then
+                current <- candidate
+            else
+                index <- index + 1
 
         current
 

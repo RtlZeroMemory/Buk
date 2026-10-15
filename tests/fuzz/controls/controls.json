@@ -11,6 +11,14 @@
       "detect": ["verdict"]
     },
     {
+      "name": "borrow-program-exclusive-write",
+      "kind": "fuzz",
+      "target": "borrow-program",
+      "patch": "relation-exclusive-write.patch",
+      "removes": "the `kind = ExclusiveLoan` disjunct of the WriteAccess arm in Relations.solve, met through generated programs and their native oracle runs",
+      "detect": ["wrong-code"]
+    },
+    {
       "name": "bki-relation-boundary-admission",
       "kind": "fuzz",
       "target": "bki-relation",

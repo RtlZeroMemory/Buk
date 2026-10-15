@@ -67,7 +67,9 @@ module internal FuzzRelation =
     let private chance (random: Random) percent = random.Next 100 < percent
 
     /// One drawn case: the input and the shape names it covers.
-    type Case = { Input: RelationInput; Shapes: string list }
+    type Case =
+        { Input: RelationInput
+          Shapes: string list }
 
     let draw (random: Random) : Case =
         let shapes = ResizeArray<string>()
@@ -131,7 +133,13 @@ module internal FuzzRelation =
             | 3 -> WriteAccess
             | 4
             | 5
-            | 6 -> WriteThroughAccess(if carriers.IsEmpty || chance random 20 then carrierPlace () else snd (pick random (Array.ofList carriers)))
+            | 6 ->
+                WriteThroughAccess(
+                    if carriers.IsEmpty || chance random 20 then
+                        carrierPlace ()
+                    else
+                        snd (pick random (Array.ofList carriers))
+                )
             | 7 -> MoveAccess
             | 8 -> ScopeEndAccess
             | _ -> InvalidateAccess
@@ -153,8 +161,16 @@ module internal FuzzRelation =
                 Edges = edges
                 Loans = loans
                 ChangeReservations = reservations
-                LoanUses = (if ids = 0 then [] else [ for _ in 1 .. random.Next(0, 5) -> loanId (), point () ])
-                LoanKills = (if ids = 0 then [] else [ for _ in 1 .. random.Next(0, 3) -> loanId (), point () ])
+                LoanUses =
+                    (if ids = 0 then
+                         []
+                     else
+                         [ for _ in 1 .. random.Next(0, 5) -> loanId (), point () ])
+                LoanKills =
+                    (if ids = 0 then
+                         []
+                     else
+                         [ for _ in 1 .. random.Next(0, 3) -> loanId (), point () ])
                 Accesses = accesses
                 LoanCarriers = carriers
                 SameAuthorityLoans =
@@ -193,14 +209,17 @@ module internal FuzzRelation =
                 match random.Next 4 with
                 | 0 when not loans.IsEmpty ->
                     let copy = pick random (Array.ofList loans)
-                    { input with Loans = input.Loans @ [ { copy with Point = point () } ] }
+
+                    { input with
+                        Loans = input.Loans @ [ { copy with Point = point () } ] }
                 | 1 when not reservations.IsEmpty && not loans.IsEmpty ->
                     let first = loans.Head
 
                     { input with
                         ChangeReservations =
                             input.ChangeReservations
-                            @ [ { reservations.Head with Loan = first.Loan } ] }
+                            @ [ { reservations.Head with
+                                    Loan = first.Loan } ] }
                 | 2 ->
                     { input with
                         LoanUses = input.LoanUses @ [ loanId (), PointId.create (count + random.Next 3) ] }
@@ -226,9 +245,12 @@ module internal FuzzRelation =
                                     Place = place ()
                                     CreatedAt = point ()
                                     DischargedAt = (if chance random 50 then Some(point ()) else None) } ]
-                        SharedLoanBackings = (if ids = 0 then [] else [ loanId (), BackingId.create (random.Next 2) ])
-                        SharedBackingReleases =
-                            [ point (), place (), place (), BackingId.create (random.Next 2) ] }
+                        SharedLoanBackings =
+                            (if ids = 0 then
+                                 []
+                             else
+                                 [ loanId (), BackingId.create (random.Next 2) ])
+                        SharedBackingReleases = [ point (), place (), place (), BackingId.create (random.Next 2) ] }
                 | 1 ->
                     { input with
                         CrossingEvidence =
@@ -267,10 +289,10 @@ module internal FuzzRelation =
                                     { Root = LocalId.create 0
                                       Projections = [ AffineIndexProjection(AffineLocal local) ] }
                                   Kind = WriteAccess } ]
-                        AffineFacts =
-                            [ point (), AffineInterval(AffineLocal local, 0UL, uint64 (random.Next(1, 4))) ] }
+                        AffineFacts = [ point (), AffineInterval(AffineLocal local, 0UL, uint64 (random.Next(1, 4))) ] }
                 | 4 ->
-                    { input with SyntheticPoints = Set.ofList [ point () ] }
+                    { input with
+                        SyntheticPoints = Set.ofList [ point () ] }
                 | 5 ->
                     { input with
                         Loans =
@@ -278,7 +300,9 @@ module internal FuzzRelation =
                             @ [ issue
                                     (ids + 1)
                                     (place ())
-                                    (pick random [| BackingLoan; InvalidationLoan; GenerationBoundLoan; ReleaseRetentionLoan |])
+                                    (pick
+                                        random
+                                        [| BackingLoan; InvalidationLoan; GenerationBoundLoan; ReleaseRetentionLoan |])
                                     (random.Next count) ] }
                 | _ ->
                     { input with
@@ -335,7 +359,8 @@ module internal FuzzRelation =
                         | None -> false)
 
             match unlocated with
-            | Some error -> Some("unlocated", sprintf "%A names a point neither in the input nor reported invalid" error)
+            | Some error ->
+                Some("unlocated", sprintf "%A names a point neither in the input nor reported invalid" error)
             | None ->
                 match solveOnce input with
                 | Error error -> Some("exception", $"second solve: {error.Message}")

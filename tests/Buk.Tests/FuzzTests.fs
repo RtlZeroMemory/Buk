@@ -25,7 +25,10 @@ open Xunit
 type FuzzTests() =
     let point = PointId.create
     let loan = LoanId.create
-    let root value = { Root = LocalId.create value; Projections = [] }
+
+    let root value =
+        { Root = LocalId.create value
+          Projections = [] }
 
     let field value fieldId =
         { Root = LocalId.create value
@@ -36,7 +39,10 @@ type FuzzTests() =
             Points = [ for p in 0 .. count - 1 -> point p ]
             Edges = [ for p in 0 .. count - 2 -> point p, point (p + 1) ] }
 
-    let access at place kind = { Point = point at; Place = place; Kind = kind }
+    let access at place kind =
+        { Point = point at
+          Place = place
+          Kind = kind }
 
     let verdict input =
         match FuzzReference.decide input with
@@ -56,7 +62,8 @@ type FuzzTests() =
         Assert.Equal("reject", verdict (exclusiveAcrossWrite (field 1 0)))
 
         let disjoint =
-            { exclusiveAcrossWrite (field 1 1) with Loans = [ FuzzRelation.issue 1 (field 1 0) ExclusiveLoan 0 ] }
+            { exclusiveAcrossWrite (field 1 1) with
+                Loans = [ FuzzRelation.issue 1 (field 1 0) ExclusiveLoan 0 ] }
 
         Assert.Equal("accept", verdict disjoint)
         Assert.Equal("accept", verdict (exclusiveAcrossWrite (root 2)))
@@ -76,13 +83,15 @@ type FuzzTests() =
     [<Fact>]
     member _.``reference ends a loan at its last use and at its kill``() =
         let ended =
-            { exclusiveAcrossWrite (root 1) with LoanUses = [ loan 1, point 0 ] }
+            { exclusiveAcrossWrite (root 1) with
+                LoanUses = [ loan 1, point 0 ] }
 
         Assert.Equal("accept", verdict ended)
 
         // A use after a kill can never be live.
         let killed =
-            { exclusiveAcrossWrite (root 1) with LoanKills = [ loan 1, point 1 ] }
+            { exclusiveAcrossWrite (root 1) with
+                LoanKills = [ loan 1, point 1 ] }
 
         Assert.Equal("reject", verdict killed)
 
@@ -117,8 +126,20 @@ type FuzzTests() =
                 LoanUses = [ loan 1, point 2; loan 2, point 2 ] }
 
         Assert.Equal("reject", verdict ordered)
-        Assert.Equal("accept", verdict { ordered with SameAuthorityLoans = [ loan 1, loan 2 ] })
-        Assert.Equal("accept", verdict { ordered with DisjointLoans = [ loan 1, loan 2 ] })
+
+        Assert.Equal(
+            "accept",
+            verdict
+                { ordered with
+                    SameAuthorityLoans = [ loan 1, loan 2 ] }
+        )
+
+        Assert.Equal(
+            "accept",
+            verdict
+                { ordered with
+                    DisjointLoans = [ loan 1, loan 2 ] }
+        )
 
     [<Fact>]
     member _.``reference rejects duplicate identities and alien references``() =
@@ -141,14 +162,27 @@ type FuzzTests() =
                         CompletedAt = None } ] }
 
         Assert.Equal("reject", verdict acrossReservations)
-        Assert.Equal("reject", verdict { chain 2 with LoanUses = [ loan 4, point 0 ] })
-        Assert.Equal("reject", verdict { chain 2 with Edges = [ point 0, point 7 ] })
+
+        Assert.Equal(
+            "reject",
+            verdict
+                { chain 2 with
+                    LoanUses = [ loan 4, point 0 ] }
+        )
+
+        Assert.Equal(
+            "reject",
+            verdict
+                { chain 2 with
+                    Edges = [ point 0, point 7 ] }
+        )
 
     [<Fact>]
     member _.``reference write-through needs a live exclusive authority (post-T2.2 contract)``() =
         let carrier = root 9
 
-        let issue id = FuzzRelation.issue id (root 1) ExclusiveLoan 0
+        let issue id =
+            FuzzRelation.issue id (root 1) ExclusiveLoan 0
 
         let deadAlias killAtWrite =
             { chain 3 with
@@ -172,7 +206,13 @@ type FuzzTests() =
                 LoanCarriers = [ loan 1, carrier ] }
 
         Assert.Equal("accept", verdict liveSelf)
-        Assert.Equal("reject", verdict { liveSelf with LoanCarriers = [ loan 1, root 8 ] })
+
+        Assert.Equal(
+            "reject",
+            verdict
+                { liveSelf with
+                    LoanCarriers = [ loan 1, root 8 ] }
+        )
 
         let reservation activation =
             { chain 3 with
@@ -214,7 +254,12 @@ type FuzzTests() =
                     Loans = [ FuzzRelation.issue 1 (root 1) BackingLoan 0 ] }
         )
 
-        Assert.StartsWith("unmodeled", verdict { chain 2 with SyntheticPoints = Set.ofList [ point 0 ] })
+        Assert.StartsWith(
+            "unmodeled",
+            verdict
+                { chain 2 with
+                    SyntheticPoints = Set.ofList [ point 0 ] }
+        )
 
     [<Fact>]
     member _.``reference agrees with the solver on the seeded DenseParity inputs it models``() =
@@ -249,14 +294,34 @@ type FuzzTests() =
 
     [<Fact>]
     member _.``bki-relation invariants name each hostile structure and pass genuine descriptors``() =
-        let p index = { Root = ParameterRoot index; Path = [] }
+        let p index =
+            { Root = ParameterRoot index
+              Path = [] }
+
         let result path = { Root = ResultRoot; Path = path }
         Assert.True((FuzzBki.violation [ ExclusiveBorrow(result [], []) ]).IsSome)
         Assert.True((FuzzBki.violation [ Disjoint(result [], result [ "S" ]) ]).IsSome)
-        Assert.True((FuzzBki.violation [ ExclusiveBorrow(result [], [ p 0 ]); SharedBorrow(result [ "S" ], [ p 1 ]) ]).IsSome)
-        Assert.True((FuzzBki.violation [ ExclusiveBorrow(result [], [ p 0 ]); ExclusiveBorrow(result [ "S" ], [ p 1 ]) ]).IsSome)
+
+        Assert.True(
+            (FuzzBki.violation [ ExclusiveBorrow(result [], [ p 0 ]); SharedBorrow(result [ "S" ], [ p 1 ]) ]).IsSome
+        )
+
+        Assert.True(
+            (FuzzBki.violation
+                [ ExclusiveBorrow(result [], [ p 0 ])
+                  ExclusiveBorrow(result [ "S" ], [ p 1 ]) ])
+                .IsSome
+        )
+
         Assert.True((FuzzBki.violation [ ExclusiveBorrow(result [], [ p 0; p 1 ]) ]).IsNone)
-        Assert.True((FuzzBki.violation [ ExclusiveBorrow(result [ "Bytes" ], [ p 0 ]); SharedBorrow(result [ "Count" ], [ p 1 ]) ]).IsNone)
+
+        Assert.True(
+            (FuzzBki.violation
+                [ ExclusiveBorrow(result [ "Bytes" ], [ p 0 ])
+                  SharedBorrow(result [ "Count" ], [ p 1 ]) ])
+                .IsNone
+        )
+
         Assert.True((FuzzBki.violation [ Disjoint(result [ "Bytes" ], result [ "Count" ]) ]).IsNone)
         // The production decoder refuses the hostile row sets (BKI201) and admits the genuine one.
         let framed (row: string) = Text.Encoding.UTF8.GetBytes(row + "\n")
@@ -269,7 +334,9 @@ type FuzzTests() =
     // DecoderFallbackException instead of refusing the section as BKI104.
     [<Fact>]
     member _.``regression bki-relation invalid UTF-8 rows fail closed without an exception``() =
-        let damaged = Text.Encoding.UTF8.GetBytes "crossing|e|no-suspend\ncrossing|p0/Qnl0ZXM=|send\n"
+        let damaged =
+            Text.Encoding.UTF8.GetBytes "crossing|e|no-suspend\ncrossing|p0/Qnl0ZXM=|send\n"
+
         damaged[30] <- 0xC3uy
         Assert.Equal(None, FuzzBki.checkBytes damaged)
         Assert.True(ProjectionCodec.decodeRelation damaged |> Result.isError)
