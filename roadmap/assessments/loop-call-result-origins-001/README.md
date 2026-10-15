@@ -75,3 +75,28 @@ A loan is newly copied only when its store reaches the call's read.
 | f9, f9b, f9c and the 9 `fail/borrow-loop-call-result/` shapes | accepted, oracle UAF | SEM202 | the defect's own shape |
 
 Corpus, matrix sample, Std and dogfood: no other flip.
+
+## Job-count parity and numeric policy (ruling BP-R53)
+
+Run on the READY sources (`00675ecee`, compiler rebuilt from them).
+`.buk/probes/jobs.sh` makes cold builds at `--jobs` 1, 2 and 8. Every build uses one private
+cache path and one output path, both wiped before it. Evidence: `evidence/jobs/<case>-j<n>/`
+holds the diagnostics, the SHA-256 of every output and the measure-report counters.
+
+| Case | Diagnostics | Objects and executable | Work counters |
+| --- | --- | --- | --- |
+| f9c (fail shape) | identical at 1/2/8: SEM202 at 14:9 | none (rejected) | none (rejected build) |
+| straight-call-read-first (run twin) | identical | every `.obj` and the `.exe` identical; `measuredObjectBytes` 6544 | identical, except `functions-verified-speculative`, reported only at 2 and 8 |
+| dogfood bsum | identical | every `.obj` and the `.exe` identical; `measuredObjectBytes` 54864 | identical, except `functions-verified-speculative`, `functions-materialized-speculative` and `contracts-precomputed`, reported only at 2 and 8 |
+
+- **The `.bki` files.** They differ only in their `manifest` section. That section holds the
+  DPAPI-signed authority record (`authority`, `signature`). It also differs between two runs
+  at `--jobs 1` (checked on the twin), so it is not a job-count effect.
+- **The speculative counters.** They come from the PERF-PARALLEL-001 speculative scheduler.
+  The base compiler reports the same counters for the twin at every job count, with no
+  difference from the fix.
+- **Base comparison.** The twin's non-`.bki` outputs equal the base compiler's. The base bsum
+  build did not run: its grant does not cover the base compiler identity.
+
+Strict numeric policy, after `grants`: 39 sources, 0 violations, compliant. Production
+`mirWork` is 5,344,379, exactly the reference (`evidence/numeric-policy.json`).

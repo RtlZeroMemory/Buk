@@ -1,0 +1,72 @@
+{
+ "outcome": "ok",
+ "codegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+ "measuredObjectBytes": 6544,
+ "measuredExecutableBytes": 80384,
+ "counters": [
+  {
+   "name": "files-parsed",
+   "value": 11
+  },
+  {
+   "name": "functions-lowered",
+   "value": 368
+  },
+  {
+   "name": "functions-verified",
+   "value": 377
+  },
+  {
+   "name": "functions-verified-speculative",
+   "value": 377
+  },
+  {
+   "name": "functions-verified-transient",
+   "value": 89
+  },
+  {
+   "name": "instantiated-summary-application-calls",
+   "value": 35
+  },
+  {
+   "name": "instantiated-summary-application-elisions",
+   "value": 6558
+  },
+  {
+   "name": "instantiated-summary-component-size-1",
+   "value": 368
+  },
+  {
+   "name": "instantiated-summary-inference-evaluations",
+   "value": 322
+  },
+  {
+   "name": "instantiated-summary-inference-passes",
+   "value": 367
+  },
+  {
+   "name": "instantiated-summary-inference-reused-components",
+   "value": 0
+  },
+  {
+   "name": "instantiated-summary-inference-work",
+   "value": 19241
+  },
+  {
+   "name": "link-store-miss",
+   "value": 1
+  },
+  {
+   "name": "llvm-text-renders",
+   "value": 0
+  },
+  {
+   "name": "partition-store-published",
+   "value": 9
+  },
+  {
+   "name": "projection-signer-created",
+   "value": 1
+  }
+ ]
+}
