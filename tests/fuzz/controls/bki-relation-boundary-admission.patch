@@ -1,8 +1,8 @@
 diff --git a/src/Buk.Base/BoundaryRelations.fs b/src/Buk.Base/BoundaryRelations.fs
-index 60d8d57e3..1ae7ecd38 100644
+index 60d8d57e3..88d4148e2 100644
 --- a/src/Buk.Base/BoundaryRelations.fs
 +++ b/src/Buk.Base/BoundaryRelations.fs
-@@ -370,16 +370,15 @@ module RelationDescriptor =
+@@ -370,13 +370,14 @@ module RelationDescriptor =
                        | _ -> ()
  
                ]
@@ -10,15 +10,11 @@ index 60d8d57e3..1ae7ecd38 100644
              |> List.sort
  
 -        if errors.IsEmpty then
--            Ok(RelationDescriptor normalized)
--        else
--            Error errors
 +        // FUZZ CONTROL bki-relation-boundary-admission: the structural admission is removed.
-+        ignore errors
-+        Ok(RelationDescriptor normalized)
++        if errors.IsEmpty || true then
+             Ok(RelationDescriptor normalized)
+         else
+             Error errors
  
      let relations descriptor =
          match descriptor with
-         | RelationDescriptor relations -> relations
-         | UnspecifiedRelationDescriptor -> []
- 
