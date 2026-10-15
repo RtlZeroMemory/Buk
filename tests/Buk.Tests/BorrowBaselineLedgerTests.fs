@@ -1687,7 +1687,8 @@ type BorrowBaselineLedgerTests() =
         // wt-look program it was reduced from is a SEM351 cell pending the C33 merge (BP-R73).
         match build "bp-r49-replace-struct-literal-hir004" with
         | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        | other -> Assert.Fail($"the BP-R49 HIR004 probe: expected the TV-13 admission (accepted, exit 42), got %A{other}")
+        | other ->
+            Assert.Fail($"the BP-R49 HIR004 probe: expected the TV-13 admission (accepted, exit 42), got %A{other}")
 
         // BP-R53: the read-first field-store loop (false rejection) and its unsafe twin are both SEM351 today.
         for name in
