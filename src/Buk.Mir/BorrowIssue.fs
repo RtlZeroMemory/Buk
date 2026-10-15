@@ -775,9 +775,6 @@ module internal BorrowIssue =
                               yield! retained pointId issuePoint call
                   | None -> () ]
 
-    /// One function's loan issue: the facts it reads and the issue-local records its
-    /// source forms share (retained backings, authorities, partition ancestry, children
-    /// and aliases, copied callables).
     // One copied descriptor: a call result stored at `IssuePoint` into `Carrier` (through
     // `StoredIn`) that copies the descriptor `Source` the call read at `ReadPoint`.
     type private CopiedDescriptor =
@@ -787,6 +784,9 @@ module internal BorrowIssue =
           Source: Place
           Carrier: Place }
 
+    /// One function's loan issue: the facts it reads and the issue-local records its
+    /// source forms share (retained backings, authorities, partition ancestry, children
+    /// and aliases, copied callables, copied descriptors).
     type private LoanIssueContext =
         { Origins: BorrowOriginFacts
           Recovery: BorrowRecoveryFacts
@@ -814,11 +814,12 @@ module internal BorrowIssue =
                >
           CopiedCallables: ResizeArray<PointId * PointId option * LoanCarrier * Place>
           // Every copied descriptor a borrowing call result takes from an argument place
-          // (forwardCopiedDescriptor), and the (issue point, carrier, place, kind, allocation
-          // backing) of each loan already issued again for one: issueCopiedDescriptorLoans
-          // completes them with the loans a later store gives the place on a loop backedge.
+          // (forwardCopiedDescriptor), the (issue point, carrier, place, kind, allocation
+          // backing) of each loan already issued again for one, and the memoized reach of a
+          // source loan's carrier at a descriptor's read (copyReachingLoans).
           CopiedDescriptors: ResizeArray<CopiedDescriptor>
           CopiedDescriptorLoans: HashSet<PointId * Place * Place * LoanKind * bool>
+          CopiedDescriptorReach: Dictionary<LoanId * Place * PointId, bool>
           CanonicalDisjointSource: bool
           CanonicalDisjointRelation: bool }
 
@@ -866,6 +867,7 @@ module internal BorrowIssue =
           CopiedCallables = ResizeArray<PointId * PointId option * LoanCarrier * Place>()
           CopiedDescriptors = ResizeArray<CopiedDescriptor>()
           CopiedDescriptorLoans = HashSet<PointId * Place * Place * LoanKind * bool>()
+          CopiedDescriptorReach = Dictionary<LoanId * Place * PointId, bool>()
           CanonicalDisjointSource = canonicalDisjointSource
           CanonicalDisjointRelation = canonicalDisjointRelation }
 
@@ -1970,61 +1972,82 @@ module internal BorrowIssue =
         valueProducerPoint graph (Some evaluatedAt) call
         |> Option.defaultValue evaluatedAt
 
-    // The carrier of a copied descriptor carries every loan the source place carries:
-    // each is issued again for the new carrier at the call's point, so a later kill of
-    // the source's carrier (`v = Rest(v)`) does not end it. The loans issued before the
-    // call are copied here; issueCopiedDescriptorLoans adds those a later store gives
-    // the source when it reaches the call's read (a loop-carried value,
-    // LOOP-CALL-RESULT-ORIGINS-001).
-    let private forwardCopiedDescriptor (context: LoanIssueContext) (descriptor: CopiedDescriptor) =
+    // Whether a loan the source carries through `carrier` reaches the descriptor's read.
+    // Memoized: during collection the carrier origins hold only the store facts, so the
+    // answer is fixed for one (loan, carrier, read point).
+    let private reachesCopiedRead
+        (context: LoanIssueContext)
+        (descriptor: CopiedDescriptor)
+        (guard: LoanIssue)
+        carrier
+        =
+        let key = guard.Loan, carrier, descriptor.ReadPoint
+
+        match context.CopiedDescriptorReach.TryGetValue key with
+        | true, reaches -> reaches
+        | _ ->
+            let reaches =
+                carrierReaches context.Recovery context.State.CarrierOrigins guard carrier descriptor.ReadPoint
+
+            context.CopiedDescriptorReach[key] <- reaches
+            reaches
+
+    // The one copy rule of a copied descriptor: every loan (not a carrier guard) whose
+    // carrier overlaps the source and whose store reaches the call's read is issued again
+    // for the result's carrier, once per (point, carrier, place, kind, allocation backing).
+    // A loan whose store cannot reach the read (an overwritten earlier value of the source)
+    // is not copied; carrierReaches answers true where it has no store facts. Returns
+    // whether a loan was copied.
+    let private copyReachingLoans (context: LoanIssueContext) (descriptor: CopiedDescriptor) =
         let state = context.State
-        context.CopiedDescriptors.Add descriptor
+        let mutable copied = false
 
         for guard, guardCarriers in state.Issues |> Seq.toList do
             if
                 not (state.CarrierGuardIds.Contains guard.Loan)
-                && guardCarriers |> Seq.exists (Relations.placeOverlaps descriptor.Source)
+                && not (
+                    context.CopiedDescriptorLoans.Contains(
+                        (descriptor.IssuePoint,
+                         descriptor.Carrier,
+                         guard.Place,
+                         guard.Kind,
+                         state.AllocationBackingLoans.Contains guard.Loan)
+                    )
+                )
+                && guardCarriers
+                   |> Seq.exists (fun carrier ->
+                       Relations.placeOverlaps descriptor.Source carrier
+                       && reachesCopiedRead context descriptor guard carrier)
             then
                 issueCopiedDescriptorLoan context descriptor guard
+                copied <- true
+
+        copied
+
+    // The carrier of a copied descriptor carries every loan the source place carries at
+    // the call's read: each is issued again for the new carrier at the call's point, so a
+    // later kill of the source's carrier (`v = Rest(v)`) does not end it. The rule is
+    // copyReachingLoans. It runs here over the loans already issued, so the later source
+    // forms of this collection (partitions, aliases, scratch checks) see the copies, and
+    // issueCopiedDescriptorLoans completes it after collection.
+    let private forwardCopiedDescriptor (context: LoanIssueContext) (descriptor: CopiedDescriptor) =
+        context.CopiedDescriptors.Add descriptor
+        copyReachingLoans context descriptor |> ignore
 
     // Issue order is entry order, so a loan a later store gives a copied descriptor's
     // source (the loop-carried `s = list.AsSpan()` read by `let v = Pass(s)` on the next
-    // trip) was not issued when forwardCopiedDescriptor ran. Every loan whose carrier
-    // overlaps the source and whose store reaches the call's read is copied too, to a
-    // fixpoint: one copy per (point, carrier, place, kind), as the copies of loans
-    // issued before the call already are.
+    // trip, LOOP-CALL-RESULT-ORIGINS-001) was not issued when forwardCopiedDescriptor ran.
+    // After collection every descriptor applies copyReachingLoans again, to a fixpoint:
+    // a copy for one descriptor can be the source loan of another (`Pass(Pass(s))`).
     let private issueCopiedDescriptorLoans (context: LoanIssueContext) =
-        let state = context.State
         let mutable changed = context.CopiedDescriptors.Count > 0
 
         while changed do
             changed <- false
 
             for descriptor in context.CopiedDescriptors do
-                for guard, guardCarriers in state.Issues |> Seq.toList do
-                    if
-                        not (state.CarrierGuardIds.Contains guard.Loan)
-                        && not (
-                            context.CopiedDescriptorLoans.Contains(
-                                (descriptor.IssuePoint,
-                                 descriptor.Carrier,
-                                 guard.Place,
-                                 guard.Kind,
-                                 state.AllocationBackingLoans.Contains guard.Loan)
-                            )
-                        )
-                        && guardCarriers
-                           |> Seq.exists (fun carrier ->
-                               Relations.placeOverlaps descriptor.Source carrier
-                               && carrierReaches
-                                   context.Recovery
-                                   state.CarrierOrigins
-                                   guard
-                                   carrier
-                                   descriptor.ReadPoint)
-                    then
-                        issueCopiedDescriptorLoan context descriptor guard
-                        changed <- true
+                if copyReachingLoans context descriptor then
+                    changed <- true
 
     // The loans of one recovered borrowing call result, per result relation, for
     // the carrier its stored selection retains.
