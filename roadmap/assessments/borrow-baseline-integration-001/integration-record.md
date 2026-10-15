@@ -1066,3 +1066,8 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   read-first sibling (`probes/bp-r53-x-field-read-first.buk`: v read before the Add, exit 89 if accepted),
   which is also rejected SEM351 at the field store today. The BP-R22 probe test asserts SEM351 for both.
   Census 564 rows / 311 cases / 400 open.
+- BP-R55 (recorded only; accepts the BP-R53 classification): diagnostic-stage row
+  `integration-observation/BP-R55/x-field-wrong-diagnostic` (owner BORROW-WITNESS-001, Sprint 3) on the
+  writer's unsafe x-field (`probes/bp-r53-x-field.buk`): a correct rejection with the wrong diagnostic and
+  location (SEM351 at the field store instead of SEM202 at the reallocating Add). Today's SEM351 is the
+  assertion in the BP-R22 probe test. Census 565 rows / 311 cases / 401 open.

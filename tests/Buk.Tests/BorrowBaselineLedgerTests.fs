@@ -617,7 +617,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "integration-observation/BP-R45/loop-call-result-origins"
           "integration-observation/BP-R49/replace-struct-literal-HIR004"
           "integration-observation/BP-R49/closure-token-scratch-escape"
-          "integration-observation/BP-R53/x-field-loop-view-SEM351" ]
+          "integration-observation/BP-R53/x-field-loop-view-SEM351"
+          "integration-observation/BP-R55/x-field-wrong-diagnostic" ]
 
     // Confirmed or contract-unsound soundness rows that stay open through Sprint 1 (BP-R22,
     // BP-R28, BP-R32); their repairs land in the soundness bundle after it.

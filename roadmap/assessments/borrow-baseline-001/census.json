@@ -44778,6 +44778,64 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "integration-observation/BP-R55/x-field-wrong-diagnostic",
+      "sourceKey": "integration-observation/BP-R55/x-field-wrong-diagnostic",
+      "sourceRecord": {
+        "sourceKey": "integration-observation/BP-R55/x-field-wrong-diagnostic",
+        "sourcePath": "roadmap/assessments/borrow-baseline-integration-001/integration-record.md",
+        "historicalDescription": "BP-R55: the LOOP-CALL-RESULT-ORIGINS-001 writer probe x-field, unsafe and rejected with the wrong diagnostic.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM351"
+        ]
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "compiler/diagnostics.md",
+        "section": "SEM202",
+        "text": "Argument, not a quotation: v = Pass(h.S) is read after the reallocating list.Add, so the contract diagnostic is SEM202 at that Add (a live loan invalidated); today the program is rejected with SEM351 \"escapes into storage\" at the field store h.S = list.AsSpan()."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-WITNESS-001 (Sprint 3)",
+      "mechanism": {
+        "verdict": "unresolved",
+        "reason": "Correct rejection, wrong diagnostic and location: SEM351 at the field store instead of SEM202 at the reallocating Add.",
+        "trigger": "owning sprint member adjudication",
+        "stdImpact": "not yet adjudicated"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger",
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "integration-observation/BP-R55/x-field-wrong-diagnostic"
+        ],
+        "reason": "Integration observation (BP-R55); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -45436,14 +45494,14 @@
   "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 564,
+    "sourceRows": 565,
     "canonicalCases": 311,
-    "applicableOpenSourceRows": 400,
-    "linkedOpenObligationIds": 400,
+    "applicableOpenSourceRows": 401,
+    "linkedOpenObligationIds": 401,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
-      "diagnostic-stage": 40,
+      "diagnostic-stage": 41,
       "experiment": 1,
       "false-rejection": 115,
       "historical": 164,
@@ -45452,7 +45510,7 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 129,
+      "programme-owned": 130,
       "residual": 0,
       "shrinkage": 0,
       "unassigned": 435
