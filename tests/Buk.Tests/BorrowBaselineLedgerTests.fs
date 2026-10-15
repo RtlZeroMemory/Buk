@@ -1695,11 +1695,13 @@ type BorrowBaselineLedgerTests() =
                 (Path.Combine(root, "buk.toml"))
                 output
 
+        // The BP-R22 MIR062 probe (C33 v6, a Holder keeping scratch region 'temp's allocation backing
+        // returned out of the region) is the located rejection the language requires since
+        // SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration; BP-R66): SEM351, never acceptance.
         match build "bp-r22-holder-from-scratch-mir062" with
-        | Ok _ -> Assert.Fail "the BP-R22 MIR062 probe compiled; re-adjudicate its census row"
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Fail($"the BP-R22 MIR062 probe now reports user diagnostics: %A{diagnostics}")
-        | Error failure -> Assert.Contains("MIR062", $"%A{failure}")
+            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"the BP-R22 MIR062 probe: expected the C33 rejection SEM351, got %A{other}")
 
         // BP-R44: the SplitAtMut cursor probe (MIR061 family, DIAG-003 item 13) keeps its internal failure.
         match build "bp-r44-m1-splitatmut-mir061" with
@@ -1742,6 +1744,41 @@ type BorrowBaselineLedgerTests() =
             child.WaitForExit()
             Assert.Equal(42, child.ExitCode)
         | other -> Assert.Fail($"the split neighbour must be accepted: %A{other}")
+
+    // BP-R28 C33 cohort (closure capture, stated-contract Look input, failure payload): Sprint 1 recorded
+    // each probe as accepted with an oracle violation. SCRATCH-CLAIM-CONTAINER-ESCAPE-001 repairs them in
+    // the soundness integration (BP-R86): each is SEM351 and never builds.
+    [<Theory>]
+    [<InlineData("bp-r28-closure-both")>]
+    [<InlineData("bp-r28-closure-change-shared")>]
+    [<InlineData("bp-r28-closure-drive-helper")>]
+    [<InlineData("bp-r28-closure-look-source")>]
+    [<InlineData("bp-r28-stated-contract-look-input")>]
+    [<InlineData("bp-r28-failure-payload-r1")>]
+    [<InlineData("bp-r28-failure-payload-r3")>]
+    member _.``BP-R28 C33 cohort probes are rejected after the soundness bundle``(name: string) =
+        let source =
+            File.ReadAllText(
+                Path.Combine(
+                    BorrowBaselineLedger.root,
+                    "roadmap/assessments/borrow-baseline-integration-001/probes",
+                    name + ".buk"
+                )
+            )
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        match
+            Buk.Compiler.Service.buildWithOptionsFor
+                (Buk.Compiler.BuildRequest.ofProcess ())
+                { Inspect = false }
+                "baseline"
+                (Path.Combine(root, "buk.toml"))
+                (Path.Combine(root, "out"))
+        with
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"{name}: expected the C33 rejection SEM351, got %A{other}")
 
     [<Fact>]
     member _.``retained sources live marks stubs and pins reconcile``() =
