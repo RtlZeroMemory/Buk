@@ -1080,9 +1080,10 @@ module internal BorrowForwarding =
     // A store through a write-token parameter (`slot.Replace(take next)`, throughToken with
     // the target a MutView or MutableSpan parameter) lands in the caller's referent, which
     // no contract can name as a retention target (OD2b): the caller's call retains every
-    // argument into that referent (BorrowCalls.retainingCalls, ruling BP-R46 B) and checks
-    // the backing there, so an input's allocation backing stored through it is admitted.
-    // A callable stays G2c2's, and a callee-local region's backing is storesLocalAllocation's.
+    // argument into that referent (BorrowCalls.retainingCalls, ruling BP-R46 B), a callable
+    // with its capture loans included, and checks them there, so an input's allocation
+    // backing or callable stored through it is admitted. A callee-local region's backing
+    // stays storesLocalAllocation's.
     // The result: each offending parameter, and whether the stored value is its callable.
     let private incomingDependencies (check: RetentionCheck) target throughToken pointId value =
         let context = check.Context
@@ -1118,10 +1119,9 @@ module internal BorrowForwarding =
         |> List.choose (fun (nested: MirValue, _, selection, origin) ->
             let callable = recovery.CallableTypes.Contains nested.Type
 
-            let allocationBacked =
-                recovery.AllocationBackedTypes.Contains nested.Type && not tokenReferent
+            let allocationBacked = recovery.AllocationBackedTypes.Contains nested.Type
 
-            if origin = EntryOrigin && (callable || allocationBacked) then
+            if origin = EntryOrigin && not tokenReferent && (callable || allocationBacked) then
                 place [] nested
                 |> Option.bind (fun source ->
                     let source =
