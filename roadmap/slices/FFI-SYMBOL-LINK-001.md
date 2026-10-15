@@ -4,8 +4,8 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | B |
-| Depends on | none |
-| Unblocks | FFI-bearing packages whose externs share a C symbol with a dependency's; reliable `@link` keys |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; nothing else |
+| Unblocks | FFI-bearing packages whose externs share a C symbol with a dependency's; reliable `@link` keys; FFI-VARIADIC-001 (symbol agreement compares the variadic marker) |
 | Decisions | MD5, DG1 (user errors are user diagnostics) |
 | Profile | stdlib-core |
 | Status | queued |

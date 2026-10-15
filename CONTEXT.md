@@ -51,7 +51,9 @@
 > [BORROW-CORE-001](roadmap/slices/BORROW-CORE-001.md) → [BORROW-WITNESS-001](roadmap/slices/BORROW-WITNESS-001.md) →
 > [BORROW-PRECISION-001](roadmap/slices/BORROW-PRECISION-001.md) → [BORROW-QUALIFY-001](roadmap/slices/BORROW-QUALIFY-001.md),
 > each one bundle with the existing borrow and ownership slices as members; then the Std rewrite on the
-> qualified checker. The [roadmap](roadmap/roadmap.md) owns the full order.
+> qualified checker, following the cemented [Std rewrite plan](roadmap/stdlib-rewrite-plan.md)
+> ([STD-REWRITE-PLAN-001](roadmap/slices/STD-REWRITE-PLAN-001.md); it starts after BORROW-QUALIFY-001
+> with [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md)). The [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.
@@ -121,7 +123,7 @@ holds the conflict decisions and the bugs the wave fixed.
 | --- | --- |
 | L1: language surface and packages | [MODULES-003](roadmap/slices/MODULES-003.md) (PR67 landed TEXT-CONST-001, PRELUDE-RESULT-001 and SYNTAX-ERGO-001) |
 | L2: types and data | [NEVER-VALUE-001](roadmap/slices/NEVER-VALUE-001.md) (PR67 landed PATTERN-ALTERNATIVE-001) |
-| S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
+| S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md), a readiness row of the [Std rewrite plan](roadmap/stdlib-rewrite-plan.md); the plan starts after BORROW-QUALIFY-001 with [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
 | C: compiler core | [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (landed via PR66; lane C continues with the [Final Borrow Checker plan](roadmap/borrow-final-plan.md) after PERF-PARALLEL-001; the plan's Sprint 1, BORROW-BASELINE-001, moves this head) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) and [CALLABLE-ENV-DROP-001](roadmap/slices/CALLABLE-ENV-DROP-001.md) landed with the ERA1 wave) |
 | G: generics and iterator foundation | [CONST-HEAD-DISPATCH-001](roadmap/slices/CONST-HEAD-DISPATCH-001.md) (PR63 delivered call anchors and inline arrays) |
