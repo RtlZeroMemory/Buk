@@ -2235,20 +2235,36 @@ type MustDropUseTests() =
             let statements, _ = rewrite moved (count - 1) remaining
             { body with Statements = statements }
 
-        let forged =
+        // The forgery publishes the binder's set, and also that set plus Committed of a retaining
+        // callee the forged path calls: the disposition an IR derivation without the BP-R57 N1 /
+        // BP-R58 rules would compute, so the row fails unless the HIR rule itself refuses it.
+        let retained =
+            [ "Stash"; "Push"; "Hold"; "HoldS" ]
+            |> List.filter (fun name -> shape.Contains(name + "("))
+            |> List.map (fun name -> Committed (functionNamed name).FunctionId)
+
+        let forgedWith (published: TakeFailureDisposition list -> TakeFailureDisposition list) =
             { hir with
                 Bodies =
                     hir.Bodies
                     |> List.map (fun body ->
                         if body.FunctionId = save.FunctionId then
-                            forge body
+                            let forgedBody = forge body
+
+                            { forgedBody with
+                                TakeFailureDispositions =
+                                    forgedBody.TakeFailureDispositions
+                                    |> List.map (fun (index, values) -> index, published values) }
                         else
                             body) }
 
-        match Hir.verify builtins forged with
-        | Error problem -> Assert.Equal("HIR049 invalid fallible Take disposition", problem)
-        | Ok _ ->
-            let forgedSave =
-                forged.Bodies |> List.find (fun body -> body.FunctionId = save.FunctionId)
+        for forged in
+            [ forgedWith id
+              forgedWith (fun values -> values @ retained |> List.distinct |> List.sort) ] do
+            match Hir.verify builtins forged with
+            | Error problem -> Assert.Equal("HIR049 invalid fallible Take disposition", problem)
+            | Ok _ ->
+                let forgedSave =
+                    forged.Bodies |> List.find (fun body -> body.FunctionId = save.FunctionId)
 
-            failwith $"the forged body verified: %A{forgedSave.Statements}"
+                failwith $"the forged body verified: %A{forgedSave.TakeFailureDispositions} %A{forgedSave.Statements}"
