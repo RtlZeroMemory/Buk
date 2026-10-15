@@ -346,6 +346,15 @@ is killed where its issuing store executes again. The implemented loop rules:
   (the one that issued it for the local, or one that forwarded it there)
   reaches the load. A carrier that was overwritten does not pass its old
   value's loans on.
+- **Copied descriptors.** A call whose result shares or is backed by a span or view argument
+  of the result's own type (`let v = Pass(s)`) copies that descriptor: the result's carrier
+  is issued again every loan the argument place carries, at the call's store, ended where
+  that store executes again (`BorrowIssue.forwardCopiedDescriptor`). Loans issued before the
+  call are copied where it is collected; after collection `issueCopiedDescriptorLoans` adds,
+  to a fixpoint, every other loan of the place whose store reaches the call's read
+  (`carrierReaches`). A loop-carried value the backedge stores (`s = list.AsSpan()`) reaches
+  the next trip's call, so `v` keeps `list` borrowed (LOOP-CALL-RESULT-ORIGINS-001); a store
+  after the call that no path brings back is not copied.
 - **Overwrite kill.** A whole store to a local kills every loan whose carriers,
   including the carriers of loans derived from it, are all that local: its old
   value's borrows end there, and uses of the local after the store belong to

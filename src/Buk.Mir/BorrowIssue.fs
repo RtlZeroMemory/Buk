@@ -1967,7 +1967,8 @@ module internal BorrowIssue =
         let graph =
             graphFor context.Recovery.Boundary context.Recovery.Graphs context.Recovery.Function
 
-        valueProducerPoint graph (Some evaluatedAt) call |> Option.defaultValue evaluatedAt
+        valueProducerPoint graph (Some evaluatedAt) call
+        |> Option.defaultValue evaluatedAt
 
     // The carrier of a copied descriptor carries every loan the source place carries:
     // each is issued again for the new carrier at the call's point, so a later kill of
