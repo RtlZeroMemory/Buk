@@ -1,0 +1,765 @@
+{
+  "phase": "provisional",
+  "lease": "I1",
+  "sourceCommit": "622f2baf76a01e35a99941799eaae9833978e7de",
+  "tree": "96b6b46b0eb1575344a7a069f234a7d2db87d713",
+  "sourceChanges": false,
+  "compilerPath": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+  "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+  "assemblyPath": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+  "assemblySha256": "660620dd32d8fbf8d7e43658626de7535145e09c3e4d8d0ab2a41f00c3cdd1f0",
+  "driverPath": "tools/buk.ps1",
+  "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+  "verificationPolicy": "Production",
+  "verificationSetting": null,
+  "independentSemanticGenericAdmission": "Paranoid",
+  "routes": [
+    "raw-contract",
+    "source"
+  ],
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~DenseParityTests|FullyQualifiedName~BorrowRelationTests|Category=BorrowBaselineExperiment\"",
+  "captureEnvironment": [
+    {
+      "name": "BUK_PERF_PARITY_CAPTURE",
+      "value": null,
+      "isUnset": true
+    },
+    {
+      "name": "BUK_BORROW_BASELINE_PARITY_CAPTURE",
+      "value": null,
+      "isUnset": true
+    }
+  ],
+  "images": [
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/.msCoverageSourceRootsMapping_Buk.Tests",
+      "sha256": "fbd7fb85c89a573ebe4df2c414274ea87d40dec02d2178ffc24237dc445f74cb",
+      "bytes": 3316
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+      "sha256": "13251446129ec07ac6e8a44048b068e2e87189b8ae6f2273051a2db0f567052a",
+      "bytes": 562176
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.pdb",
+      "sha256": "6eee3e74c9b52e4e3aeb4dc91b6447e5e223d7b12c8f7d84bb6f2c08592e1def",
+      "bytes": 172052
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+      "sha256": "7de8c2a10b9587ba2574e762a2c6b45cba7d3d7135e80965807eea70d83dc1e1",
+      "bytes": 292864
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.pdb",
+      "sha256": "6ec9f2edb501ba88da27525d1384b86c79c6c9f4b5d5a1b26a3c45ae4ee82f76",
+      "bytes": 75928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+      "sha256": "d841287bcc2f17fa07968c91c46b41206242013b4075cc8ec8c3201d16de86d7",
+      "bytes": 764928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.pdb",
+      "sha256": "aa0ad23c1580e2c5ddeb38531a9b2361ccc537725539e4f50189fd95e70bce55",
+      "bytes": 174832
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+      "sha256": "0544b5254fd5d769a8374d5a4fb97a729da4d8999931c40cf9e212bbb8313b9f",
+      "bytes": 4619264
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.pdb",
+      "sha256": "5f3b6e0a37d807830669116164156e9fa6698a0f27ed7813a069d24e63758974",
+      "bytes": 1306784
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+      "sha256": "f12aa7dcbad2d110a7fddcf44f3e2db9789150f100c5e13acb3ea596227a0853",
+      "bytes": 177664
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.pdb",
+      "sha256": "b34f30689a84cc5e2b1c65e0bd3f4de824707c9d8c300511edda1a2e35de93fb",
+      "bytes": 48980
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+      "sha256": "01de074c5e2e5252fad704cbdd9e384e52d393efe2f11fed04d1b299f2d23a17",
+      "bytes": 8341504
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.pdb",
+      "sha256": "aca4054c25c1583ddc0412e5a1cacb709486eb31d588fbe024cc6eb483943fd9",
+      "bytes": 2789184
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+      "sha256": "fedd8c81c278487ac9d7a03eb4eca68c7bd8e92c71239a654bcf0f8d2c9a2a9b",
+      "bytes": 494080
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.pdb",
+      "sha256": "7d5bc412ccb21809e8db9a378ef880ee97b686afddca0e9f6a4fe8eccab4f3c4",
+      "bytes": 133884
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.deps.json",
+      "sha256": "34b0ab9c5892a72c0d08f53f33fd4c9086d419f625284c100b9c6684b5b77379",
+      "bytes": 24876
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+      "sha256": "660620dd32d8fbf8d7e43658626de7535145e09c3e4d8d0ab2a41f00c3cdd1f0",
+      "bytes": 7792640
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.pdb",
+      "sha256": "606e8abffa03ec5d8dab8f862f45224528fe02e18f47e19a6cd35525ee946e69",
+      "bytes": 1574604
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.runtimeconfig.json",
+      "sha256": "a217d17be0661abf2717a26937c6e379c33542cb6f292fd3fc5a2d5113a9d6dc",
+      "bytes": 390
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.deps.json",
+      "sha256": "b113b3db6bc66d02e4dd3c056dad1a190980fca401f4e330cff939cd24f442f4",
+      "bytes": 7414
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+      "sha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+      "bytes": 1373696
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+      "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+      "bytes": 162304
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.pdb",
+      "sha256": "15ef13545f80f736007226efd5487fb7cd7dc1df51c5372d85235a0178d8b75b",
+      "bytes": 350972
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.runtimeconfig.json",
+      "sha256": "b6526fe7a00374b8e8003f546c2ce9149dc42d03849f5a7343220317c93f729f",
+      "bytes": 385
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.deps.json",
+      "sha256": "d8a1ddafb118c14e5e459ed772e0e8e913d42540062307b58259bf7dc3a6b47d",
+      "bytes": 2509
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+      "sha256": "4271f1fb0fe727f533b05a3f49913859aa6f8acafed214449d8821b9bdb206f2",
+      "bytes": 50176
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+      "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f",
+      "bytes": 162304
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.pdb",
+      "sha256": "2eb6b975059a249463d5dd07c1c7b21811a27170c68c5902bd097d11e901d563",
+      "bytes": 11796
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.runtimeconfig.json",
+      "sha256": "ab4a00a7c9a0ed60d2fcd3a84ed8de06a1814b1f9fdec44a95ac6c2b7a737a5d",
+      "bytes": 2101
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/cs/FSharp.Core.resources.dll",
+      "sha256": "d8bed9a1a675aef622f05591fd4fcd746bc893c8f6fc5632018c5eb68e5deffd",
+      "bytes": 34128
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/cs/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "b983773dc5112854fe411fa22223e929c7fa230a1a843fcc58023237aca326f4",
+      "bytes": 16440
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/cs/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "26be9bb3a8932ba04014e4ae9b8f20a0222a3e2c1a1b41cec11d49bff609ce72",
+      "bytes": 16944
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/cs/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "2f776bf0e946ffcd3f8a38af2653137785eb55db3cdb0c5a392bbe07d2ccc082",
+      "bytes": 21040
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/cs/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "cd637384e1b3973be3c18409ed886f8234e2e3c3a65edf7d721d154e26aa64f3",
+      "bytes": 20520
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/cs/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "12b0829d24f6f53f0e22fcbe370d3f91b67bbcaca7f0d82323d08cd7752f4519",
+      "bytes": 23624
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/de/FSharp.Core.resources.dll",
+      "sha256": "e7c81ac2f2363a32f41006a4d8343e620fb38145e6a38b3764be0b8ab28a4aca",
+      "bytes": 35152
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/de/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "d11f2a5262947fc1b6d426a6e1828325cedf40fee28e29ed856804ec9ef3f15c",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/de/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "403e0eaf8528656c0b47c31cd5fe9a25b8fd733adccb8e6d47a09f28658b5283",
+      "bytes": 16952
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/de/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "7ad3c45f58aa4d030fd5d65d9d4ac9cabbc06d79d071c29727b5376cd3459d77",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/de/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "ca308a5d314fa7d7e9cae94083cc1f62375ac225094d289961d9bce49b564b65",
+      "bytes": 21064
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/de/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "e91489bb7ec3e2e97d19cf32bc5e3f7fc57e994e0315f0870fd2024ccb2cf337",
+      "bytes": 24136
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/es/FSharp.Core.resources.dll",
+      "sha256": "c909638a3a6f86702d1636268df18d61c0fbc177be73fd8010368f82b6e44e11",
+      "bytes": 34128
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/es/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "ddbdd3bf9afe6ddd3babd4f0358ab2f4697fc5d5ec72b60cb772085af9bf9859",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/es/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "7ec8e83494a8a50f1158c85d29b98e87c85d74ad5c4d94e2e9656e1cf60b0dff",
+      "bytes": 16952
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/es/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "67063a36cfcae95b3ea4646b88c3cf3642f0914dfc06ecc5fc4d3f77e0e97e64",
+      "bytes": 21032
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/es/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "b5340851bd9cb979d497f67123d09f91ba20ac9d2b3e0e17076fd2abd615c933",
+      "bytes": 21040
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/es/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "f19c11474e9074d5407f9b5a78cfb0bc1b4aeb90ffec819a676f63509cec443a",
+      "bytes": 24120
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/fr/FSharp.Core.resources.dll",
+      "sha256": "31290c3202fd14f1a2a35fa699f224766b21044fe317c8e9c000aba555b1d100",
+      "bytes": 34640
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/fr/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "044cf1373cc4527fff78adb5ad70489532303b58ba0de2c059c422926af46c4b",
+      "bytes": 16952
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/fr/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "78d675cbab45a56cc8916466ba13f16fab18a44fd3ad4481c8f5f4e13b1f8b5d",
+      "bytes": 16944
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/fr/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "3fe869c312793444f9509af17ca0b14f444cbddef60a47251f441a5d7859a05f",
+      "bytes": 21040
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/fr/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "5a8f4f4ea8b5a332883a67202877bd19100b21d766bf0443ffec21610dfb2ecf",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/fr/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "ba030af725dea6bceb72c4eb49ccc3520222a97ea0fae812e16b7ba78450b98a",
+      "bytes": 24096
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+      "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06",
+      "bytes": 2407760
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/it/FSharp.Core.resources.dll",
+      "sha256": "4f74faa2ef6d9a0988e7176cfcf0d3ebf8e180dc465ab436da48065e0d176e12",
+      "bytes": 34128
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/it/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "b023b85f510d1e5c6d5183ba51614ea1b6dee5c25ab287773bebc8cdb36e3168",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/it/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "a1ac732615a7dc5c59e01a1570da23210ede65ef24d5bb101294cf68481fe984",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/it/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "b6b4b25e77f51f4ef5252512d1ea2cd8025ff388852ea93897b136bcc33bb5e0",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/it/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "b9f6be59cc1c05594f9b19db9e72add58d6b37661397f81a62d4fee37e7be621",
+      "bytes": 21040
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/it/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "93911f7a3c20cecd88ddb85dfdaaa9bf768e72a0fa5f745f3f3ae40dc78da66b",
+      "bytes": 24096
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ja/FSharp.Core.resources.dll",
+      "sha256": "faa56a6b5f142468ee07f50a0e7e5571527d9b8663fc2f3d31c51cd9eeaf9e0d",
+      "bytes": 36688
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ja/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "5db61a11e8c40176f0293658e48bc955ebed6a3dd46d3808aacc762f71732544",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ja/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "1ded53cdfde469bbb90d12f371891d3789a835e976557541c43166f027f7f111",
+      "bytes": 17440
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ja/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "f6d2748ee250f131374c306d7dc8a905464dbda3f75e857d333946c7ff89494c",
+      "bytes": 22088
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ja/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "c55083e71e3a5bb8dbe36e10eb12b301ccfd809e8fe1187350beb6774c7f794b",
+      "bytes": 21552
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ja/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "c2c077136e3ccfd8a249758979c0f754fe3c8a35b0c6478aa7a87ea38a817690",
+      "bytes": 24632
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ko/FSharp.Core.resources.dll",
+      "sha256": "e4c7e85864fbc63fb932c39cba27cdf9f465bb5728120997c52f72fd6e1d33dc",
+      "bytes": 35664
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ko/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "7026d9d93b3fb7b521fc4a35fcb8348020fe466c054309e8ec0d27e84a555cb9",
+      "bytes": 16944
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ko/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "fdc5422bb6f99cb357515ac6edd47c6f495da1da0eca43b7f85fdb7fd1c2492a",
+      "bytes": 16936
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ko/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "e5231e879c215210cfe0b6d8f5740f8ecb2b08afa98ee4055fff6ba10ddac96c",
+      "bytes": 21560
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ko/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "e90ac368f79ea0e99f44fe1133db10af08c3653749056362822b2c8f414ccd64",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ko/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "4f427ed5c7c78043c7a9a7c9dc659133d96f6100ca9ba8719857709832e4bb58",
+      "bytes": 24120
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+      "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "bytes": 108977152
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+      "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3",
+      "bytes": 90840
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+      "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc",
+      "bytes": 282328
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+      "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6",
+      "bytes": 137776
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+      "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84",
+      "bytes": 98336
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+      "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab",
+      "bytes": 316960
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+      "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930",
+      "bytes": 51232
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+      "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444",
+      "bytes": 67104
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+      "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289",
+      "bytes": 17464
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+      "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a",
+      "bytes": 248352
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+      "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0",
+      "bytes": 334392
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+      "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07",
+      "bytes": 712464
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pl/FSharp.Core.resources.dll",
+      "sha256": "30d631e5857b9c7f112890dbc19db1640fe00649a67d60a60bbfb46ad059ef87",
+      "bytes": 35152
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pl/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "0d1c05f1c3dfa21fbaca7537910bea9a54a52a9a800caf1c7d46691fb3a41eaa",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pl/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "4b7843359aea21962c73c7474d374410fe8d039a30ac7902f5f09a19a52c778a",
+      "bytes": 16936
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pl/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "2f82d58fb67a8261ad060a2633b872c7867f48608368144db3a93bf4debe2444",
+      "bytes": 21536
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pl/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "911ef37ee7d78eb7132581aeaeb7753e81589600535c3c2244b1c447b61e1a5a",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pl/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "88993b0056f183385a9e9e67931932bce0e564d288164ad43b2cc1bf6cacfb1c",
+      "bytes": 24136
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pt-BR/FSharp.Core.resources.dll",
+      "sha256": "0f229bc4cd7d1dda68159f99cacdcb9a1d365c63fb90aebc6b297bd9e0ebd2cc",
+      "bytes": 33616
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pt-BR/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "f2292ef0dd72f1a95892714f17e5d49259452e27332d54dbff308236a50d7d40",
+      "bytes": 16416
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pt-BR/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "119f896f964ce17da4558c72b728d832fa19abc2dcf12bbed7cc386b741edd6b",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pt-BR/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "ea5d8ecffcb9371d3e559e1d477ebdf5e7c3bd0663746fdccebd9330df2b9008",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pt-BR/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "b33e6b979805fa9047ebfb7722c4c3b07b1d3706acc108883b8c30d77d10db72",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pt-BR/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "976fae7c172b9170340633a3fe1a3f0ec6fc0731f4bf089ddaf611d60d446f40",
+      "bytes": 24120
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ru/FSharp.Core.resources.dll",
+      "sha256": "edcb2e60dca2eb3697e7663229211a94baedb69b0fd92a1b042f9b2aa7719328",
+      "bytes": 41296
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ru/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "4b29d6fadb5b709c5c90f25a8934e6c3c58027cf35aa28c6ef7100ab30f9cd39",
+      "bytes": 17440
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ru/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "67820043048cca339e29b563b1ed9da9f7d702b67c0cadd0b643f5781bc78789",
+      "bytes": 17464
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ru/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "4970c26bed952eccea42fbd3c7064bdd690eb5a7e538a77ce78ffed487877d9b",
+      "bytes": 23072
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ru/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "fcaedb770d94be752a6c9befe5d2b8219bb8d1bfce83f2dc9011fa4b7eebd00a",
+      "bytes": 23096
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ru/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "f7084df5889cd4a8d141f73be63b267519ae4daa75c6394cf39c4a96fba35d68",
+      "bytes": 26168
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+      "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304",
+      "bytes": 49696
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+      "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76",
+      "bytes": 150576
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/tr/FSharp.Core.resources.dll",
+      "sha256": "f2921cb3f61423ec3f5c757fa398c31525c2f0a97052044d566ce0f7eb287f9f",
+      "bytes": 33616
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/tr/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "ef6bf78a0fd4613b1ffe8dc560b0f2f5cf2c05724fc8aed314f9ced18a90cf03",
+      "bytes": 16952
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/tr/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "a4d0c1d36f10425e39cdaade487220a9808e6f6954998644c57011fbeb3a33a0",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/tr/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "6ad665b04f30253b05acdbcf02196af45332a95091e112e55d2f2379273d9cac",
+      "bytes": 21024
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/tr/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "96efbcb535b02ad348598505210ae60b3d24ba7b8d364547ec89d353e891fae2",
+      "bytes": 20536
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/tr/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "5a392fba8650b4b574e5e7c42615f5c6d2a879c3838cf5b5219856185b33c8f5",
+      "bytes": 23608
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+      "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c",
+      "bytes": 21928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+      "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d",
+      "bytes": 187088
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+      "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc",
+      "bytes": 70352
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+      "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b",
+      "bytes": 279760
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.json",
+      "sha256": "8561a9b5a07f6005906405c39ee535d8754da06949f6e94b47a61588097a88a9",
+      "bytes": 101
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+      "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a",
+      "bytes": 1253376
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hans/FSharp.Core.resources.dll",
+      "sha256": "df52190cdaceaddbfa2b2813d4b0e955f1683e97d0431e65030517ad692e3031",
+      "bytes": 32080
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hans/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "61e5b362940ca90e3b89a452218fb1d3882aea679a1b73e6ad868d0ac1bb88fc",
+      "bytes": 16416
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hans/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "4a8c0ef1c60069942082fa7493dbe683033e14e15dff09c8ba8c230e2a4443c6",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hans/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "0b12a586cd3759757f641a6219f491aff7c5fbdf603a6339b98faa57ce6eb7c0",
+      "bytes": 20008
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hans/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "8fb34ecf4343a77647006f0ad1fb41e8c4dd48cf38fe97b93c345b743f538908",
+      "bytes": 20040
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hans/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "396cc3c959cfc9f24bbe7a2d38846dfb97b696a9610eb95234306cbcdebd4f06",
+      "bytes": 23072
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hant/FSharp.Core.resources.dll",
+      "sha256": "5f1f986c4a175e7b67ff7ba4b5c21c121c670375f2e90e0b4551df72d2655e9b",
+      "bytes": 31568
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hant/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "b411fe26d281ec982d0432f1b0bce2c1c86f200d17e837bbbe91086f8e38270f",
+      "bytes": 16416
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hant/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "a9012f419d3b66a730d635760f63fea1721a63b2105a4146c2d1309bb6f31b14",
+      "bytes": 16952
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hant/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "540bee11c69534fc48bb4a9626683a6203e9f1f4bae15ff72069eaf9f65f5e81",
+      "bytes": 20552
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hant/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "d69e7127de46141b6406fd968d4a66271dda99271701f912d56ce6813af48cf2",
+      "bytes": 20024
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hant/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "b90f264a4d72987fd0aa0d11fc51dd248f831740bcd72d281045e16936fda16b",
+      "bytes": 23096
+    }
+  ],
+  "inputs": [
+    {
+      "path": "development/test-affinity.json",
+      "sha256": "e7e15a0d90116d5ec0c7be533ccb085b28238e3ecb7d63ff3d5f1cfdf71c2242"
+    },
+    {
+      "path": "src/Buk.Compiler/BuildRequest.fs",
+      "sha256": "40026a3384b01bfbebb69470cfbc93ca08f5dd4bddb22c16b049b80b0b2ce4af"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowSolve.fs",
+      "sha256": "7b522b00b29600b45137341701ddb13d77483e0f8a12958c1d37f477b9b54821"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "sha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e"
+    },
+    {
+      "path": "tests/Buk.Tests/Buk.Tests.fsproj",
+      "sha256": "fe41842fd81f65304ef4c8f5a50492021779cd6abd90a556376a191f703a0c5f"
+    },
+    {
+      "path": "tests/Buk.Tests/DenseParityTests.fs",
+      "sha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f"
+    },
+    {
+      "path": "tests/Buk.Tests/TestHelpers.fs",
+      "sha256": "79834f2153227c3292dccedebe63067ad8e37186f156d904733d417dd9cf1361"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c05-divergent-kill.buk",
+      "sha256": "92f8459df953d7005256480d32830ec7ce3a90f2746b57045887422715184786"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c05-kill-at-write.buk",
+      "sha256": "e8745a724b0b4466746c782321c4448ea32fe44695fcb6d72151a5107d792625"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c05-live-self.buk",
+      "sha256": "87661c83f50a7ded4d6b41864508084f22faef9c7d3a0e9a50572d3d6a47f47a"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c05-overlap-control.buk",
+      "sha256": "a3260d551fd9c42f5852960d9e837d1a9bd02f822c8733dfc93c808b7abda53e"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c20-deferred-thunk.buk",
+      "sha256": "762b869fbb446901a93388bbb5b905483b347bffdc0dc4e9eb1c036fe12f4c53"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c20-static-field.buk",
+      "sha256": "1a59105405a61c13f7c00ea8c77cb832a0b4981f4127488483672b98c9f224e7"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c20-take-callable-field.buk",
+      "sha256": "8bda709fd5a1383d5d23aa6c5c7128fa73dd342e62de642fdf1a51531751b41a"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c20-whole-local.buk",
+      "sha256": "88020ecc5b786f3f1790e2f5fe165ef06ab0417656f491902be77f9586b734cb"
+    },
+    {
+      "path": "tests/fixtures/perf-parity/borrow-baseline-live.json",
+      "sha256": "2cc6aa1e5e29e526e4e59c16cbca9591de6604c916410bc1acb9c2da661f5fd3"
+    },
+    {
+      "path": "tests/fixtures/perf-parity/t3-7.json",
+      "sha256": "d3dcb707e0c8de56d1e42a55a24238d0b5377fe46e0962bd4419dadd67386c51"
+    },
+    {
+      "path": "tests/fixtures/perf-parity/t4-4.json",
+      "sha256": "841b5586f1ad8dcfda2ec2be9f3e06710722c1ec93394fc3b04ece1d88bff831"
+    },
+    {
+      "path": "tools/borrow-matrix.ps1",
+      "sha256": "cba47a6bd9857d62058ac92aa569ad44de5314e48f2ea3ac96ad9b0db094910f"
+    },
+    {
+      "path": "tools/buk.ps1",
+      "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+    },
+    {
+      "path": "tools/harness-state.ps1",
+      "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+    }
+  ]
+}

@@ -1,0 +1,240 @@
+"""BR40 same-owner compiler-free evidence and obsolete-call repair."""
+from pathlib import Path
+import hashlib,json,os,subprocess
+
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'br40-consumer-repairs-001'
+ENV=dict(os.environ,GIT_OPTIONAL_LOCKS='0')
+for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE'): ENV.pop(key,None)
+def git(*args):
+    run=subprocess.run(['git','-C',str(ROOT),*args],capture_output=True,env=ENV)
+    if run.returncode: raise RuntimeError(run.stderr.decode())
+    return run.stdout
+def replace(source,old,new):
+    if source.count(old)!=1: raise RuntimeError('single source anchor changed: '+old[:160])
+    return source.replace(old,new,1)
+def edit(path,action):
+    target=ROOT/path
+    raw=target.read_bytes()
+    (OUT/(target.name+'.before-owner.snapshot')).write_bytes(raw)
+    source=raw.decode('utf-8-sig')
+    changed=action(source)
+    target.write_text(changed,encoding='utf-8',newline='\n')
+    return dict(path=path,beforeSha256=hashlib.sha256(raw).hexdigest(),currentSha256=hashlib.sha256(target.read_bytes()).hexdigest())
+if git('rev-parse','HEAD').decode().strip()!='de88c48d180c46d8a771693ed6a2e94e80780a6a' or git('status','--porcelain'): raise RuntimeError('expected exact clean BR39 preparation')
+OUT.mkdir(exist_ok=False)
+
+def native(source):
+    source=replace(source,'type NativeLinkOrderObservation = { Kind: string; InputIds: string list }','''type NativeLinkOrderObservation = { Kind: string; InputIds: string list }
+
+type NativeLinkSystemLibraryObservation =
+    { Path: string
+      RecordedSha256: string
+      CurrentSha256: string }
+
+type NativeLinkSdkLibraryObservation =
+    { Occurrence: int
+      InputId: string
+      SdkName: string
+      Path: string option
+      RecordedSha256: string option
+      CurrentSha256: string option }
+
+type NativeLinkPayloadObservation =
+    { Id: string
+      SourcePath: string
+      Destination: string
+      DeployedPath: string
+      Loader: string
+      RecordedSha256: string
+      SourceSha256: string
+      DeployedSha256: string option }''')
+    source=replace(source,'      NativeOrder: NativeLinkOrderObservation list\n      Arguments: string list','''      NativeOrder: NativeLinkOrderObservation list
+      SystemLibraries: NativeLinkSystemLibraryObservation list
+      SdkLibraries: NativeLinkSdkLibraryObservation list
+      RuntimePayloads: NativeLinkPayloadObservation list
+      Arguments: string list''')
+    start=source.index('        if not (Path.IsPathFullyQualified evidencePath) then\n',source.index('    let withLinkEvidence '))
+    end=source.index('\n    let private claimObserver ',start)
+    source=source[:start]+'''        if not (Path.IsPathFullyQualified outputRoot) || not (Path.IsPathFullyQualified evidencePath) then
+            Error(InfrastructureFailure "native evidence requires absolute output and evidence paths")
+        else
+            let observations = ResizeArray<NativeLinkObservation>()
+            let result, failures = withLinkObserver outputRoot observations.Add action
+
+            let written =
+                try
+                    let protectedPaths =
+                        [ for row in observations do
+                              yield row.OutputPath
+                              yield row.LinkedOutputPath
+                              yield row.LinkerPath
+                              for item in row.Objects do
+                                  yield item.PublishedPath
+                                  yield item.LinkedPath
+                              for input in row.NativeInputs do
+                                  yield! input.Path |> Option.toList
+                              for library in row.SystemLibraries do
+                                  yield library.Path
+                              for library in row.SdkLibraries do
+                                  yield! library.Path |> Option.toList
+                              for payload in row.RuntimePayloads do
+                                  yield payload.SourcePath
+                                  yield payload.DeployedPath ]
+
+                    if protectedPaths |> List.exists (fun path ->
+                        BuildRequest.environmentComparer.Equals(
+                            AbsolutePath.normalize path, AbsolutePath.normalize evidencePath)) then
+                        Error(InfrastructureFailure "native evidence cannot overwrite a linked input or output")
+                    else
+                        let directory = Path.GetDirectoryName evidencePath
+                        if not (String.IsNullOrEmpty directory) then
+                            Directory.CreateDirectory directory |> ignore
+                        File.WriteAllText(
+                            evidencePath,
+                            JsonSerializer.Serialize(observations.ToArray(), JsonSerializerOptions(WriteIndented = true)))
+                        Ok()
+                with
+                | :? IOException as error -> Error(InfrastructureFailure $"native link evidence IO: {error.Message}")
+                | :? UnauthorizedAccessException as error -> Error(InfrastructureFailure $"native link evidence access: {error.Message}")
+                | :? ArgumentException as error -> Error(InfrastructureFailure $"native link evidence path: {error.Message}")
+
+            match result with
+            | Error failure -> Error failure
+            | Ok value ->
+                written
+                |> Result.bind (fun () ->
+                    if failures.IsEmpty then Ok value
+                    else Error(InfrastructureFailure(
+                        "native link observer failed: " + String.concat "; " (failures |> List.map _.Message))))
+''' +source[end:]
+    source=replace(source,'          Arguments = arguments\n          LinkerPath = linker','''          SystemLibraries =
+            List.zip published.SystemLibraryPaths published.SystemLibraryHashes
+            |> List.map (fun (path, expected) ->
+                { Path = path
+                  RecordedSha256 = ContentHash.value expected
+                  CurrentSha256 = hash path })
+          SdkLibraries =
+            published.SdkLibraries
+            |> List.mapi (fun occurrence library ->
+                { Occurrence = occurrence
+                  InputId = library.InputId
+                  SdkName = library.SdkName
+                  Path = library.Path
+                  RecordedSha256 = library.Identity |> Option.map ContentHash.value
+                  CurrentSha256 = library.Path |> Option.map hash })
+          RuntimePayloads =
+            published.Runtime.Payloads
+            |> List.map (fun payload ->
+                let destination = Path.GetFullPath(payload.Destination, Path.GetDirectoryName published.OutputPath)
+                { Id = payload.Id
+                  SourcePath = payload.SourcePath
+                  Destination = payload.Destination
+                  DeployedPath = destination
+                  Loader = payload.Loader
+                  RecordedSha256 = ContentHash.value payload.Identity
+                  SourceSha256 = hash payload.SourcePath
+                  // Ordinary completion precedes deployment; reuse observes existing deployed bytes.
+                  DeployedSha256 = if File.Exists destination then Some(hash destination) else None })
+          Arguments = arguments
+          LinkerPath = linker''')
+    return source
+
+def support(source):
+    source=replace(source,'           Arguments = observation.Arguments','''           SystemLibraries =
+            observation.SystemLibraries
+            |> List.map (fun item ->
+                {| Path = item.Path
+                   RecordedSha256 = item.RecordedSha256
+                   CurrentSha256 = item.CurrentSha256 |})
+           SdkLibraries =
+            observation.SdkLibraries
+            |> List.map (fun item ->
+                {| Occurrence = item.Occurrence
+                   InputId = item.InputId
+                   SdkName = item.SdkName
+                   Path = item.Path
+                   RecordedSha256 = item.RecordedSha256
+                   CurrentSha256 = item.CurrentSha256 |})
+           RuntimePayloads =
+            observation.RuntimePayloads
+            |> List.map (fun item ->
+                {| Id = item.Id
+                   SourcePath = item.SourcePath
+                   Destination = item.Destination
+                   DeployedPath = item.DeployedPath
+                   Loader = item.Loader
+                   RecordedSha256 = item.RecordedSha256
+                   SourceSha256 = item.SourceSha256
+                   DeployedSha256 = item.DeployedSha256 |})
+           Arguments = observation.Arguments''')
+    source=replace(source,'''            observation.NativeInputs
+            |> List.choose (fun input -> input.Path |> Option.map (fun path -> path, hashFile path))''','''            [ for input in observation.NativeInputs do
+                  for path in input.Path |> Option.toList do yield path, hashFile path
+              for library in observation.SystemLibraries do yield library.Path, hashFile library.Path
+              for library in observation.SdkLibraries do
+                  for path in library.Path |> Option.toList do yield path, hashFile path
+              for payload in observation.RuntimePayloads do
+                  yield payload.SourcePath, hashFile payload.SourcePath
+                  yield payload.DeployedPath, hashFile payload.DeployedPath ]''')
+    source=replace(source,'        let save boundary currentObjects currentImages currentExecutable =','''        for library in observation.SystemLibraries do
+            Assert.Equal<string>(library.RecordedSha256, library.CurrentSha256)
+            Assert.Equal<string>(library.CurrentSha256, hashFile library.Path)
+        for occurrence, library in observation.SdkLibraries |> List.indexed do
+            Assert.Equal(occurrence, library.Occurrence)
+            match library.Path with
+            | Some path ->
+                Assert.Equal(library.RecordedSha256, library.CurrentSha256)
+                Assert.Equal(Some(hashFile path), library.CurrentSha256)
+            | None -> ()
+        for payload in observation.RuntimePayloads do
+            Assert.Equal<string>(payload.RecordedSha256, payload.SourceSha256)
+            Assert.Equal<string>(payload.RecordedSha256, hashFile payload.SourcePath)
+            Assert.Equal<string>(payload.RecordedSha256, hashFile payload.DeployedPath)
+            if observation.State = "receipt-reused" then
+                Assert.Equal(Some payload.RecordedSha256, payload.DeployedSha256)
+
+        let save boundary currentInputs currentObjects currentImages currentExecutable =''')
+    source=replace(source,'                       objects = currentObjects','                       nativeFiles = currentInputs\n                       objects = currentObjects')
+    source=replace(source,'        save "before" before beforeImages beforeExecutable','        save "before" beforeInputs before beforeImages beforeExecutable')
+    source=replace(source,'''            Assert.True(beforeInputs = nativeInputs (), "native SDK/FFI inputs changed during execution")
+            let after = objects ()''','''            let afterInputs = nativeInputs ()
+            let after = objects ()''')
+    source=replace(source,'            save "after" after afterImages afterExecutable','''            save "after" afterInputs after afterImages afterExecutable
+            Assert.True(beforeInputs = afterInputs, "native SDK/FFI/payload files changed during execution")''')
+    return source
+
+def matrix(source):
+    source=replace(source,'    $paths.Add($row.LinkerPath); $paths.Add($Executable); $paths.Add($File)','''    foreach ($library in @($row.SystemLibraries)) {
+        $actual = (Get-FileHash -LiteralPath $library.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -cne $library.RecordedSha256 -or $actual -cne $library.CurrentSha256) { throw 'system library differs from canonical link witness' }
+        $paths.Add($library.Path)
+    }
+    $occurrence = 0
+    foreach ($library in @($row.SdkLibraries)) {
+        if ($library.Occurrence -ne $occurrence) { throw 'SDK occurrence order differs from canonical link witness' }
+        $occurrence++
+        if ($library.Path) {
+            $actual = (Get-FileHash -LiteralPath $library.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -cne $library.RecordedSha256 -or $actual -cne $library.CurrentSha256) { throw 'SDK library differs from canonical link witness' }
+            $paths.Add($library.Path)
+        }
+    }
+    foreach ($payload in @($row.RuntimePayloads)) {
+        $source = (Get-FileHash -LiteralPath $payload.SourcePath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $deployed = (Get-FileHash -LiteralPath $payload.DeployedPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($source -cne $payload.RecordedSha256 -or $source -cne $payload.SourceSha256 -or $deployed -cne $source) { throw 'runtime deployment differs from authenticated payload source' }
+        if ($row.State -ceq 'receipt-reused' -and $payload.DeployedSha256 -cne $deployed) { throw 'reused runtime deployment differs from receipt witness' }
+        $paths.Add($payload.SourcePath); $paths.Add($payload.DeployedPath)
+    }
+    $paths.Add($row.LinkerPath); $paths.Add($Executable); $paths.Add($File)''')
+    return source
+
+def oracle(source):
+    source=replace(source,'        NativeSupport.recordRuntimeInstrumentation mode objects artifact.ExecutablePath directory\n','')
+    source=replace(source,'            Assert.Equal(14, root.EnumerateObject() |> Seq.length)','            Assert.Equal(17, root.EnumerateObject() |> Seq.length)')
+    return source
+
+changes=[edit('src/Buk.Compiler/NativeBuild.fs',native),edit('tests/Buk.Tests/NativeSupport.fs',support),edit('tools/borrow-matrix.ps1',matrix),edit('tests/Buk.Tests/RuntimeOracleTests.fs',oracle)]
+(OUT/'owner-source-changes.json').write_text(json.dumps(changes,indent=2)+'\n',encoding='utf-8')
+print(json.dumps(dict(phase='BR40 owner source edits only; UNEXECUTED',files=changes)))

@@ -1,0 +1,149 @@
+{
+  "phase": "L10-002 bounded capture1/ordinary21/check33+10locks PASS and RELEASED; same-reviewer/postPERF/final qualification pending",
+  "repairBaseCommit": "6a73883570f8940d000dc5e8a94ea34450456c9f",
+  "repairBaseTree": "efd8ff3ed377f53bf13232b4a642268f8c28d908",
+  "sourceChanges": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json",
+      "oldSha256": "d4558f0c381b484af955a786e40569646f650922e5dad756219be119201110d8",
+      "currentSha256": "70f9d0ff6edaaa83b46e2b316b8b407e21568f3c5030f26ee0d1770290f4a500"
+    },
+    {
+      "path": "tests/Buk.Tests/DenseParityTests.fs",
+      "oldSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "currentSha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b"
+    }
+  ],
+  "methodChanges": [
+    {
+      "caseId": "solver-evidence/raw/dense-every-live-field",
+      "path": "tests/Buk.Tests/DenseParityTests.fs",
+      "oldSourceSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "oldInputSha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f",
+      "currentSha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e"
+    },
+    {
+      "caseId": "solver-evidence/production/c05-live-self",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b"
+    },
+    {
+      "caseId": "solver-evidence/production/c05-kill-at-write",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b"
+    },
+    {
+      "caseId": "solver-evidence/production/c05-divergent-kill",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b"
+    },
+    {
+      "caseId": "solver-evidence/production/c05-overlap-control",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b"
+    },
+    {
+      "caseId": "solver-evidence/production/c20-static-field",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b"
+    },
+    {
+      "caseId": "solver-evidence/production/c20-whole-local",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b"
+    },
+    {
+      "caseId": "solver-evidence/production/c20-deferred-thunk",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b"
+    },
+    {
+      "caseId": "solver-evidence/production/c20-take-callable-field",
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSourceSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "oldInputSha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "currentSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b"
+    }
+  ],
+  "meaning": "Only current catalogue source/file and method-input pins. SSR3 separately corrects four historical interpretations from genuine old bytes; all original embedded sourceRecords/resultPackets/source-image tuples remain unchanged. These pins provide no new execution. Refresh the same current owner after authorized formatter output.",
+  "formatBaseCommit": "b87a9d70590c57f3e24987467174daf3a3e49596",
+  "formatBaseTree": "5e9f454f42cf0c592445bf75600e5421d14a855b",
+  "formatSourceChanges": [
+    {
+      "path": "tests/Buk.Tests/DenseParityTests.fs",
+      "oldSha256": "75f35d0f7d6e5ff24fbb603c7d4a62cd3c547fa6d53d1035b10d424223271031",
+      "currentSha256": "2222bc35d039fc758a77567ccc0bc360b67826b9bc240abb66c0bc5c64d9dc30",
+      "snapshot": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/DenseParityTests.fs.after-format.snapshot"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "oldSha256": "e01b46447aa918f70ae26bbc06564fe506dc834a2270969ffc9b9e554284db38",
+      "currentSha256": "7a21f406602dbac7265f82f31c61e3e78e207c2acc795aafe92cc4745efa891b",
+      "snapshot": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/BorrowBaselineProductionTests.fs.after-format.snapshot"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
+      "oldSha256": "84c6514611a38a6cc81504f0802afe5069f36585ae925846b0193cf1ba1bdf2f",
+      "currentSha256": "3863fd4fed22f2289f5ca8d14e43e0cfc1e5db25df9183a127c6608df5ccf5cf",
+      "snapshot": ".buk/borrow-baseline-integration/solver-repairs-001/l10-001/BorrowBaselineLedgerTests.fs.after-format.snapshot"
+    }
+  ],
+  "hostAssertionRepair": {
+    "owner": "tests/Buk.Tests/DenseParityTests.fs",
+    "retentionCommit": "fa1604f2f953481739162ff5ecd13894075bac16",
+    "retentionTree": "a78e99d97d3843d5ba80c36ee4b791dffaf9f7db",
+    "failedExecutionCommit": "f748b8493a3a9fd08c17205bdff9ab2709438dc1",
+    "failedExecutionTree": "fef0a6800951fcee27f0737602070a9129741134",
+    "oldSourceSha256": "2222bc35d039fc758a77567ccc0bc360b67826b9bc240abb66c0bc5c64d9dc30",
+    "currentSourceSha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e",
+    "repair": "Explicit <string> on exactly the three FS0041 Assert.NotEqual calls; identical operands and assertion semantics",
+    "newTestRows": 0,
+    "captureFactPrediction": 1,
+    "ordinaryPrediction": 21,
+    "executed": true,
+    "executedOnCaptureSource": "258f7b1d40ca08f4df380023de741c42d88e293a",
+    "executedOnOrdinarySource": "e1885a6fb2cd98452d498a9584b1e01bd38412e9"
+  },
+  "dedicatedGoldenDelta": {
+    "sourceCommit": "258f7b1d40ca08f4df380023de741c42d88e293a",
+    "tree": "358dc8c2dfe273b755060bbe4aa3241d7aed0a79",
+    "encoderSourceSha256": "ded9a5010226254fad4a76a3e99787bc91e853582c1fdbee69834a37872e496e",
+    "path": "tests/fixtures/perf-parity/borrow-baseline-live.json",
+    "oldSha256": "2cc6aa1e5e29e526e4e59c16cbca9591de6604c916410bc1acb9c2da661f5fd3",
+    "currentSha256": "c25dd866eaba156debdf8de520337dabd2376e8762be5358b8a9528d8ee738fd",
+    "authenticCapture": "1/1/0/0,100seedkeys,1900semantic sensitivities",
+    "changedHashes": 100,
+    "copy": "Exact captured raw bytes, aftercaptureprocessended andflagunset",
+    "sourceFilePinsChanged": [],
+    "oldGoldensAndConsumerEvidence": "Original dedicated archived bytes/historic t3-7/t4-4 and original member goldens/tuples remain historical unchanged",
+    "ordinaryReplay": "Actual21/21/0/0 at separate B2 includes9DenseParity rows, both captureflagsabsent"
+  },
+  "qualification": {
+    "results": "solver-repairs-001-l10-002-results.json",
+    "captureSourceCommit": "258f7b1d40ca08f4df380023de741c42d88e293a",
+    "captureSourceTree": "358dc8c2dfe273b755060bbe4aa3241d7aed0a79",
+    "ordinaryCheckSourceCommit": "e1885a6fb2cd98452d498a9584b1e01bd38412e9",
+    "ordinaryCheckSourceTree": "e723e7ecbbfba232b2e7e2d9b7a8fb36119cbd32",
+    "releaseUtc": "2026-10-13T23:11:07.1441260+00:00",
+    "scope": "Bounded provisional owning repairs only, no final affected/TierC/postPERF/S3/readyPR credit"
+  }
+}

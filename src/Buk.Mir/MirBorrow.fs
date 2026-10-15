@@ -335,6 +335,7 @@ module internal MirBorrow =
           PlannedLocations = plannedLocations }
 
     let private deriveBoundaryLoans
+        observeSolve
         (program: BoundaryLoanProgram)
         functionAt
         bodyAt
@@ -406,8 +407,10 @@ module internal MirBorrow =
                   SourceLocal = local }
                 "MIR067 a write token reached through shared access lends no write authority")
 
-        solveAccesses originFacts recoveryFacts collectedLoans accessFacts entries
+        solveAccesses observeSolve originFacts recoveryFacts collectedLoans accessFacts entries
         |> BorrowAccesses.relocatePlanned collection.PlannedLocations
+
+    let private ignoreSolve (_: BorrowRecoveryProblem) (_: bool) (_: Lazy<RelationInput>) = ()
 
     /// One function's boundary-loan reconstruction, reporting every callee row it reads to
     /// `observeContract` (a `FunctionAt` read) or `observeBody` (a `BodyAt` read).
@@ -420,6 +423,7 @@ module internal MirBorrow =
         (function': MirFunction)
         =
         deriveBoundaryLoans
+            ignoreSolve
             program
             (functionLookup observeContract program.Functions)
             (functionLookup observeBody program.Functions)
@@ -428,6 +432,25 @@ module internal MirBorrow =
             function'
 
     let private ignore2 (_: FunctionId) (_: MirFunction option) = ()
+
+    /// The same reconstruction, reporting to `observeSolve` the recovery problem, whether the
+    /// solve is scheduled and the one RelationInput it solves (BorrowSolve.solveAccesses).
+    /// Production evidence (BorrowBaselineProductionTests) reads the pipeline through it.
+    let internal verifyBoundaryLoansSolveObserved
+        observeSolve
+        (program: BoundaryLoanProgram)
+        canonicalDisjointFunctionId
+        mutableLocals
+        (function': MirFunction)
+        =
+        deriveBoundaryLoans
+            observeSolve
+            program
+            (functionLookup ignore2 program.Functions)
+            (functionLookup ignore2 program.Functions)
+            canonicalDisjointFunctionId
+            mutableLocals
+            function'
 
     let internal verifyBoundaryLoans program canonicalDisjointFunctionId mutableLocals function' =
         verifyBoundaryLoansObserved ignore2 ignore2 program canonicalDisjointFunctionId mutableLocals function'

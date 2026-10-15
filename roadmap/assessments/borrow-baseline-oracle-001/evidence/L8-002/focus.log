@@ -1,0 +1,21 @@
+BUILD reuse
+R2R reuse (zero crossgen)
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:01:19.60]     Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control [FAIL]
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+  Failed Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control [1 s]
+  Error Message:
+   c1 native observer layout/path lacks emitted witness: call i32 @oracle_observe\(ptr %span_address\)
+  Stack Trace:
+     at <StartupCode$Buk-Tests>.$RuntimeOracleTests.require@494(String raw, String pattern) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 496
+   at Buk.Tests.RuntimeOracleTests.observedScratch(String mode, String source) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 567
+   at Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control() in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 1457
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\.buk\test-results\cb536feb37a745159141715820030d02\k3nig_NULLPTRXDE_2026-10-13_21_19_32_net10.0.trx
+
+Failed!  - Failed:     1, Passed:    26, Skipped:     0, Total:    27, Duration: 1 m 16 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 81.5s, exit 1
+buk test failed: dotnet test failed

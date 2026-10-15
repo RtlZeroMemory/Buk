@@ -1,0 +1,319 @@
+{
+  "phase": "L10-002 bounded owning repairs PASS and explicitly RELEASED; same-reviewer delta pending",
+  "capturePacket": "solver-repairs-001-l10-002-capture.json",
+  "captureSourceCommit": "258f7b1d40ca08f4df380023de741c42d88e293a",
+  "captureSourceTree": "358dc8c2dfe273b755060bbe4aa3241d7aed0a79",
+  "ordinary": {
+    "phase": "L10-002 actual ordinary PASS21/21/0/0; guarded check pending",
+    "sourceCommit": "e1885a6fb2cd98452d498a9584b1e01bd38412e9",
+    "tree": "e723e7ecbbfba232b2e7e2d9b7a8fb36119cbd32",
+    "counts": {
+      "filter": "FullyQualifiedName~DenseParityTests|FullyQualifiedName~overlap control refuses unrelated phase and diagnostic neighbors|(FullyQualifiedName~BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts\u0026DisplayName~c05-overlap-control)|FullyQualifiedName~BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile|FullyQualifiedName~overlap projections keep admission and session evidence separate",
+      "assembly": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "executed": 21,
+      "passed": 21,
+      "failed": 0,
+      "skipped": 0,
+      "reports": [
+        {
+          "path": ".buk/test-results/7928008f3aac448f9ef3e1ddfffd877d/k3nig_NULLPTRXDE_2026-10-14_03_04_52_net10.0.trx",
+          "sha256": "41b48326a24c5b5d5a8018d16869a34c4b49769a77a47e8016ce2a7dff47f59c",
+          "passedTests": [
+            "Buk.Tests.DenseParityTests.pinned borrow cases decide and charge as at the parent commit",
+            "Buk.Tests.DenseParityTests.seeded relation solutions differ from the parent only by the DS1 error order",
+            "Buk.Tests.BorrowBaselineLedgerTests.retained sources live marks stubs and pins reconcile",
+            "Buk.Tests.DenseParityTests.baseline encoding retains collection tails beyond structured format limits(count: 101)",
+            "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \u0022accepted\u0022)",
+            "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
+            "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \u0022wrong-stage\u0022)",
+            "Buk.Tests.BorrowBaselineLedgerTests.overlap projections keep admission and session evidence separate(surface: \u0022census\u0022)",
+            "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \u0022wrong-admission\u0022)",
+            "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \u0022compiler-invariant\u0022)",
+            "Buk.Tests.DenseParityTests.baseline encoding covers every solution field and telemetry scalar",
+            "Buk.Tests.BorrowBaselineLedgerTests.overlap projections keep admission and session evidence separate(surface: \u0022member\u0022)",
+            "Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: \u0022c05-overlap-control\u0022)",
+            "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \u0022wrong-category\u0022)",
+            "Buk.Tests.DenseParityTests.baseline encoding retains collection tails beyond structured format limits(count: 118)",
+            "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \u0022accepted-admission\u0022)",
+            "Buk.Tests.DenseParityTests.baseline encoding refuses truncated nested error values",
+            "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \u0022wrong-count\u0022)",
+            "Buk.Tests.DenseParityTests.baseline encoding retains collection tails beyond structured format limits(count: 99)",
+            "Buk.Tests.BorrowBaselineProductionTests.overlap control refuses unrelated phase and diagnostic neighbors(neighbor: \u0022wrong-id\u0022)",
+            "Buk.Tests.DenseParityTests.baseline encoding retains collection tails beyond structured format limits(count: 100)"
+          ]
+        }
+      ]
+    },
+    "population": {
+      "denseParity": 9,
+      "overlapProduction": 1,
+      "resultNeighbors": 8,
+      "canonicalLedger": 1,
+      "correctionSurfaces": 2
+    },
+    "sourceLoadedImagesInputsPowerShellAndWholeSelectedCliStable": true,
+    "bothCaptureFlagsAbsent": true,
+    "correctionMutationCount": 28,
+    "rawFactErasureCount": 5,
+    "boundaryRows": [
+      99,
+      100,
+      101,
+      118
+    ],
+    "actualOverlap": "HIR Run FunctionId, scheduled rawConflictingAccess/ConflictingLoans/carrier/later-use; ParanoidAdmissionSemanticGeneric/MIR061 versus actualCodegenReady/UserDiagnostics Semantic/borrow SEM202 count8",
+    "goldenSha256": "c25dd866eaba156debdf8de520337dabd2376e8762be5358b8a9528d8ee738fd",
+    "check": "actual33/33/0/0 plus10locks/allcheckgates PASS; see unchanged raw check artifacts/release"
+  },
+  "release": {
+    "phase": "L10-002 PASS; explicit RELEASE",
+    "utc": "2026-10-13T23:11:07.1441260\u002B00:00",
+    "captureSourceCommit": "258f7b1d40ca08f4df380023de741c42d88e293a",
+    "captureSourceTree": "358dc8c2dfe273b755060bbe4aa3241d7aed0a79",
+    "ordinaryCheckSourceCommit": "e1885a6fb2cd98452d498a9584b1e01bd38412e9",
+    "ordinaryCheckSourceTree": "e723e7ecbbfba232b2e7e2d9b7a8fb36119cbd32",
+    "format": "PASS unchanged0",
+    "build": "PASS automatic full restoration0warnings/errors",
+    "capture": "actual1/1/0/0,100seedkeys/1900semantic sensitivities",
+    "ordinary": "actual21/21/0/0",
+    "ordinaryPopulation": {
+      "denseParity": 9,
+      "overlapProduction": 1,
+      "resultNeighbors": 8,
+      "canonicalLedger": 1,
+      "correctionSurfaces": 2
+    },
+    "check": "actual33/33/0/0 plus10currentlocks/truth/format/architecture/scalars/diff PASS",
+    "checkCounts": {
+      "filter": "Category=ArchitectureGate",
+      "assembly": "C:\\Users\\k3nig\\.codex\\worktrees\\ae84\\Buk-worktrees\\borrow-baseline-integration-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+      "executed": 33,
+      "passed": 33,
+      "failed": 0,
+      "skipped": 0,
+      "reports": [
+        {
+          "path": ".buk/test-results/b8d9f135cbd348c38ba1dc42be0387b8/k3nig_NULLPTRXDE_2026-10-14_03_08_08_net10.0.trx",
+          "sha256": "820155f2922d819aad5c0353723ceadf94c1ff30de4796d49e514f1dca7f32e7",
+          "passedTests": [
+            "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \u0022| _ -\u003E []\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner flags mid-line arms of one-line matches",
+            "Buk.Tests.FactProducerGateTests.the other fact producers keep only their allowlisted catch-alls",
+            "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \u0022| MirPanic -\u003E [] | _ -\u003E []\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \u0022| _ when true -\u003E []\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \u0022| _ as kept -\u003E [ kept ]\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \u0022| _, _ -\u003E []\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner reads the guarded unions",
+            "Buk.Tests.FactProducerGateTests.the scanner leaves named arms, comments and strings alone(arm: \u0022| MirPanic -\u003E []\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \u0022| other when other.IsEmpty -\u003E []\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \u0022| other -\u003E [ other ]\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \u0022| _other -\u003E ()\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner leaves named arms, comments and strings alone(arm: \u0022| Some(MirPanic | MirReturn _) -\u003E []\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner reads siblings with nested or-patterns and multi-line arms",
+            "Buk.Tests.FactProducerGateTests.the scanner leaves named arms, comments and strings alone(arm: \u0022| MirPanic -\u003E ignore \\\u0022| _ -\u003E []\\\u0022; []\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \u0022| (_, _) -\u003E []\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner leaves named arms, comments and strings alone(arm: \u0022| false -\u003E []\u0022)",
+            "Buk.Tests.OwnershipDefinitionGateTests.CopyBounds proven is built only by the admission owners",
+            "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \u0022| (other as kept) -\u003E [ kept ]\u0022)",
+            "Buk.Tests.FactProducerGateTests.the size scanner measures nested and top-level spans",
+            "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \u0022| (_) -\u003E []\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner leaves named arms, comments and strings alone(arm: \u0022| MirPanic -\u003E [ value ] |\u003E List.filter (fun item -\u0022\u00B7\u00B7\u00B7)",
+            "Buk.Tests.FactProducerGateTests.borrow functions stay within the size ceiling",
+            "Buk.Tests.OwnershipDefinitionGateTests.CopyBounds concrete is used only at the allowlisted sites",
+            "Buk.Tests.FactProducerGateTests.the scanner keys arms by their full nesting path",
+            "Buk.Tests.FactProducerGateTests.the scanner leaves named arms, comments and strings alone(arm: \u0022| MirPanic -\u003E [] // | _ -\u003E []\u0022)",
+            "Buk.Tests.OwnershipDefinitionGateTests.ownership shapes are built only by the catalog",
+            "Buk.Tests.FactProducerGateTests.the scanner ignores catch-alls over unguarded forms",
+            "Buk.Tests.FactProducerGateTests.the core borrow producers keep only their allowlisted catch-alls",
+            "Buk.Tests.OwnershipDefinitionGateTests.the Copy scalar set is listed only by the builtin ownership table",
+            "Buk.Tests.OwnershipDefinitionGateTests.the effect walkers classify operators only through the primitive effect table",
+            "Buk.Tests.FactProducerGateTests.the scanner flags every catch-all arm form over guarded forms(arm: \u0022| MirPanic | _ -\u003E []\u0022)",
+            "Buk.Tests.FactProducerGateTests.the scanner flags partial tuple wildcards only where siblings name guarded forms"
+          ]
+        }
+      ]
+    },
+    "sourceLoaded131ImagesInputs436PowerShellStable": true,
+    "ordinaryCheckWhole38FileCliStable": true,
+    "initialCaptureCliPreparationTransition": "separateactual4R2Rreuse/7crossgen/clientreuse beforedotnettest; fullold/new tuples retained",
+    "oldFailedL10": "unchanged retainedfa1604f2",
+    "golden": "authenticc25dd866; original2cc6aa1e/historict3-7/t4-4 retainedunchanged",
+    "ownedProcesses": 0,
+    "initialScopedReadOnlyReader": "preserved broad sample, separate harmless readonly Git/hash inspection; not killed",
+    "meaning": "Bounded provisional owning repair qualification only. No finalaffected/fullsuite/benchmark/postPERF/TierC/S3/readyPR/Oracleadoption/push/main/Sprint2 clearance."
+  },
+  "artifacts": [
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/check-after-metadata.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/check-after-metadata.log",
+      "sha256": "da687f404c2c630ee39c8c751ec94b65f56feb274ec8d24c193449d943861eee",
+      "rawBlob": "1ab9f308e19ccd4c20588c373e50a6b130f2f6ff",
+      "bytes": 496
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/check-after.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/check-after.json",
+      "sha256": "df5be3926e09f4b0450f194ff61c216920b7660460bc56a66766afac278c4cd1",
+      "rawBlob": "2c4c87a233929b5d635b88966813df7627e8a5e5",
+      "bytes": 130032
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/check-before-metadata.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/check-before-metadata.log",
+      "sha256": "da687f404c2c630ee39c8c751ec94b65f56feb274ec8d24c193449d943861eee",
+      "rawBlob": "1ab9f308e19ccd4c20588c373e50a6b130f2f6ff",
+      "bytes": 496
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/check-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/check-before.json",
+      "sha256": "df5be3926e09f4b0450f194ff61c216920b7660460bc56a66766afac278c4cd1",
+      "rawBlob": "2c4c87a233929b5d635b88966813df7627e8a5e5",
+      "bytes": 130032
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/check-counts.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/check-counts.json",
+      "sha256": "3c85ce881d8843feecc61dde21787ac69900c2596df5b5c4fbb2a769a5047573",
+      "rawBlob": "b788c53a152eb150228cde338e4498e38c895c1c",
+      "bytes": 4631
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/check-exit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/check-exit.json",
+      "sha256": "959ba1574440366ee50fd79aa1421d9fd8a2f9ef57d1efe7c628d8c9a2d92c76",
+      "rawBlob": "4afae80e7e41e89050f66262ab6e9a4f685a75e0",
+      "bytes": 186
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/check-trx-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/check-trx-before.json",
+      "sha256": "e2ccce003d3ffb0a9c4328493c82e482d6102fdb5d4702576d6e87b1f75c4d54",
+      "rawBlob": "4d43f4c981e329f29d7b1ef39fc0caad146588f3",
+      "bytes": 1603
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/check.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/check.log",
+      "sha256": "d123d9d155636fabf0017fad778adf79b6c3f5962198c20ae4f76d687e5d25b1",
+      "rawBlob": "38b26c6a9f845a1738c15d301d451c7deb41ec5a",
+      "bytes": 2867
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/check.trx",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/check.trx",
+      "sha256": "820155f2922d819aad5c0353723ceadf94c1ff30de4796d49e514f1dca7f32e7",
+      "rawBlob": "f6c4d9d61d57f060458741957e7cf8e05ba2b6bc",
+      "bytes": 51241
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/initial-scoped-process-sample.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/initial-scoped-process-sample.json",
+      "sha256": "e820c8e1ca7a793fda18f3f5713a98356dc05a676f5ae3b261c9614c64b9a842",
+      "rawBlob": "b20284acc122204d770c97e5b0774fdee580cb9b",
+      "bytes": 1708
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/ordinary-after-metadata.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/ordinary-after-metadata.log",
+      "sha256": "da687f404c2c630ee39c8c751ec94b65f56feb274ec8d24c193449d943861eee",
+      "rawBlob": "1ab9f308e19ccd4c20588c373e50a6b130f2f6ff",
+      "bytes": 496
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/ordinary-after.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/ordinary-after.json",
+      "sha256": "392c2110a475a7dc91035856c41fd0fa393f6566006b33be48d8c8da537aea03",
+      "rawBlob": "241bb1d1a0c75b6acb3ad5aef213ad08907e8d93",
+      "bytes": 130963
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/ordinary-before-metadata.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/ordinary-before-metadata.log",
+      "sha256": "da687f404c2c630ee39c8c751ec94b65f56feb274ec8d24c193449d943861eee",
+      "rawBlob": "1ab9f308e19ccd4c20588c373e50a6b130f2f6ff",
+      "bytes": 496
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/ordinary-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/ordinary-before.json",
+      "sha256": "392c2110a475a7dc91035856c41fd0fa393f6566006b33be48d8c8da537aea03",
+      "rawBlob": "241bb1d1a0c75b6acb3ad5aef213ad08907e8d93",
+      "bytes": 130963
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/ordinary-counts.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/ordinary-counts.json",
+      "sha256": "1bf2415394651524a5d456e29e6cc9ce667e9cf80379cdb40e0643965d0f061f",
+      "rawBlob": "17781ec80a1384f3b964ca80e3ff0106cda76ecb",
+      "bytes": 3704
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/ordinary-exit.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/ordinary-exit.json",
+      "sha256": "31d5924a1a5d52d6d6f059fb2266204bba70085710958d710fc9f2418d74d93f",
+      "rawBlob": "8fd37455d379503555a56a01cc88414e106ccf12",
+      "bytes": 655
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/ordinary-summary.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/ordinary-summary.json",
+      "sha256": "cb02c8fd8acb04734a66a016d151eac06a77a6a3ef935b4be9f20094f5334f05",
+      "rawBlob": "77e6f94227942dbcb91208a46ccf2783cf59bd08",
+      "bytes": 4719
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/ordinary-trx-before.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/ordinary-trx-before.json",
+      "sha256": "47a1895afaf0dbf7fe28923ee88697fed6275be2ff42a3053922066628a1ab27",
+      "rawBlob": "5b41cef3e2ffe75cd1e4d6626241b23ecec58bb3",
+      "bytes": 1403
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/ordinary.log",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/ordinary.log",
+      "sha256": "f978f06034b5014855585606f91fb5a4e50fc194601ce69401b45081e2dabf35",
+      "rawBlob": "db80d644d58bc48031b86ce02940a10ba8ab0433",
+      "bytes": 788
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/ordinary.trx",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/ordinary.trx",
+      "sha256": "41b48326a24c5b5d5a8018d16869a34c4b49769a77a47e8016ce2a7dff47f59c",
+      "rawBlob": "b5abce0cd679ab1c85fbae3fe6fab2b0c79d8efd",
+      "bytes": 33607
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/owned-process-inventory.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/owned-process-inventory.json",
+      "sha256": "4cb576ccce2575eff992f6ef8aacdc440e60bf9564a7a786f00a24b48835339a",
+      "rawBlob": "52518a0b21215670098161c94d475dbcc3c1773f",
+      "bytes": 459
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-integration/solver-repairs-001/l10-002/release.json",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/release.json",
+      "sha256": "3da30377f3d2d78dd4ce0c23b183f2fc0debadd3813874f03fd430da560e850c",
+      "rawBlob": "26a1c0426e6aa7e68e3213e2650070b748fcc627",
+      "bytes": 6296
+    },
+    {
+      "originalPath": ".buk/borrow-baseline-solver/experiments/c05-overlap-control.txt",
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/solver-repairs-001/l10-002-qualified/c05-overlap-control-actual.txt",
+      "sha256": "e304da24125af210a6a869299c14605beaa6a18ac5bb9fa7702edc0f521c9b25",
+      "rawBlob": "537e39ab5c5dfe75c7152f62c361d506c6b4c341",
+      "bytes": 519936,
+      "meaning": "Whole authentic current phase output. Bulky enclosing default%A contexts remain non-complete; required atomic fields/33-field row sets, summaries, admission/session and controlled assertions passed."
+    }
+  ],
+  "artifactCount": 23,
+  "captureArtifactCount": 26,
+  "oldFirstFailure": "solver-repairs-001-first-results.json",
+  "limitations": [
+    "Provisional source before actual PERF-PARALLEL-001 landed/impact reconciliation.",
+    "Bounded21 owning regression rows/check architecture33 are not final affected/fullsuite/S3.",
+    "Same SOLVER/MSR reviewer source/result delta remains pending; no final TierC/personal row or benchmark credit.",
+    "Actual numeric gate freeze/native oracle integration/readyPR/lane/nextGoal/main/Sprint2 remain pending.",
+    "Original member goldens, two corrected historical interpretations and all old raw source/image/count/time tuples retain their exact histories."
+  ]
+}

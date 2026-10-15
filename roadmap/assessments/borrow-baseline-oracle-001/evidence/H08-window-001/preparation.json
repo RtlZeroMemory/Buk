@@ -1,0 +1,61 @@
+{
+  "status": "IMPLEMENTED-waiting-L9; prepared-unexecuted",
+  "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+  "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+  "sourceStatus": [],
+  "proposedCommand": "pwsh -NoProfile -File .buk/oracle/H08-control-001/run-window.ps1",
+  "expectedControlRows": 1,
+  "expectedNormalRows": 1,
+  "expectedControlOutcome": {
+    "ordinaryExit": 42,
+    "oracleExit": 221,
+    "claimedMarker125Violation": false
+  },
+  "expectedNormalOutcome": {
+    "modes": [
+      "none",
+      "poison-quarantine-v1"
+    ],
+    "diagnostic": "SEM202",
+    "nativeExecuted": false
+  },
+  "scripts": [
+    {
+      "path": ".buk/oracle/H08-control-001/run-window.ps1",
+      "sha256": "4e44ff4b3f211fdafe94c2c860bc6bebabeb1bc6b0520ce3000baba29ec81929",
+      "parseErrors": []
+    },
+    {
+      "path": ".buk/oracle/H08-control-001/retain-window.ps1",
+      "sha256": "405486dafd7ec519ce1e846b52437db1a7b7485d8f2f5bb7547ee483f2ce7b45",
+      "parseErrors": []
+    },
+    {
+      "path": ".buk/oracle/H08-control-001/run-focus.ps1",
+      "sha256": "79dc60ea4cd9c789bcf2e3e1dfc6045fad05b2374b1b75e9c302241462a1d78f",
+      "parseErrors": []
+    },
+    {
+      "path": ".buk/oracle/H08-normal-001/run-focus.ps1",
+      "sha256": "9b79e26732858763436639229ca8b504f4519bb55599387101f3caa1e17cba32",
+      "parseErrors": []
+    }
+  ],
+  "controlPatch": {
+    "path": ".buk/oracle/call-access-control.patch",
+    "sha256": "794274ffaf802027c8fb6f99c2bc85c29bda0a10e002bc98e7030dad15700d35"
+  },
+  "sameSource": {
+    "path": "tests/corpus/fail/memory-safety/call-access-callable-local.buk",
+    "sha256": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd"
+  },
+  "normalMirProject": {
+    "path": "src/Buk.Mir/Buk.Mir.fsproj",
+    "sha256": "0ef34626bf6f1004fec47b55e2ec2af8abe73944330e03f812afeea6cf6d1cf4"
+  },
+  "protocol": {
+    "path": ".buk/oracle/h08-protocol.md",
+    "sha256": "03d4414c91e78bfa06a378a0f09da1e41debcf7fe1d333dac0b258aed0042868"
+  },
+  "acceptanceDependencies": "H08 separate GO and exact control/ordinary restoration; provisional local acceptance only, final performance/reviews/S3/ready PR remain dependent"
+}

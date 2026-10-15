@@ -1,0 +1,1022 @@
+{
+  "phase": "provisional",
+  "status": "failed-control-ordinary-restoration-audited",
+  "accepted": false,
+  "originalWindowAccepted": false,
+  "portableRetentionComplete": true,
+  "restorationComplete": true,
+  "originalWindowRestorationFlag": false,
+  "restorationAudit": {
+    "phase": "provisional",
+    "originalWindowStatus": "restoration-incomplete-hold-host-lease",
+    "originalWindowSha256": "539ceebaaac942903b8f1f30499ffdd61669cc94bd15a256881a82f968431e15",
+    "controlDisposition": "FAILED; no control commit/build/native observation",
+    "ordinaryRestorationEstablished": true,
+    "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+    "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+    "actualTreeEqualsBefore": true,
+    "projectSha256": "0ef34626bf6f1004fec47b55e2ec2af8abe73944330e03f812afeea6cf6d1cf4",
+    "originalFixtureSha256": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd",
+    "generatedMainSha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691",
+    "recipeLinkedByExactSingleImportInsertion": true,
+    "recipeOwner": {
+      "path": "tests/Buk.Tests/TestHelpers.fs",
+      "line": 506,
+      "sha256": "79834f2153227c3292dccedebe63067ad8e37186f156d904733d417dd9cf1361",
+      "behavior": "tempKernelSourcePackage imports only missing Std.Kernel names; actual H08 main differs solely by CapacityError, DisjointIndexError, Never import after module Main"
+    },
+    "policyOwner": {
+      "path": "src/Buk.Base/VerificationPolicy.fs",
+      "line": 42,
+      "sha256": "b363aa5260ba834ee36a6ea0cfe932c3c3a031666d023c5d62104779e6150299",
+      "canonical": "production",
+      "wrapperRepresentation": "Production"
+    },
+    "observedInputMeaning": {
+      "nativeControl": "observeSource passes original source to observe.inputSha256; actual generated main is separately copied",
+      "normalRejection": "h08-rejections.inputSha256 hashes actual generated src/main.buk",
+      "anchor": "observe appends -source to control BUK_ORACLE_ANCHOR; normal rejection uses unsuffixed anchor"
+    },
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+    "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+    "resultCounts": {
+      "attempted": 1,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    "identityStable": true,
+    "selectionExact": true,
+    "actualTwoModeRejections": [
+      {
+        "anchorId": "oracle-h08-normal-001",
+        "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+        "caseId": "O01-H08-normal-rejection",
+        "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+        "diagnosticIds": [
+          "SEM202"
+        ],
+        "diagnostics": [
+          "SEM202 [borrow] file1:675+14: 'list' is changed here while 'v', which borrows from it, is still live\n  related: 648+22: 'list' is borrowed here\n  related: 711+8: 'v' is used later here\n  related: 522+51: 'list' is declared here\n  related: 488+21: 'storage' holds the storage 'v' borrows\n  note: 'v' holds a shared borrow of 'list'; end that use of 'v' before 'list' is changed"
+        ],
+        "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+        "failure": null,
+        "inputSha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691",
+        "instrumentation": "none",
+        "nativeExecuted": false,
+        "outcome": "rejected",
+        "route": "source",
+        "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+        "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+        "verificationPolicy": "production"
+      },
+      {
+        "anchorId": "oracle-h08-normal-001",
+        "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+        "caseId": "O01-H08-normal-rejection",
+        "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+        "diagnosticIds": [
+          "SEM202"
+        ],
+        "diagnostics": [
+          "SEM202 [borrow] file1:675+14: 'list' is changed here while 'v', which borrows from it, is still live\n  related: 648+22: 'list' is borrowed here\n  related: 711+8: 'v' is used later here\n  related: 522+51: 'list' is declared here\n  related: 488+21: 'storage' holds the storage 'v' borrows\n  note: 'v' holds a shared borrow of 'list'; end that use of 'v' before 'list' is changed"
+        ],
+        "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+        "failure": null,
+        "inputSha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691",
+        "instrumentation": "poison-quarantine-v1",
+        "nativeExecuted": false,
+        "outcome": "rejected",
+        "route": "source",
+        "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+        "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+        "verificationPolicy": "production"
+      }
+    ],
+    "remainingGap": "H08 distinct control image and paired native42/221 unexecuted; old validation failure retained, never rewritten",
+    "firstControlGuard": "Invoke-H08Git merged stdout and stderr via2>&1; warnings were printed in authentic tool output, and no changed-path list was retained before the guard. Fresh helper must separate and retain both streams and refuse genuine extra paths."
+  },
+  "controlSourceCommit": null,
+  "controlTree": null,
+  "restoredSourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+  "restoredTree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+  "actualRestoredTreeEqualsBefore": true,
+  "before": {
+    "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+    "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+    "worktreeStatus": [],
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+    "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+    "verificationPolicy": "Production",
+    "compilerImage": [
+      {
+        "name": "Buk.Base",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "name": "Buk.SourceSyntax",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "name": "Buk.Project",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "name": "Buk.Semantics",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "name": "Buk.Mir",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "name": "Buk.Codegen",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "name": "Buk.Backend.Llvm",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "name": "bukc-host",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "name": "FSharp.Core",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      }
+    ],
+    "runtimeImages": [
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+        "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+        "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+        "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+        "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+        "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+        "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+        "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+        "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+        "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+        "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+        "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+        "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+        "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+        "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+        "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+        "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+        "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+        "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+        "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+        "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+      }
+    ],
+    "toolchain": [
+      {
+        "path": "C://Program Files//LLVM//bin/clang.exe",
+        "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/lld-link.exe",
+        "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+        "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+      }
+    ],
+    "harness": [
+      {
+        "path": "tools/buk.ps1",
+        "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+      },
+      {
+        "path": "tools/harness-state.ps1",
+        "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+      },
+      {
+        "path": "tests/Buk.Tests/NativeSupport.fs",
+        "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+      }
+    ]
+  },
+  "control": null,
+  "restored": {
+    "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+    "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+    "worktreeStatus": [],
+    "compilerSha256": "d72dce623995e8567e85cd593eec6cd264e3bbeb3f84b736c1bf18bb59edd305",
+    "assemblySha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+    "driverSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+    "verificationPolicy": "Production",
+    "compilerImage": [
+      {
+        "name": "Buk.Base",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "name": "Buk.SourceSyntax",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "name": "Buk.Project",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "name": "Buk.Semantics",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "name": "Buk.Mir",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "name": "Buk.Codegen",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "name": "Buk.Backend.Llvm",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "name": "bukc-host",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "name": "FSharp.Core",
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      }
+    ],
+    "runtimeImages": [
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+        "sha256": "1e86ebc340764a284499fd133fd59b43162994e50a1b6d01236d494baa26acaa"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+        "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+        "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+        "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+        "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+        "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+        "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+        "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+        "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+        "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+        "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+        "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+        "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+        "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+        "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+        "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+        "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+        "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+        "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+        "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+      },
+      {
+        "path": "C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-oracle-001/tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+        "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a"
+      }
+    ],
+    "toolchain": [
+      {
+        "path": "C://Program Files//LLVM//bin/clang.exe",
+        "sha256": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/lld-link.exe",
+        "sha256": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      {
+        "path": "C://Program Files//LLVM//bin/llvm-lib.exe",
+        "sha256": "f5b224bd08adda20622aa2941f4efac6499556ae3eb41a3a22444be988cdc174"
+      }
+    ],
+    "harness": [
+      {
+        "path": "tools/buk.ps1",
+        "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+      },
+      {
+        "path": "tools/harness-state.ps1",
+        "sha256": "d38f55dbeb14b82d8796ad2fce2c06e43aef7cc6658ce2cd30e963a4c979091a"
+      },
+      {
+        "path": "tests/Buk.Tests/NativeSupport.fs",
+        "sha256": "53c1fe0e5ed1105bb043392a5aa1f67c0a1b3820e5d601e0d851a3eb5646d6d5"
+      }
+    ]
+  },
+  "retainedStageImageBytes": [
+    {
+      "phase": "ordinary-before",
+      "name": "Buk.Base.dll",
+      "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e",
+      "currentSha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e\\Buk.Base.dll"
+    },
+    {
+      "phase": "ordinary-before",
+      "name": "Buk.SourceSyntax.dll",
+      "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a",
+      "currentSha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a\\Buk.SourceSyntax.dll"
+    },
+    {
+      "phase": "ordinary-before",
+      "name": "Buk.Project.dll",
+      "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba",
+      "currentSha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba\\Buk.Project.dll"
+    },
+    {
+      "phase": "ordinary-before",
+      "name": "Buk.Semantics.dll",
+      "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537",
+      "currentSha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537\\Buk.Semantics.dll"
+    },
+    {
+      "phase": "ordinary-before",
+      "name": "Buk.Mir.dll",
+      "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a",
+      "currentSha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a\\Buk.Mir.dll"
+    },
+    {
+      "phase": "ordinary-before",
+      "name": "Buk.Codegen.dll",
+      "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d",
+      "currentSha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d\\Buk.Codegen.dll"
+    },
+    {
+      "phase": "ordinary-before",
+      "name": "Buk.Backend.Llvm.dll",
+      "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916",
+      "currentSha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916\\Buk.Backend.Llvm.dll"
+    },
+    {
+      "phase": "ordinary-before",
+      "name": "bukc-host.dll",
+      "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17",
+      "currentSha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17\\bukc-host.dll"
+    },
+    {
+      "phase": "ordinary-before",
+      "name": "FSharp.Core.dll",
+      "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06",
+      "currentSha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06\\FSharp.Core.dll"
+    },
+    {
+      "phase": "ordinary-before",
+      "name": "Buk.Tests.dll",
+      "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+      "currentSha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf\\Buk.Tests.dll"
+    },
+    {
+      "phase": "ordinary-before",
+      "name": "RuntimeOracleTests.fs",
+      "sourceCommit": "12ebe4780aaf2513b3b76a6f03a4b1e549994a8a",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+      "currentSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df\\RuntimeOracleTests.fs"
+    },
+    {
+      "phase": "ordinary-restored",
+      "name": "Buk.Base.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e",
+      "currentSha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e\\Buk.Base.dll"
+    },
+    {
+      "phase": "ordinary-restored",
+      "name": "Buk.SourceSyntax.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a",
+      "currentSha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a\\Buk.SourceSyntax.dll"
+    },
+    {
+      "phase": "ordinary-restored",
+      "name": "Buk.Project.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba",
+      "currentSha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba\\Buk.Project.dll"
+    },
+    {
+      "phase": "ordinary-restored",
+      "name": "Buk.Semantics.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537",
+      "currentSha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537\\Buk.Semantics.dll"
+    },
+    {
+      "phase": "ordinary-restored",
+      "name": "Buk.Mir.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a",
+      "currentSha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a\\Buk.Mir.dll"
+    },
+    {
+      "phase": "ordinary-restored",
+      "name": "Buk.Codegen.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d",
+      "currentSha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d\\Buk.Codegen.dll"
+    },
+    {
+      "phase": "ordinary-restored",
+      "name": "Buk.Backend.Llvm.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916",
+      "currentSha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916\\Buk.Backend.Llvm.dll"
+    },
+    {
+      "phase": "ordinary-restored",
+      "name": "bukc-host.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17",
+      "currentSha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17\\bukc-host.dll"
+    },
+    {
+      "phase": "ordinary-restored",
+      "name": "FSharp.Core.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06",
+      "currentSha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06\\FSharp.Core.dll"
+    },
+    {
+      "phase": "ordinary-restored",
+      "name": "Buk.Tests.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+      "currentSha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf\\Buk.Tests.dll"
+    },
+    {
+      "phase": "ordinary-restored",
+      "name": "RuntimeOracleTests.fs",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+      "currentSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df\\RuntimeOracleTests.fs"
+    },
+    {
+      "phase": "ordinary-after-rejections",
+      "name": "Buk.Base.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e",
+      "currentSha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e\\Buk.Base.dll"
+    },
+    {
+      "phase": "ordinary-after-rejections",
+      "name": "Buk.SourceSyntax.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a",
+      "currentSha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a\\Buk.SourceSyntax.dll"
+    },
+    {
+      "phase": "ordinary-after-rejections",
+      "name": "Buk.Project.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba",
+      "currentSha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba\\Buk.Project.dll"
+    },
+    {
+      "phase": "ordinary-after-rejections",
+      "name": "Buk.Semantics.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537",
+      "currentSha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537\\Buk.Semantics.dll"
+    },
+    {
+      "phase": "ordinary-after-rejections",
+      "name": "Buk.Mir.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a",
+      "currentSha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a\\Buk.Mir.dll"
+    },
+    {
+      "phase": "ordinary-after-rejections",
+      "name": "Buk.Codegen.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d",
+      "currentSha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d\\Buk.Codegen.dll"
+    },
+    {
+      "phase": "ordinary-after-rejections",
+      "name": "Buk.Backend.Llvm.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916",
+      "currentSha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916\\Buk.Backend.Llvm.dll"
+    },
+    {
+      "phase": "ordinary-after-rejections",
+      "name": "bukc-host.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17",
+      "currentSha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17\\bukc-host.dll"
+    },
+    {
+      "phase": "ordinary-after-rejections",
+      "name": "FSharp.Core.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06",
+      "currentSha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06\\FSharp.Core.dll"
+    },
+    {
+      "phase": "ordinary-after-rejections",
+      "name": "Buk.Tests.dll",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+      "currentSha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf\\Buk.Tests.dll"
+    },
+    {
+      "phase": "ordinary-after-rejections",
+      "name": "RuntimeOracleTests.fs",
+      "sourceCommit": "e50976d8a2481cdebbebdf5c74aa2505ea6c694b",
+      "tree": "d1d8d870726e2179554c5534cc149af3eedb3b09",
+      "expectedSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+      "currentSha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df",
+      "status": "authentic-stage-image-bytes-retained",
+      "portablePath": "roadmap\\assessments\\borrow-baseline-oracle-001\\evidence\\H08-window-001\\image-bytes\\2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df\\RuntimeOracleTests.fs"
+    }
+  ],
+  "retainedOrderedObjects": [],
+  "authenticFiles": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/artifacts/control/index.json",
+      "sha256": "b638ed20c0affe776eb14335eecd1ec89ef5fb62f8ea4ce73ef7270bebc01396"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/artifacts/normal/buk.toml",
+      "sha256": "46abae04a9a653f2c6b6328a377f4b9a316c0e224e2968eb0955c668922263c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/artifacts/normal/h08-rejections.json",
+      "sha256": "1705e99f6bf2e9f499f484ae8fc532074c2b8c5e2c100b7b46b20b892a64f5bb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/artifacts/normal/main.executed.buk",
+      "sha256": "27c3c3c461a3279f03b51a06e668705101b2b850fd21faa8e9a5011248fa7691"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/call-access-control.patch",
+      "sha256": "794274ffaf802027c8fb6f99c2bc85c29bda0a10e002bc98e7030dad15700d35"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/h08-protocol.md",
+      "sha256": "03d4414c91e78bfa06a378a0f09da1e41debcf7fe1d333dac0b258aed0042868"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/H08.same-source.buk",
+      "sha256": "e86e6562dc7e10db5f5d5da9ca2f09755f80f9b17aeb9ed34979e86a7b0a05bd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/image-bytes/021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17/bukc-host.dll",
+      "sha256": "021ab2e438ad8c5c5d609bd84703bc4b2b3cf6f8c1025ce7fb8f7d21854f0b17"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/image-bytes/09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e/Buk.Base.dll",
+      "sha256": "09518283fe7fed4dba3563b84c56f2166740d8fe7cdd5d3bda772abd3eee241e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/image-bytes/2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537/Buk.Semantics.dll",
+      "sha256": "2d7034c4160c0c7395a6dc7a2d9f5781478a82973d3dcedda16a9ac68a27e537"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/image-bytes/2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df/RuntimeOracleTests.fs",
+      "sha256": "2e70e5b63a8fb74d566f035f277e7a89b206fb743787bfb5aa447b49565768df"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/image-bytes/35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916/Buk.Backend.Llvm.dll",
+      "sha256": "35395e7f6cecf84f0f2e8d081aa09e5f44f77c8c85fd7902201aedd47bc2e916"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/image-bytes/4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba/Buk.Project.dll",
+      "sha256": "4ab6930f48ea871917aebaf9111734778e70debab8b663c816efa7a0a5a98aba"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/image-bytes/5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf/Buk.Tests.dll",
+      "sha256": "5adb88710b6d3d0dea1e0ac8826926110e8a838c71d7eab8f101a98003ecd0bf"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/image-bytes/89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a/Buk.SourceSyntax.dll",
+      "sha256": "89bac8b53a91b2b7dc0e4390339787a0031d330b57bde52eb477c58e0469fe3a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/image-bytes/aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d/Buk.Codegen.dll",
+      "sha256": "aaf63690b74ace7d0125131623c79124b2b33f0e716a11e41eb99f90cb4e117d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/image-bytes/c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a/Buk.Mir.dll",
+      "sha256": "c07391a622e9614c822e38b3d11e54797936bf28be8903930720ed41c527c05a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/image-bytes/d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06/FSharp.Core.dll",
+      "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/images/ordinary-after-rejections/identity.json",
+      "sha256": "e3aae235c065314434f61b7937130bdacb18ec6797d57cd17f6c76e4dbe16851"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/images/ordinary-before/identity.json",
+      "sha256": "34c524fdae08963cd5c3411cff308e3f3c1a43e29ad522499e6d971264dce7dc"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/images/ordinary-restored/identity.json",
+      "sha256": "e3aae235c065314434f61b7937130bdacb18ec6797d57cd17f6c76e4dbe16851"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/Mir.normal.after.fsproj",
+      "sha256": "0ef34626bf6f1004fec47b55e2ec2af8abe73944330e03f812afeea6cf6d1cf4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/Mir.normal.before.fsproj",
+      "sha256": "0ef34626bf6f1004fec47b55e2ec2af8abe73944330e03f812afeea6cf6d1cf4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/normal-restored-build.log",
+      "sha256": "c1c5e3e20badf02efd69d17c9075d995099784229fba506ea46456250281fee7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/normal-restored-test.log",
+      "sha256": "a6335627e45098b08d565148c81d3ae279a22c65322c9ee7ea5c1e86f4ec642d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/preparation.json",
+      "sha256": "22f812163789d04b6ae9d9cd0aefc77df189b30d3f91e6daf6ef6629cd2f81e9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/restoration-audit.json",
+      "sha256": "1c5d318e2e808e7946dd92a03377d97680d4b070b472f16cad2acf515f5831e7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/retain-failed.ps1",
+      "sha256": "b1c74f05f345e979ad7341e01a6e3b09e0794b2ac4a9d471571f7a3549982ac0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/retain-window.ps1",
+      "sha256": "405486dafd7ec519ce1e846b52437db1a7b7485d8f2f5bb7547ee483f2ce7b45"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/run-window.ps1",
+      "sha256": "4e44ff4b3f211fdafe94c2c860bc6bebabeb1bc6b0520ce3000baba29ec81929"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/stages/control/run-focus.ps1",
+      "sha256": "79dc60ea4cd9c789bcf2e3e1dfc6045fad05b2374b1b75e9c302241462a1d78f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/stages/normal/focus.log",
+      "sha256": "a6335627e45098b08d565148c81d3ae279a22c65322c9ee7ea5c1e86f4ec642d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/stages/normal/focus.trx",
+      "sha256": "f787d2c6015ed4d1cf2f37f03b8e6fd1d1d2ed2a96ff8c482e5259b1a5944400"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/stages/normal/identity-after.json",
+      "sha256": "e3aae235c065314434f61b7937130bdacb18ec6797d57cd17f6c76e4dbe16851"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/stages/normal/identity-before.json",
+      "sha256": "e3aae235c065314434f61b7937130bdacb18ec6797d57cd17f6c76e4dbe16851"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/stages/normal/run-focus.ps1",
+      "sha256": "9b79e26732858763436639229ca8b504f4519bb55599387101f3caa1e17cba32"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/stages/normal/run.json",
+      "sha256": "a52ed1963df6cad1097bdee057d1a53afbe4e577e48d4c7ea39455dcd5b81a53"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-oracle-001/evidence/H08-window-001/window.json",
+      "sha256": "539ceebaaac942903b8f1f30499ffdd61669cc94bd15a256881a82f968431e15"
+    }
+  ],
+  "qualification": "Failed first H08 control before commit/build/native; exact normal restoration and two-mode SEM202 are established by a separate immutable metadata audit. Original raw window flags and failures remain unchanged. Same source, genuine per-mode observations, canonical ordered native inputs and actual link commands stay on their original tuples. Normal SEM202 rejection makes no native-execution claim. Any failed control remains failed even after successful normal restoration. Final qualification remains dependent."
+}

@@ -1,0 +1,5 @@
+src\main.buk:23:5: SEM356 [borrow] 'Next' does not refine its contract: its associated relation cannot be derived from the interface members
+ 23 |     func Next(change self): Option[TestView]
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  note: src\main.buk:23:5: the supplied implementation's contract is declared here
+  note: state an exact associated relation that all members refine

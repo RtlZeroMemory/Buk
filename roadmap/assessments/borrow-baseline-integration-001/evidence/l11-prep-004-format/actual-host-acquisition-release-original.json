@@ -1,0 +1,26 @@
+{
+  "phase": "FORMATTER_WRAPPER_COMPLETED",
+  "lease": "L11-PREP-004",
+  "owner": "01a13748-509c-7e13-9a48-06b42bb68019",
+  "pid": 23124,
+  "creationUtc": "2026-10-14T07:29:18.6475621Z",
+  "queuedUtc": "2026-10-14T07:29:18.9166877Z",
+  "wrapperSha256": "234911e550d301716bcffab3e4370387f0709e2779c026baaedd867fea88784c",
+  "formatterInvocations": 1,
+  "foreignProcessesTouched": false,
+  "acquiredUtc": "2026-10-14T07:31:33.7622203Z",
+  "queuedSameSingleSlotWrappers": [
+    {
+      "ProcessId": 31424,
+      "ParentProcessId": 35444,
+      "Name": "pwsh.exe",
+      "CreationDate": "2026-10-14T11:31:33.777051+04:00",
+      "CommandLine": "\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoProfile -File F:/Buk/.buk/orchestration/2026-10-11/perf-s4/heavy.ps1 -Slots 1 -Command \"Remove-Item Env:DOTNET_PROCESSOR_COUNT -ErrorAction SilentlyContinue; $env:BUK_JOBS='8'; ./tools/buk.ps1 test -Filter 'Category=Corpus'\""
+    }
+  ],
+  "sharedSlotOwnerSha256": "acb56a33ea31ed08c7b22dc5d43b76a78bca8644448f59e3cbdbe63126657527",
+  "hostObservedUtc": "2026-10-14T07:31:34.0988509Z",
+  "foreignActiveHeavy": [],
+  "formatterWrapperExitCode": 0,
+  "hostMutexReleasedUtc": "2026-10-14T07:31:57.9472798Z"
+}

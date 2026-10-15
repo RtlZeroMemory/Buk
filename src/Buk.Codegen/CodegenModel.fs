@@ -334,7 +334,7 @@ type PlannedForeignType =
       Classification: CAbiClassification
       Representation: PlannedForeignRepresentation }
 
-type StartupErrorSink =
+type ProcessErrorSink =
     | WindowsErrorSink of getStandardHandle: string * writeFile: string
     | PosixErrorSink of write: string
 
@@ -342,7 +342,6 @@ type StartupFailurePlan =
     { FailureType: TypeId
       TypeName: string
       Cleanup: FunctionId option
-      Sink: StartupErrorSink
       Reporter: FunctionId option
       Formatted: bool }
 
@@ -352,6 +351,7 @@ type AbiPlan =
       CallingConvention: string
       PanicExitCode: int32
       ProcessExitSymbol: string option
+      ProcessErrorSink: ProcessErrorSink
       ProcessArguments: ProcessArgumentsPlan
       StartupFailure: StartupFailurePlan option
       NativeThread: NativeThreadRuntimePlan option
@@ -417,6 +417,23 @@ and CodegenPolicy =
       DebugInfo: string
       Instrumentation: string
       ToolchainIdentity: string }
+
+// What this module is:
+// The closed native instrumentation identity and violation protocol.
+// What it does:
+// Names the policy/anchor and the exact process-error marker consumed by test verdicts.
+// Why and how:
+// BuildRequest selects a mode; Codegen admits it and native consumers prove that same mode.
+[<RequireQualifiedAccess>]
+module RuntimeInstrumentation =
+    let poisonQuarantine = "poison-quarantine-v1"
+    let violationMarker = "BUK_RUNTIME_ORACLE_VIOLATION_V1"
+
+    let anchor (mode: string) =
+        "__buk_runtime_instrumentation_" + mode.Replace('-', '_')
+
+    let isAdmitted mode =
+        mode = "none" || mode = poisonQuarantine
 
 [<RequireQualifiedAccess>]
 module CodegenPolicy =

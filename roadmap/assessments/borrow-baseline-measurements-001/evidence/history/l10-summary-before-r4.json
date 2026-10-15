@@ -1,0 +1,398 @@
+{
+  "phase": "provisional",
+  "command": "pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~SummaryProductionTests'",
+  "commit": "bb83a7749a594770432a84027187f355a0fba934",
+  "tree": "e8caea6d18f1641b8cc523a2eb7b32531081e0d7",
+  "sourceChanges": false,
+  "verificationSetting": null,
+  "verificationDefault": "Production when setting is absent",
+  "selectedR2RDirectory": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b",
+  "loadedTestIlDirectory": "tests/Buk.Tests/bin/Release/net10.0/win-x64",
+  "files": [
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/Buk.Backend.Llvm.dll",
+      "sha256": "023dfe984d1748c4d436bdad1406eb146cb16ad3ff6257ac879b2831c78da50f",
+      "bytes": 1376256
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/Buk.Base.dll",
+      "sha256": "004580db592ed3f7496f7da2f382ed62636fe1c90bc4bb35aedede8e7428e041",
+      "bytes": 606208
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/Buk.Codegen.dll",
+      "sha256": "9da4b81897ae3aee7134f6f732eb9ad23bebefb60462cf7c9b0cfb3bd5d67631",
+      "bytes": 1662976
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/Buk.Mir.dll",
+      "sha256": "6c7185e5849b1aac7b3052f6c0c165e1d06828b2b7881a29af08e7a632002464",
+      "bytes": 10514432
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/Buk.Project.dll",
+      "sha256": "d5e82885c9b4f938a3b17d38cb0677af157181443fa94a5ba38555b7537bc44c",
+      "bytes": 438272
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/Buk.Semantics.dll",
+      "sha256": "4405c412024324be7edce5fa6d8ba689df651d7ccecc14f7abd8bbdc6f5df43e",
+      "bytes": 18542592
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/Buk.SourceSyntax.dll",
+      "sha256": "902c8302ebe0aa620d0794d8c725b72b9df28064650eba364bc6edbfd00c2a4a",
+      "bytes": 1126400
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/bukc-host.deps.json",
+      "sha256": "b113b3db6bc66d02e4dd3c056dad1a190980fca401f4e330cff939cd24f442f4",
+      "bytes": 7414
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/bukc-host.dll",
+      "sha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+      "bytes": 3117056
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/bukc-host.exe",
+      "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+      "bytes": 162304
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/bukc-host.runtimeconfig.json",
+      "sha256": "b6526fe7a00374b8e8003f546c2ce9149dc42d03849f5a7343220317c93f729f",
+      "bytes": 385
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/bukc.exe",
+      "sha256": "62aa30cf131534f6621b9f946d9d15ad21bbdad8d62f0b6fbe99b5afe8b5556f",
+      "bytes": 3304448
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/FSharp.Core.dll",
+      "sha256": "34240473c96a479f077d1776997dde661840de8f0905af78bb6bd58daa990a40",
+      "bytes": 4206592
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/libLLVM.dll",
+      "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "bytes": 108977152
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/LLVMSharp.dll",
+      "sha256": "3f2c2fcd161677a008373fe805d72f4ca5612a529dd925d6cd1929c6d12985c1",
+      "bytes": 180224
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/LLVMSharp.Interop.dll",
+      "sha256": "f86c4a044f193731047d319646aee7c33e9861078623b1e577b28d4643b11d2e",
+      "bytes": 737280
+    },
+    {
+      "path": ".buk/compiler/c687ad033f75be5a72a909c3e9f0d51fdda4eb6285ed01cb5ecd88a4ee098ade-12d37835ac8142aaa12041dbbefe771b/ready-to-run.json",
+      "sha256": "fa96d774a8459ddb8ff37ce6572205210d5131695ca1deb65b417ea514dc8551",
+      "bytes": 12624
+    },
+    {
+      "path": ".buk/compiler/ready-to-run.json",
+      "sha256": "fa96d774a8459ddb8ff37ce6572205210d5131695ca1deb65b417ea514dc8551",
+      "bytes": 12624
+    },
+    {
+      "path": "src/Buk.Mir/BorrowSolve.fs",
+      "sha256": "7b522b00b29600b45137341701ddb13d77483e0f8a12958c1d37f477b9b54821",
+      "bytes": 20141
+    },
+    {
+      "path": "src/Buk.Mir/MirSummaryScheduler.fs",
+      "sha256": "ab90dd57006bdd4d19f4e2a0643ef4266827b3ccbcc4e15f42b74bf5e668511d",
+      "bytes": 118990
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+      "sha256": "cfa5b37f50543aa856e8a9aa16ace50eb5c82e6110773e258cb49a1c348aabe3",
+      "bytes": 562176
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+      "sha256": "4c9bc929b7a153af204db2b9798cc3b1728e7f9229b02de004b610c95c0633bf",
+      "bytes": 292864
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+      "sha256": "0dc81a31dc9a93e900f0e66cde2b2e8827c4bc55ba3380068e6981598fff02c2",
+      "bytes": 764928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+      "sha256": "90ff8e986eeb4022a54e3e350a8f3403410986a9a02984af74a832c1ae969a3a",
+      "bytes": 4622848
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+      "sha256": "1d2cc7e7de624b8d00d7f325bfeb83dbb17e54fa5c05bd8462bbf25537c041cb",
+      "bytes": 177664
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+      "sha256": "132fe64c348c33cdda68bff1f189c6691625a9d0fa5c878f5acf998884554281",
+      "bytes": 8341504
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+      "sha256": "ba9e6a5cfb628c0537a80029e5a5bda525ef2122cfc617d4ac3a5e10ec252d14",
+      "bytes": 494080
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+      "sha256": "05a2943031bed7cccdae8b47504a8612a3f89d04f8173042d76251794b3d1b7a",
+      "bytes": 7810560
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+      "sha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+      "bytes": 1373696
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+      "sha256": "f2891efb3b6cd1f45243cda1905f9e16c1bd136983b23d66a266001e72068408",
+      "bytes": 50176
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+      "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06",
+      "bytes": 2407760
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+      "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "bytes": 108977152
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+      "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3",
+      "bytes": 90840
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+      "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc",
+      "bytes": 282328
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+      "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6",
+      "bytes": 137776
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+      "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84",
+      "bytes": 98336
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+      "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab",
+      "bytes": 316960
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+      "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930",
+      "bytes": 51232
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+      "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444",
+      "bytes": 67104
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+      "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289",
+      "bytes": 17464
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+      "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a",
+      "bytes": 248352
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+      "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0",
+      "bytes": 334392
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+      "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07",
+      "bytes": 712464
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+      "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304",
+      "bytes": 49696
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+      "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c",
+      "bytes": 21928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+      "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d",
+      "bytes": 187088
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+      "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc",
+      "bytes": 70352
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+      "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b",
+      "bytes": 279760
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+      "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a",
+      "bytes": 1253376
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sha256": "b50c5cff949b16b1af8420cfadc18b56d7a09a48b4f0d0de07f0af35dce2a745",
+      "bytes": 21017
+    },
+    {
+      "path": "tests/Buk.Tests/SummaryProductionTests.fs",
+      "sha256": "210e565a59176a7a10388b7f882e03cd305c2404931bddb591113801ee94476d",
+      "bytes": 63678
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-disjoint-0.buk",
+      "sha256": "a5334f49b876dadec7d23c2604d71709fc8f2dbc24e31fc361b45f0b272ac6e2",
+      "bytes": 302
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-disjoint-1.buk",
+      "sha256": "9167082c1ef701e7a433ce10be1ca8676f65b7d03e3a935bd84a8553b94e2485",
+      "bytes": 403
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-disjoint-32.buk",
+      "sha256": "94545e444cc5988dbaa5e45954af6775f454f2f9e75a5164f2063e7a6a22452f",
+      "bytes": 3593
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-disjoint-64.buk",
+      "sha256": "6b5e592581bf8762a86462e17e3c8997fcec12f573da0a15611ad8068002cba4",
+      "bytes": 6921
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-disjoint-8.buk",
+      "sha256": "b38d94c80b75a8e6ec8199b98d2c02d56cac49fd42dbca07c6dbeb8fcae98705",
+      "bytes": 1104
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-live-0.buk",
+      "sha256": "5aa22d4d8207bf83c04ff3c98dcc3cade21969e1b709580cf93378a00d74afa3",
+      "bytes": 337
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-live-1-write.buk",
+      "sha256": "285b445aff498ff715f068fcd2a05df7656717df2b4af0f259530cd5cb07ac7d",
+      "bytes": 421
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-live-1.buk",
+      "sha256": "bcb01f0dc968919a9363fbde88fd74850bef84c20b75ad872a554179dfb1f2e2",
+      "bytes": 401
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-live-32.buk",
+      "sha256": "14a94bf82c4380e6082a5ef37a76c3bfda3c7ce7de5932b15dd3a1fb4a10fa1c",
+      "bytes": 2400
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-live-64.buk",
+      "sha256": "cc81baf915288e3d060dffaed0e4ecbc3fa2506c5a5055689494c6365f5e2911",
+      "bytes": 4480
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-live-8.buk",
+      "sha256": "da9c459bcc352cbebd01aacf1c543f1c631c8f67a45b71c0b221262bd82cd66f",
+      "bytes": 843
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-sequential-0.buk",
+      "sha256": "5aa22d4d8207bf83c04ff3c98dcc3cade21969e1b709580cf93378a00d74afa3",
+      "bytes": 337
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-sequential-1.buk",
+      "sha256": "bcb01f0dc968919a9363fbde88fd74850bef84c20b75ad872a554179dfb1f2e2",
+      "bytes": 401
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-sequential-32.buk",
+      "sha256": "daf703890528021511f6d706c977486eb2346f8bcac720ca52e34246ee9b9116",
+      "bytes": 2400
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-sequential-64.buk",
+      "sha256": "1b0dc3c38a41d847f6459a7aa2574cfeb8dab4c42fbf6e1fe6c5d8c0f2d10357",
+      "bytes": 4480
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/loans-sequential-8.buk",
+      "sha256": "1b2d9b244611e811a2d441fd58f4c2fdf9698fbcb3eba9e2626ef8aa46e17b07",
+      "bytes": 843
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-chain-1.buk",
+      "sha256": "03558f44ca004eaedbae6b25172e173c432d0478f828297e279d86801e3c1cf7",
+      "bytes": 309
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-chain-2.buk",
+      "sha256": "44d6f68239c6541bab32a140f4f52b5ba62e2303f7618642c76d097a331f34e8",
+      "bytes": 459
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-chain-32.buk",
+      "sha256": "552bfe6802bb204e7b503eecc8213ed3b271e1a415ffbc97e6c4a6f27ae7c4e1",
+      "bytes": 4959
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-chain-8.buk",
+      "sha256": "dd0c0002b7234b8d34a0799536595491175dc03dcc1579273047d1b7dca35296",
+      "bytes": 1350
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-ring-1.buk",
+      "sha256": "368c1877e55e65ac4ed9097608796b665f8089b8e8605e26299648714353396e",
+      "bytes": 330
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-ring-2.buk",
+      "sha256": "102a0d3723a6e69f6c0b351dd52087b3cfba2fe2d2a518a77b36eceff1ab6472",
+      "bytes": 479
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-ring-32.buk",
+      "sha256": "b33016238a4aad2428f4e34c0b42ef9d821fd8c8cd6ff2d3e47ff4feb8c3266e",
+      "bytes": 4979
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline-measurements/summary-ring-8.buk",
+      "sha256": "c1bc0186d9949f97a8e47a64e7a30e2225e1b0d92e7b20173d9647b1b338e606",
+      "bytes": 1370
+    },
+    {
+      "path": "tools/buk.ps1",
+      "sha256": "6ccb28187a30174c0e0e3ceda9e480ec76c68ce530c9f64e099b386e8297357b",
+      "bytes": 292075
+    },
+    {
+      "path": "tools/compile-scale.ps1",
+      "sha256": "6b45ddf29513cca99e6654c7230339afe183480f67c826a0c5551e05f6f5a699",
+      "bytes": 175644
+    }
+  ]
+}

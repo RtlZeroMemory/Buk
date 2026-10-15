@@ -1,0 +1,6 @@
+{
+  "sourceCommit": "f0e6056c398678161167bf28896d5f946899f684",
+  "tree": "2b6ddf7b2af446af145b51cc223da256f54e2844",
+  "command": "pwsh ./tools/buk.ps1 format",
+  "changes": []
+}

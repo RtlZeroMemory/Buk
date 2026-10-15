@@ -298,6 +298,11 @@ type RequestInputTests() =
         )
 
         Assert.Equal(
+            ([ "R/m.toml" ], [ "--native-link-evidence", "R/link.json"; "--out", "R/out" ]),
+            resolved [| "build"; "m.toml"; "--out"; "out"; "--native-link-evidence"; "link.json" |]
+        )
+
+        Assert.Equal(
             ([ "R/m.toml" ], [ "--edit-member", "Main.f"; "--edit-source", "R/e.buk"; "--out", "R/o.json" ]),
             resolved
                 [| "measure"

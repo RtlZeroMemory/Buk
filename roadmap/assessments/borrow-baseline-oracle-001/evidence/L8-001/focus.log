@@ -1,0 +1,374 @@
+BUILD reuse
+  R2R reuse 4; crossgen 7
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\.buk\compiler\9dc914e9e2f3c50af50e068e728e0d2b2cf0dfdff272559da77b52109906c501-099a66259aaa4517b6cf2612a7205252\
+TIMING dotnet publish (ReadyToRun publish): 5.4s, exit 0
+client reuse (zero ILC)
+R2R published: 7 crossgen assemblies in 5.4s
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:12.44]     Buk.Tests.RuntimeOracleTests.abrupt trap preserves fatal exit without promising a canary sweep [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.abrupt trap preserves fatal exit without promising a canary sweep [6 s]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.abrupt trap preserves fatal exit without promising a canary sweep() in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 1077
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:13.00]     Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "scratch 4 as temp { let v = try Box[i32].Create(42"···, expected: 7) [FAIL]
+[xUnit.net 00:00:13.54]     Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "scratch 4 as temp { let v = try Box[i32].Create(42"···, expected: 101) [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "scratch 4 as temp { let v = try Box[i32].Create(42"···, expected: 7) [560 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(String body, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 916
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "scratch 4 as temp { let v = try Box[i32].Create(42"···, expected: 101) [539 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(String body, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 916
+   at InvokeStub_RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:14.16]     Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "scratch 4 as outer { let left = try Box[i32].Creat"···, expected: 42) [FAIL]
+[xUnit.net 00:00:14.73]     Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "scratch 3 as temp { let v = try Box[i32].Create(42"···, expected: 101) [FAIL]
+[xUnit.net 00:00:15.28]     Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "if false { scratch 4 as temp { let v = try Box[i32"···, expected: 7) [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "scratch 4 as outer { let left = try Box[i32].Creat"···, expected: 42) [622 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(String body, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 916
+   at InvokeStub_RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "scratch 3 as temp { let v = try Box[i32].Create(42"···, expected: 101) [569 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(String body, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 916
+   at InvokeStub_RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "if false { scratch 4 as temp { let v = try Box[i32"···, expected: 7) [545 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(String body, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 916
+   at InvokeStub_RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:15.88]     Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "var i = 0; while i < 2 { scratch 4 as temp { let v"···, expected: 42) [FAIL]
+[xUnit.net 00:00:16.41]     Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "scratch 4 as temp { let v = try Box[i32].Create(42"···, expected: 42) [FAIL]
+[xUnit.net 00:00:16.92]     Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "var total = 0; while true { scratch 4 as temp { le"···, expected: 42) [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "var i = 0; while i < 2 { scratch 4 as temp { let v"···, expected: 42) [601 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(String body, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 916
+   at InvokeStub_RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "scratch 4 as temp { let v = try Box[i32].Create(42"···, expected: 42) [530 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(String body, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 916
+   at InvokeStub_RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "var total = 0; while true { scratch 4 as temp { le"···, expected: 42) [511 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(String body, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 916
+   at InvokeStub_RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:17.51]     Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "var total = 0; scratch 4 as temp { let v = try Box"···, expected: 42) [FAIL]
+[xUnit.net 00:00:18.13]     Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 3) [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(body: "var total = 0; scratch 4 as temp { let v = try Box"···, expected: 42) [581 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(String body, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 916
+   at InvokeStub_RuntimeOracleTests.scratch exits preserve return failure continue and controlled panic(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 3) [615 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics
+  [{ Id = "SEM354"
+     Category = Semantic
+     Stage = "binding"
+     FileId = Some SourceFileId 1
+     Range = Some { Start = 474
+                    Length = 26 }
+     Message =
+      "a borrowed span outlives its computed array; bind the array to a local first"
+     Related = []
+     Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 389
+   at Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Int32 fault) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 973
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+[xUnit.net 00:00:18.56]     Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 1) [FAIL]
+[xUnit.net 00:00:18.99]     Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 2) [FAIL]
+[xUnit.net 00:00:19.39]     Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 0) [FAIL]
+[xUnit.net 00:00:19.87]     Buk.Tests.RuntimeOracleTests.callee using caller scratch preserves the callers active reservation [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 1) [431 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics
+  [{ Id = "SEM354"
+     Category = Semantic
+     Stage = "binding"
+     FileId = Some SourceFileId 1
+     Range = Some { Start = 474
+                    Length = 26 }
+     Message =
+      "a borrowed span outlives its computed array; bind the array to a local first"
+     Related = []
+     Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 389
+   at Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Int32 fault) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 973
+   at InvokeStub_RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 2) [434 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics
+  [{ Id = "SEM354"
+     Category = Semantic
+     Stage = "binding"
+     FileId = Some SourceFileId 1
+     Range = Some { Start = 474
+                    Length = 26 }
+     Message =
+      "a borrowed span outlives its computed array; bind the array to a local first"
+     Related = []
+     Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 389
+   at Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Int32 fault) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 973
+   at InvokeStub_RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(fault: 0) [396 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics
+  [{ Id = "SEM354"
+     Category = Semantic
+     Stage = "binding"
+     FileId = Some SourceFileId 1
+     Range = Some { Start = 474
+                    Length = 26 }
+     Message =
+      "a borrowed span outlives its computed array; bind the array to a local first"
+     Related = []
+     Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 389
+   at Buk.Tests.RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Int32 fault) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 973
+   at InvokeStub_RuntimeOracleTests.captured allocator hostile native words reach existing authentication guards(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.callee using caller scratch preserves the callers active reservation [481 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.callee using caller scratch preserves the callers active reservation() in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 1278
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:20.33]     Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(body: "scratch 4 as temp { let first = try Box[i32].Creat"···, expected: 101) [FAIL]
+[xUnit.net 00:00:20.86]     Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(body: "scratch 28 as temp { var values = try List[i32].Cr"···, expected: 42) [FAIL]
+[xUnit.net 00:00:21.33]     Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(body: "scratch 0 as temp { return 42; }", expected: 42) [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(body: "scratch 4 as temp { let first = try Box[i32].Creat"···, expected: 101) [462 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(String body, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 953
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Failed Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(body: "scratch 28 as temp { var values = try List[i32].Cr"···, expected: 42) [527 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(String body, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 953
+   at InvokeStub_RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(body: "scratch 0 as temp { return 42; }", expected: 42) [464 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(String body, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 953
+   at InvokeStub_RuntimeOracleTests.oracle scratch keeps zero monotonic reclaim and multiple growth boundaries(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:21.91]     Buk.Tests.RuntimeOracleTests.Shared Weak and executable closure cleanup retain logical balance [FAIL]
+[xUnit.net 00:00:22.39]     Buk.Tests.RuntimeOracleTests.logical outstanding trap remains before oracle sweep [FAIL]
+[xUnit.net 00:00:22.86]     Buk.Tests.RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission(capacity: 15, expected: 101) [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.Shared Weak and executable closure cleanup retain logical balance [583 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.Shared Weak and executable closure cleanup retain logical balance() in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 1063
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.logical outstanding trap remains before oracle sweep [478 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.logical outstanding trap remains before oracle sweep() in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 1050
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission(capacity: 15, expected: 101) [475 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission(Int32 capacity, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 930
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+[xUnit.net 00:00:23.35]     Buk.Tests.RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission(capacity: 16, expected: 42) [FAIL]
+[xUnit.net 00:00:23.82]     Buk.Tests.RuntimeOracleTests.null resize allocates through the captured System provider and balances reclaim [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission(capacity: 16, expected: 42) [482 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission(Int32 capacity, Int32 expected) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 930
+   at InvokeStub_RuntimeOracleTests.oracle scratch preserves alignment padding and capacity admission(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.null resize allocates through the captured System provider and balances reclaim [476 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM196"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 111
+                                  Length = 90 }
+                   Message = "pure, no_panic, and no_trap require noalloc"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 389
+   at Buk.Tests.RuntimeOracleTests.null resize allocates through the captured System provider and balances reclaim() in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 1011
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:25.44]     Buk.Tests.RuntimeOracleTests.request mode is snapshotted closed and keyed through normal oracle normal [FAIL]
+  Failed Buk.Tests.RuntimeOracleTests.request mode is snapshotted closed and keyed through normal oracle normal [1 s]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.request mode is snapshotted closed and keyed through normal oracle normal() in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 561
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:26.12]     Buk.Tests.RuntimeOracleTests.C33 safe stable backing neighbour retains exact cleanup [FAIL]
+[xUnit.net 00:00:26.53]     Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control [FAIL]
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+  Failed Buk.Tests.RuntimeOracleTests.C33 safe stable backing neighbour retains exact cleanup [686 ms]
+  Error Message:
+   System.Collections.Generic.KeyNotFoundException : The given key was not present in the dictionary.
+  Stack Trace:
+     at System.Text.Json.JsonElement.GetProperty(String propertyName)
+   at <StartupCode$Buk-Tests>.$RuntimeOracleTests.objects@326-2(RuntimeOracleTests this, BuildArtifact artifact, String directory, String state) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 331
+   at Buk.Tests.RuntimeOracleTests.sourceObjects(BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 341
+   at Buk.Tests.RuntimeOracleTests.observeSource(String mode, String case, String source, BuildArtifact artifact) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 356
+   at Buk.Tests.RuntimeOracleTests.C33 safe stable backing neighbour retains exact cleanup() in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 1292
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control [403 ms]
+  Error Message:
+   System.Exception : expected success, got InfrastructureFailure
+  "ConsumerVerification "HIR054 invalid Copy read through View""
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at Buk.Tests.RuntimeOracleTests.sourceWithNative[a](String mode, a linkName, String source, String native) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 389
+   at Buk.Tests.RuntimeOracleTests.observedScratch(String mode, String source) in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 420
+   at Buk.Tests.RuntimeOracleTests.C33 read through escaped scratch claim authentic paired control() in /_//tests/Buk.Tests/RuntimeOracleTests.fs:line 1233
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-oracle-001\.buk\test-results\d216102fd2f0433f8a81a5aba0bacee7\k3nig_NULLPTRXDE_2026-10-13_20_24_44_net10.0.trx
+
+Failed!  - Failed:    26, Passed:     1, Skipped:     0, Total:    27, Duration: 23 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 28.4s, exit 1
+buk test failed: dotnet test failed

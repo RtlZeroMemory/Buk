@@ -1,0 +1,37 @@
+BUILD full
+Tool 'fantomas' (version '7.0.6') was restored. Available commands: fantomas
+
+Restore was successful.
+TIMING dotnet tool (tool restore): 0.6s, exit 0
+  Determining projects to restore...
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Client\Buk.Client.fsproj (in 1.23 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Base\Buk.Base.fsproj (in 1.22 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Project\Buk.Project.fsproj (in 1.23 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.SourceSyntax\Buk.SourceSyntax.fsproj (in 1.23 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Semantics\Buk.Semantics.fsproj (in 1.23 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Mir\Buk.Mir.fsproj (in 1.23 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj (in 1.23 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Codegen\Buk.Codegen.fsproj (in 1.23 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\Buk.Tests.fsproj (in 1.25 sec).
+  Restored C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Compiler\Buk.Compiler.fsproj (in 1.27 sec).
+TIMING dotnet restore (package restore): 2.3s, exit 0
+  Buk.Client -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Client\bin\Release\net10.0\win-x64\bukc.dll
+  Buk.Base -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Base\bin\Release\net10.0\win-x64\Buk.Base.dll
+  Buk.SourceSyntax -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.SourceSyntax\bin\Release\net10.0\win-x64\Buk.SourceSyntax.dll
+  Buk.Project -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Project\bin\Release\net10.0\win-x64\Buk.Project.dll
+  Buk.Semantics -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Semantics\bin\Release\net10.0\win-x64\Buk.Semantics.dll
+  Buk.Mir -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Mir\bin\Release\net10.0\win-x64\Buk.Mir.dll
+  Buk.Codegen -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Codegen\bin\Release\net10.0\win-x64\Buk.Codegen.dll
+  Buk.Backend.Llvm -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Backend.Llvm\bin\Release\net10.0\win-x64\Buk.Backend.Llvm.dll
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\src\Buk.Compiler\bin\Release\net10.0\win-x64\bukc-host.dll
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\BorrowBaselineContractTests.fs(306,49): error FS0597: This argument expression needs parentheses. Expressions involving function or method calls must be parenthesized when passed as arguments, e.g. 'printfn "%s" (arg.Trim())'. [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\Buk.Tests.fsproj]
+
+Build FAILED.
+
+C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\BorrowBaselineContractTests.fs(306,49): error FS0597: This argument expression needs parentheses. Expressions involving function or method calls must be parenthesized when passed as arguments, e.g. 'printfn "%s" (arg.Trim())'. [C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-contracts-001\tests\Buk.Tests\Buk.Tests.fsproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:01:06.41
+TIMING dotnet build (full Release rebuild): 66.8s, exit 1
+buk build failed: Release rebuild failed; no build stamp was issued

@@ -1,0 +1,117 @@
+{
+  "phase": "historical",
+  "inspectedOn": "2026-10-13",
+  "receipts": [
+    {
+      "owner": "perf-products-001",
+      "baseCommit": "9a180efa8f879128e508c41bf9a9f6cc03c2c26d",
+      "sourceCommit": "f5ba531039805ee6c97c8505513053535b093607",
+      "tree": "2f0572ac55ce8987e7abacdc4e842b349035af06",
+      "result": "passed",
+      "profile": "stdlib-core",
+      "stepCount": 10,
+      "allStepsPassed": true,
+      "resultCounts": {
+        "attempted": 9441,
+        "passed": 9441,
+        "failed": 0,
+        "skipped": 0
+      },
+      "boundTrxSha256": "0f45e37ea42cb4b74abe68c5c0da956b9a662552e62dd6e3cc3747f677cfd473",
+      "correctedMs003Checkpoint": "10d30fea383d30782fb396df34e69bedaab53c70",
+      "ancestryCommand": "git merge-base --is-ancestor 10d30fea383d30782fb396df34e69bedaab53c70 f5ba531039805ee6c97c8505513053535b093607",
+      "ancestryExitCode": 0,
+      "artifacts": [
+        {
+          "kind": "receipt",
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/history/perf-products-001.receipt.gz",
+          "archiveSha256": "346ee61adac0ce4000ab192c3e89b317044005b06d62d8b40b8d8c23399d1e9f",
+          "sha256": "30139e112bb862839ab369a56f76476fb8dddbb41e44b9ffe8f534b4e045cf7f",
+          "byteLength": 1288932
+        },
+        {
+          "kind": "trx",
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/history/perf-products-001.trx.gz",
+          "archiveSha256": "6e1d784358a392730615f3453acb65f344222a26ccd335fc3e0c7a056dc15382",
+          "sha256": "0f45e37ea42cb4b74abe68c5c0da956b9a662552e62dd6e3cc3747f677cfd473",
+          "byteLength": 13064168
+        }
+      ],
+      "limitation": "Historical evidence only; does not certify current compiler/toolchain/reviews. Original failed MS003 S3 is retained independently."
+    },
+    {
+      "owner": "perf-verify-001",
+      "baseCommit": "efbff990c37033f0ba6f9016fc43d94a6670b77a",
+      "sourceCommit": "2f25b663659bd9cbf9e3bcc96c5d277968ca7d59",
+      "tree": "f436fe5a329e735ffd9c7526689076f6e44f4d1e",
+      "result": "passed",
+      "profile": "stdlib-core",
+      "stepCount": 10,
+      "allStepsPassed": true,
+      "resultCounts": {
+        "attempted": 10789,
+        "passed": 10789,
+        "failed": 0,
+        "skipped": 0
+      },
+      "boundTrxSha256": "4a5a658d29028baabc20d850ad26514645290e60c29a5857cab38592865a7fa1",
+      "correctedMs003Checkpoint": "10d30fea383d30782fb396df34e69bedaab53c70",
+      "ancestryCommand": "git merge-base --is-ancestor 10d30fea383d30782fb396df34e69bedaab53c70 2f25b663659bd9cbf9e3bcc96c5d277968ca7d59",
+      "ancestryExitCode": 0,
+      "artifacts": [
+        {
+          "kind": "receipt",
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/history/perf-verify-001.receipt.gz",
+          "archiveSha256": "572adb5602b1a33235f809d11225422de5291410a9114361c142520bce4ad475",
+          "sha256": "a8d5a4e4c3924b7ff9c5961c7c0a577fb6adceb522d21c0cc25e940868d073a1",
+          "byteLength": 1531367
+        },
+        {
+          "kind": "trx",
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/history/perf-verify-001.trx.gz",
+          "archiveSha256": "d403d6dcf16e11227588eb4265d6559be1b92ff12adf96932b1e9016e5135556",
+          "sha256": "4a5a658d29028baabc20d850ad26514645290e60c29a5857cab38592865a7fa1",
+          "byteLength": 15050413
+        }
+      ],
+      "limitation": "Historical evidence only; does not certify current compiler/toolchain/reviews. Original failed MS003 S3 is retained independently."
+    },
+    {
+      "owner": "perf-identity-001",
+      "baseCommit": "68061041ab6e18727e126da017aa6931d6c11c4a",
+      "sourceCommit": "a0be1b5c01eb86037b26433b912cb4c9291f2c4c",
+      "tree": "98149b27125db985f8eab261abde1830f2fa5d46",
+      "result": "passed",
+      "profile": "stdlib-core",
+      "stepCount": 10,
+      "allStepsPassed": true,
+      "resultCounts": {
+        "attempted": 11067,
+        "passed": 11067,
+        "failed": 0,
+        "skipped": 0
+      },
+      "boundTrxSha256": "8ad62b6d4d234f5f89e7ba7fb74155b18327308bbb1c2dc124fc4761d7c2748e",
+      "correctedMs003Checkpoint": "10d30fea383d30782fb396df34e69bedaab53c70",
+      "ancestryCommand": "git merge-base --is-ancestor 10d30fea383d30782fb396df34e69bedaab53c70 a0be1b5c01eb86037b26433b912cb4c9291f2c4c",
+      "ancestryExitCode": 0,
+      "artifacts": [
+        {
+          "kind": "receipt",
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/history/perf-identity-001.receipt.gz",
+          "archiveSha256": "27307dbf437dea0cc4bb9407d6942694c8153fa4b1c89f41776eb1cd0bcd626b",
+          "sha256": "d2cdc5cf2559c629208bb014ac86cea49172b8907d2206d199e838c626a50734",
+          "byteLength": 1566573
+        },
+        {
+          "kind": "trx",
+          "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/history/perf-identity-001.trx.gz",
+          "archiveSha256": "3b60d1b06906830800b6f508b28507fe7e0dfa5c2adacc4550f5c96ef34c5dd7",
+          "sha256": "8ad62b6d4d234f5f89e7ba7fb74155b18327308bbb1c2dc124fc4761d7c2748e",
+          "byteLength": 15480174
+        }
+      ],
+      "limitation": "Historical evidence only; does not certify current compiler/toolchain/reviews. Original failed MS003 S3 is retained independently."
+    }
+  ]
+}

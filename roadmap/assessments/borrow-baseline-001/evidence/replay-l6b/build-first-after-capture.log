@@ -1,0 +1,6 @@
+Exception: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tools\borrow-matrix.ps1:665
+Line |
+ 665 |  … pe Leaf)) { throw "no test assembly at $script:TestAssembly; run pwsh …
+     |                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | no test assembly at
+     | C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-census-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll; run pwsh ./tools/buk.ps1 build first

@@ -1,0 +1,281 @@
+{
+  "phase": "provisional",
+  "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+  "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~C28 source probes&DisplayName~conditional-reborrow-loop-car\"",
+  "exitCode": 0,
+  "resultCounts": {
+    "attempted": 1,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0
+  },
+  "identityBefore": {
+    "phase": "provisional",
+    "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+    "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+    "sourceChanges": false,
+    "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+    "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+    "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+    "verificationSetting": null,
+    "route": "source",
+    "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+    "selectedCliHostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+    "clientSha256": "62aa30cf131534f6621b9f946d9d15ad21bbdad8d62f0b6fbe99b5afe8b5556f",
+    "assemblies": [
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "e1adbea8d7d93399e03a300b4e3b3e3f3add22813404328ee4e69b45f7981cf6",
+        "byteLength": 562176
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "b512ce5a9df77e8cf2aaed8ea076035417bb3e27ff66d109702dd4cf71dad575",
+        "byteLength": 292864
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "446c6d66f99b1d0eec631423bc8786999f68523a11863bc96e63ac45fac1677b",
+        "byteLength": 764928
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "3df24d339cc408a8a699e983699a2278c439d42b8addbbddc66a1256c8cf4d38",
+        "byteLength": 4619776
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "71ee0cc1ecdc91451e17fc5917e51d5b9f34832de6f00ea4ef852a1da242cfa0",
+        "byteLength": 177664
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "e367fb72b61bbe2b107cfc26bc49a18ea8bdc0ac37bf85f1ee2e872125c80ff5",
+        "byteLength": 8341504
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "61bb9725737a1eee8a1de1cc014e4f12c4580388db6000849565eab768bf2935",
+        "byteLength": 494080
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+        "byteLength": 7769600
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "byteLength": 1373696
+      }
+    ]
+  },
+  "identityAfter": {
+    "phase": "provisional",
+    "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+    "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+    "sourceChanges": false,
+    "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+    "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+    "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+    "verificationSetting": null,
+    "route": "source",
+    "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+    "selectedCliHostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+    "clientSha256": "62aa30cf131534f6621b9f946d9d15ad21bbdad8d62f0b6fbe99b5afe8b5556f",
+    "assemblies": [
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+        "sha256": "e1adbea8d7d93399e03a300b4e3b3e3f3add22813404328ee4e69b45f7981cf6",
+        "byteLength": 562176
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+        "sha256": "b512ce5a9df77e8cf2aaed8ea076035417bb3e27ff66d109702dd4cf71dad575",
+        "byteLength": 292864
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+        "sha256": "446c6d66f99b1d0eec631423bc8786999f68523a11863bc96e63ac45fac1677b",
+        "byteLength": 764928
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+        "sha256": "3df24d339cc408a8a699e983699a2278c439d42b8addbbddc66a1256c8cf4d38",
+        "byteLength": 4619776
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+        "sha256": "71ee0cc1ecdc91451e17fc5917e51d5b9f34832de6f00ea4ef852a1da242cfa0",
+        "byteLength": 177664
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+        "sha256": "e367fb72b61bbe2b107cfc26bc49a18ea8bdc0ac37bf85f1ee2e872125c80ff5",
+        "byteLength": 8341504
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+        "sha256": "61bb9725737a1eee8a1de1cc014e4f12c4580388db6000849565eab768bf2935",
+        "byteLength": 494080
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+        "sha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+        "byteLength": 7769600
+      },
+      {
+        "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+        "sha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+        "byteLength": 1373696
+      }
+    ]
+  },
+  "requestIdentityBefore": {
+    "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+    "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+    "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+    "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+    "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+    "qualifyingSourcePin": true,
+    "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+    "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+    "verificationPolicy": "Production"
+  },
+  "requestIdentityAfter": {
+    "assemblySha256": "c2bc85531053d21a85094642d3aa4e470d657a6f71c15a4e6ab0229c514c925d",
+    "cliApphostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+    "cliCompilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+    "compilerSha256": "3b7e54d5451158b1577fc4940eb9d7981512f5eb144c032b296586883dc21695",
+    "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+    "qualifyingSourcePin": true,
+    "sourceCommit": "fde60248f5d27445511193b4c2e1b8f1e15b83f1",
+    "tree": "25a6c6bb22cb2a02c6b67ca935317cb750f72d2d",
+    "verificationPolicy": "Production"
+  },
+  "inputPath": "tests/corpus/fail/borrow-baseline/conditional-reborrow-loop-carried.buk",
+  "inputSha256": "ace2f05d25a7203e191debabd5de2ad04c7058846ca9ee8a4d75635fde5c4cf9",
+  "diagnostics": [
+    {
+      "id": "SEM123",
+      "category": "Semantic",
+      "stage": "binding",
+      "path": "src/main.buk",
+      "line": 13,
+      "column": 5,
+      "endLine": 22,
+      "endColumn": 6,
+      "start": 354,
+      "length": 261,
+      "message": "loop body cannot retire an outer binding",
+      "related": [],
+      "notes": []
+    }
+  ],
+  "testResults": [
+    {
+      "testName": "Buk.Tests.BorrowBaselineContractTests.C28 source probes retain today's corpus verdict(path: \"fail/borrow-baseline/conditional-reborrow-loop-car\"···)",
+      "outcome": "Passed"
+    }
+  ],
+  "ownerRule": {
+    "path": "language/ownership.md",
+    "section": "opening move and loop rules",
+    "producer": "src/Buk.Semantics/Binding/BodyState.fs:finishLoop",
+    "argument": "The second-iteration moving match retires outer held without restoration on a loop continuation. SEM123 binding rejects before borrow-backedge reach. The safe ended sibling returns from that path and passed native42."
+  },
+  "limitation": "This establishes the actual earlier SEM123 rejection only. Intended unsafe borrow-backedge reach remains unresolved, with SEM202 never observed.",
+  "artifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/cli.json",
+      "sha256": "fcb417bd23aae2358893b3bc516128b9047ce68408ec05e5f7c5ae3bc72be604",
+      "byteLength": 311
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/focus.trx",
+      "sha256": "3d778fe87ff915d1252d7d6d7bc8cfbd6f9186bdde943b3db8582eb4900f49cc",
+      "byteLength": 3424
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/human.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/human.stderr.txt",
+      "sha256": "4e65c2c4486f915504152f7e242f36ff93855074043f8245ea2bdf738c604764",
+      "byteLength": 130
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/human.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/human.txt",
+      "sha256": "a958735f049008e6d0e3353cb9b3fccdc3db15bf01947730e5deab47fd59f174",
+      "byteLength": 129
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/identity-after.json",
+      "sha256": "1abd6da79eecb63d9ff2e80c33a8f5228b64cbdd736f9c94f7fbd2121931777c",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/identity-before.json",
+      "sha256": "1abd6da79eecb63d9ff2e80c33a8f5228b64cbdd736f9c94f7fbd2121931777c",
+      "byteLength": 640
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/input.buk",
+      "sha256": "ace2f05d25a7203e191debabd5de2ad04c7058846ca9ee8a4d75635fde5c4cf9",
+      "byteLength": 635
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/json.exit.txt",
+      "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "byteLength": 1
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/json.stderr.txt",
+      "sha256": "1a50fec29487c47e0178f15a0ea1e3eae6fd7da0ddaef949dab8eadb7010e9c8",
+      "byteLength": 522
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/json.stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byteLength": 0
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/l7-delta-after.json",
+      "sha256": "7c210ad2b3f1538d193ed64bf5e3623769403d2e77596106090c6debd9851459",
+      "byteLength": 2593
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/l7-delta-before.json",
+      "sha256": "7c210ad2b3f1538d193ed64bf5e3623769403d2e77596106090c6debd9851459",
+      "byteLength": 2593
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/l7-delta-build.log",
+      "sha256": "1dea9553db4b0265ac5662b54080dd17923395cc6c7f60b7e3dd0f8595541234",
+      "byteLength": 408
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/l7-delta-focus.log",
+      "sha256": "0e87bb2c95278e9d9c055ec20638e958e5ffbacedf5a13a7dec12e8479808dcb",
+      "byteLength": 782
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/l7-delta-format.log",
+      "sha256": "4533c31d316eee49873a26c3dfaf7820962708b637a3ffa97b0a79182175e241",
+      "byteLength": 682
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/evidence/l7-delta/raw/service.json",
+      "sha256": "8df1621e680cd522ef4421ab693a7589ff7be69aaaa1a43149cab116598899d4",
+      "byteLength": 526
+    }
+  ]
+}

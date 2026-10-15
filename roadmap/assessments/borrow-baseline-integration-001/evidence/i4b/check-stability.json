@@ -1,0 +1,8 @@
+{
+  "source": true,
+  "images": true,
+  "selectedCli": true,
+  "inputs": true,
+  "powerShell": true,
+  "canonicalMetadata": true
+}

@@ -152,9 +152,15 @@ resource-Iterator discharge law.
 ## Indexing, mutation, and ownership
 
 `array[index]` is a checked element-place projection. If the compiler proves a
-constant index is outside `[0, N)`, it diagnoses at compile time. Otherwise the
-safe operation checks bounds and an out-of-range access Panics as a programmer
-invariant failure. A proven in-range access may erase the runtime check.
+constant index is outside `[0, N)`, it diagnoses at compile time. A compile-time
+constant proven inside a fixed array's `[0, N)` makes the element projection
+panic-free in the effect table (BA13), as well as permitting the runtime bounds
+check to be erased. This does not remove effects of evaluating the receiver,
+index or value. A runtime index retains a checked, may-Panic projection;
+out-of-range access Panics as a programmer invariant failure. It remains SEM168
+where panic-free execution is required, such as a defer action. The
+`constant-index-defer` native case and runtime-index SEM168 boundary are mapped
+in the [executed evidence and limits](../roadmap/assessments/borrow-baseline-integration-001/truth-reconciliation.md#ba13-fixed-array-index-effects).
 
 The place then participates in ordinary Look/Change/Take rules. Look borrows a
 non-Copy T and reads a Copy T by ordinary Copy semantics. Change mutates the

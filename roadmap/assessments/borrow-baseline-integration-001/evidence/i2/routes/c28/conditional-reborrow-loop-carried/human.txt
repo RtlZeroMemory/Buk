@@ -1,0 +1,3 @@
+src\main.buk:13:5: SEM123 [binding] loop body cannot retire an outer binding
+ 13 |     while round < 2
+    |     ^^^^^^^^^^^^^^^

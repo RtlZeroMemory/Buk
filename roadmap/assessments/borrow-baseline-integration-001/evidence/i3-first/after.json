@@ -1,0 +1,2670 @@
+{
+  "phase": "provisional",
+  "lease": "I3",
+  "sourceCommit": "09f727df62755db67308bcdec9c70d7324be0737",
+  "tree": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281",
+  "sourceChanges": false,
+  "compilerPath": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+  "compilerSha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+  "assemblyPath": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+  "assemblySha256": "e222e0d9d73ca0041005dd51c403a6ed77fd6b7a721297b71467bcdaad9b0550",
+  "driverPath": "tools/buk.ps1",
+  "driverSha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1",
+  "harnessStateSha256": "a8895195d7308040292b57ab8cf764078afdbf11392c495cfebfb46197a2bc86",
+  "matrixDriverSha256": "b4784a0d01e5a1ead63609d172b9228bf1d7ab424acb470263a0034bb73abe3a",
+  "ledgerDriverSha256": "8763f260f98c64e5257e71488597f7372a6125c1c3bdc90b54fb4c9b5b199f00",
+  "replayDriverSha256": "322591b219df1c5bf0fb8123a374b0cabe2434cf12c5aca99db43bec9226e7e1",
+  "verificationPolicy": "Production",
+  "verificationSetting": null,
+  "routes": [
+    "retained-evidence-consumer",
+    "raw-policy",
+    "source",
+    "native",
+    "cli-source",
+    "service-source"
+  ],
+  "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=BorrowBaselineLedger|FullyQualifiedName~BorrowBaselineReplayConsumerTests|FullyQualifiedName~BorrowMatrixToolTests|FullyQualifiedName~C28 source probes\"",
+  "sourcePinEnvironment": {
+    "sourceCommit": "09f727df62755db67308bcdec9c70d7324be0737",
+    "tree": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281"
+  },
+  "captureEnvironment": [
+    {
+      "name": "BUK_PERF_PARITY_CAPTURE",
+      "value": null,
+      "isUnset": true
+    },
+    {
+      "name": "BUK_BORROW_BASELINE_PARITY_CAPTURE",
+      "value": null,
+      "isUnset": true
+    }
+  ],
+  "requestEnvironment": [
+    {
+      "name": "BUK_BASELINE_SOURCE_COMMIT",
+      "value": "09f727df62755db67308bcdec9c70d7324be0737"
+    },
+    {
+      "name": "BUK_BASELINE_SOURCE_TREE",
+      "value": "af4afb769b6e9d35f716f7c9a1dcf39ab3576281"
+    }
+  ],
+  "images": [
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/.msCoverageSourceRootsMapping_Buk.Tests",
+      "sha256": "fbd7fb85c89a573ebe4df2c414274ea87d40dec02d2178ffc24237dc445f74cb",
+      "bytes": 3316
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.dll",
+      "sha256": "13251446129ec07ac6e8a44048b068e2e87189b8ae6f2273051a2db0f567052a",
+      "bytes": 562176
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Backend.Llvm.pdb",
+      "sha256": "6eee3e74c9b52e4e3aeb4dc91b6447e5e223d7b12c8f7d84bb6f2c08592e1def",
+      "bytes": 172052
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.dll",
+      "sha256": "7de8c2a10b9587ba2574e762a2c6b45cba7d3d7135e80965807eea70d83dc1e1",
+      "bytes": 292864
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Base.pdb",
+      "sha256": "6ec9f2edb501ba88da27525d1384b86c79c6c9f4b5d5a1b26a3c45ae4ee82f76",
+      "bytes": 75928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.dll",
+      "sha256": "d841287bcc2f17fa07968c91c46b41206242013b4075cc8ec8c3201d16de86d7",
+      "bytes": 764928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Codegen.pdb",
+      "sha256": "aa0ad23c1580e2c5ddeb38531a9b2361ccc537725539e4f50189fd95e70bce55",
+      "bytes": 174832
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.dll",
+      "sha256": "0544b5254fd5d769a8374d5a4fb97a729da4d8999931c40cf9e212bbb8313b9f",
+      "bytes": 4619264
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Mir.pdb",
+      "sha256": "5f3b6e0a37d807830669116164156e9fa6698a0f27ed7813a069d24e63758974",
+      "bytes": 1306784
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.dll",
+      "sha256": "f12aa7dcbad2d110a7fddcf44f3e2db9789150f100c5e13acb3ea596227a0853",
+      "bytes": 177664
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Project.pdb",
+      "sha256": "b34f30689a84cc5e2b1c65e0bd3f4de824707c9d8c300511edda1a2e35de93fb",
+      "bytes": 48980
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.dll",
+      "sha256": "01de074c5e2e5252fad704cbdd9e384e52d393efe2f11fed04d1b299f2d23a17",
+      "bytes": 8341504
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Semantics.pdb",
+      "sha256": "aca4054c25c1583ddc0412e5a1cacb709486eb31d588fbe024cc6eb483943fd9",
+      "bytes": 2789184
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.dll",
+      "sha256": "fedd8c81c278487ac9d7a03eb4eca68c7bd8e92c71239a654bcf0f8d2c9a2a9b",
+      "bytes": 494080
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.SourceSyntax.pdb",
+      "sha256": "7d5bc412ccb21809e8db9a378ef880ee97b686afddca0e9f6a4fe8eccab4f3c4",
+      "bytes": 133884
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.deps.json",
+      "sha256": "34b0ab9c5892a72c0d08f53f33fd4c9086d419f625284c100b9c6684b5b77379",
+      "bytes": 24876
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.dll",
+      "sha256": "e222e0d9d73ca0041005dd51c403a6ed77fd6b7a721297b71467bcdaad9b0550",
+      "bytes": 7917568
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.pdb",
+      "sha256": "5c4b1bf8226732958e33676b30af7c509d5a3e4963a0294e3d989300e7ccb512",
+      "bytes": 1617108
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Buk.Tests.runtimeconfig.json",
+      "sha256": "a217d17be0661abf2717a26937c6e379c33542cb6f292fd3fc5a2d5113a9d6dc",
+      "bytes": 390
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.deps.json",
+      "sha256": "b113b3db6bc66d02e4dd3c056dad1a190980fca401f4e330cff939cd24f442f4",
+      "bytes": 7414
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.dll",
+      "sha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15",
+      "bytes": 1373696
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.exe",
+      "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+      "bytes": 162304
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.pdb",
+      "sha256": "15ef13545f80f736007226efd5487fb7cd7dc1df51c5372d85235a0178d8b75b",
+      "bytes": 350972
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc-host.runtimeconfig.json",
+      "sha256": "b6526fe7a00374b8e8003f546c2ce9149dc42d03849f5a7343220317c93f729f",
+      "bytes": 385
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.deps.json",
+      "sha256": "d8a1ddafb118c14e5e459ed772e0e8e913d42540062307b58259bf7dc3a6b47d",
+      "bytes": 2509
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.dll",
+      "sha256": "4271f1fb0fe727f533b05a3f49913859aa6f8acafed214449d8821b9bdb206f2",
+      "bytes": 50176
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.exe",
+      "sha256": "efd3d409c270bc649d3f2d07e9400b2d85c84bcd6646b787325ec707439bd04f",
+      "bytes": 162304
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.pdb",
+      "sha256": "2eb6b975059a249463d5dd07c1c7b21811a27170c68c5902bd097d11e901d563",
+      "bytes": 11796
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/bukc.runtimeconfig.json",
+      "sha256": "ab4a00a7c9a0ed60d2fcd3a84ed8de06a1814b1f9fdec44a95ac6c2b7a737a5d",
+      "bytes": 2101
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/cs/FSharp.Core.resources.dll",
+      "sha256": "d8bed9a1a675aef622f05591fd4fcd746bc893c8f6fc5632018c5eb68e5deffd",
+      "bytes": 34128
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/cs/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "b983773dc5112854fe411fa22223e929c7fa230a1a843fcc58023237aca326f4",
+      "bytes": 16440
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/cs/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "26be9bb3a8932ba04014e4ae9b8f20a0222a3e2c1a1b41cec11d49bff609ce72",
+      "bytes": 16944
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/cs/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "2f776bf0e946ffcd3f8a38af2653137785eb55db3cdb0c5a392bbe07d2ccc082",
+      "bytes": 21040
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/cs/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "cd637384e1b3973be3c18409ed886f8234e2e3c3a65edf7d721d154e26aa64f3",
+      "bytes": 20520
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/cs/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "12b0829d24f6f53f0e22fcbe370d3f91b67bbcaca7f0d82323d08cd7752f4519",
+      "bytes": 23624
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/de/FSharp.Core.resources.dll",
+      "sha256": "e7c81ac2f2363a32f41006a4d8343e620fb38145e6a38b3764be0b8ab28a4aca",
+      "bytes": 35152
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/de/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "d11f2a5262947fc1b6d426a6e1828325cedf40fee28e29ed856804ec9ef3f15c",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/de/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "403e0eaf8528656c0b47c31cd5fe9a25b8fd733adccb8e6d47a09f28658b5283",
+      "bytes": 16952
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/de/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "7ad3c45f58aa4d030fd5d65d9d4ac9cabbc06d79d071c29727b5376cd3459d77",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/de/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "ca308a5d314fa7d7e9cae94083cc1f62375ac225094d289961d9bce49b564b65",
+      "bytes": 21064
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/de/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "e91489bb7ec3e2e97d19cf32bc5e3f7fc57e994e0315f0870fd2024ccb2cf337",
+      "bytes": 24136
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/es/FSharp.Core.resources.dll",
+      "sha256": "c909638a3a6f86702d1636268df18d61c0fbc177be73fd8010368f82b6e44e11",
+      "bytes": 34128
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/es/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "ddbdd3bf9afe6ddd3babd4f0358ab2f4697fc5d5ec72b60cb772085af9bf9859",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/es/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "7ec8e83494a8a50f1158c85d29b98e87c85d74ad5c4d94e2e9656e1cf60b0dff",
+      "bytes": 16952
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/es/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "67063a36cfcae95b3ea4646b88c3cf3642f0914dfc06ecc5fc4d3f77e0e97e64",
+      "bytes": 21032
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/es/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "b5340851bd9cb979d497f67123d09f91ba20ac9d2b3e0e17076fd2abd615c933",
+      "bytes": 21040
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/es/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "f19c11474e9074d5407f9b5a78cfb0bc1b4aeb90ffec819a676f63509cec443a",
+      "bytes": 24120
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/fr/FSharp.Core.resources.dll",
+      "sha256": "31290c3202fd14f1a2a35fa699f224766b21044fe317c8e9c000aba555b1d100",
+      "bytes": 34640
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/fr/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "044cf1373cc4527fff78adb5ad70489532303b58ba0de2c059c422926af46c4b",
+      "bytes": 16952
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/fr/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "78d675cbab45a56cc8916466ba13f16fab18a44fd3ad4481c8f5f4e13b1f8b5d",
+      "bytes": 16944
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/fr/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "3fe869c312793444f9509af17ca0b14f444cbddef60a47251f441a5d7859a05f",
+      "bytes": 21040
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/fr/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "5a8f4f4ea8b5a332883a67202877bd19100b21d766bf0443ffec21610dfb2ecf",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/fr/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "ba030af725dea6bceb72c4eb49ccc3520222a97ea0fae812e16b7ba78450b98a",
+      "bytes": 24096
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/FSharp.Core.dll",
+      "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06",
+      "bytes": 2407760
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/it/FSharp.Core.resources.dll",
+      "sha256": "4f74faa2ef6d9a0988e7176cfcf0d3ebf8e180dc465ab436da48065e0d176e12",
+      "bytes": 34128
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/it/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "b023b85f510d1e5c6d5183ba51614ea1b6dee5c25ab287773bebc8cdb36e3168",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/it/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "a1ac732615a7dc5c59e01a1570da23210ede65ef24d5bb101294cf68481fe984",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/it/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "b6b4b25e77f51f4ef5252512d1ea2cd8025ff388852ea93897b136bcc33bb5e0",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/it/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "b9f6be59cc1c05594f9b19db9e72add58d6b37661397f81a62d4fee37e7be621",
+      "bytes": 21040
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/it/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "93911f7a3c20cecd88ddb85dfdaaa9bf768e72a0fa5f745f3f3ae40dc78da66b",
+      "bytes": 24096
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ja/FSharp.Core.resources.dll",
+      "sha256": "faa56a6b5f142468ee07f50a0e7e5571527d9b8663fc2f3d31c51cd9eeaf9e0d",
+      "bytes": 36688
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ja/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "5db61a11e8c40176f0293658e48bc955ebed6a3dd46d3808aacc762f71732544",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ja/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "1ded53cdfde469bbb90d12f371891d3789a835e976557541c43166f027f7f111",
+      "bytes": 17440
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ja/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "f6d2748ee250f131374c306d7dc8a905464dbda3f75e857d333946c7ff89494c",
+      "bytes": 22088
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ja/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "c55083e71e3a5bb8dbe36e10eb12b301ccfd809e8fe1187350beb6774c7f794b",
+      "bytes": 21552
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ja/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "c2c077136e3ccfd8a249758979c0f754fe3c8a35b0c6478aa7a87ea38a817690",
+      "bytes": 24632
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ko/FSharp.Core.resources.dll",
+      "sha256": "e4c7e85864fbc63fb932c39cba27cdf9f465bb5728120997c52f72fd6e1d33dc",
+      "bytes": 35664
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ko/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "7026d9d93b3fb7b521fc4a35fcb8348020fe466c054309e8ec0d27e84a555cb9",
+      "bytes": 16944
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ko/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "fdc5422bb6f99cb357515ac6edd47c6f495da1da0eca43b7f85fdb7fd1c2492a",
+      "bytes": 16936
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ko/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "e5231e879c215210cfe0b6d8f5740f8ecb2b08afa98ee4055fff6ba10ddac96c",
+      "bytes": 21560
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ko/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "e90ac368f79ea0e99f44fe1133db10af08c3653749056362822b2c8f414ccd64",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ko/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "4f427ed5c7c78043c7a9a7c9dc659133d96f6100ca9ba8719857709832e4bb58",
+      "bytes": 24120
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/libLLVM.dll",
+      "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "bytes": 108977152
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.dll",
+      "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3",
+      "bytes": 90840
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/LLVMSharp.Interop.dll",
+      "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc",
+      "bytes": 282328
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CommunicationUtilities.dll",
+      "sha256": "e38a359aa502bb1867d6092dca9aba5c130dd6f9111decea8156aa746b2c69e6",
+      "bytes": 137776
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CoreUtilities.dll",
+      "sha256": "f6e2495c44640d8915b2aefc938f391c970300266da014350ff35512a448ee84",
+      "bytes": 98336
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.CrossPlatEngine.dll",
+      "sha256": "d55399bc66dc5b451d60ad82662452ca4a5f735918135dfc91ca9b5e3e38a6ab",
+      "bytes": 316960
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.PlatformAbstractions.dll",
+      "sha256": "7b919ce4429c3b7b8fa2c36fd641b70b2f459a30ecb7c65fd80f437673cec930",
+      "bytes": 51232
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.TestPlatform.Utilities.dll",
+      "sha256": "01ffd64d25a4bd905aef9594d2aa700e020273a90a77a8720af6bec8b4fd5444",
+      "bytes": 67104
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.CodeCoverage.Shim.dll",
+      "sha256": "a753bc15f23a957f4f91a059376e4472c6bacd1503622de4b9b2b079ad8ea289",
+      "bytes": 17464
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.Common.dll",
+      "sha256": "059aa2f335c3f7b14ac3fb7caa1625bc2767581b9548e9ff53a246c7f2f94d6a",
+      "bytes": 248352
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll",
+      "sha256": "f83e38ee9020baa42e284e2299e233070ffa86ce4b10213583f9b7c8a521bcd0",
+      "bytes": 334392
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/Newtonsoft.Json.dll",
+      "sha256": "22c649f75fce5be7c7ccda8880473b634ef69ecf33f5d1ab8ad892caf47d5a07",
+      "bytes": 712464
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pl/FSharp.Core.resources.dll",
+      "sha256": "30d631e5857b9c7f112890dbc19db1640fe00649a67d60a60bbfb46ad059ef87",
+      "bytes": 35152
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pl/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "0d1c05f1c3dfa21fbaca7537910bea9a54a52a9a800caf1c7d46691fb3a41eaa",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pl/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "4b7843359aea21962c73c7474d374410fe8d039a30ac7902f5f09a19a52c778a",
+      "bytes": 16936
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pl/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "2f82d58fb67a8261ad060a2633b872c7867f48608368144db3a93bf4debe2444",
+      "bytes": 21536
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pl/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "911ef37ee7d78eb7132581aeaeb7753e81589600535c3c2244b1c447b61e1a5a",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pl/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "88993b0056f183385a9e9e67931932bce0e564d288164ad43b2cc1bf6cacfb1c",
+      "bytes": 24136
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pt-BR/FSharp.Core.resources.dll",
+      "sha256": "0f229bc4cd7d1dda68159f99cacdcb9a1d365c63fb90aebc6b297bd9e0ebd2cc",
+      "bytes": 33616
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pt-BR/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "f2292ef0dd72f1a95892714f17e5d49259452e27332d54dbff308236a50d7d40",
+      "bytes": 16416
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pt-BR/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "119f896f964ce17da4558c72b728d832fa19abc2dcf12bbed7cc386b741edd6b",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pt-BR/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "ea5d8ecffcb9371d3e559e1d477ebdf5e7c3bd0663746fdccebd9330df2b9008",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pt-BR/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "b33e6b979805fa9047ebfb7722c4c3b07b1d3706acc108883b8c30d77d10db72",
+      "bytes": 21048
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/pt-BR/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "976fae7c172b9170340633a3fe1a3f0ec6fc0731f4bf089ddaf611d60d446f40",
+      "bytes": 24120
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ru/FSharp.Core.resources.dll",
+      "sha256": "edcb2e60dca2eb3697e7663229211a94baedb69b0fd92a1b042f9b2aa7719328",
+      "bytes": 41296
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ru/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "4b29d6fadb5b709c5c90f25a8934e6c3c58027cf35aa28c6ef7100ab30f9cd39",
+      "bytes": 17440
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ru/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "67820043048cca339e29b563b1ed9da9f7d702b67c0cadd0b643f5781bc78789",
+      "bytes": 17464
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ru/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "4970c26bed952eccea42fbd3c7064bdd690eb5a7e538a77ce78ffed487877d9b",
+      "bytes": 23072
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ru/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "fcaedb770d94be752a6c9befe5d2b8219bb8d1bfce83f2dc9011fa4b7eebd00a",
+      "bytes": 23096
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/ru/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "f7084df5889cd4a8d141f73be63b267519ae4daa75c6394cf39c4a96fba35d68",
+      "bytes": 26168
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.dll",
+      "sha256": "92cbdf52db5249112f9f53f1fcdaf9f9aa3fce467141c688a31a7fe095e4d304",
+      "bytes": 49696
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/testhost.exe",
+      "sha256": "fb63eb314f25584a532683de7abf4ca8a0b43103f3699f5d5d87317338eeda76",
+      "bytes": 150576
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/tr/FSharp.Core.resources.dll",
+      "sha256": "f2921cb3f61423ec3f5c757fa398c31525c2f0a97052044d566ce0f7eb287f9f",
+      "bytes": 33616
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/tr/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "ef6bf78a0fd4613b1ffe8dc560b0f2f5cf2c05724fc8aed314f9ced18a90cf03",
+      "bytes": 16952
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/tr/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "a4d0c1d36f10425e39cdaade487220a9808e6f6954998644c57011fbeb3a33a0",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/tr/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "6ad665b04f30253b05acdbcf02196af45332a95091e112e55d2f2379273d9cac",
+      "bytes": 21024
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/tr/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "96efbcb535b02ad348598505210ae60b3d24ba7b8d364547ec89d353e891fae2",
+      "bytes": 20536
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/tr/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "5a392fba8650b4b574e5e7c42615f5c6d2a879c3838cf5b5219856185b33c8f5",
+      "bytes": 23608
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.abstractions.dll",
+      "sha256": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c",
+      "bytes": 21928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.assert.dll",
+      "sha256": "bcd9711b22d227ac8cd4c1568e72433a0f576d2ec8aae64ac508081892015b1d",
+      "bytes": 187088
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.core.dll",
+      "sha256": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc",
+      "bytes": 70352
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.execution.dotnet.dll",
+      "sha256": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b",
+      "bytes": 279760
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.json",
+      "sha256": "8561a9b5a07f6005906405c39ee535d8754da06949f6e94b47a61588097a88a9",
+      "bytes": 101
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/xunit.runner.visualstudio.testadapter.dll",
+      "sha256": "384aba4bad96399a7fd2205a5a3517b643a16f4d7e843bd0b92e1e42f81fce2a",
+      "bytes": 1253376
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hans/FSharp.Core.resources.dll",
+      "sha256": "df52190cdaceaddbfa2b2813d4b0e955f1683e97d0431e65030517ad692e3031",
+      "bytes": 32080
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hans/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "61e5b362940ca90e3b89a452218fb1d3882aea679a1b73e6ad868d0ac1bb88fc",
+      "bytes": 16416
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hans/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "4a8c0ef1c60069942082fa7493dbe683033e14e15dff09c8ba8c230e2a4443c6",
+      "bytes": 16928
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hans/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "0b12a586cd3759757f641a6219f491aff7c5fbdf603a6339b98faa57ce6eb7c0",
+      "bytes": 20008
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hans/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "8fb34ecf4343a77647006f0ad1fb41e8c4dd48cf38fe97b93c345b743f538908",
+      "bytes": 20040
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hans/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "396cc3c959cfc9f24bbe7a2d38846dfb97b696a9610eb95234306cbcdebd4f06",
+      "bytes": 23072
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hant/FSharp.Core.resources.dll",
+      "sha256": "5f1f986c4a175e7b67ff7ba4b5c21c121c670375f2e90e0b4551df72d2655e9b",
+      "bytes": 31568
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hant/Microsoft.TestPlatform.CommunicationUtilities.resources.dll",
+      "sha256": "b411fe26d281ec982d0432f1b0bce2c1c86f200d17e837bbbe91086f8e38270f",
+      "bytes": 16416
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hant/Microsoft.TestPlatform.CoreUtilities.resources.dll",
+      "sha256": "a9012f419d3b66a730d635760f63fea1721a63b2105a4146c2d1309bb6f31b14",
+      "bytes": 16952
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hant/Microsoft.TestPlatform.CrossPlatEngine.resources.dll",
+      "sha256": "540bee11c69534fc48bb4a9626683a6203e9f1f4bae15ff72069eaf9f65f5e81",
+      "bytes": 20552
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hant/Microsoft.VisualStudio.TestPlatform.Common.resources.dll",
+      "sha256": "d69e7127de46141b6406fd968d4a66271dda99271701f912d56ce6813af48cf2",
+      "bytes": 20024
+    },
+    {
+      "path": "tests/Buk.Tests/bin/Release/net10.0/win-x64/zh-Hant/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll",
+      "sha256": "b90f264a4d72987fd0aa0d11fc51dd248f831740bcd72d281045e16936fda16b",
+      "bytes": 23096
+    }
+  ],
+  "selectedCli": {
+    "manifestPath": ".buk/compiler/ready-to-run.json",
+    "manifestSha256": "514f8f1dcfb4c98faf94859ad7acf2aafb4e1cc7f4e1a77442ee53b30496c550",
+    "inputIdentity": "d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15",
+    "policy": "3a181afc24bc0fa5d6b9056b09182aa46f27dfb725e156110ce1144b8cf84b72",
+    "directory": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec",
+    "compilerPath": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.dll",
+    "compilerSha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+    "hostPath": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.exe",
+    "hostSha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+    "images": [
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Backend.Llvm.dll",
+        "sha256": "023dfe984d1748c4d436bdad1406eb146cb16ad3ff6257ac879b2831c78da50f",
+        "bytes": 1376256
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Backend.Llvm.pdb",
+        "sha256": "6eee3e74c9b52e4e3aeb4dc91b6447e5e223d7b12c8f7d84bb6f2c08592e1def",
+        "bytes": 172052
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Base.dll",
+        "sha256": "004580db592ed3f7496f7da2f382ed62636fe1c90bc4bb35aedede8e7428e041",
+        "bytes": 606208
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Base.pdb",
+        "sha256": "6ec9f2edb501ba88da27525d1384b86c79c6c9f4b5d5a1b26a3c45ae4ee82f76",
+        "bytes": 75928
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Codegen.dll",
+        "sha256": "9da4b81897ae3aee7134f6f732eb9ad23bebefb60462cf7c9b0cfb3bd5d67631",
+        "bytes": 1662976
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Codegen.pdb",
+        "sha256": "aa0ad23c1580e2c5ddeb38531a9b2361ccc537725539e4f50189fd95e70bce55",
+        "bytes": 174832
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Mir.dll",
+        "sha256": "35d96922bd05346d9c08f8d85e174d0d042c0a1c039a480b1137b7dad8a98e95",
+        "bytes": 10506240
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Mir.pdb",
+        "sha256": "5f3b6e0a37d807830669116164156e9fa6698a0f27ed7813a069d24e63758974",
+        "bytes": 1306784
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Project.dll",
+        "sha256": "d5e82885c9b4f938a3b17d38cb0677af157181443fa94a5ba38555b7537bc44c",
+        "bytes": 438272
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Project.pdb",
+        "sha256": "b34f30689a84cc5e2b1c65e0bd3f4de824707c9d8c300511edda1a2e35de93fb",
+        "bytes": 48980
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Semantics.dll",
+        "sha256": "4405c412024324be7edce5fa6d8ba689df651d7ccecc14f7abd8bbdc6f5df43e",
+        "bytes": 18542592
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.Semantics.pdb",
+        "sha256": "aca4054c25c1583ddc0412e5a1cacb709486eb31d588fbe024cc6eb483943fd9",
+        "bytes": 2789184
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.SourceSyntax.dll",
+        "sha256": "902c8302ebe0aa620d0794d8c725b72b9df28064650eba364bc6edbfd00c2a4a",
+        "bytes": 1126400
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/Buk.SourceSyntax.pdb",
+        "sha256": "7d5bc412ccb21809e8db9a378ef880ee97b686afddca0e9f6a4fe8eccab4f3c4",
+        "bytes": 133884
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.deps.json",
+        "sha256": "b113b3db6bc66d02e4dd3c056dad1a190980fca401f4e330cff939cd24f442f4",
+        "bytes": 7414
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.dll",
+        "sha256": "4c0b1715bc9c6a05c7e4592fc3f964b9390b9e9415ad06eb2e620c53721b2aba",
+        "bytes": 3117056
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.exe",
+        "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7",
+        "bytes": 162304
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.pdb",
+        "sha256": "15ef13545f80f736007226efd5487fb7cd7dc1df51c5372d85235a0178d8b75b",
+        "bytes": 350972
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc-host.runtimeconfig.json",
+        "sha256": "b6526fe7a00374b8e8003f546c2ce9149dc42d03849f5a7343220317c93f729f",
+        "bytes": 385
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/bukc.exe",
+        "sha256": "62aa30cf131534f6621b9f946d9d15ad21bbdad8d62f0b6fbe99b5afe8b5556f",
+        "bytes": 3304448
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/cs/FSharp.Core.resources.dll",
+        "sha256": "d8bed9a1a675aef622f05591fd4fcd746bc893c8f6fc5632018c5eb68e5deffd",
+        "bytes": 34128
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/de/FSharp.Core.resources.dll",
+        "sha256": "e7c81ac2f2363a32f41006a4d8343e620fb38145e6a38b3764be0b8ab28a4aca",
+        "bytes": 35152
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/es/FSharp.Core.resources.dll",
+        "sha256": "c909638a3a6f86702d1636268df18d61c0fbc177be73fd8010368f82b6e44e11",
+        "bytes": 34128
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/fr/FSharp.Core.resources.dll",
+        "sha256": "31290c3202fd14f1a2a35fa699f224766b21044fe317c8e9c000aba555b1d100",
+        "bytes": 34640
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/FSharp.Core.dll",
+        "sha256": "34240473c96a479f077d1776997dde661840de8f0905af78bb6bd58daa990a40",
+        "bytes": 4206592
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/it/FSharp.Core.resources.dll",
+        "sha256": "4f74faa2ef6d9a0988e7176cfcf0d3ebf8e180dc465ab436da48065e0d176e12",
+        "bytes": 34128
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/ja/FSharp.Core.resources.dll",
+        "sha256": "faa56a6b5f142468ee07f50a0e7e5571527d9b8663fc2f3d31c51cd9eeaf9e0d",
+        "bytes": 36688
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/ko/FSharp.Core.resources.dll",
+        "sha256": "e4c7e85864fbc63fb932c39cba27cdf9f465bb5728120997c52f72fd6e1d33dc",
+        "bytes": 35664
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/libLLVM.dll",
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+        "bytes": 108977152
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/LLVMSharp.dll",
+        "sha256": "3f2c2fcd161677a008373fe805d72f4ca5612a529dd925d6cd1929c6d12985c1",
+        "bytes": 180224
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/LLVMSharp.Interop.dll",
+        "sha256": "f86c4a044f193731047d319646aee7c33e9861078623b1e577b28d4643b11d2e",
+        "bytes": 737280
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/pl/FSharp.Core.resources.dll",
+        "sha256": "30d631e5857b9c7f112890dbc19db1640fe00649a67d60a60bbfb46ad059ef87",
+        "bytes": 35152
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/pt-BR/FSharp.Core.resources.dll",
+        "sha256": "0f229bc4cd7d1dda68159f99cacdcb9a1d365c63fb90aebc6b297bd9e0ebd2cc",
+        "bytes": 33616
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/ready-to-run.json",
+        "sha256": "514f8f1dcfb4c98faf94859ad7acf2aafb4e1cc7f4e1a77442ee53b30496c550",
+        "bytes": 12181
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/ru/FSharp.Core.resources.dll",
+        "sha256": "edcb2e60dca2eb3697e7663229211a94baedb69b0fd92a1b042f9b2aa7719328",
+        "bytes": 41296
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/tr/FSharp.Core.resources.dll",
+        "sha256": "f2921cb3f61423ec3f5c757fa398c31525c2f0a97052044d566ce0f7eb287f9f",
+        "bytes": 33616
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/zh-Hans/FSharp.Core.resources.dll",
+        "sha256": "df52190cdaceaddbfa2b2813d4b0e955f1683e97d0431e65030517ad692e3031",
+        "bytes": 32080
+      },
+      {
+        "path": ".buk/compiler/d187a09a1db9310f61d218be1a24c092cd851439dfeb483c1005ca77b3d3eb15-a28e9c367bc64cd9979ba82420b8d4ec/zh-Hant/FSharp.Core.resources.dll",
+        "sha256": "5f1f986c4a175e7b67ff7ba4b5c21c121c670375f2e90e0b4551df72d2655e9b",
+        "bytes": 31568
+      }
+    ],
+    "catalogFacts": {
+      "policy": "3a181afc24bc0fa5d6b9056b09182aa46f27dfb725e156110ce1144b8cf84b72",
+      "inputs": [
+        {
+          "name": "Buk.Backend.Llvm.dll",
+          "sha256": "13251446129ec07ac6e8a44048b068e2e87189b8ae6f2273051a2db0f567052a"
+        },
+        {
+          "name": "Buk.Backend.Llvm.pdb",
+          "sha256": "6eee3e74c9b52e4e3aeb4dc91b6447e5e223d7b12c8f7d84bb6f2c08592e1def"
+        },
+        {
+          "name": "Buk.Base.dll",
+          "sha256": "7de8c2a10b9587ba2574e762a2c6b45cba7d3d7135e80965807eea70d83dc1e1"
+        },
+        {
+          "name": "Buk.Base.pdb",
+          "sha256": "6ec9f2edb501ba88da27525d1384b86c79c6c9f4b5d5a1b26a3c45ae4ee82f76"
+        },
+        {
+          "name": "Buk.Codegen.dll",
+          "sha256": "d841287bcc2f17fa07968c91c46b41206242013b4075cc8ec8c3201d16de86d7"
+        },
+        {
+          "name": "Buk.Codegen.pdb",
+          "sha256": "aa0ad23c1580e2c5ddeb38531a9b2361ccc537725539e4f50189fd95e70bce55"
+        },
+        {
+          "name": "Buk.Mir.dll",
+          "sha256": "0544b5254fd5d769a8374d5a4fb97a729da4d8999931c40cf9e212bbb8313b9f"
+        },
+        {
+          "name": "Buk.Mir.pdb",
+          "sha256": "5f3b6e0a37d807830669116164156e9fa6698a0f27ed7813a069d24e63758974"
+        },
+        {
+          "name": "Buk.Project.dll",
+          "sha256": "f12aa7dcbad2d110a7fddcf44f3e2db9789150f100c5e13acb3ea596227a0853"
+        },
+        {
+          "name": "Buk.Project.pdb",
+          "sha256": "b34f30689a84cc5e2b1c65e0bd3f4de824707c9d8c300511edda1a2e35de93fb"
+        },
+        {
+          "name": "Buk.Semantics.dll",
+          "sha256": "01de074c5e2e5252fad704cbdd9e384e52d393efe2f11fed04d1b299f2d23a17"
+        },
+        {
+          "name": "Buk.Semantics.pdb",
+          "sha256": "aca4054c25c1583ddc0412e5a1cacb709486eb31d588fbe024cc6eb483943fd9"
+        },
+        {
+          "name": "Buk.SourceSyntax.dll",
+          "sha256": "fedd8c81c278487ac9d7a03eb4eca68c7bd8e92c71239a654bcf0f8d2c9a2a9b"
+        },
+        {
+          "name": "Buk.SourceSyntax.pdb",
+          "sha256": "7d5bc412ccb21809e8db9a378ef880ee97b686afddca0e9f6a4fe8eccab4f3c4"
+        },
+        {
+          "name": "bukc-host.deps.json",
+          "sha256": "b113b3db6bc66d02e4dd3c056dad1a190980fca401f4e330cff939cd24f442f4"
+        },
+        {
+          "name": "bukc-host.dll",
+          "sha256": "25d6ea2169b6fd94f780592a237c752202411848e773bed0bb99b91740609b15"
+        },
+        {
+          "name": "bukc-host.exe",
+          "sha256": "0faa12ac975fd75de2dcc46c453ef1c2de00f90b9367cab232fa15e046c9f5f7"
+        },
+        {
+          "name": "bukc-host.pdb",
+          "sha256": "15ef13545f80f736007226efd5487fb7cd7dc1df51c5372d85235a0178d8b75b"
+        },
+        {
+          "name": "bukc-host.runtimeconfig.json",
+          "sha256": "b6526fe7a00374b8e8003f546c2ce9149dc42d03849f5a7343220317c93f729f"
+        },
+        {
+          "name": "cs/FSharp.Core.resources.dll",
+          "sha256": "d8bed9a1a675aef622f05591fd4fcd746bc893c8f6fc5632018c5eb68e5deffd"
+        },
+        {
+          "name": "de/FSharp.Core.resources.dll",
+          "sha256": "e7c81ac2f2363a32f41006a4d8343e620fb38145e6a38b3764be0b8ab28a4aca"
+        },
+        {
+          "name": "es/FSharp.Core.resources.dll",
+          "sha256": "c909638a3a6f86702d1636268df18d61c0fbc177be73fd8010368f82b6e44e11"
+        },
+        {
+          "name": "fr/FSharp.Core.resources.dll",
+          "sha256": "31290c3202fd14f1a2a35fa699f224766b21044fe317c8e9c000aba555b1d100"
+        },
+        {
+          "name": "FSharp.Core.dll",
+          "sha256": "d02fbb41897592806a580ad18ae3ddef4c34d3c62204beb2f0b4f828f44cdf06"
+        },
+        {
+          "name": "it/FSharp.Core.resources.dll",
+          "sha256": "4f74faa2ef6d9a0988e7176cfcf0d3ebf8e180dc465ab436da48065e0d176e12"
+        },
+        {
+          "name": "ja/FSharp.Core.resources.dll",
+          "sha256": "faa56a6b5f142468ee07f50a0e7e5571527d9b8663fc2f3d31c51cd9eeaf9e0d"
+        },
+        {
+          "name": "ko/FSharp.Core.resources.dll",
+          "sha256": "e4c7e85864fbc63fb932c39cba27cdf9f465bb5728120997c52f72fd6e1d33dc"
+        },
+        {
+          "name": "libLLVM.dll",
+          "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1"
+        },
+        {
+          "name": "LLVMSharp.dll",
+          "sha256": "456871eca1092802f5ca21656b82a42bfbc90cff8801ce7252fc899745127ec3"
+        },
+        {
+          "name": "LLVMSharp.Interop.dll",
+          "sha256": "00b45606c083a755057541c7f059e65a2458df88f21c5038e17de8fa69d4a1fc"
+        },
+        {
+          "name": "pl/FSharp.Core.resources.dll",
+          "sha256": "30d631e5857b9c7f112890dbc19db1640fe00649a67d60a60bbfb46ad059ef87"
+        },
+        {
+          "name": "pt-BR/FSharp.Core.resources.dll",
+          "sha256": "0f229bc4cd7d1dda68159f99cacdcb9a1d365c63fb90aebc6b297bd9e0ebd2cc"
+        },
+        {
+          "name": "ru/FSharp.Core.resources.dll",
+          "sha256": "edcb2e60dca2eb3697e7663229211a94baedb69b0fd92a1b042f9b2aa7719328"
+        },
+        {
+          "name": "tr/FSharp.Core.resources.dll",
+          "sha256": "f2921cb3f61423ec3f5c757fa398c31525c2f0a97052044d566ce0f7eb287f9f"
+        },
+        {
+          "name": "zh-Hans/FSharp.Core.resources.dll",
+          "sha256": "df52190cdaceaddbfa2b2813d4b0e955f1683e97d0431e65030517ad692e3031"
+        },
+        {
+          "name": "zh-Hant/FSharp.Core.resources.dll",
+          "sha256": "5f1f986c4a175e7b67ff7ba4b5c21c121c670375f2e90e0b4551df72d2655e9b"
+        }
+      ],
+      "referenceCatalogs": {
+        "Buk.Base.dll": "2b9dce10b60cde23b12216093cb4a3da7186602c5a3eee2964fb52751fae157f",
+        "bukc.dll": "2b9dce10b60cde23b12216093cb4a3da7186602c5a3eee2964fb52751fae157f",
+        "Buk.SourceSyntax.dll": "8f0af4925478912f183a2e47be7599f42e2c318e4e8938791b818c051ec58de4",
+        "Buk.Project.dll": "d2f57c4d012002ce2bc47aab9194e2a1575a7a956ad3205e4c9333bb2f85d206",
+        "Buk.Semantics.dll": "62de4c4de5a4ea2efda02fcb4f9ac6c1a41a8ae5aae357833714b10084f4f62f",
+        "Buk.Mir.dll": "fa0da6bcc84b8078844f320f1390773b0afe910e7054e1f006d29c30a83f5534",
+        "Buk.Codegen.dll": "ece4be2bf54eb5c679cc69b02d2bb9d0ed0f631e0cd89a5a4ab48ccc57b3eb9b",
+        "Buk.Backend.Llvm.dll": "037658b52425fcb9271211c52714a9b07ed79821d43ca25e3b6802225a26d754",
+        "bukc-host.dll": "540c3a2d4cc245ea32647b109d1d8184fc2eed57d00a1d23de3e7a3633188cbb"
+      },
+      "client": "f601a1f5fe91123773e6c72af816a4b3870c0c5f6834d78be18561d40b319c68"
+    }
+  },
+  "inputs": [
+    {
+      "path": "compiler/borrow-solver.md",
+      "sha256": "ce28c56cf87ac2d14328a52006cfbd54576ee7c70f35fe995d638f5a36c949bb"
+    },
+    {
+      "path": "development/test-affinity.json",
+      "sha256": "22806ffe335e8042eaabd94d17dc9b613503f9d150a4f8165f1afd4b12994887"
+    },
+    {
+      "path": "language/borrowing.md",
+      "sha256": "e025c8084788617215e7234ab07ba4384b9d01c24d89c65c6cfbff79aed2ab22"
+    },
+    {
+      "path": "language/memory-allocation.md",
+      "sha256": "c1da56dc3069f0631c234c0bff8cdb2238e8f8bc3f57af048a573d0e1fbb18e5"
+    },
+    {
+      "path": "language/ownership.md",
+      "sha256": "77429dcd73a8509ce035216ee989ed96d9a296011231af2d3ac5abb7d99085be"
+    },
+    {
+      "path": "lib/Std.IO.Buffered/buk.toml",
+      "sha256": "9476c7c0e7b5b4a5330aae244448b6cc3b08f88067d4d03eabe59dd7ca9ee53d"
+    },
+    {
+      "path": "lib/Std.IO.Buffered/src/buffered.buk",
+      "sha256": "109d9dbd4c1aa671ac11ab8c56e5f6ce19c0afef07df40165cb2ce22b87217d6"
+    },
+    {
+      "path": "lib/Std.IO/buk.toml",
+      "sha256": "0c2d44ee71c1b5288f39f5389b1ef95e32b7d314660330e624cd2794adc2e72f"
+    },
+    {
+      "path": "lib/Std.IO/src/io.buk",
+      "sha256": "eabdcc4ca71ddd9f7d05d25fafd14af25f6f9c5e47c66886f7fc62f695d0b81b"
+    },
+    {
+      "path": "lib/Std.Json/buk.toml",
+      "sha256": "96b6e3a1bf2a9ed018a7eb4a661cf5fe0fb91390b406a629c3e26c4f7e8bbe49"
+    },
+    {
+      "path": "lib/Std.Json/src/json.buk",
+      "sha256": "d9c26ff67c2416de494f0391b5f8f8b00d4d766e523630696c833065a6ec16db"
+    },
+    {
+      "path": "lib/Std.Kernel/buk.toml",
+      "sha256": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83"
+    },
+    {
+      "path": "lib/Std.Kernel/src/float-text.buk",
+      "sha256": "6a643af71f4978fc85cb2792459cd30e0cbcaeb7ade59d299dc02ea542c8a2cd"
+    },
+    {
+      "path": "lib/Std.Kernel/src/float.buk",
+      "sha256": "d1a06da4abdfe0495c16118c35fceb899198e0a1d1d35937825ef9c31ba5ea7f"
+    },
+    {
+      "path": "lib/Std.Kernel/src/format.buk",
+      "sha256": "9c0aefbf722d59b6b2feb651a9404c71b1fc4de43079e2245ad1ed2b5e5c4f90"
+    },
+    {
+      "path": "lib/Std.Kernel/src/functions.buk",
+      "sha256": "f0453cfbfd8a2a72b135e01f098ee08a6d03568272438f2dc3751767ae4c95ab"
+    },
+    {
+      "path": "lib/Std.Kernel/src/kernel.buk",
+      "sha256": "31ec7766d34482622d95b0c5fac919808fd9d890984eeef357964e33c79665a1"
+    },
+    {
+      "path": "lib/Std.Kernel/src/scalars.buk",
+      "sha256": "bbb682a018ca251db18e691292f9bda5d991c44a201f65c840fb2abacb6808d7"
+    },
+    {
+      "path": "lib/Std.Kernel/src/text.buk",
+      "sha256": "6e5db3ae82f79093b9ba1c2088dc18b02d87e61417fdf6917d957969a89fb8e8"
+    },
+    {
+      "path": "lib/Std.Memory/buk.toml",
+      "sha256": "c2ecda47b55bd8fcaeebad933befe6b2a5ec998d8075c4445e73a4d020b2ed86"
+    },
+    {
+      "path": "lib/Std.Memory/src/collections.buk",
+      "sha256": "70febf86ae0131542c17091348bd02c5439739c5549caf65d542746340490ee2"
+    },
+    {
+      "path": "lib/Std.Memory/src/memory.buk",
+      "sha256": "ef3448332504150a1a51bf683334243320021b66cf52d102f3ea71383ef7335f"
+    },
+    {
+      "path": "lib/Std.Memory/src/text.buk",
+      "sha256": "5b01c508f89e8ec3c8d99acf16d2c7cf75861ce2612a04926476ff3de95df3f4"
+    },
+    {
+      "path": "lib/Std.Platform/buk.toml",
+      "sha256": "b813133d0094494ccbc8e28c035751e6908269b9641e07c2a31e2f457ff3a825"
+    },
+    {
+      "path": "lib/Std.Platform/src/linux.buk",
+      "sha256": "b2f39c335c64f112e1296cb0bbc1ced9243248c6dfa47ef976802f0ad3daa5a3"
+    },
+    {
+      "path": "lib/Std.Platform/src/windows.buk",
+      "sha256": "c52f4d5d731fd8081dcbfbdfe90854efa8b9ab07a1843bd8484c7eaf80519ec4"
+    },
+    {
+      "path": "lib/Std.Runtime/buk.toml",
+      "sha256": "b1549f778e340c13bd296c809ad1888897779f07723bb8d039fea0169d6dbe98"
+    },
+    {
+      "path": "lib/Std.Runtime/src/runtime.buk",
+      "sha256": "ce04631ddc05902f8fddbf0a820cde22fa214f87dac787214d0ef6488da4538a"
+    },
+    {
+      "path": "lib/Std.Sync/buk.toml",
+      "sha256": "46ed3234ada0c703fa60808b370d88b2b3459c5ec48233a86a7362204e5f9aab"
+    },
+    {
+      "path": "lib/Std.Sync/src/sync.buk",
+      "sha256": "d4f18adab67555e3084044731e50f7254719ab59f0553d12ba8c42f62af561ce"
+    },
+    {
+      "path": "lib/Std.Sys.Arguments/buk.toml",
+      "sha256": "b23cc38ed9d33ec956a6b0cfc64c01c4d556af52e2c2033043dc348125aae602"
+    },
+    {
+      "path": "lib/Std.Sys.Arguments/src/linux.buk",
+      "sha256": "95fe6385c294266dff9567857c35386085a73fd34bca6a7c9d4d2e3413d5a0a3"
+    },
+    {
+      "path": "lib/Std.Sys.Arguments/src/windows.buk",
+      "sha256": "0fcd6ddea0a78c2310e7af26d34e86313b72b01506f5e5b9f5290167e0fbaf8f"
+    },
+    {
+      "path": "lib/Std.Sys.Console/buk.toml",
+      "sha256": "10dbd4bc920aaad0623f4bbafac2a09aab4535feb9efca4409cddc737cebe9e3"
+    },
+    {
+      "path": "lib/Std.Sys.Console/src/linux.buk",
+      "sha256": "c1a60d0dd759e833517d171727c199d8021c2fe9c0cfe8c97e3ffaa3fb97b140"
+    },
+    {
+      "path": "lib/Std.Sys.Console/src/windows.buk",
+      "sha256": "7f0d2266312905b4c2d2192e00c35bddf933987a2909410bc71adefdad9033e3"
+    },
+    {
+      "path": "lib/Std.Sys.Environment/buk.toml",
+      "sha256": "994d976cc60e7a43ba1d77203537eb7a35404e3992a368c94ed12c43c24478f7"
+    },
+    {
+      "path": "lib/Std.Sys.Environment/src/linux.buk",
+      "sha256": "379ccbe1504eefec68b4c0d23afb7c6047253b7cc4e39197cc337f603c32b065"
+    },
+    {
+      "path": "lib/Std.Sys.Environment/src/windows.buk",
+      "sha256": "8e483578ab270a256609aef3ad9b776ebecccd7fb55cbcfa2f6346cf65d5b84e"
+    },
+    {
+      "path": "lib/Std.Sys.Files/buk.toml",
+      "sha256": "fd732c4939f1dc085120687de8ec195033ec98dd65d6ae087976a101f0def33a"
+    },
+    {
+      "path": "lib/Std.Sys.Files/src/linux.buk",
+      "sha256": "6c63a0732af6eaf17d5a0edbd6f228429502bc956ad72fdcd3c6e99102c3b41f"
+    },
+    {
+      "path": "lib/Std.Sys.Files/src/windows.buk",
+      "sha256": "ca4d0ee3bfc286511580e56a448665eeba86b64b5be38f1bdb4ff8461ad71a2c"
+    },
+    {
+      "path": "lib/Std.Sys.Process/buk.toml",
+      "sha256": "97a60ec5e3d14cb8fd56edc883e214fbce615554b3d4f8e1357fe1e0febb7c3d"
+    },
+    {
+      "path": "lib/Std.Sys.Process/src/linux.buk",
+      "sha256": "41a24f935526292aa39418b77fa2434271266f4a5c522ed8017d5da06a87abfb"
+    },
+    {
+      "path": "lib/Std.Sys.Process/src/windows.buk",
+      "sha256": "fa97afd6f33a987576b33a5989ec54263569dbe1f354bb2433a3682b8045683a"
+    },
+    {
+      "path": "lib/Std.Sys.Scheduling/buk.toml",
+      "sha256": "a3ec879ebc15948fea701e7e439238b2e5591a71f3a7230c887b0856c9ff007a"
+    },
+    {
+      "path": "lib/Std.Sys.Scheduling/src/linux.buk",
+      "sha256": "074ff944ef5212ea242cb7b584c675fa5075cd05ae121d99125de0e19a7cb035"
+    },
+    {
+      "path": "lib/Std.Sys.Scheduling/src/windows.buk",
+      "sha256": "681a4556af6fc82865237c7a63a1d814f8e19cb5d354f3c1200e2b4dc1a56827"
+    },
+    {
+      "path": "lib/Std.Sys.Sync.Mutex/buk.toml",
+      "sha256": "feb722e5368f626ea6d9ce36405918e83c794c2d194541053f7c925ea8940804"
+    },
+    {
+      "path": "lib/Std.Sys.Sync.Mutex/src/linux.buk",
+      "sha256": "791f19416d71d2ce43795692a36593c86b25173c19b4115ce945c970c7f05d63"
+    },
+    {
+      "path": "lib/Std.Sys.Sync.Mutex/src/windows.buk",
+      "sha256": "352ac0307bf25612a3cf422656ef91799b9f92f927e784eeadd24fd42115727c"
+    },
+    {
+      "path": "lib/Std.Sys.Sync.RwLock/buk.toml",
+      "sha256": "9c6b241771c508cab6fbf1130a097f29fc259a702fdc244d599ede40f4624de8"
+    },
+    {
+      "path": "lib/Std.Sys.Sync.RwLock/src/linux.buk",
+      "sha256": "14d5464c10c1d65032af94fc28ba49122b8c0778859b39d72edcc71ead4cc43b"
+    },
+    {
+      "path": "lib/Std.Sys.Sync.RwLock/src/windows.buk",
+      "sha256": "49720af857b4888066aa23e09f922e5a253406effac06dd20b3dc7d575690fc8"
+    },
+    {
+      "path": "lib/Std.Sys.Threading/buk.toml",
+      "sha256": "0090b42770ec01059597d31ade62c41bb98803ec03ab41ada6a3208bbbefd7c9"
+    },
+    {
+      "path": "lib/Std.Sys.Threading/src/linux.buk",
+      "sha256": "c93c5d0c1c2166a98c065d4ed2f9272ea76429372833589bf0772e16995b464e"
+    },
+    {
+      "path": "lib/Std.Sys.Threading/src/windows.buk",
+      "sha256": "4bd364e744d109035da09b08f41d5e0ba81bfa61d00762d6bb818c5d5a8e8f08"
+    },
+    {
+      "path": "lib/Std.Sys.Time/buk.toml",
+      "sha256": "c1c25113324a820a4978a04e8c7ed941de50715191ad57c3f51c7f38e7207eb1"
+    },
+    {
+      "path": "lib/Std.Sys.Time/src/linux.buk",
+      "sha256": "a19feeb261dba0cf64256fb82709d26fb55d1b9012ebbfc139ff21761260f10a"
+    },
+    {
+      "path": "lib/Std.Sys.Time/src/windows.buk",
+      "sha256": "32268bb24c7f780beb0f1ae3b0e9f3420da55efcc80bcc90da31a92ac0cf63a0"
+    },
+    {
+      "path": "lib/Std.Testing/buk.toml",
+      "sha256": "d2c3f8695088c018e1b1896dbf4250c7c986b30d5ed1f0a6629bde93edfcb553"
+    },
+    {
+      "path": "lib/Std.Testing/src/testing.buk",
+      "sha256": "eb29b608652e869d236f5fd64ce2112ee8fe2e413210fb5c71abed6b17a2594c"
+    },
+    {
+      "path": "lib/Std.Thread/buk.toml",
+      "sha256": "f0101c8e87d7918cedddbf065434493d1f7fa7d340e77f37e785aaf3af702fd1"
+    },
+    {
+      "path": "lib/Std.Thread/src/thread.buk",
+      "sha256": "fec776cfb6c98cd84c7f7e995631bc712fb3fa78f68095820e84784204bc74db"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/er01-nested-storage-let.buk",
+      "sha256": "fe2e21c3e0c309e4a41c4d08a25492ced0a03d068291ea65bbe8313d4ccfc9b4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/f03-failure-payload-take.buk",
+      "sha256": "8f3fd9c682c5c84aac3a5915f3d875d76ca2f49cb1f7ecf815b4dd5235cdc3a0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/f09-carried-loan-consumed-by-nested-call.buk",
+      "sha256": "ca5ab12a9946795a2fac5fcc11cf3290b35a947408e3f2b3e9c19525f70aeeae"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/f18-take-range-slice-temporary.buk",
+      "sha256": "efec55349707d08d1637d18082fc44ee3a648a0bc141416c3a59ba753e36c56c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/fx03-generic-box-mustdrop.buk",
+      "sha256": "644e4a405422231f47a7b04ae18d4435931d55de14e3d809daa1c59e988cab92"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/fx06-scope-child-body-view-body-write.buk",
+      "sha256": "bfcfabae380b2d0fbcf99715f72025d5db3bfcf0298d79fb785166f74a8f6a2a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/gp01-pass-mustdrop-panic.buk",
+      "sha256": "f9fe4992ac57587ecefe7c9c916d9d0b6a3ec9289371c96c798981a13c9058ec"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/gp02-drop-unbounded-mustdrop.buk",
+      "sha256": "f6d0ac482e713e512a13e016551d61ba0f4789b5dbe299b8a4ac067207c2de68"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/i13-field-of-elem-asspan.buk",
+      "sha256": "7fb838b0b00658e177c81f25e55e1ee292e0dd2271746f6e5f71941e8a7a156c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/i18-llvm-ownedarray-stringview-nostd.buk",
+      "sha256": "358259a24363f2dc103c781334c70d637c94a0e72813328c3009438256fdfe7d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/md01-mustdrop-inline-take.buk",
+      "sha256": "0fd7bea1f80c1827f73ff4a9a1368eb0c9611f64ba665d614218d8ef88474719"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/md02-mustdrop-temp-field.buk",
+      "sha256": "bf1d46182a371221b0eef5242351ad49d498673ea51c3ca6184ee5493d5170cd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/ra01-opaque-slot-result.buk",
+      "sha256": "9b4dab3efb43a9cb463f6a96bb3e1b66a46431faf58a55a25294332505d7f9d3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/ra02b-generic-shared-on-writable.buk",
+      "sha256": "1f3411aea1e118143620e07ee567c3fa311d7835c23eb6ab53c71b36df299d96"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/ra03-union-payload-callable.buk",
+      "sha256": "a2b1e7c52d44d5b0c301feb09aa3ad9d91f97cb0b715c544c97dc0158403482c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/ra06-overlapping-sources.buk",
+      "sha256": "65d402d2cf8aafeedb5c9094555e331020de3a8e728c3db61a0b21671e892c2e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/rr01-raw-reconstruction.buk",
+      "sha256": "af100feb370a0e0bf7106f25a8bc2f246b2344bf2d044e827a0442489f5747e8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/vt03-mutview-field-of-view-match.buk",
+      "sha256": "fe2180f5f0e071b724c0e3568e39c73d4b6ded0337e7b0d4de4ecb78f2682895"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/vt04-owned-array-field-asmutablespan.buk",
+      "sha256": "cd858379005272149f7a58b11e6cda11229b719f9aa3b4dc1778bd5eab0f8ed4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/vw01-slot-set.buk",
+      "sha256": "871eae3eab2498f19fcf3bc738a4e04a54ddf17a04b31de413eaf342bebb651c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/vw02-span-index-write-look.buk",
+      "sha256": "476611a3377a967032ca44bebb07f5f8845f9e744c9ca2e4bcd241db6ea27569"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/vw03-let-token-write.buk",
+      "sha256": "62a3224e2ab8c872ce6142a8ee8a2773100196aa157a96987cda332c733dc3b8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/vw04-span-read-index.buk",
+      "sha256": "7c86ef530546fcd14fbeff0c8e8d10eecee71ea128426d444b72fc7856eaaa76"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/vw05-slot-get.buk",
+      "sha256": "ada364c01c92ac2f0c86e676ed5e5a5e1c3d20d77a41cac96db4f0323cca2acd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09-probes/w05-thread-scope-take-capture-callable.buk",
+      "sha256": "6cb1a10a233bee213a3a09ba2833ff64542908b41becbade5b41d04f573a9b30"
+    },
+    {
+      "path": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "sha256": "3a779470518bf1840a23bd0e84979db1794c0e1928e1200cf49ef3e59df84dad"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/census-contract.md",
+      "sha256": "e8cd39f7aad50d7eac42d6c4abc9e01d0f421303d26d1dfbbf5f8d3c90f117d8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/census.json",
+      "sha256": "ec8d1606615303b875688d8aef5d2b56c9e24505c4128e23bc8cba19024da872"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/evidence/original-replay-run-manifest-7308e3f5.json",
+      "sha256": "7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk",
+      "sha256": "259a6be26e0606b914b94fdfb839d300d0055f8aa1951c6640f75687dfd33827"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk",
+      "sha256": "023e4eefa3b336a13edfc1552269377aae0599bab1783eae4a37205eff7242b3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-letty.buk",
+      "sha256": "647d1f2ea9b6c69ab238e47ffa11fe29c8be1477b6066f3d4c25f5f0839e3fa5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-match.buk",
+      "sha256": "5f298bdfe6ec534efe0d324c0d3b36cf8e08a7b5fd1818d8397a3687a7b77e15"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-nested.buk",
+      "sha256": "54fa8336d215ab21f347211392406aa3ca3fd791d1c9b60df162bbe8f52b2d5a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk",
+      "sha256": "420a7b56f90e4e11e415be5947734c21debadf5ea05b5150355bae77b9c8a269"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk",
+      "sha256": "95eefa39c1e5c309f0c56c257c3756d14241335461d9ae81d63b50420f84022b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-var.buk",
+      "sha256": "a617f7491ab8d36b02c7293ea492bc131d2760536db5a35eabfa410d2852ee2c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk2.buk",
+      "sha256": "f1e79a19eabc363172699141d0ebc802101bb33a8206e6eaa2ee37490f30f8ce"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk3.buk",
+      "sha256": "bcd54de524500c852f15a520b5de5d7615a7e331eb877e6e9ba01ae4f109e9eb"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk5.buk",
+      "sha256": "1072b205ea60d1266c2e6c5f9b421179326a5cc8e0f7f80ebb77278119665988"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk6.buk",
+      "sha256": "1c1f6194bf0da4ba6f00fad204ef3c2b83f8c9d020a8ed75c676af0c86e46882"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk7.buk",
+      "sha256": "69d33dc4df0a4c0787b916a6a7b29e3f6772be452d5e4c4e903b1af3181c3b6a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk8.buk",
+      "sha256": "b06e713e23c34aa28778c6868e843098e90fb94130e7dcf7493677f0820ec9e3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-c-r4.buk",
+      "sha256": "ca8a9a6d82fe113d51e42c11e5d10e62522bf91649ec0cf693fddd155a60fb02"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-d-r6.buk",
+      "sha256": "18ae39db8192eca9feec2af0dd7e4a5766c03b8a8acf5a9c0c25122692cab291"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/internal-probes/async-two-closures.buk",
+      "sha256": "16ec452a50e92078f1516131fc3199f07e22a454c8c91b1d60c1ac439e6431de"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-opposite-order.buk",
+      "sha256": "46171c7bcfb242e0c95846ba9c298227b713c3e4462e8bc64d5c10851ad2cfb3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-same-order.buk",
+      "sha256": "eaddc3e0cacde610e3012e513221e8a2c002f9abe0451cf6bbf3cb26606c7b78"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-single-branch.buk",
+      "sha256": "559e903750ebb093e392fa469a32435b1cfaa57e60a4a7471829af56468f8d6a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-live-after-write.buk",
+      "sha256": "05b32a9953bb8c2e666c2c9d510610558edbdc12b81de200cae5b7d44676f746"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1.buk",
+      "sha256": "2834d157f963ad713534526aad880d4eaaeba33e225ea538a0f17c4926df0a57"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1d.buk",
+      "sha256": "26858a222d1d6413c22d01ccb69ce4fb4a824dd294268c4c8a8026d37f0dd21f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/internal-probes/returned-match-take.buk",
+      "sha256": "dee2e3158266701c74de7b33e3dd5d5d06c335b145390f6c960b144827800130"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/internal-probes/span-index-shared-field.buk",
+      "sha256": "87dcd03ea7d30fea11d402dd2e133c55fea1bae461b8036d9f2d6415831a21e2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/manifest-retention.json",
+      "sha256": "de52ef62377ce9e431d704f2bcded1d0ea43bd2e9ea68b2cb1029881ccaa45a5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-001/replay-l6c-results.json",
+      "sha256": "c11c832506a12dd5b3ac4648e2f91eceb51f27a932aeac3bbbc05227acff4c9e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/consumer-records.json",
+      "sha256": "175569ef81990c17e404a8ff1c96509a1c3164dcd87744a3d841900c3566c51c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/fixtures.json",
+      "sha256": "d829dabe9e30eec92bd4f26b974621133874c492e69ea2d93b802498503d9e2f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem202.cli.json",
+      "sha256": "44c3f04cce111c382e3438a5f906495b12772f79596a47a7f263fce0ae062275"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem202.human.txt",
+      "sha256": "63857b6050a152bf22f78a4ab209bbde4758e8800db80c55848f8f72962b1ecd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem202.service.json",
+      "sha256": "861d35a24602c47fa1884bb78495d259a45d88e5f08319db8911a0bfd5edba9d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem349.cli.json",
+      "sha256": "0521939f7062e602e2a003541fe3df683594310f6d6d2168ee90f3072c255fdf"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem349.human.txt",
+      "sha256": "ed942cfb6afcf2cbca976e1d9a96c199362f02965befaad357815da7242c959b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem349.service.json",
+      "sha256": "73367290da7b72590e0a6b4a935d1d28452baf2f348b1319f367e471f9b61e17"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem351.cli.json",
+      "sha256": "447f4a7c738274fb6ae1f5fee870f898c66244099f555b803d1b731435a531fe"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem351.human.txt",
+      "sha256": "5bd53d67541686e5772c86c15c4d4a6fa950298b870a0354e11a626789d6425c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem351.service.json",
+      "sha256": "d5ca38efbc185b2b3fbfb91e612e636811ba09dee1367781510ee850bffc21ee"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem354.cli.json",
+      "sha256": "c7a2cc805f1c83d3584936683f6f9ab06766096c8a860a5bc4970a89d76e1881"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem354.human.txt",
+      "sha256": "78c22dde4c72e8ddb4dce9890fcb797ed6e4b37758facecc82f35e951cf0328e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem354.service.json",
+      "sha256": "316797ddcd6722009ddb9e88beacc63a75ee9b4105e30c1fb3c85625b1236f9a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem356-access.cli.json",
+      "sha256": "5013b06ea4e3187bbf1fc1ba53ebad91886f0ec8f8362390659ffbee56a6d420"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem356-access.human.txt",
+      "sha256": "e22e16d03900fbb8e5103ae6f003c191132c332da0dcb2ea3dab920fae6b935b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem356-access.service.json",
+      "sha256": "8cccb5565a5c98616514c8ab7061f8c4cc4aaae12138bc6cd7cbf89a2dfc62ac"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem356-multi-member.cli.json",
+      "sha256": "642b6d7e206477280343255247a94bbe028c0259d27f32aa0ad3acb0ac28bee3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem356-multi-member.human.txt",
+      "sha256": "dbd605a2f9aae2075ace0e973a453f148e4aac0cfaa0589ccaf7f2b97228c76b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem356-multi-member.service.json",
+      "sha256": "9e9ea1217b04c4cbd379dffdf14609d947e3a65fdb77fccbd618ed9acee717dc"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem356-retains.cli.json",
+      "sha256": "85ba80c181e84506653c6e2a8fc2826a90e9218f905eae49fa63e08d1702523c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem356-retains.human.txt",
+      "sha256": "f4fe8ee000a9b2b89271498c871088969152e9c72848e28f4d42500c9e7c51e5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem356-retains.service.json",
+      "sha256": "816c7ab8ac44676ffbf31a5d87b12bb9e500fb5ca816e3303f3f67442f0e4c10"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem356.cli.json",
+      "sha256": "19032750e63eb6cf6964bdc5bc4ce73fe5350dab8fece3d51e09442087f27f94"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem356.human.txt",
+      "sha256": "93666aa563377a481e1c299b67126e31254bc67318dc859ec4c9c190bd6b1647"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem356.service.json",
+      "sha256": "e1c16f0659c34fb00b80ec77be89f5dcf6b1515ed996a86b8704898a0bc113d7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem410.cli.json",
+      "sha256": "ba5e6b7ee23f4dca7425d7e5e24e631ef537407aa12910837d9056155dc14f57"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem410.human.txt",
+      "sha256": "a4426d59458199276d5424a4b73d9402a87bb20ab68d70e92fbf87db5e2ac6b4"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-contracts-001/diagnostics/sem410.service.json",
+      "sha256": "8305cb91eec32b3dd5ba77219e86b9d3f5d6161a9df0fad80df73786fbdc3632"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json",
+      "sha256": "d4558f0c381b484af955a786e40569646f650922e5dad756219be119201110d8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-final-plan-001/claims-register.md",
+      "sha256": "82ead9869523c141e7a8154a605f5d32aa84094548bc54e19cb835452492340e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-final-plan-001/probes.md",
+      "sha256": "eea2363fbbe9d56c2940c44613c188ba02f44be1914fc12c56b4b532aeb57f13"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/debt-reconciliation.json",
+      "sha256": "4d26691418f1782b10bc9414c09c22005dfa4c87dde520816400176c2613ad14"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/historical-reconciliation.json",
+      "sha256": "1cf56b26a8fe7a79df244dbbbe5616efcf52f5469e1c551f93bfdc6b9bfad3e0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/c04-p51-stringmap-failure-payload.buk",
+      "sha256": "707630b36a52eb25ca629b34a67b4ffb4f7b001dbb24ebfb135414ce3d7fdb97"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/er01-nested-storage-let.buk",
+      "sha256": "619a65d3e9a3a13aef6c28b63579c94b11c21aa249ba498fbd6c3d4b63c38bde"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/f03-failure-payload-take.buk",
+      "sha256": "1ca68678b0f5776818fa86e1f77b3838d1ba3e631ea045e17f5ba79cf48d2529"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/f09-carried-loan-consumed-by-nested-call.buk",
+      "sha256": "2a1c4a8d2db3c54278b22b61c1942cbf75e1cebf41e3260e64ff010381c77038"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/f18-take-range-slice-temporary.buk",
+      "sha256": "4f0d4ec81b669c86d4aed22d862c39c00b6eae7fa31eb136e023beb86ea35920"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/fx03-generic-box-mustdrop.buk",
+      "sha256": "e07986ca7562ff4125f36e214ea0a4e72336f49aaf6e4fda18a473492aa157e7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/fx06-scope-child-body-view-body-write.buk",
+      "sha256": "878479e2713f6706819136264cc13104723c414e0913ee40ec08e7a0d69ab7bd"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/i13-field-of-elem-asspan.buk",
+      "sha256": "9624ee26e78628c8d8c5a5aeee86f96ed726d54098fd9e6dd91fe7475621015a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/i18-llvm-ownedarray-stringview-nostd.buk",
+      "sha256": "3cc95d2a1db005b91b810ff98d6e4b5740a132c9cde8a63455c044eb83651c55"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/md02-mustdrop-temp-field.buk",
+      "sha256": "b5256a6be218080658dbbb5b9cfef9557458caf7c93deb421fcd24ab127195f6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/ra02b-generic-shared-on-writable.buk",
+      "sha256": "872ac468bbd40d11bbadc795ab81c90810b9ac61f7143d6b5d813e0060650996"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr11-scratch-escape-take-capture.buk",
+      "sha256": "22d3cc0e3ab5cbfd13ebea9efe45ce40803c7a2e25f5b7669339d95ccd451cf5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr12-look-closure-taken-into-child.buk",
+      "sha256": "12797f6727006603b731fb4c1aa520c4a61e8e05e76c71b7c0085146fbe9d5c8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr15b-generic-iterator-pull.buk",
+      "sha256": "56ff771a13971afc8a2114e9bc605c76e4228e073d99f132931254af9c17b836"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr15d-generic-iterator-first-item.buk",
+      "sha256": "4cb746d0faa44874df16696584fad24ad90a3901dd8be0cfdc79085c678a8c30"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr19a-view-field-store-local-var.buk",
+      "sha256": "c3c8046b8c3e24404840543946cb4c560117602739dcab33e488c6ded0cde6f3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr19b-view-field-store-fresh.buk",
+      "sha256": "35dfe3a1a4543d1a5ecbdf12e61eeb2820dc5c192bf2799364d05fb04ecdbf36"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr21-token-reach-flow-insensitive.buk",
+      "sha256": "0e71812f4baea25f6915ae391676d06e645f2b3d4c798039d80b9a9bc556ef92"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr23-token-var-reassigned-old-reborrow.buk",
+      "sha256": "cb773bbadc855c77d6f63fa44e37225b4f523f1d5f0f410042ae06cc6e50f640"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr26-affine-var-pair-change.buk",
+      "sha256": "3afe79767b6257fb52d3873e64ca4880ff60da017295099ca6e2e6adecd5c6a5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr28-defer-constant-index.buk",
+      "sha256": "2b1da564d9c207aeda04d8fb4680720e4fda321d10249e81505d7f0fe269d735"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr29-template-look-before-change.buk",
+      "sha256": "382ebc1bcf974585d994ea3c4c3c0054f1676d83793b016352cbdfca95d7c45f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr30b-take-then-look-sem117.buk",
+      "sha256": "6a231ddd8934c7646364c3a82e3f73d281102e5062bc3b229d53b429773bd62f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr31-view-item-token-field-alias.buk",
+      "sha256": "141f6c2864b56bed02137a9b91f6f181e56e1a6b717fd6e74171745eeab8fcf3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr45-generic-callable-result-nested-argument.buk",
+      "sha256": "28cb159874e3fed2f0ab23901c1641144fd2c6abf47f0d25672cd432ea91674f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/vt03-mutview-field-of-view-match.buk",
+      "sha256": "b0a56b79d63831ca5dd4911e62ea6355fc8bd565dc8a1a4883e6f00681e97e95"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/vt04-owned-array-field-asmutablespan.buk",
+      "sha256": "34716e76da408c02d7201437b41da9094a35ae13617a2a81ec5eeacb40545d4d"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/vw01-slot-set.buk",
+      "sha256": "18a13bac561edb9baaa184d071af0ad24234e00804bdfdf7e4a7f6e27e451ac6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/vw02-span-index-write-look.buk",
+      "sha256": "26998de3693faa991875493dcdc4e493f2b81891a4b290680d1e293b0777fdcf"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/vw03-let-token-write.buk",
+      "sha256": "18c16429ba97a7bf42986657029718a26dcefe55e91ad864fa77539120c012ea"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/vw04-span-read-index.buk",
+      "sha256": "3e52751e54ba7909e78e3bd62ba723ce7ee66fb978b17f7f6437d3c12958d00c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/vw05-slot-get.buk",
+      "sha256": "bdbcb361f87f7358433cc7ac8ed38c86bfdb65c1b24b885d960472c3480abfe0"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/w05-thread-scope-take-capture-callable.buk",
+      "sha256": "bd8b60dc3504bc64319ab3ca65588d0307460583ef0e93f5295ed145607a3dca"
+    },
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/residual-scope.json",
+      "sha256": "8a28d87aa710fa2f0e18a5034bd48dd721048148f487ced534f6a3dffc2944a9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-astra-probes/c04-p51-stringmap-failure-payload.buk",
+      "sha256": "5fcfdb101e85a4844b751c383a05e70a4f20b77594b293c138b03248f1d7923c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr11-scratch-escape-take-capture.buk",
+      "sha256": "ccbec27822111731949826f8bf1e2a9bf24a2b1a0aaa074e449dd60051e61052"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr12-look-closure-taken-into-child.buk",
+      "sha256": "da3fa5eb919afd454aea3bbde7ce7328f7d1cd06bd8e99d845dfb2512c7fc82e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr15b-generic-iterator-pull.buk",
+      "sha256": "f290e0e6e15126d2cf191385704b9c84aee7db52302da7a2e6fce4e0a2e21590"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr15d-generic-iterator-first-item.buk",
+      "sha256": "b31f55c48c81b942a5884515ee7e6aa8a22349f77c0e546f4e141c74ad7efca6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk",
+      "sha256": "76449a364d3b228be4098f28050d9e09db632593184c92f3f798c5a91d172cc5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk",
+      "sha256": "82a314012c185b27c39e1d51e0513d775ac47cb890e1e8d4876cf7cc3b799b5e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk",
+      "sha256": "7df17b9ed3eafda9388bdde92c742d13d0e5b7572dcd183173c51a72aafe5f64"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk",
+      "sha256": "4ed10a6e248cf133b12995e86fb4ef2cb895e423f5ddd749ae279ece669f911a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr26-affine-var-pair-change.buk",
+      "sha256": "50f118ac346b53e185d9e4fc3484350f14b809af7fc2dc312d6c0de61cc926a1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr28-defer-constant-index.buk",
+      "sha256": "23f05f546337fa1637405ea4eeeb998e354e61afbb60da25fbdbe7883563aa48"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr29-template-look-before-change.buk",
+      "sha256": "322dc37ee4ee4eb2c11f8e79119ed6ada2803039b49bc021e4a1743d3fcdf491"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr30b-take-then-look-sem117.buk",
+      "sha256": "b41a73f70a15c381ac55f9821be7180ae22e21d04304641f0e618ec63eae9300"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr31-view-item-token-field-alias.buk",
+      "sha256": "c47a092461925165ebccf46cd1ff4eefbe4f8196703214d1b9b9f13f1064f5d2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr45-generic-callable-result-nested-argument.buk",
+      "sha256": "a399f6c92565d82ac4e7f89dfafb49563bd0c0930889269de5d94484ce4e3c28"
+    },
+    {
+      "path": "roadmap/borrow-final-plan.md",
+      "sha256": "492c2f99c16e73e5616f2535251bbee3453206382a9261b5188c66d3307e3225"
+    },
+    {
+      "path": "roadmap/slices/ASYNC-GENERIC-CLOSURE-FRAME-001.md",
+      "sha256": "f07abb03bb04a4d4534a8064d57b26f21c727d439fed9446a5f8007d46665271"
+    },
+    {
+      "path": "roadmap/slices/BORROW-BASELINE-001.md",
+      "sha256": "2269dbd657a37821eb4a774be1926a3e0975acfce4312c989ee93b4bc4f23d85"
+    },
+    {
+      "path": "roadmap/slices/BORROW-PRECISION-001.md",
+      "sha256": "d08005623385b6a005b179a40fbd8562261726358a430779c07dbee97d7fa99c"
+    },
+    {
+      "path": "roadmap/slices/BORROW-PRECISION-SURVIVORS-001.md",
+      "sha256": "2e7d1ce0e226ae6007122cc7a028801a68b7aab74a1e5b6e9231f8de49aca8ea"
+    },
+    {
+      "path": "roadmap/slices/CLEANUP-JOIN-TAKE-001.md",
+      "sha256": "4074ef80bf7b66988e383ca36afd87e235e38327fbcd9ab93f8fdbbfbd7945e1"
+    },
+    {
+      "path": "roadmap/slices/CLOSURE-RAW-VIEW-EVIDENCE-001.md",
+      "sha256": "9f6334c83388d7c89e44ac729a02d44fcacc7325d1794cd12d812853a439b212"
+    },
+    {
+      "path": "roadmap/slices/DIAG-003.md",
+      "sha256": "6d5abf0b3a03679152a27fbbc492aad1afdf96e8ebe13655eac8e2bdb8a810f4"
+    },
+    {
+      "path": "roadmap/slices/EMPTY-CASE-EVIDENCE-001.md",
+      "sha256": "00cc92e816d5eb6b8b2afac55f66e6005e30c4d4fdf9ea0c82401ca60aa83358"
+    },
+    {
+      "path": "roadmap/slices/FALLIBLE-TAKE-RECLAIM-001.md",
+      "sha256": "66a6232c3b6bfd642231668b488ba8e818597ec98a8b1636ca8a7d6dcf107b02"
+    },
+    {
+      "path": "roadmap/slices/FIELD-STORE-LOAN-001.md",
+      "sha256": "f23c7af0d03bedc35c5fa529b81086943c569a6618a76775eecef8d764848cfb"
+    },
+    {
+      "path": "roadmap/slices/FORWARDED-LENDING-DEFAULT-ICE-001.md",
+      "sha256": "a68afb8d9b3e9a0c02cda7b112fb50b77418d767c7128f32eaee29d630213322"
+    },
+    {
+      "path": "roadmap/slices/GENERIC-PANIC-EDGE-001.md",
+      "sha256": "50aa8d8becdc8766fd2ae46337d703f9bacff200de33f81ea58a6a6c104a5631"
+    },
+    {
+      "path": "roadmap/slices/MATCH-TAKE-TRANSFER-PLACEMENT-001.md",
+      "sha256": "982bff25441ca06bd23dd60e6236f525a24d98f6b29e3e26f26e71465bf0f77f"
+    },
+    {
+      "path": "roadmap/slices/MUSTDROP-INLINE-TAKE-ARG-001.md",
+      "sha256": "68822813fdcc49b43141efe34409fbcdaf7f7118d71667e3b43f9969a396b847"
+    },
+    {
+      "path": "roadmap/slices/RAW-RECONSTRUCTION-DIAG-001.md",
+      "sha256": "5b7a162f79126d9c401004a5f8a7fc1fc97360c67e38dc3c4ebfb2c72ad21daa"
+    },
+    {
+      "path": "roadmap/slices/RELATION-ANY-SOURCE-002.md",
+      "sha256": "2326f0fd048ac344ba084199befa4e3441ae8bfee43a32c79d87c43a26b5c1d2"
+    },
+    {
+      "path": "roadmap/slices/REPLACE-RESULT-BACKING-001.md",
+      "sha256": "50dcc6904e4dbac4a0c132e2f64d517576259548bd4c5f4821b66fe5604008fa"
+    },
+    {
+      "path": "roadmap/slices/SCRATCH-CLAIM-CONTAINER-ESCAPE-001.md",
+      "sha256": "e670bbee47e81d49d512b96d021d42e5c4a465d184cada2326d983f4510e51ce"
+    },
+    {
+      "path": "roadmap/slices/SPAN-INDEX-VIEW-COPY-001.md",
+      "sha256": "b67444156eb5ad366515e5538ea7f2c72032635585e6222fa1ba94441ad955b2"
+    },
+    {
+      "path": "roadmap/slices/TEMPLATE-SUSPENSION-FACTS-001.md",
+      "sha256": "868b948fc538bc3215420f8c8c4b522b59c5b468612efda5a67de331cc04926b"
+    },
+    {
+      "path": "roadmap/slices/VERIFIER-CONFORMANCE-EMPTY-SLOT-001.md",
+      "sha256": "63cc1137b2866ecda8ac26f63f3ba81af22e34086660f5f22ae2d2e2c42455a0"
+    },
+    {
+      "path": "src/Buk.Compiler/BuildRequest.fs",
+      "sha256": "40026a3384b01bfbebb69470cfbc93ca08f5dd4bddb22c16b049b80b0b2ce4af"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowSolve.fs",
+      "sha256": "7b522b00b29600b45137341701ddb13d77483e0f8a12958c1d37f477b9b54821"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b1/a05-fixed-array-of-views.buk",
+      "sha256": "dc724638ff002fa381fa9b2d4ea1892b5b3282c676a8d9c379467d434624f4b4"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b1/a08-closure-capture.buk",
+      "sha256": "b19a6df38acf0606269637125776bb7befae837fd055ee956a49f20271019de9"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b1/a09-closure-captures-array.buk",
+      "sha256": "5a86ad777ffc74ae1456617b79a08e81b320fee5da81bfacca84201346caf94c"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b1/a12-match-arm-write.buk",
+      "sha256": "8b990b8f4b6d71b4f6a799c301b281b6a4a542f274294fb403b70a0efb5db40f"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b2/a21-for-over-span-write.buk",
+      "sha256": "2077650bdf5d8855f1e280e1b0252c7859f5e09813bfa036b82a300d86a8a45a"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b2/a22-generic-body-conflict.buk",
+      "sha256": "5c43cce5783bad031e931141aabc48b8bf248ad6e67e711f0ed3fc7199411e63"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b2/a23-interface-view.buk",
+      "sha256": "3e3241bf7e44b739970a57411ed3a01f2e6eaada075ba6f97dd61a860809d21d"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b2/s02-getdisjointmut-source-write.buk",
+      "sha256": "274895189c9ae10f07dd0f8e24a8bcad7351c6a4f59d076edaa65f8742f60996"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b2/s03-mutablespan-iter-next-source-write.buk",
+      "sha256": "265a6ed24b8a13e0ac15a4edb7d6a91dded003e4d0ea96cf6df7782632f4b607"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b2/s04-getmutchecked-source-write.buk",
+      "sha256": "308a3569d3c23149912061ffb989369e3db17910db48839f2a4db310d3f0a29e"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b2/s06-split-list-add.buk",
+      "sha256": "47b74d6882cc810bcdf5329c2d41c837f58bf199a0c4172e050077722fa38136"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b3/g02-two-borrows-one-call-via-identity.buk",
+      "sha256": "d3e60a065f65d5ddc012e3a5bcd4f7e02bb31ca01fc78498c768687c28221b96"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b3/l01-list-view-then-add.buk",
+      "sha256": "7a8c472d62b119ade6e44946a32ecc6c85733776fe90840c3f51a7dd33fea8bc"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b3/l02-list-view-then-change-param-add.buk",
+      "sha256": "9ade09ac8e610fa854312c38414f0c38701a626cb2c3724d8120f623bbd14324"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b3/l03-list-view-then-generic-change-param-add.buk",
+      "sha256": "78cdf8e827b3644d47872e12ab92b3e1551efd7f04790558351d53be768901ef"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b3/l04-list-view-closure-change-capture-add.buk",
+      "sha256": "ee71f92a797c3e2e72c6102dba09c29bc65e24b54bdcbce94877e98a5de52f6e"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b3/l05-list-view-interface-change-add.buk",
+      "sha256": "d1e01a5a3bc53cea269501b479594b466f05a4239161171ee20825a7617e035e"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b3/l06-list-view-callable-param-grow.buk",
+      "sha256": "8c92680ba9273539068cf5b0575362442ea2103f1ae8db494286de6414a66557"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b3/p01-match-arm-binding-escapes.buk",
+      "sha256": "b14970a22d21f48b0fb9fd9d39cffd12af80735d259f0c1ab6e946ef8d5f88df"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b3/s02b-getdisjointmut-source-write.buk",
+      "sha256": "099b0abffb835ad570aa0e5c66f3179c74622e15bd518f4cbb3798f179e52dda"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b3/s03b-mutablespan-iter-next-source-write.buk",
+      "sha256": "a17590d0a7bccebb90d50d1d0a78c66b618be50cf6652efadeb9b79c33f2c169"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b3/s04b-getmutchecked-source-write.buk",
+      "sha256": "59dbec962bf8374eb43f57addfd6356c621bae4216c4b529edaac31f85e32200"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b3/s06b-split-list-add.buk",
+      "sha256": "01b529f8ea0daa0cf25da6a3dfabefdbc5493419fd6bb2d7142d2c6bdae6dd7f"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b4/g09-closure-literal-arg-change-capture-and-view.buk",
+      "sha256": "7d74a6b15eaa0f6059cbe34ea348137c2237227da24c7c668dfad67c34066226"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b4/l08-list-view-other-field-grow-accepted.buk",
+      "sha256": "0e116b348cd24d0bc66350f27df030e14dd8584f5978723b713ad24d241fdf8e"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b4/s02c-getdisjointmut-source-write.buk",
+      "sha256": "f26a4d1fc6fa210ac44a6796be2cccf35343016f45c127b318586147212ef841"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b4/s09-split-shared-iter-source-write.buk",
+      "sha256": "411c776b55dfe5a181205fd30dd5e71a228c5d571fb5018c8e5d6e61d5616234"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b5/aw01-exclusive-across-await-other-task.buk",
+      "sha256": "2b1a6e5b39a2be778035371c8656cd1b31182eb8a645d8c25f8c51f6b01f9b1e"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b5/ct03-failure-payload-borrows-arg.buk",
+      "sha256": "b6bf6bcfd1f59bdbff1443c0a2122b50b691e9bfb4145eacb04dadf35bb6c5c0"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b5/gc01-copy-out-of-look-generic.buk",
+      "sha256": "fc5d135be4fcee025fbb012a2e1c53140829c18d41a6991b683a339019a65a65"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b5/gc02-copy-bounded-view-read.buk",
+      "sha256": "f59f8d4d43adff8a301161833bb88f193eb5610e998f893192cd7f5a842f099c"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b5/gc05-copy-bounded-view-struct-field.buk",
+      "sha256": "fa43573af27c5ac09450d2ba3b8ce0d369f1a93ce0a1b9b7c19f63076cd73e39"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b5/wt04-token-downgrade-closure-capture.buk",
+      "sha256": "79e6809c889e279ac79ecb43e1729ae927dde3eea55c34d6bef28485a50f6903"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/aw04-await-for-return-relation.buk",
+      "sha256": "2975788989a9de3efd2e5e4d6b0693c3e20336d44d0a96fa0cf0be1ab535eb0a"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/cv04-callable-in-field-change.buk",
+      "sha256": "76addf12d3dc993493be719aa95c923709a11a30d3966eadb52b463653c554d2"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/dg01-mutview-array-in-look-container-getmut.buk",
+      "sha256": "9751d8a7724af65784f58bfc839cc7b0991760b5d35f8bbe36cba0a32573e7a9"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/dg02-mutview-array-in-look-container-asmutablespan.buk",
+      "sha256": "1831e560030f65208c34c04247ba3a1f2307fe25066c616c1a6bd40a24a01bf4"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/dg03-mutablespan-in-look-container-field-write.buk",
+      "sha256": "ef972fe21cf464d601984d02aaf8ac32d35e6a84df878e17d3cf37eee0936d15"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/it01-return-span-iterator.buk",
+      "sha256": "8b81c3e4d50ee5c8d6f3ddf0470962eaeb9f95739ee91b52524bc7508823f90b"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/mr01-counter-then-slice-change-param.buk",
+      "sha256": "7c7f4d4d6ae1366a89a768f798bfcaccd4ed5e701e62997edc7e6ab3c7920fd8"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/ms01-two-overlapping-mutable-slices.buk",
+      "sha256": "0b781d23eafcfee37c65a0df0a911a768ee71c4296d7ff858f3467b512255496"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/ms02-mutable-slice-then-source-read.buk",
+      "sha256": "cd34c0cd73ef6df9a649de2e6992d61b1306177098857f89acadbe5616dae6c8"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/pp03-parenthesized-change-change.buk",
+      "sha256": "f82d27a6ca27740e83de59a6daa397c0a6b9d5bdde8121696511d59bf11c8b9c"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/sp04-var-alias-of-getdisjointmut.buk",
+      "sha256": "55819fb3a402005b5085328f95d1cc81a3ce41c74e624ae698d85659f7bcb90e"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/th01-thunk-in-struct-then-list-add.buk",
+      "sha256": "eb212ba2fb550b6c089399cbe504de72ecc685cd3a66d1f1800bc90f8c92ea7b"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b6/th02-thunk-in-option-then-write.buk",
+      "sha256": "1ee1243607fa410427121f6fa40bd548b6893a661c7dd0cbb90fd637fa47a663"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b7/dg01b-mutview-array-in-look-container-getmut.buk",
+      "sha256": "02d92504eee95d2c8caaf510ae54137e7d80a86f57b2077cd7f384e91b25be13"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b7/dg02b-mutview-array-in-look-container-asmutablespan.buk",
+      "sha256": "fa04f698a2490e924e855f2e50867ef027bf406e6f15e133fdfa7ff756d4d45e"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b7/dg04-mutview-array-in-look-param-direct.buk",
+      "sha256": "5ec354f8d6de1615b04e34476c93cb3ffa908e6910730758b505f7b2c282c5ba"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b7/gr03-generic-callable-result-change-capture.buk",
+      "sha256": "b023079867f63bcb79875d21fb30bc6daa352b9c417ad5352bbc921551ec2b47"
+    },
+    {
+      "path": "tests/borrow-matrix/audit/b8/as05-nested-pass-generic.buk",
+      "sha256": "0691e62d04dddac116dacfc252676ccbdc869c8ad1b2756c02d165c40ef2f086"
+    },
+    {
+      "path": "tests/borrow-matrix/box-take/argument-keep-valid.buk",
+      "sha256": "d96945c1e468998f3c6b43d277b88b51f2d894f9d25a6941ee5878e81a32f14a"
+    },
+    {
+      "path": "tests/borrow-matrix/box-take/assign-field-valid.buk",
+      "sha256": "fb610f82574275b23e9fd742e489c56cd78589385a24283fb269e87f0b7f2f8b"
+    },
+    {
+      "path": "tests/borrow-matrix/box-take/list-payload.buk",
+      "sha256": "6fa1284d193c30d06c033433416d3fa189158d64bccdd87a9075bd53995722fa"
+    },
+    {
+      "path": "tests/borrow-matrix/box-take/temporary-receiver.buk",
+      "sha256": "815461c940056facb61857b0919c7d0ed6e4b879467bb15900616f4dc3e4bca5"
+    },
+    {
+      "path": "tests/borrow-matrix/defer-alias/into-inner-failure-path.buk",
+      "sha256": "4add291c8cce392220b6aa0e106f6af78c07b24144993b14c3a987a3c429d4fb"
+    },
+    {
+      "path": "tests/borrow-matrix/evidence/direct-local-field-store.buk",
+      "sha256": "0f6406f331d3d6a96bdc66e7eb58b93f86d4cce8cbc52b8e1f2d9322d600dbb1"
+    },
+    {
+      "path": "tests/borrow-matrix/g10/g10-rr11-unrelated-owner-valid.buk",
+      "sha256": "b4d2de5f717c4e998d8ae033484fda1ff4ea761bd47b527cbbb7eee479f92460"
+    },
+    {
+      "path": "tests/borrow-matrix/g10b/g10b-option-store-inner-valid.buk",
+      "sha256": "34eff9e4af8e02e81ed92c3b90fadd68bfc8a366566d9ccf81e5a4e659716c07"
+    },
+    {
+      "path": "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
+      "sha256": "5daa17af868a364efcebce52567c6a269cbb1368a68fa7539f6d1f0c6773cb87"
+    },
+    {
+      "path": "tests/borrow-matrix/g10b2b/g10b2b-param-allocator-overwritten-valid.buk",
+      "sha256": "d9ef489ded75cf1c82dfb84b7af55ab72dc210a205efd7eb54fc8313c5422d23"
+    },
+    {
+      "path": "tests/borrow-matrix/g1c/ie40-scope-fail-span-escape.buk",
+      "sha256": "008e9f926cda8a4356687b994608336ef75fde48f3118620fa5eb2ff2e66f6d4"
+    },
+    {
+      "path": "tests/borrow-matrix/g1c/ie40-scope-fail-span-read-after.buk",
+      "sha256": "58fc293d05fab536f127be22861629496d9bfd04a5d37c95376b0502120d57fc"
+    },
+    {
+      "path": "tests/borrow-matrix/g2a/bl-i13-field-of-elem-asspan.buk",
+      "sha256": "7fb838b0b00658e177c81f25e55e1ee292e0dd2271746f6e5f71941e8a7a156c"
+    },
+    {
+      "path": "tests/borrow-matrix/g2a/caller-callback-alias-overwritten.buk",
+      "sha256": "32432cf83e148025b36829eef0d6e6d1c04ce0074aaff80cf40a0d2f4df30e74"
+    },
+    {
+      "path": "tests/borrow-matrix/g2a/caller-callback-index-independent.buk",
+      "sha256": "e11d14e231b2ea9efe405015c2c12aaa07ffb83948192b11b1b34a9ce8b70ebe"
+    },
+    {
+      "path": "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
+      "sha256": "01ba7dbfc2b9c61b5a30eb3f047f174abaafae5438a83dfd4c0fa19a38d1ab57"
+    },
+    {
+      "path": "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
+      "sha256": "523dda8c8d50cc03fd8d56a9c543d0e925111fe475a87624bcc72a7d7e1494a7"
+    },
+    {
+      "path": "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
+      "sha256": "51daf93daad7248c09d75f2028e96a44c225aed6d01fc1be3a0985e73d141ede"
+    },
+    {
+      "path": "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
+      "sha256": "5b0c357165c14db98668cd824cd774a7b373f5928b5e0165d8ebd31e027457b6"
+    },
+    {
+      "path": "tests/borrow-matrix/g2c/capture-view-store-field-valid.buk",
+      "sha256": "4607f0b2ac74a8b329b6c247bb9c7b215a485fff587a72de7810f3bb00e9f17e"
+    },
+    {
+      "path": "tests/borrow-matrix/g2c/capture-view-store-field.buk",
+      "sha256": "1b50bcbb1fe6b46898dfdb0b525521c16bf5f44ab2deb398200218bc5db9a56d"
+    },
+    {
+      "path": "tests/borrow-matrix/g2c/capture-view-store-shared-conflict.buk",
+      "sha256": "508012e23568506cdc82eaf2d2ef665323827b343a68ae14336c84a4c6b3e9be"
+    },
+    {
+      "path": "tests/borrow-matrix/g2c/capture-view-store-shared-valid.buk",
+      "sha256": "c29bf5b281e2ddb1c12f4e52af30b906f7c48c6dfcf85075e239d7dfc0e3c978"
+    },
+    {
+      "path": "tests/borrow-matrix/g2c/capture-view-store-transitive-conflict.buk",
+      "sha256": "caeea22edc0e87ebfb21533ddddd509997891cebc7da50ed1a38bfafada0bf18"
+    },
+    {
+      "path": "tests/borrow-matrix/g2c/capture-view-store-transitive-valid.buk",
+      "sha256": "5f8de91ce1b71f7558adbebf50bc9b9a620cc9fd263d1a6e7b12a1bb3726515c"
+    },
+    {
+      "path": "tests/borrow-matrix/g2c/flow-closure-return-valid.buk",
+      "sha256": "aa14180a7c07ab4279d477fe31b5505a70273bf3f55dca312ab7ab7230e960cf"
+    },
+    {
+      "path": "tests/borrow-matrix/g2c4/field-self-reslice.buk",
+      "sha256": "b4b0d8030d3dcf15a93a914bf3cd26f8e9b3cb84d960c79c99d0508b9a93af7d"
+    },
+    {
+      "path": "tests/borrow-matrix/g2c4/self-reslice-through-local.buk",
+      "sha256": "975d171897fdaf56395c0745ef3c9787a95d1a51554b6c1b95161e193fee9576"
+    },
+    {
+      "path": "tests/borrow-matrix/g3b4/fr27-loop-carried-update.buk",
+      "sha256": "7d92c295823cf95182b33beb99944d73df09f96d2ff1f216010ca154a859466d"
+    },
+    {
+      "path": "tests/borrow-matrix/g4b/r9-nested-token-match.buk",
+      "sha256": "edc1050d3ff93e657d562412765481701e6cb9886808789f32b63925bac862ea"
+    },
+    {
+      "path": "tests/borrow-matrix/g4b/t2-token-match-write-depth1.buk",
+      "sha256": "de1d97cfa9b892295cf997299817a84ea6bb127a20198854568bb377cf5e9f06"
+    },
+    {
+      "path": "tests/borrow-matrix/g4b/z5-var-field-is-set-through-binding.buk",
+      "sha256": "0fa699811f70373e42ec32f638f5f5b33e045b18c7a7225233c04b00b0dff230"
+    },
+    {
+      "path": "tests/borrow-matrix/g4b/z6-list-field-is-add-through-binding.buk",
+      "sha256": "7f27053062ed59ea05db4b5d8c41e17daf158057baf48ae2cadb41c6f75ea23a"
+    },
+    {
+      "path": "tests/borrow-matrix/g4b2b4/addreserved-owned-temporary-valid.buk",
+      "sha256": "5f85e0b567bc725b8801e75ba80e13a585d147a3e4e43247a2890ec26c013e40"
+    },
+    {
+      "path": "tests/borrow-matrix/g4b2b4/addreserved-view-temporary-valid.buk",
+      "sha256": "9f0703aec84d82df712ca5c24540405f6b72f1b494ebee3cd5d9328636feef11"
+    },
+    {
+      "path": "tests/borrow-matrix/g4b2b4/field-store-product-valid.buk",
+      "sha256": "e03f0b08f9806b3a14535c081e657f726e619a0298edfdb992947875a1028096"
+    },
+    {
+      "path": "tests/borrow-matrix/g4b2b4/field-store-token-valid.buk",
+      "sha256": "5bdc75dacf6434617eca927cec7e7736dcb8073826c547343dc2ffd331270780"
+    },
+    {
+      "path": "tests/borrow-matrix/g4b2b5/fresh-span-take-argument-valid.buk",
+      "sha256": "47424884770d4d051bff436aced6fbba28183a9fc9b297a9e056dad06d5de426"
+    },
+    {
+      "path": "tests/borrow-matrix/g4b2b5/whole-alias-reassigned-valid.buk",
+      "sha256": "c3ae429359f7ece053a4eb6ef42231d4c268a01d25b7bce8158001689d16ab5c"
+    },
+    {
+      "path": "tests/borrow-matrix/g4b2c/i3v2-change-param-field-narrow-in-place-valid.buk",
+      "sha256": "5867b961127b311ad603e8a4d3306e492c98516a204cfd835684809ca570a082"
+    },
+    {
+      "path": "tests/borrow-matrix/relation-completion/fixed-box-consuming-read.buk",
+      "sha256": "468be644c19a636b583eb6b24236b9d9685e0b8c24ac35aa2c052e8a3bc438d6"
+    },
+    {
+      "path": "tests/borrow-matrix/relation-completion/fixed-box-look-helper.buk",
+      "sha256": "5c7923532a68bfd51c5759d9e189c175073127f0572585da9853bc293e77886d"
+    },
+    {
+      "path": "tests/borrow-matrix/w05/fixed-array-element-other-index-valid.buk",
+      "sha256": "e1bca1ef2f3daca62e945c15d6c62b89089e96c445b8396bdd29fe5ca0950ac7"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineContractTests.fs",
+      "sha256": "d44ec52fba2254d6fcc53971f42d4265cba2ec180b917cccdef1f9f6ebf530c1"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineLedgerTests.fs",
+      "sha256": "8763f260f98c64e5257e71488597f7372a6125c1c3bdc90b54fb4c9b5b199f00"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
+      "sha256": "468fdb02db21b12172ffa21cc22189894e267197c454bb4ce9ea5bf060fb0c76"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowBaselineReplayTests.fs",
+      "sha256": "322591b219df1c5bf0fb8123a374b0cabe2434cf12c5aca99db43bec9226e7e1"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
+      "sha256": "ed4d42d5e8cf7ea9303e6031041b38dc209471da4133a557721994379c0831f7"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "sha256": "30b188c4f62fe316e68e4d0cbc138f38b6c138c18491368b04c561d41a2fc44e"
+    },
+    {
+      "path": "tests/Buk.Tests/Buk.Tests.fsproj",
+      "sha256": "9f8f1d678d4a60c56d3d0c49de9c241bb2ac732b2095ebfba15236192f1f4663"
+    },
+    {
+      "path": "tests/Buk.Tests/CallableIdentityTests.fs",
+      "sha256": "571d9e461a6353f87d5e6a12e35bea45b37d098a2a106980aa1b54f9c3b50255"
+    },
+    {
+      "path": "tests/Buk.Tests/CorpusTests.fs",
+      "sha256": "99cc11675791fbeaa440d1e10803fb026d03514a298d80e8c4db634d7558ef94"
+    },
+    {
+      "path": "tests/Buk.Tests/DenseParityTests.fs",
+      "sha256": "530dd2df7637fb567405a1964dad36942944c81265420cb020d662ea4518a51f"
+    },
+    {
+      "path": "tests/Buk.Tests/GeneratedNameTests.fs",
+      "sha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f"
+    },
+    {
+      "path": "tests/Buk.Tests/ModeParityTests.fs",
+      "sha256": "77acef4ace4c6a82cc6e5ed5849da36f0f360f12d4e65fa5b503318ef3e3ce41"
+    },
+    {
+      "path": "tests/Buk.Tests/ProjectionExecutionTests.fs",
+      "sha256": "87858af87a949332c0f6bd1bf048f2d832f3d7fe04a6dd0206a0585a2de5b307"
+    },
+    {
+      "path": "tests/Buk.Tests/TestHelpers.fs",
+      "sha256": "79834f2153227c3292dccedebe63067ad8e37186f156d904733d417dd9cf1361"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-baseline/conditional-reborrow-live.buk",
+      "sha256": "0af7aedba0cbff6ed19ca70f99979cc7a63cf1457211141a07ca039f07f3ba0a"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-baseline/conditional-reborrow-loop-carried.buk",
+      "sha256": "ace2f05d25a7203e191debabd5de2ad04c7058846ca9ee8a4d75635fde5c4cf9"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-baseline/get-or-insert-live-view-write.buk",
+      "sha256": "34401bffe8ace916d920c8719bddb0f56634ab5ad9aa083b1df20a2b53abf3be"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-baseline/multi-member-witness/buk.toml",
+      "sha256": "7d64f4033fbb2cd648b616736e29b4007eb57383b1d4273ec69074e9981d04a9"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-baseline/multi-member-witness/src/cells.buk",
+      "sha256": "948d04a8fc23a3a545ba685de6f893a8e49f8efc5cb8a931f836b0414bde6e0c"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-baseline/multi-member-witness/src/main.buk",
+      "sha256": "59f73aec066f7bacc145c6e4548c3ba5217c104826862509d1da20956b2fa3b8"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-fix-g2b1/default-result-change-after.buk",
+      "sha256": "e46315ea2eb23294ae8d901997947b9d7d1f2c3545600961fe0a19661d59e608"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-fix-g2b1/generic-member-exceeds-access-ceiling.buk",
+      "sha256": "de6692cf910e85b4e8d5d769e66f0058d8f82f881f4254ce02b55c491152ba1f"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-fix-g4b2b4/g4b2b4-field-store-product-holder-live.buk",
+      "sha256": "35c0efcabe051f8a56d8f5b1e24a02e7472689464b4d11e8a7980875351f30e3"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-fix-g4b2b4/g4b2b4-field-store-token-holder-live.buk",
+      "sha256": "c3f74b7152eea9d6dab9f7b60daae7ed30d43beb76b8c9f44e9a5d58b42b6d67"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-precision/box-take-assign-field-valid.buk",
+      "sha256": "e4c7851ba48ff90ef33d6cf8ae31a978f0b234855b74d91fcf14be5ad0ecc6d4"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-precision/call-result-span-of-indexed-element-field.buk",
+      "sha256": "1239f810f41bbaf992d953a35818a7c9cf8e1b7d2f79a8aa0ca6f3eb8ffe66fa"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-precision/carrier-change-rearranges-field-live.buk",
+      "sha256": "f86f7558975aa4e931bf754ba7abdf299be00873ab30704408666395cc5b305a"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-precision/carrier-change-rearranges-field.buk",
+      "sha256": "abb23bfd167fa765353b340057f9b2c4096d873a910b6c76c2f8afa0fb06c463"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-precision/exchange-old-payload-backing.buk",
+      "sha256": "0ff7d2282b651f708e87f841bf3e0666f33aa0d831f6694b1e0c67e46c8b6720"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-precision/field-carrier-source-still-live.buk",
+      "sha256": "ce56f6a699bf32f60fcdb631061f0492a0472a0834f5a5d0de7050268d19f074"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid.buk",
+      "sha256": "411868b61078ea1923f26b27987036f483f4208b7aa2dd6b3969d912caff4ac0"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-precision/g4b2b4-field-store-token-valid.buk",
+      "sha256": "1ddf4f60c8e4dc9210cff29b62c07c7bb6b8085130100ec84f401e7896b3878f"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-precision/mutview-exchange-call-source-write.buk",
+      "sha256": "6661d6e6dc3e069fbfd18a765f69b7accf142079e33961035806e4d249926da7"
+    },
+    {
+      "path": "tests/corpus/fail/box-element-access/temporary-outlives-statement.buk",
+      "sha256": "3dff48d1887037bd0e82f5f215255326fc1a62ebc4ca6b52993579ca59c15c84"
+    },
+    {
+      "path": "tests/corpus/fail/box-take/assign-field-write.buk",
+      "sha256": "9484721ef9f34fb98fb87090eacc06456b0b7bd72ac0113dee1255bf3af23a74"
+    },
+    {
+      "path": "tests/corpus/fail/control/discard-take-parameter-before-failure.buk",
+      "sha256": "c8dd3844bebdb3c2ab45430d34bd90bba8b7fc6e2b6641ca1927b1e45ce8ab8b"
+    },
+    {
+      "path": "tests/corpus/fail/control/discard-take-parameter-mixed-paths.buk",
+      "sha256": "5573fa8e774a818b4d34d4cd7a605bc5341c056432945d740e50382fd86d60b0"
+    },
+    {
+      "path": "tests/corpus/fail/control/fallible-take-let-move-unreclaimed.buk",
+      "sha256": "5e1f13c574bec81a5b32cc9fc98a445a066521e26ecdc201d57e8651fb39f31d"
+    },
+    {
+      "path": "tests/corpus/fail/from-union-borrowed-case.buk",
+      "sha256": "fd148dbf2b5fa4f7bd5d5e544386496309399413639cd8f360e7ee322bf3c2a8"
+    },
+    {
+      "path": "tests/corpus/fail/memory-safety/await-nested-generic-span-parameter.buk",
+      "sha256": "3b66ed7b13554a633a30e9a1169141e5e3964de5c437ae770975abfd7d206e39"
+    },
+    {
+      "path": "tests/corpus/fail/memory-safety/c10-evidence-limit-complement.buk",
+      "sha256": "6a33a7af00daf487ea683618280fa7fa2a9bcab90063b6d74f19a8faeaf11e2a"
+    },
+    {
+      "path": "tests/corpus/fail/memory-safety/c10-evidence-limit-intervening-block.buk",
+      "sha256": "1b45857f13f791f9c53937d819355c314586f7b909f9b0d5c7247ce11ef28afa"
+    },
+    {
+      "path": "tests/corpus/fail/memory-safety/c10-evidence-limit-intervening-loop.buk",
+      "sha256": "e4f3a73643be8d3b49393ec969f1d3e1e73fec47e91e85ff4096fddaab95fc4b"
+    },
+    {
+      "path": "tests/corpus/fail/memory-safety/c10-evidence-limit-match-guard.buk",
+      "sha256": "0f43e5877a05f553ed7822d3884a119caa37506db2c4c701b677d2229a187ad5"
+    },
+    {
+      "path": "tests/corpus/fail/memory-safety/capture-demand-defer-element-write-runtime-index.buk",
+      "sha256": "4690cbe0bd258f41c51b7177d4d71552d04e2ffdcdce4a9cfab0d3e18397da90"
+    },
+    {
+      "path": "tests/corpus/fail/memory-safety/carried-loan-conformance-index-store-unstated.buk",
+      "sha256": "2685e8c206fb636e76571baa1089efa3673e23fffcffa236309e96db9638b838"
+    },
+    {
+      "path": "tests/corpus/fail/memory-safety/g10r-from-take-ownedarray-of-span.buk",
+      "sha256": "a1549a570a95352a35bc05bd103ecd34403bc7fbfed12b033d000589667c863d"
+    },
+    {
+      "path": "tests/corpus/fail/memory-safety/take-transfer-local-escape.buk",
+      "sha256": "869fc9a44a0a9dc028d8db7239ee7bebf8cf401858bf96615c85e470524923b4"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/mixed-explicit-producer.buk",
+      "sha256": "24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd166b9efd18c4bbd"
+    },
+    {
+      "path": "tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk",
+      "sha256": "bedba26d8f20c1c8c82b368f11f23e39c807b066c5a8c174e761986fdf337c26"
+    },
+    {
+      "path": "tests/corpus/fail/relation-completion/parametric-method-part-outlived.buk",
+      "sha256": "a11b04f331eddffb7b1a571b025c395d547fa6e1932e617f500281ee4b10fc19"
+    },
+    {
+      "path": "tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk",
+      "sha256": "cdd57a9bdacb841a3f5351618ef317fc50135477b093ff2d2fe72ad2ed379d16"
+    },
+    {
+      "path": "tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk",
+      "sha256": "91d310b62ffc9841fa8ad057c43daa71ee001c5492894c362cbdcf36033b6a04"
+    },
+    {
+      "path": "tests/corpus/fail/relation-completion/parametric-tuple-swap-part-outlived.buk",
+      "sha256": "f04c8e5474af99a76974749adca5ada6d396e26020a1726a839b91aa5cf95aa6"
+    },
+    {
+      "path": "tests/corpus/fail/relations/forwarded-relation-underivable.buk",
+      "sha256": "5ecfbb8d345d0e6c69fe30c2447a1b4e49815793d555b1fabbcd483c45a29b91"
+    },
+    {
+      "path": "tests/corpus/run/borrow-baseline/conditional-reborrow-disjoint.buk",
+      "sha256": "ca443f0a5199e475d0436c8f76ff070e1d7f0978c22cb71f812764fa8c905eaf"
+    },
+    {
+      "path": "tests/corpus/run/borrow-baseline/conditional-reborrow-ended.buk",
+      "sha256": "d85b4ce5a95d96701f6de0f5a63b66376a27adc8d633dd319f3f1e9a9cd8094f"
+    },
+    {
+      "path": "tests/corpus/run/borrow-baseline/conditional-reborrow-loop-ended.buk",
+      "sha256": "d4f230884821994c88425de8ed4838c7ecafdb34f967ac8b57e479bdce599adf"
+    },
+    {
+      "path": "tests/corpus/run/borrow-baseline/get-or-insert-found.buk",
+      "sha256": "79c2fc7035beb0225054da4c885e2f69da686a833cacb67339182c6419a20418"
+    },
+    {
+      "path": "tests/corpus/run/borrow-baseline/get-or-insert-missing.buk",
+      "sha256": "103b9e86e248785eb941ac9804c7e331a694d85af8309e859e9fe7813cee13b8"
+    },
+    {
+      "path": "tests/corpus/run/borrow-baseline/get-or-insert-option-join.buk",
+      "sha256": "a882418bb06c0045a3c515e50a99cbe45d0c3e955f8374c91fd1abdc7f814f5c"
+    },
+    {
+      "path": "tests/corpus/run/borrow-fix-g2b3/fr15-ra01-opaque-slot-result.buk",
+      "sha256": "79a212b0b56597b4ef19bf6a481919f6918bd858f0f47b8c486ebebae1b49429"
+    },
+    {
+      "path": "tests/corpus/run/borrow-fix-g2b3/fr16-ra03-union-payload-callable.buk",
+      "sha256": "23981f50d4d68aa3f71e9262ab6159d81bb4d44908786efa4f623b1fb71ec70d"
+    },
+    {
+      "path": "tests/corpus/run/borrow-precision/constant-index-defer.buk",
+      "sha256": "322c7e9c67edafff02fa6da1daea882b156d4bae3a11b04554bd536809d0bb40"
+    },
+    {
+      "path": "tests/corpus/run/control/take-parameter-committed-all-paths.buk",
+      "sha256": "80b95773720004304f992293bef65edc3942ac7c0f595a877ddaba4798ccf73a"
+    },
+    {
+      "path": "tests/corpus/run/edge-reclaim/aggregate-local-dropped.buk",
+      "sha256": "1de1927a81a8c66eabd3552485025a4553d35005df812c41ac035666a4efd40a"
+    },
+    {
+      "path": "tests/corpus/run/edge-reclaim/aggregate-temporary-argument.buk",
+      "sha256": "d499cd83d6c9a8abc8132628e2f1f96a05eb538c70802db42f108fe9eda83c7f"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c05-divergent-kill.buk",
+      "sha256": "92f8459df953d7005256480d32830ec7ce3a90f2746b57045887422715184786"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c05-kill-at-write.buk",
+      "sha256": "e8745a724b0b4466746c782321c4448ea32fe44695fcb6d72151a5107d792625"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c05-live-self.buk",
+      "sha256": "87661c83f50a7ded4d6b41864508084f22faef9c7d3a0e9a50572d3d6a47f47a"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c05-overlap-control.buk",
+      "sha256": "a3260d551fd9c42f5852960d9e837d1a9bd02f822c8733dfc93c808b7abda53e"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c20-deferred-thunk.buk",
+      "sha256": "762b869fbb446901a93388bbb5b905483b347bffdc0dc4e9eb1c036fe12f4c53"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c20-static-field.buk",
+      "sha256": "1a59105405a61c13f7c00ea8c77cb832a0b4981f4127488483672b98c9f224e7"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c20-take-callable-field.buk",
+      "sha256": "8bda709fd5a1383d5d23aa6c5c7128fa73dd342e62de642fdf1a51531751b41a"
+    },
+    {
+      "path": "tests/fixtures/borrow-baseline/c20-whole-local.buk",
+      "sha256": "88020ecc5b786f3f1790e2f5fe165ef06ab0417656f491902be77f9586b734cb"
+    },
+    {
+      "path": "tests/fixtures/perf-parity/borrow-baseline-live.json",
+      "sha256": "2cc6aa1e5e29e526e4e59c16cbca9591de6604c916410bc1acb9c2da661f5fd3"
+    },
+    {
+      "path": "tests/fixtures/perf-parity/t3-7.json",
+      "sha256": "d3dcb707e0c8de56d1e42a55a24238d0b5377fe46e0962bd4419dadd67386c51"
+    },
+    {
+      "path": "tests/fixtures/perf-parity/t4-4.json",
+      "sha256": "841b5586f1ad8dcfda2ec2be9f3e06710722c1ec93394fc3b04ece1d88bff831"
+    },
+    {
+      "path": "tools/borrow-matrix.ps1",
+      "sha256": "b4784a0d01e5a1ead63609d172b9228bf1d7ab424acb470263a0034bb73abe3a"
+    },
+    {
+      "path": "tools/buk.ps1",
+      "sha256": "ce2c9efe4f401946cf152f78042470831a205c310dc21d71154219e21fdc10d1"
+    },
+    {
+      "path": "tools/harness-state.ps1",
+      "sha256": "a8895195d7308040292b57ab8cf764078afdbf11392c495cfebfb46197a2bc86"
+    }
+  ]
+}

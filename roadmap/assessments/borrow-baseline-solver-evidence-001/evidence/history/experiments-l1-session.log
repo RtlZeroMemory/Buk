@@ -1,0 +1,115 @@
+BUILD full
+Tool 'fantomas' (version '7.0.6') was restored. Available commands: fantomas
+
+Restore was successful.
+TIMING dotnet tool (tool restore): 0.7s, exit 0
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+TIMING dotnet restore (package restore): 1s, exit 0
+  Buk.Client -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\src\Buk.Client\bin\Release\net10.0\win-x64\bukc.dll
+  Buk.Base -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\src\Buk.Base\bin\Release\net10.0\win-x64\Buk.Base.dll
+  Buk.SourceSyntax -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\src\Buk.SourceSyntax\bin\Release\net10.0\win-x64\Buk.SourceSyntax.dll
+  Buk.Project -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\src\Buk.Project\bin\Release\net10.0\win-x64\Buk.Project.dll
+  Buk.Semantics -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\src\Buk.Semantics\bin\Release\net10.0\win-x64\Buk.Semantics.dll
+  Buk.Mir -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\src\Buk.Mir\bin\Release\net10.0\win-x64\Buk.Mir.dll
+  Buk.Codegen -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\src\Buk.Codegen\bin\Release\net10.0\win-x64\Buk.Codegen.dll
+  Buk.Backend.Llvm -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\src\Buk.Backend.Llvm\bin\Release\net10.0\win-x64\Buk.Backend.Llvm.dll
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\src\Buk.Compiler\bin\Release\net10.0\win-x64\bukc-host.dll
+  Buk.Tests -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:01:50.89
+TIMING dotnet build (full Release rebuild): 111.3s, exit 0
+  R2R reuse 0; crossgen 11
+  Buk.Compiler -> C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\.buk\compiler\f20033c840175a926da219b738f34d3390517eb1e41799b65df35d74ef59a00d-6e131b23f3e74242bf9e4402673857ff\
+TIMING dotnet publish (ReadyToRun publish): 7.6s, exit 0
+client reuse (zero ILC)
+R2R published: 11 crossgen assemblies in 7.6s
+Test run for C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:13.73]     Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: "c20-take-callable-field") [FAIL]
+  Failed Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: "c20-take-callable-field") [106 ms]
+  Error Message:
+   System.Exception : expected success, got UserDiagnostics [{ Id = "SEM118"
+                   Category = Semantic
+                   Stage = "binding"
+                   FileId = Some SourceFileId 1
+                   Range = Some { Start = 254
+                                  Length = 16 }
+                   Message = "change/take is only valid on a call argument"
+                   Related = []
+                   Notes = [] }]
+  Stack Trace:
+     at Microsoft.FSharp.Core.PrintfModule.PrintFormatToStringThenFail@1447.Invoke(String message)
+   at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts@136.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 137
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(String name) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 136
+   at InvokeStub_BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:20.13]     Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: "c05-live-self") [FAIL]
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+  Failed Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(name: "c05-live-self") [1 s]
+  Error Message:
+   Assert.Contains() Failure: Filter not matched in collection
+Collection: [Tuple (FunctionId 278, Some(MIR061 invalid compiler-known view source), null), Tuple (FunctionId 279, null, Some(({ Points = [PointId 0; PointId 1; PointId 2; PointId 3; PointId 4; PointId 5]
+  Edges =
+   [(PointId 0, PointId 1); (PointId 1, PointId 2); (PointId 2, PointId 3);
+    (PointId 3, PointId 4)]
+  Loans = []
+  LoanUses = []
+  LoanKills = []
+  ChangeReservations = []
+  Accesses = [{ Point = PointId 3
+                Place = { Root = LocalId 1
+                          Projections = [] }
+                Kind = WriteAccess }; { Point = PointId 4
+                                        Place = { Root = LocalId 2
+                                                  Projections = [] }
+                                        Kind = ReadAccess }]
+  DisjointPlaces = []
+  AffineFacts = []
+  DisjointLoans = []
+  SameAuthorityLoans = []
+  SharedStrongClaims = []
+  SharedLoanBackings = []
+  SharedBackingReleases = []
+  LoanCarriers = []
+  CrossingEvidence = []
+  CrossingDemands = []
+  SuspensionResumePolicy = SameExecutionContextSameNativeThread
+  SuspensionDemands = []
+  Backings = []
+  PlaceBackings = []
+  Invalidations = []
+  RegionChildren = []
+  Marks = []
+  BackingsAfterMarks = []
+  Rewinds = []
+  SyntheticPoints = set [] }, { LoanStates = { LiveLoans = []
+  ReservedChanges = []
+  ActiveChanges = [] }
+  ConflictWitnesses = []
+  Errors = []
+  Telemetry = { RelationCount = 2
+                EdgeSensitiveFallbackCount = 0
+                DisjointnessQueries = 0
+                AffineProofQueries = 0
+                ProofDepth = 0
+                WorklistOperations = 12
+                CutoffCount = 0 } })))]
+  Stack Trace:
+     at <StartupCode$Buk-Tests>.$BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts@136.Invoke(CompilerSession session) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 187
+   at Buk.Tests.Helpers.withArtifactRoot[T](String name, FSharpFunc`2 body) in /_//tests/Buk.Tests/TestHelpers.fs:line 405
+   at Buk.Tests.PrimitiveParity.caseSession[T](String prefix, String path, FSharpFunc`2 body) in /_//tests/Buk.Tests/PrimitiveParityTests.fs:line 64
+   at Buk.Tests.BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(String name) in /_//tests/Buk.Tests/BorrowBaselineProductionTests.fs:line 136
+   at InvokeStub_BorrowBaselineProductionTests.baseline production experiments retain actual phase and solve facts(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Results File: C:\Users\k3nig\.codex\worktrees\ae84\Buk-worktrees\borrow-baseline-solver-evidence-001\.buk\test-results\97423a0b3ec14b8d86e6cc9c82d01d89\k3nig_NULLPTRXDE_2026-10-13_16_57_00_net10.0.trx
+
+Failed!  - Failed:     2, Passed:     6, Skipped:     0, Total:     8, Duration: 15 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 22.4s, exit 1
+buk test failed: dotnet test failed

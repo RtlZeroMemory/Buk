@@ -1,0 +1,185 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0/win-x64",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {},
+    ".NETCoreApp,Version=v10.0/win-x64": {
+      "Buk.Backend.Llvm/1.0.0": {
+        "dependencies": {
+          "Buk.Codegen": "1.0.0",
+          "LLVMSharp": "20.1.2",
+          "LLVMSharp.Interop": "20.1.2",
+          "libLLVM": "20.1.2"
+        },
+        "runtime": {
+          "Buk.Backend.Llvm.dll": {}
+        }
+      },
+      "libLLVM/20.1.2": {
+        "dependencies": {
+          "libLLVM.runtime.win-x64": "20.1.2"
+        }
+      },
+      "libLLVM.runtime.win-x64/20.1.2": {
+        "native": {
+          "runtimes/win-x64/native/libLLVM.dll": {
+            "fileVersion": "20.1.2.0"
+          }
+        }
+      },
+      "LLVMSharp/20.1.2": {
+        "dependencies": {
+          "LLVMSharp.Interop": "20.1.2"
+        },
+        "runtime": {
+          "lib/net8.0/LLVMSharp.dll": {
+            "assemblyVersion": "20.1.2.0",
+            "fileVersion": "20.1.2.0"
+          }
+        }
+      },
+      "LLVMSharp.Interop/20.1.2": {
+        "dependencies": {
+          "libLLVM": "20.1.2"
+        },
+        "runtime": {
+          "lib/net8.0/LLVMSharp.Interop.dll": {
+            "assemblyVersion": "20.1.2.0",
+            "fileVersion": "20.1.2.0"
+          }
+        }
+      },
+      "Buk.Base/1.0.0": {
+        "runtime": {
+          "Buk.Base.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "Buk.Codegen/1.0.0": {
+        "dependencies": {
+          "Buk.Mir": "1.0.0"
+        },
+        "runtime": {
+          "Buk.Codegen.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "Buk.Mir/1.0.0": {
+        "dependencies": {
+          "Buk.Semantics": "1.0.0"
+        },
+        "runtime": {
+          "Buk.Mir.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "Buk.Project/1.0.0": {
+        "dependencies": {
+          "Buk.SourceSyntax": "1.0.0"
+        },
+        "runtime": {
+          "Buk.Project.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "Buk.Semantics/1.0.0": {
+        "dependencies": {
+          "Buk.Project": "1.0.0"
+        },
+        "runtime": {
+          "Buk.Semantics.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "Buk.SourceSyntax/1.0.0": {
+        "dependencies": {
+          "Buk.Base": "1.0.0"
+        },
+        "runtime": {
+          "Buk.SourceSyntax.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "Buk.Backend.Llvm/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "libLLVM/20.1.2": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-fKGHH+a/z2amRo7WislrWZxAIJ+25QGDOEwIcEzacNYgu27nBFNv5gudQzPZjGKBD0EwEYmTuiFb7hz4KgiqVQ==",
+      "path": "libllvm/20.1.2",
+      "hashPath": "libllvm.20.1.2.nupkg.sha512"
+    },
+    "libLLVM.runtime.win-x64/20.1.2": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-ofp+5RmvxJyuyho6tPvo7GBe4CLvHkIpiyrq93M4gEzzJxcwCsxbCIBkJYehgbJoVnh6RNmgFrdUjBiSDTKYkA==",
+      "path": "libllvm.runtime.win-x64/20.1.2",
+      "hashPath": "libllvm.runtime.win-x64.20.1.2.nupkg.sha512"
+    },
+    "LLVMSharp/20.1.2": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-Y335JTJAcIJNFBtsP2n3q2KDXISVGoDSL0wW60FFZhPJVrsfsGlo8Hy1W30hXbVnOXN2orPQpMPEBrNTXtxbWQ==",
+      "path": "llvmsharp/20.1.2",
+      "hashPath": "llvmsharp.20.1.2.nupkg.sha512"
+    },
+    "LLVMSharp.Interop/20.1.2": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-cHMef03EWJYxrKskQahCYUs4o9GPdChKb/mleQ/XoNkp9t31Ub9e0H/NdwsLvNluSF/9FgoRlvU/q4iOityIlA==",
+      "path": "llvmsharp.interop/20.1.2",
+      "hashPath": "llvmsharp.interop.20.1.2.nupkg.sha512"
+    },
+    "Buk.Base/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Buk.Codegen/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Buk.Mir/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Buk.Project/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Buk.Semantics/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Buk.SourceSyntax/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

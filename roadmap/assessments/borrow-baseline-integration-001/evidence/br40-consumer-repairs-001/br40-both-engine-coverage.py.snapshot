@@ -1,0 +1,44 @@
+from pathlib import Path
+ROOT=Path('C:/Users/k3nig/.codex/worktrees/ae84/Buk-worktrees/borrow-baseline-integration-001')
+OUT=Path(__file__).resolve().parent/'br40-consumer-repairs-001'
+path=ROOT/'tests/Buk.Tests/BorrowMatrixToolTests.fs'
+raw=path.read_bytes()
+(OUT/'BorrowMatrixToolTests.fs.before-both-engine.snapshot').write_bytes(raw)
+source=raw.decode('utf-8-sig')
+anchor='type BorrowMatrixArtifactEngineTests() =\n'
+if source.count(anchor)!=1:raise RuntimeError('existing fixture owner changed')
+test=r'''    [<Fact; Trait("Category", "Native")>]
+    member _.``both real engines retain payload deployment and selected SDK occurrence witnesses``() =
+        if OperatingSystem.IsWindows() then
+            let root = LinkReceiptFixture.createPayload ()
+            LinkReceiptFixture.addSdkOccurrences root
+            LinkReceiptFixture.write root "app/src/main.buk" "// expect-verdict: accept\n// expect-exit: 42\nmodule Main; export func Main(): i32 { return 42; }"
+            for engine in [ "in-process"; "command-line" ] do
+                let output = Path.Combine(root, engine)
+                let code, text = BorrowMatrixTools.pwsh (TimeSpan.FromMinutes 5.0)
+                                    [ BorrowMatrixTools.script "borrow-matrix.ps1"; "snapshot"; "-Engine"; engine
+                                      "-Jobs"; "1"; "-Path"; Path.Combine(root, "app"); "-Output"; output ]
+                File.WriteAllText(Path.Combine(root, engine + "-snapshot.log"), text)
+                Assert.True(code = 0, text)
+                use plan = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "plan.json")))
+                let cases = plan.RootElement.GetProperty("cases").EnumerateArray() |> Seq.toList
+                let case = Assert.Single cases
+                let directory = case.GetProperty("directory").GetString()
+                use outcome = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "outcome.json")))
+                Assert.Equal("accepted", outcome.RootElement.GetProperty("kind").GetString())
+                Assert.Equal(42, outcome.RootElement.GetProperty("runExit").GetInt32())
+                for boundary in [ "before"; "after" ] do
+                    use witness = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "runtime-instrumentation-" + boundary + ".json")))
+                    let row = witness.RootElement.GetProperty("nativeLink")
+                    Assert.Equal(3, row.GetProperty("SdkLibraries").GetArrayLength())
+                    Assert.Equal(1, row.GetProperty("RuntimePayloads").GetArrayLength())
+                    let payload = row.GetProperty("RuntimePayloads")[0]
+                    let sourcePath = payload.GetProperty("SourcePath").GetString()
+                    let deployedPath = payload.GetProperty("DeployedPath").GetString()
+                    Assert.Equal<string>(File.ReadAllText sourcePath, File.ReadAllText deployedPath)
+                    // Both owning witnesses include the actual deployed and selected file paths.
+                    Assert.Contains(deployedPath.Replace("\\", "\\\\"), witness.RootElement.GetRawText())
+
+'''
+path.write_text(source.replace(anchor,anchor+test,1),encoding='utf-8',newline='\n')
+print('One new Fact: actual existing snapshot engines, one payload-bearing native program each; UNEXECUTED')

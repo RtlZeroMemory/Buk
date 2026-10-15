@@ -1,0 +1,331 @@
+{
+  "phase": "BR37 reviewed local gzip delivery actually adopted; provisional source integration",
+  "createdUtc": "2026-10-14T02:46:01.828009+00:00",
+  "authorization": "Owner BR36 representation plus ROOT BR37 exact no-ff adoption",
+  "merge": {
+    "phase": "BR37 actual provisional no-ff Oracle adoption; no heavy evidence",
+    "head": "b48d80a42b5fb06681b0b7779ed375112651eaf9",
+    "tree": "51c6e3ffa47d7192a2a0c448a06af81cc4f8fedd",
+    "parents": [
+      "fd53c2fd1d398e5ab20b99108ae19e006d9e8ff6",
+      "02cb0e7126eb6afac97dcf78b227b0043ff3c9c0"
+    ],
+    "originalOracleHead": "c00aee7275ff13c7e6694911c4e8982a4d905496",
+    "deliveryHead": "02cb0e7126eb6afac97dcf78b227b0043ff3c9c0",
+    "deliveryTree": "a7ecb2b978b6d2421d366ac85a768460e98fb639",
+    "actualConflicts": [
+      "development/test-affinity.json"
+    ],
+    "affinityUnion": true,
+    "projectRegistrations": [
+      "RuntimeOracleTests.fs",
+      "BorrowBaselineContractTests.fs",
+      "BorrowBaselineProductionTests.fs",
+      "BorrowBaselineLedgerTests.fs",
+      "BorrowBaselineReplayTests.fs"
+    ],
+    "exactBe5Rule": "source-consultations-001/oracle-source-be5a7650-results-consultation-original.md whitespace=cr-at-eol,-blank-at-eof",
+    "sourceObservationsRepinned": false,
+    "compilerOrHarnessExecution": false
+  },
+  "artifacts": [
+    {
+      "originalPacketPath": "transport.py",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/transport.py",
+      "bytes": 21516,
+      "sha256": "2b7eac6f1eb4ee6aaaaba13d1198c6cdb1e5e9a92b0afb0f68e0ad2b7dab79b6",
+      "rawGitBlob": "f6bd008eb2309cb05ffd310f0b0d69f7c46b01ad",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "prepare-ready.py",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/prepare-ready.py",
+      "bytes": 6037,
+      "sha256": "f502a8f9777c0b4a8303a76684b48b2fa3e7226b2f71badc8205b50d7f9f89cc",
+      "rawGitBlob": "785e87430d4a8a89d153def68e9fa1a8908d75aa",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "recovery.md",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/recovery.md",
+      "bytes": 5041,
+      "sha256": "c6f42302feaa3c27b5c0abb7adcb18bb5f380000332bc4d7d2e278ab111a81d3",
+      "rawGitBlob": "2541d24cc8ee494719f95327b91cabfd5fc1c94f",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "transport-run.log",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/transport-run.log",
+      "bytes": 11511,
+      "sha256": "29ed69115a3a93c7ee336ec9c772ec7a360a31699cb49ddb7df6db1a86ada9e8",
+      "rawGitBlob": "1f512d5f171ebcb66ac6880d3e0ffb48da2fe058",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "transport-command-result.json",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/transport-command-result.json",
+      "bytes": 137,
+      "sha256": "f15588ba989ad718ba6bf8137fab08416ee84a4acb7a197545decc57b5cba72d",
+      "rawGitBlob": "c1f93de1afbc445444af22d60ab17fbc88389f62",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "compressed-transport-manifest.json",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/compressed-transport-manifest.json",
+      "bytes": 10949,
+      "sha256": "5c834815b53fb7b1a1d19514da6885189d15fcce2f2a319ae4c1ee3576530fe0",
+      "rawGitBlob": "633e14c324d07ae09b2c3663c66d1d99f4590ba8",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "oracle-original-gzip-object-map.csv",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/oracle-original-gzip-object-map.csv",
+      "bytes": 4428,
+      "sha256": "1e22faccf57d36e8e0c318be135ad24a85b61bfb9474e57c9a3e79f1016c7eb4",
+      "rawGitBlob": "34555106335ee8dcd65ffd3d5fe87ab55dadc5cb",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "transform-proof.json",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/transform-proof.json",
+      "bytes": 43283,
+      "sha256": "38e6dfe944a5611853f75f1a2b80adb74cdaae0c79a22b822675204b522f67fd",
+      "rawGitBlob": "a2fe0cc551f52dc128bb29e630a9a641591fa3ff",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "reachable-size-proof.json",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/reachable-size-proof.json",
+      "bytes": 333,
+      "sha256": "476413b57d0b0b92276dbfe9abf4807cf4b0642008e22ecfcc5a8208b7c75528",
+      "rawGitBlob": "c1764c9b637eca17e5b73a73bc1880e9c889734a",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "logical-evidence-proof.json",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/logical-evidence-proof.json",
+      "bytes": 1776067,
+      "sha256": "c690fb964b4b80da39b424b1e7b174ff65d2cd4905ceaf2441fd5bcb58bec263",
+      "rawGitBlob": "10fd7b12c574c6a900167dbd456558cfb2a2d48c",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "original-history-c00aee72.bundle",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-001/oracle-original-history-c00aee72.bundle",
+      "bytes": 49998969,
+      "sha256": "c0abd53fd369f0c576dda8c8dbb0ff97a1036f33af8c100117e7bf33953fbe30",
+      "rawGitBlob": "27db1807f0605bba08cf1226653976c4d0d068d1",
+      "reusedExistingExactBlob": true,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "oracle-gzip-publication.bundle",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/oracle-gzip-publication.bundle",
+      "bytes": 50440406,
+      "sha256": "63dbf3ddd6e5c26b99cc3815001c212a91ab9572ed81682963bdc7c9136cffcc",
+      "rawGitBlob": "ca6b43d47b1bb98d9e78af6236721f89c012f7da",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "prepared-libLLVM.dll.gz",
+      "retainedPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll.gz",
+      "bytes": 34983189,
+      "sha256": "9926f6be099dba7ab517dfaf8fdb4d4b57465b9374dd622fc582793674ea668f",
+      "rawGitBlob": "9f882ef77bba8759aed86d5f1d22b0b29331dbf0",
+      "reusedExistingExactBlob": true,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "original-history-c00aee72.bundle.verify.stdout.log",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/original-history-c00aee72.bundle.verify.stdout.log",
+      "bytes": 229,
+      "sha256": "e3a36c29d6f9e1cc8c7ee3c394d4e17f5106f3fc22c5ee75f61de8544b76035f",
+      "rawGitBlob": "80545609eccd094ca752c543a8f0f7707bf4a8c9",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "original-history-c00aee72.bundle.verify.stderr.log",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/original-history-c00aee72.bundle.verify.stderr.log",
+      "bytes": 186,
+      "sha256": "12ed96738ab6e22a5280e429bd6ccf75d5bd3b053c6b6930ddcb886dddfb2a63",
+      "rawGitBlob": "f092f6078fac2ee258ffeafa02f307181b0ed288",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "oracle-gzip-publication.bundle.verify.stdout.log",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/oracle-gzip-publication.bundle.verify.stdout.log",
+      "bytes": 246,
+      "sha256": "074246cc803a55486a5c7ecdf4441336baea101f43e30e2e9a2f153e1884a6b4",
+      "rawGitBlob": "b7095e0669a03cf5a75b2740973ade6ef80ef73b",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "oracle-gzip-publication.bundle.verify.stderr.log",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/oracle-gzip-publication.bundle.verify.stderr.log",
+      "bytes": 184,
+      "sha256": "5bb4fee0635a52ffd5d80cfa9eebd381e491f2423a94fa3edb68032f9a1d6789",
+      "rawGitBlob": "49b60d97295cdac940d9a349c352255e957678cb",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "READY.json",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/READY.json",
+      "bytes": 8562,
+      "sha256": "b5415550664478e7aa74d8bdb0c2eba4ced609a0121c0855ea24109f5be5a550",
+      "rawGitBlob": "258f55149a6e7a6e6022defd5c74c1dcf83430ba",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    },
+    {
+      "originalPacketPath": "ready-command.log",
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/ready-command.log",
+      "bytes": 718,
+      "sha256": "221d05d6cb72bf82be0ff8902de591df505cf5da3165fc2363415f797059f281",
+      "rawGitBlob": "c2540dee673b5c5128b57cd275711128eeaa3579",
+      "reusedExistingExactBlob": false,
+      "preserveVerbatim": true
+    }
+  ],
+  "artifactCount": 19,
+  "reports": [
+    {
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/visible-tooling-fd53c2fd-custody-consultation-original.md",
+      "bytes": 10749,
+      "sha256": "44d7f9be382e5c23cad7e05e0ae48ba26e96cbe5cf056f21fdbb4f88c9093b39",
+      "rawGitBlob": "bb46a5e5e1e0cc034d16e7df34d719b813189694",
+      "scope": "Original boundedfd53 custody delta; historical scope/permission wording",
+      "authorThread": "01a1376a-8801-7bc3-b635-e8b4abb880bd",
+      "model": "gpt-6.1-sol",
+      "effort": "xhigh",
+      "finalTierCCredit": false
+    },
+    {
+      "retainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/visible-tooling-gzip-02cb0e71-consultation-original.md",
+      "bytes": 17445,
+      "sha256": "bb30f523cda47c26444086903129ceea03ba329123b4f11c1b0db00e94b60397",
+      "rawGitBlob": "1700794410e95a7dbadee458060daf0467e35eb5",
+      "scope": "Same visible independent reviewer; exact02cb local transport suitability only",
+      "authorThread": "01a1376a-8801-7bc3-b635-e8b4abb880bd",
+      "model": "gpt-6.1-sol",
+      "effort": "xhigh",
+      "finalTierCCredit": false
+    }
+  ],
+  "originalBundle": {
+    "path": "original-history-c00aee72.bundle",
+    "sha256": "c0abd53fd369f0c576dda8c8dbb0ff97a1036f33af8c100117e7bf33953fbe30",
+    "bytes": 49998969,
+    "heads": [
+      "c00aee7275ff13c7e6694911c4e8982a4d905496 refs/heads/slice/borrow-baseline-oracle-001"
+    ],
+    "prerequisite": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+    "verifyExit": 0
+  },
+  "compressedBundle": {
+    "path": "oracle-gzip-publication.bundle",
+    "bytes": 50440406,
+    "sha256": "63dbf3ddd6e5c26b99cc3815001c212a91ab9572ed81682963bdc7c9136cffcc",
+    "heads": [
+      "02cb0e7126eb6afac97dcf78b227b0043ff3c9c0 refs/heads/codex/borrow-baseline-oracle-gzip-publication-001"
+    ],
+    "prerequisite": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+    "verifyExit": 0
+  },
+  "originalMap": {
+    "originalHead": "c00aee7275ff13c7e6694911c4e8982a4d905496",
+    "originalTree": "8d44331ca0e6f61b0c9b5ef380bb9c0ef05dda39",
+    "deliveryHead": "02cb0e7126eb6afac97dcf78b227b0043ff3c9c0",
+    "deliveryTree": "a7ecb2b978b6d2421d366ac85a768460e98fb639",
+    "rows": 54,
+    "mapRetainedPath": "roadmap/assessments/borrow-baseline-integration-001/evidence/publication-storage-gzip-001/oracle-original-gzip-object-map.csv",
+    "sha256": "1e22faccf57d36e8e0c318be135ad24a85b61bfb9474e57c9a3e79f1016c7eb4"
+  },
+  "llvm": [
+    {
+      "logicalPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll",
+      "deliveredPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-001/images/libLLVM.dll.gz",
+      "gzipSha256": "9926f6be099dba7ab517dfaf8fdb4d4b57465b9374dd622fc582793674ea668f",
+      "gzipBytes": 34983189,
+      "gzipGitBlob": "9f882ef77bba8759aed86d5f1d22b0b29331dbf0",
+      "originalRawSha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "originalRawBytes": 108977152,
+      "originalRawGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463",
+      "standardGzipMaterialization": {
+        "bytes": 108977152,
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+        "rawGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463"
+      }
+    },
+    {
+      "logicalPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll",
+      "deliveredPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-002/images/libLLVM.dll.gz",
+      "gzipSha256": "9926f6be099dba7ab517dfaf8fdb4d4b57465b9374dd622fc582793674ea668f",
+      "gzipBytes": 34983189,
+      "gzipGitBlob": "9f882ef77bba8759aed86d5f1d22b0b29331dbf0",
+      "originalRawSha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "originalRawBytes": 108977152,
+      "originalRawGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463",
+      "standardGzipMaterialization": {
+        "bytes": 108977152,
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+        "rawGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463"
+      }
+    },
+    {
+      "logicalPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/images/libLLVM.dll",
+      "deliveredPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/boundaries-byte-witness-003/images/libLLVM.dll.gz",
+      "gzipSha256": "9926f6be099dba7ab517dfaf8fdb4d4b57465b9374dd622fc582793674ea668f",
+      "gzipBytes": 34983189,
+      "gzipGitBlob": "9f882ef77bba8759aed86d5f1d22b0b29331dbf0",
+      "originalRawSha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "originalRawBytes": 108977152,
+      "originalRawGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463",
+      "standardGzipMaterialization": {
+        "bytes": 108977152,
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+        "rawGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463"
+      }
+    },
+    {
+      "logicalPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll",
+      "deliveredPath": "roadmap/assessments/borrow-baseline-oracle-001/evidence/originals-byte-witness-001/images/libLLVM.dll.gz",
+      "gzipSha256": "9926f6be099dba7ab517dfaf8fdb4d4b57465b9374dd622fc582793674ea668f",
+      "gzipBytes": 34983189,
+      "gzipGitBlob": "9f882ef77bba8759aed86d5f1d22b0b29331dbf0",
+      "originalRawSha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+      "originalRawBytes": 108977152,
+      "originalRawGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463",
+      "standardGzipMaterialization": {
+        "bytes": 108977152,
+        "sha256": "1369ddbef3d965397138e892953d3b34053bd70a95d7c03ddbbda77f33199cf1",
+        "rawGitBlob": "e128d4d8b627dd2f3f3fff835b41473765183463"
+      }
+    }
+  ],
+  "existingLfsEvidenceHistorical": true,
+  "originalUploadOutcome": "nativeLFSexit2/outerexec1/zeroobjects; remainsfailed",
+  "localOrdinaryGitDeliveryVerified": true,
+  "remoteDeliveryEstablished": false,
+  "nativeExecutionPerformedByAdoption": false,
+  "originalSourceExecutionFieldsRepinned": false,
+  "allOldArtifactsImmutable": true,
+  "recoveryResolution": "Original producer packetPath values resolve through artifact.originalPacketPath -> retainedPath in this authored manifest; duplicates reuse exact existing public bytes",
+  "finalReviewRequiredSurfaces": 5,
+  "finalQualification": false,
+  "remaining": "Consumer repair/new provisional evidence; actual PERF landing/re-anchoring, authoritative measurements, -Affected and five review surfaces then stdlib-core S3"
+}

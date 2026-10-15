@@ -806,11 +806,11 @@ type NativePartitionTests() =
             (session.CodegenUnit() |> Helpers.get).ToolchainObservation |> Option.get
 
         let releaseUnit =
-            Abi.planVerifiedForLoaderProfile "release" Helpers.target observation ready
+            Abi.planVerifiedForLoaderProfile "none" "release" Helpers.target observation ready
             |> Helpers.get
 
         let developmentUnit =
-            Abi.planVerifiedForLoaderProfile "development" Helpers.target observation ready
+            Abi.planVerifiedForLoaderProfile "none" "development" Helpers.target observation ready
             |> Helpers.get
 
         let releaseIdentities = identities releaseUnit

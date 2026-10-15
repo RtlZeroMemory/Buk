@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// C28 unsafe backedge: held's child is read on the next iteration.
+module Main;
+export func Main(): i32
+{
+    var slot: [i32; 1] = [1];
+    var parent = slot.AsMutableSpan();
+    var held: Option[MutView[i32]] = .None;
+    var round: i32 = 0;
+    var seen: i32 = 0;
+    while round < 2
+    {
+        if round == 1 { seen = match held { .Some(element) => element.Get(), .None => 0, }; }
+        if round == 0
+        {
+            held = parent.GetMutChecked(0);
+            parent[0] = 7;
+        }
+        round = round + 1;
+    }
+    return seen;
+}

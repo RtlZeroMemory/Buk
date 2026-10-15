@@ -1,0 +1,268 @@
+{
+  "phase": "BR40 coherent SOURCE ONLY; UNEXECUTED",
+  "baseHead": "de88c48d180c46d8a771693ed6a2e94e80780a6a",
+  "consultation": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/source-consultations-001/visible-tooling-consumer-0cb5a27f-source-consultation-original.md",
+    "bytes": 39628,
+    "sha256": "8d4392c99e7795f5d4b10e3c219941c5dae25819967d240aeeadcdf424f16145",
+    "rawGitBlob": "4248edb56e933b6fd2347d270a064515d1b91af1",
+    "reviewedSource": "0cb5a27f30b714a1b35730d8c1a401c5bc088303",
+    "meaning": "original frozen preliminary source consultation only; no final/round/native/personal/receipt credit"
+  },
+  "findings": {
+    "F1": "existing one-byte93bc closure kept",
+    "F2": "obsolete list-valued witness call removed; observe remains owner",
+    "F3": "single actual canonical DTO now includes ordered system files, SDK occurrences and payload source/identity/deployed path; same consumers verify authenticated deployment and complete preposts",
+    "F4": "typed normalization/collision/IO; original action error/exception and scope retained; no evidence write on missing/incomplete failed snapshot"
+  },
+  "currentSchema": {
+    "topFields": 17,
+    "objects": 4,
+    "nativeInputs": 6,
+    "nativeOrder": 2,
+    "systemLibraries": 3,
+    "sdkOccurrences": 6,
+    "runtimePayloads": 8,
+    "completionBeforeDeployment": true,
+    "receiptReuseIsNotLaunch": true
+  },
+  "sourceFiles": [
+    {
+      "path": "src/Buk.Compiler/NativeBuild.fs",
+      "sha256": "b24996a249f53b39dccfbb2908827533e365608a2bfadb0c8b083593ffaf67e7"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowMatrixToolTests.fs",
+      "sha256": "020585093262b3c12b29f4f85d16f70bc7b67953d6afab90c05ffd47fdd79d1c"
+    },
+    {
+      "path": "tests/Buk.Tests/LinkReceiptTests.fs",
+      "sha256": "67cff2682e4a5b6de615f2f3ef741c1c300ce08ef69a2e7683b57b7f1ead5f03"
+    },
+    {
+      "path": "tests/Buk.Tests/NativeSupport.fs",
+      "sha256": "9d85b80f8aa44579f5b1783d172d119f40e7e0569c43602526715ed3aabc7d4a"
+    },
+    {
+      "path": "tests/Buk.Tests/RuntimeOracleTests.fs",
+      "sha256": "1b008b6a130e2895881dfa92d6608bfcdcc11e367db4be350bd5e9e0dcff54e4"
+    },
+    {
+      "path": "tools/borrow-matrix.ps1",
+      "sha256": "c636cfdc5de34f81b0ad51d19d78a4a1896eb83e63e0d5639f6233547e54d18d"
+    }
+  ],
+  "originalRequest": {
+    "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/consumer-repairs-001-request-b4-original.snapshot",
+    "sha256": "b4a516e3d7cc0ee3936316753bc26cb643422e1bb38dbb2d99b2f2f7d0b096ce",
+    "originalSource": "93bc66c43dbb3a4be4d72f039d4a4e7bd9b78b9f"
+  },
+  "oldWrappers": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-002/capture-identity.ps1",
+      "sha256": "aa43fa7f5ef4c9f98e138f0034ec2ce9001f857e380e610e497bb5157d04d54b",
+      "executed": false
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-002/execute-l11.ps1",
+      "sha256": "b4d6fae4002a8eaa2873d8b486a9809f947be98f2b8fd7675ec3d600f705551c",
+      "executed": false
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/l11-preparation-002/read-run-evidence.ps1",
+      "sha256": "a6668e4b55471960ed68e3934a576d6d6c13df29fcbea2e92b8632d19a29d954",
+      "executed": false
+    }
+  ],
+  "newWrappers": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/capture-identity.ps1",
+      "sha256": "85ad0e0103b0ff5eccc06d9dc4acfbf119cf5678fa91fada7191c3d11e3e96bf",
+      "executed": false
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/execute-l11.ps1",
+      "sha256": "446d6f8eaeb67b9005f63367d640d6dcfb9a2ebdd8cc83fcf6522b4c2bf80074",
+      "executed": false
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/read-run-evidence.ps1",
+      "sha256": "a6668e4b55471960ed68e3934a576d6d6c13df29fcbea2e92b8632d19a29d954",
+      "executed": false
+    }
+  ],
+  "retainedPreparationArtifacts": [
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/borrow-matrix.ps1.before-owner.snapshot",
+      "bytes": 140983,
+      "sha256": "a5f757b9ef9c4f7b6e9425f4cd3a8c366775382df3d4d6fb1ec28fe3e746e627"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/BorrowMatrixToolTests.fs.before-both-engine.snapshot",
+      "bytes": 100567,
+      "sha256": "df7075e284675bcbffb26afc7018b8923519a229174026df1c78bb8e86b4a682"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/BorrowMatrixToolTests.fs.before-complete.snapshot",
+      "bytes": 99999,
+      "sha256": "efff3c2ae4f0fac3b0e14869572c15fd005c5a4651ad86a8065a0a96aece0cf7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/BorrowMatrixToolTests.fs.before-regression.snapshot",
+      "bytes": 97678,
+      "sha256": "25c0469e70af5306f056b1f6b520ee46b7253ef67f039465dac8ec805d0db234"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/BorrowMatrixToolTests.fs.before-witness-assertions.snapshot",
+      "bytes": 103192,
+      "sha256": "474254fc41ab882462a8b40d403dd8f3f0280133065982b32ed5857b06d6a93a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/LinkReceiptTests.fs.before-complete.snapshot",
+      "bytes": 51360,
+      "sha256": "98d2d017cfaee3ca18f19779ca6e8d27252d364d4ba2e2a1141d8f21183d866f"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/LinkReceiptTests.fs.before-order-assertions.snapshot",
+      "bytes": 53120,
+      "sha256": "70a29d0f84524518e77d98a48f44264de589494f56f5eacb9ee8b55cc1d7e377"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/LinkReceiptTests.fs.before-regression.snapshot",
+      "bytes": 37826,
+      "sha256": "b71a93cbebd767c2ebfc65f85ab08fdc77a067a41b448856cc32a80202b6a2d5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/LinkReceiptTests.fs.before-settle.snapshot",
+      "bytes": 50881,
+      "sha256": "e3e10995623b17b16e84a1fb878538e9237969f06ff3bb0206e9480ee52e04b6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/NativeBuild.fs.before-owner.snapshot",
+      "bytes": 81233,
+      "sha256": "056b93446e6e1411d02fcc216edd4fb039932b00b27b9ea6f90bdc0c3fde900e"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/NativeBuild.fs.before-settle.snapshot",
+      "bytes": 84023,
+      "sha256": "258ac0dfa30f488d41d19d264aaf8c6888b6cfc43477176cea6bbe36924819d3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/NativeSupport.fs.before-complete.snapshot",
+      "bytes": 21863,
+      "sha256": "20e5cc51eae8cee66d53be27034a35937b620f2f31901a6857d3fc4f5229ff62"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/NativeSupport.fs.before-owner.snapshot",
+      "bytes": 19095,
+      "sha256": "f3096dee17e5adfe9a67ce99a318701f0b3a3c2d53da18a3d4ec4a9ac8879bc2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/NativeSupport.fs.before-single-projection.snapshot",
+      "bytes": 21981,
+      "sha256": "23c147ca6495fe760a72390892a6130909abb43d4401c75842bb3d0f256d5008"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/owner-source-changes.json",
+      "bytes": 952,
+      "sha256": "9e7c1cddffc627758aec2637f6e467cf374cad742267c813a4e8c9679afbf26c"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/RuntimeOracleTests.fs.before-owner.snapshot",
+      "bytes": 95299,
+      "sha256": "28fccb45a52f933efffbe81aed1c6c2114d9ecf880d45ca320bff97395443bd5"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/RuntimeOracleTests.fs.before-settle.snapshot",
+      "bytes": 95201,
+      "sha256": "492abe709e0d64d63ad620fba4818aa57da08c6f332ead3c918d75eb845a98e6"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-add-regressions.py.snapshot",
+      "bytes": 18049,
+      "sha256": "8374f951350e7de4c86120372ad082fefcb0d8429067b74448afec18730a8470"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-both-engine-coverage.py.snapshot",
+      "bytes": 3332,
+      "sha256": "4a14da07a3256bbf35c662cb22c11e76112531099c7b6cf191eb0da67355ff10"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-complete-regressions.py.snapshot",
+      "bytes": 6400,
+      "sha256": "c358ee237c101edf8e1a9887ccfa4e12610bbd3e2400e5e126c1415894084e01"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-freeze-source.py.snapshot",
+      "bytes": 13508,
+      "sha256": "6f559b81a92d16426e5a9ef2c92853371440849724600baeae930669244506ee"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-repair-owners.py.snapshot",
+      "bytes": 14201,
+      "sha256": "886b06454c56734150b4d980182adc43a44a575a064e7dd6287d39ea586ef8f8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-settle-source.py.snapshot",
+      "bytes": 5091,
+      "sha256": "22884ae6cf56379234fb9dc926a156786431fed017fbe3025a7884cee617b741"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-settle-witness-assertions.py.snapshot",
+      "bytes": 2158,
+      "sha256": "c8cbe22002f0c9a947cd363850eed21c95afe6be009f68c1ce07fa6cbd121974"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-snapshot-projection.py.snapshot",
+      "bytes": 839,
+      "sha256": "1ff05aa7358a585470be592d7c7b12251043318982e248cbe5793a6f8537d307"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-add-regressions.log",
+      "bytes": 144,
+      "sha256": "ac3c250077078edc07fb9c57fd43188dee730ec674a20ab883bc2a2d7bf8a9c8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-both-engine-coverage.log",
+      "bytes": 101,
+      "sha256": "cf668d5b20b8cb92bc8ed5b6ee8b049c06cc48305e338b02e71abdaaa4a51082"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-complete-regressions.log",
+      "bytes": 97,
+      "sha256": "8fc87065204b90a7bd5415a9641c732ada3a3f7833d5202f18cd7834abd4aea7"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-repair-owners.log",
+      "bytes": 921,
+      "sha256": "b16cb78df36b9ab6a9a1a64e713123e980d357838f8dc09a36d12997bab69c36"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-settle-source.log",
+      "bytes": 67,
+      "sha256": "11af694b1d00a6f574a75f78929d2ba8aef13475f3e6344533874bf71f210f4a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-settle-witness-assertions.log",
+      "bytes": 79,
+      "sha256": "969272ff9e7265ba2dbc7686b5839482ef0024509b9e4b212e48a843563640a9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-baseline-integration-001/evidence/br40-consumer-repairs-001/br40-snapshot-projection.log",
+      "bytes": 89,
+      "sha256": "2e4f6a98deef824fa3b8dfa1c98bb3b46395bae8b5b522b471d97640114c471a"
+    }
+  ],
+  "censusSha256": "b08c806d04f2c7a1fec8c98a5a51519003a76a6d693797d812d96612d1d35698",
+  "historicalRows": 549,
+  "currentCases": 279,
+  "historicalObservationsChanged": false,
+  "originalReportsChanged": false,
+  "formatter": false,
+  "compiler": false,
+  "harness": false,
+  "native": false,
+  "benchmark": false,
+  "qualification": false,
+  "observedUtc": "2026-10-14T05:09:30.666200+00:00"
+}

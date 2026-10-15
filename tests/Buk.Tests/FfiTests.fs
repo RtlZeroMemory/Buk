@@ -4610,7 +4610,7 @@ path = "vendor/{objectName}"
 
             run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
 
-            let linkAndRun name artifact =
+            let linkAndRun name (artifact: BackendArtifact) =
                 let bukObject = Path.Combine(root, name + ".obj")
                 let executable = Path.Combine(root, name + ".exe")
                 let bukObjects = NativeObjects.write bukObject artifact.Objects
