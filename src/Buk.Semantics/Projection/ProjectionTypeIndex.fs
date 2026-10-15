@@ -807,3 +807,50 @@ module internal ProjectionTypeIndex =
         =
         fun (copyBound: CopyBounds<StableKey>) root ->
             projectedDispositionCopyQuery byKey applicationsByKey fixedArraysByKey copyBound root
+
+    /// Whether a projected type is MustDrop: OwnershipObligations.requiresCleanup over the
+    /// projection catalog, as the binder's isMustDrop reads a source type outside every
+    /// MustDrop scope (a declared root, or a type storing one, a Shared or Weak claim
+    /// included). A key the catalog cannot place carries no cleanup, so a cleanup owner it
+    /// would admit is refused (fail-closed). TV-12: the index verifier's `@cleanup` owner rule.
+    let projectedMustDropIndexed
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applicationsByKey: Map<StableKey, TypeApplicationContract>)
+        (fixedArraysByKey: Map<StableKey, FixedArrayContract>)
+        =
+        fun root ->
+            let resolvedTypeShape = resolvedTypeShapeLookup byKey applicationsByKey
+
+            let declaredShape (shape: TypeDeclarationContract) =
+                let representation =
+                    match shape.Kind with
+                    | OpaqueContract typeKey when not shape.InlineOpaque -> OpaqueRepresentation typeKey
+                    | _ -> DeclaredRepresentation
+
+                OwnershipObligations.cleanupShape
+                    shape.MustDropRoot
+                    ((shape.Fields |> List.map _.TypeKey)
+                     @ (shape.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey)))
+                    representation
+
+            let shape typeKey =
+                match Map.tryFind typeKey applicationsByKey, Map.tryFind typeKey fixedArraysByKey with
+                | Some application, _ ->
+                    match BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey) with
+                    | Some identity ->
+                        BuiltinRepresentation(identity, List.truncate 1 application.ArgumentKeys)
+                        |> OwnershipObligations.cleanupShape false []
+                        |> Some
+                    | None -> resolvedTypeShape typeKey |> Option.map declaredShape
+                | _,
+                  Some { Length = KnownExtentContract length
+                         ElementTypeKey = element } ->
+                    Some(OwnershipObligations.fixedArrayCleanupShape (KnownExtent length) element)
+                | _, Some _ -> None
+                | _ -> resolvedTypeShape typeKey |> Option.map declaredShape
+
+            OwnershipObligations.requiresCleanup
+                UnknownHasNoCleanup
+                (StableKey.value >> OwnershipObligations.isCopyScalarKey)
+                shape
+                root

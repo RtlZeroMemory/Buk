@@ -3466,6 +3466,26 @@ type ProjectionHostileTests() =
             | Error(Malformed message) -> Assert.Contains("BKI154", message)
             | other -> failwithf "noncanonical take-failure dispositions were decoded: %A" other
 
+    // TV-12b (BP-R37): the index and capsule verifiers check the one canonical form the encoder
+    // writes (canonicalTakeFailures: a Committed before a Returned disposition, by spelling),
+    // never a structural sort of the contract cases; reordered, duplicated or repeated rows stay
+    // refused. The importer restores the semantic order (canonicalTakeFailureDispositions).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``take-failure rows are checked in their encoded canonical order``() =
+        let committed = CommittedContract(ProjectionFixture.key "model/core/function/a")
+
+        Assert.True(ProjectionCodec.isCanonicalTakeFailures [ 0, [ committed; ReturnedContract ] ])
+        Assert.True(ProjectionCodec.isCanonicalTakeFailures [ 0, [ ReturnedContract ]; 2, [ committed ] ])
+        Assert.False(ProjectionCodec.isCanonicalTakeFailures [ 0, [ ReturnedContract; committed ] ])
+        Assert.False(ProjectionCodec.isCanonicalTakeFailures [ 0, [ committed; committed ] ])
+        Assert.False(ProjectionCodec.isCanonicalTakeFailures [ 1, [ ReturnedContract ]; 0, [ ReturnedContract ] ])
+        Assert.False(ProjectionCodec.isCanonicalTakeFailures [ 0, [ ReturnedContract ]; 0, [ ReturnedContract ] ])
+
+        Assert.Equal<(int * TakeFailureDisposition list) list>(
+            [ 0, [ Returned; Committed(FunctionId.create 3) ] ],
+            OwnershipObligations.canonicalTakeFailureDispositions [ 0, [ Committed(FunctionId.create 3); Returned ] ]
+        )
+
     // Decision ID1b in capsule definitions: take-failure parameters are in increasing index order,
     // each at most once; the generic-definition decoder refuses reordered or duplicated
     // parameters like the declaration decoder (review r2 F7).

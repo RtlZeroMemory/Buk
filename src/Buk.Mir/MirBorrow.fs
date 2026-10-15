@@ -215,9 +215,14 @@ module internal MirBorrow =
         (function': MirFunction)
         =
         // The solver reads every awaited value as its awaited call (R20, R28): the form of the
-        // body once its awaits are lowered, at the same positions. A template's suspensions
-        // demand nothing of its own: which of its locals may cross a suspension depends on
-        // the substituted types, so the demands are its applications' (T3.4).
+        // body once its awaits are lowered, at the same positions. A template is checked at the
+        // template (BA12) for every live local whose type depends on no type parameter: its
+        // suspension facts are the same in every application. A local whose type may depend
+        // on one demands nothing here; its applications' demands are checked (R35(2), T3.4;
+        // TEMPLATE-SUSPENSION-FACTS-001). A type is independent only when its definition and
+        // everything it holds are parameter-free; an application of a template or of an
+        // associated slot (`I.Item`) is independent only through its arguments, and a
+        // callable or an erased interface reads as dependent.
         let function' =
             let stripped = MirAsync.awaitStripped function'
 
@@ -225,7 +230,78 @@ module internal MirBorrow =
                 not stripped.AwaitPlan.IsEmpty
                 && program.Templates.Contains function'.FunctionId
             then
-                { stripped with AwaitPlan = [] }
+                let localTypes = (program.StructureFor function').LocalTypes
+                let known = Dictionary<TypeId, bool>()
+
+                let rec independent (visiting: Set<TypeId>) typeId =
+                    match known.TryGetValue typeId with
+                    | true, value -> value
+                    | _ when visiting.Contains typeId -> true
+                    | _ ->
+                        let visiting = visiting.Add typeId
+                        let all = List.forall (independent visiting)
+
+                        let value =
+                            not (program.TypeParameters.Contains typeId)
+                            && (match Map.tryFind typeId program.TypeApplications with
+                                | Some application -> all application.Arguments
+                                | None -> true)
+                            && (match Map.tryFind typeId program.TypeDefinitions with
+                                // A scalar, or a fixed array (read below).
+                                | None -> true
+                                | Some definition ->
+                                    let held =
+                                        (definition.Fields |> List.map _.Type)
+                                        @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
+
+                                    all held
+                                    && (match definition.Kind with
+                                        | MirCallable _
+                                        | MirErasedInterface _ -> false
+                                        | MirFailureSet members
+                                        | MirTuple members -> all members
+                                        | MirCFunctionPointer(_, parameters, result) -> all (result :: parameters)
+                                        | MirOpaque payload
+                                        | MirBox payload
+                                        | MirView payload
+                                        | MirMutView payload
+                                        | MirSpan payload
+                                        | MirMutableSpan payload
+                                        | MirList payload
+                                        | MirSmallList(payload, _, _)
+                                        | MirSmallListIterator payload
+                                        | MirOwnedArray payload
+                                        | MirShared payload
+                                        | MirWeak payload
+                                        | MirAtomic payload
+                                        | MirRawPointer(_, payload) -> independent visiting payload
+                                        | MirStruct
+                                        | MirViewStruct
+                                        | MirEnum
+                                        | MirFlagsEnum
+                                        | MirUnion -> true))
+                            && (match Map.tryFind typeId program.FixedArrays with
+                                | Some array -> independent visiting array.ElementTypeId
+                                | None -> true)
+
+                        // Only a reading started outside every cycle is final.
+                        if visiting.Count = 1 then
+                            known[typeId] <- value
+
+                        value
+
+                let checkedAtTemplate locals =
+                    locals
+                    |> List.filter (fun local ->
+                        Map.tryFind local localTypes |> Option.exists (independent Set.empty))
+
+                { stripped with
+                    AwaitPlan =
+                        stripped.AwaitPlan
+                        |> List.map (fun planned ->
+                            { planned with
+                                LiveLocals = checkedAtTemplate planned.LiveLocals
+                                PendingLiveLocals = checkedAtTemplate planned.PendingLiveLocals }) }
             else
                 stripped
 

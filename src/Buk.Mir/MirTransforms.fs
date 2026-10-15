@@ -1987,19 +1987,21 @@ module internal MirTransforms =
                 None)
         |> Set.ofList
 
-    // The planned uses the Specialized await plan reads (R23, R68), computed over the body as it
-    // enters the Specialized phase (instantiated types, functions before the residual interface
-    // rewrites, defers still registered). The Specialized verifier's frame check computes them
-    // over the specialized body's effective definitions; both agree because planned uses depend
-    // only on runtime types and on cleanup owners keyed by ID, which the residual rewrites and the
-    // removal of interface-dependent types do not change (FINAL-FACTS r2 N1).
-    let private specializedPlannedUses checkWork builtins (instantiated: UncheckedMir) =
+    // The planned uses the Specialized await plan reads (R23, R68): MirVerification's
+    // semanticPlannedUses over the functions the planner receives, those after the residual
+    // interface rewrites (`resolved`), the same bodies whose effective definitions the
+    // Specialized frame check reads (FINAL-FACTS r2 N1, TEMPLATE-SUSPENSION-FACTS-001). The
+    // instantiated types are read by identity: the interface-dependent types specialization
+    // removes are those no resolved function names any more, so every planned use reads the
+    // definition the checker reads.
+    let private specializedPlannedUses checkWork builtins (instantiated: UncheckedMir) (resolved: MirFunction list) =
         lazy
             (MirVerification.semanticPlannedUses
                 checkWork
                 builtins
                 (instantiated.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
                 { instantiated with
+                    Functions = resolved
                     Phase = Specialized })
 
     /// Specializes an Instantiated body: the specialized body with the async planner's
@@ -2027,7 +2029,7 @@ module internal MirTransforms =
                 (Map.tryFind DischargeProtocol instantiated.AuthenticatedProtocols)
                 selections
                 (instantiated.CExports |> List.map fst |> Set.ofList)
-                (specializedPlannedUses checkWork builtins instantiated)
+                (specializedPlannedUses checkWork builtins instantiated functions)
                 functions
             |> Result.bind (fun (types, functions, suspensionConflicts) ->
                 let erasedInterfaceIds =

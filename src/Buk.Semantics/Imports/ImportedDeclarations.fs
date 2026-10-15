@@ -207,6 +207,7 @@ module ImportedDeclarations =
                                                 Some(index, values |> List.choose id)
                                             else
                                                 None)
+                                        |> OwnershipObligations.canonicalTakeFailureDispositions
                                       ResultType = resolveType method'.ResultType
                                       FailureType = method'.FailureType |> Option.map resolveType
                                       Pure = method'.Pure
@@ -647,6 +648,7 @@ module ImportedDeclarations =
                         |> sequence
                         |> Result.map (fun dispositions -> index, dispositions))
                     |> sequence
+                    |> Result.map OwnershipObligations.canonicalTakeFailureDispositions
 
                 definitions
                 |> List.map (fun (definition: GenericDefinition) ->
@@ -1086,7 +1088,10 @@ module ImportedDeclarations =
                                   ParameterRoles = callable.Parameters |> List.map _.Role
                                   ParameterModes = callable.Parameters |> List.map _.Mode
                                   ParameterTypes = callable.Parameters |> List.map (_.TypeKey >> resolveType)
-                                  TakeFailureDispositions = dispositions |> List.choose id
+                                  TakeFailureDispositions =
+                                    dispositions
+                                    |> List.choose id
+                                    |> OwnershipObligations.canonicalTakeFailureDispositions
                                   ResultType = resolveType callable.ResultType
                                   FailureType = callable.FailureType |> Option.map resolveType
                                   Pure = callable.Pure
