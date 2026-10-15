@@ -1,7 +1,7 @@
 # COINCIDENT-USE-LIVENESS-001 record
 
 Slice [specification](../../slices/COINCIDENT-USE-LIVENESS-001.md). Pre-empts the Final Borrow
-Checker programme per plan §8 (ruling BP-R32). Writer: SOLVER. Branch
+Checker programme per plan §8 (ruling BP-R32). Writer: SOLVER (round 1), C06-FIX1 (round 2). Branch
 `slice/coincident-use-liveness-001`, created at `ef13ad251`, with the Sprint 1 integration
 branch merged at `5886b4a5c` (`origin/slice/borrow-baseline-integration-001` at `0dd24fc24`).
 Every build used `NuGetAudit=false` for that command only (BP-R19 interim, disclosed); none is
@@ -28,11 +28,17 @@ then the point's own accesses. The rule is stated in `compiler/borrow-solver.md`
   still stops there. Change reservations are unchanged (C07).
 - `Relations.solve`, witness search (`nearestUseAmong`): an ordinary loan's use at a kill point
   can be the witness; a reservation's cannot.
-- `BorrowAccesses.loanUses`: at a point that also kills the loan, the solver input keeps only
-  the read of the stored local's old value (`usesBeforeKill`, as in `s = Pass(s)`). A store
-  kill means the stored local alone held the loan (`addStoreKills`), so that read is the only
-  possible use before the kill. Access generation still reads every point use, so a MutView
-  field store keeps its backing access.
+- `BorrowAccesses.loanUses`: at a point that also kills the loan, the uses before the kill are
+  the instruction's value operands, through any carrier of the loan (`usesBeforeKill`), for
+  every kill kind (`lifetimeKills`). Only the implicit use (a field store's target local, a
+  reclaim's backing) follows the kill. Access generation still reads every point use, so a
+  MutView field store keeps its backing access. (Round 2, ruling BP-R44; round 1 kept only the
+  stored local's old-value read, review F1.)
+- `Relations.solve`, access check: a write through a carrier holding a live exclusive authority
+  that an authenticated `DisjointLoans` fact proves disjoint from a live loan does not conflict
+  with it (round 2, ruling BP-R47). The coincident rule keeps a partition cursor's remainder
+  live up to the next `Next` that reads it; the write through an earlier item lands in the
+  item's part.
 
 The first form of the repair made every use at a kill point a use before the kill. It also
 kept the kill point live. Corpus parity then flipped 17 sound loop cases (TRX
@@ -41,7 +47,39 @@ kept the kill point live. Corpus parity then flipped 17 sound loop cases (TRX
 - a field store's implicit use, and an iterator `Next` reading a supporting carrier, kept the
   previous trip's loan live across the backedge.
 
-The final form passes them all.
+The round-1 form passed them all by keeping only the stored local's old-value read at a kill
+point. Review round 1 (REV-LIVENESS, F1) showed that this narrowing left field-store,
+method-receiver and copy-carrier shapes accepted with an oracle use-after-free (f1, f6, f8).
+
+## Round 2 (rulings BP-R44, BP-R45, BP-R47)
+
+- **F1.** The uses before a kill are all value operands, through any carrier of the loan. f1,
+  f6 and f8 are now SEM202 at the conflicting `list.Add`. Two of the 17 cases came back:
+  `run/memory-safety/partition-next-items-across-trips` and
+  `run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-mut-loop-after-next`. The cause is not a
+  supporting carrier attributed to the item loan. It is the cursor's own remainder loan (carrier
+  `it`), which `it.Next()` really reads at the point where the partition kills it and issues it
+  again. With that read counted, the remainder is live while the program writes through an
+  earlier item, and the base accepted these cases only because kill-first liveness dropped that
+  read. The item and the remainder are already proven disjoint (`partitionNext` publishes
+  `DisjointLoans`). The loan-against-loan check already honours that fact, but the
+  write-through access check did not. The access check now honours it, under the conditions in
+  `compiler/borrow-solver.md` ("Disjoint sibling authority"). No read is dropped.
+- **f9 → LOOP-CALL-RESULT-ORIGINS-001 (BP-R45).** f9 (`let v = Pass(s)` in a loop) is not a
+  coincident-point defect. The call result `v` never receives the list loans that `s` carries
+  around the backedge. The same gap accepts f9c, which has no coincident point (native 89,
+  oracle `0xDDDDDE0C`). It is handed over with f9, f9b and f9c, and is outside this slice's
+  acceptance.
+- **c1.** Its second SEM202 (`'n' is changed here while 's' ... is still live`, 19:9) is not
+  new: the base sources give both diagnostics as well. The closure's capture of `n` reaches `s`
+  through the call result.
+- **F2.** The parameter is now `lifetimeKills`, and the comment and the spec Scope bullet
+  state the corrected premise.
+- **F3 (BP-R47).** The order at a point is: issues, then uses, then the kill, then the point's
+  own accesses. A loan issued and killed at one point is live nowhere. Pinned by the raw theory
+  `an issue at its own kill point precedes the kill`. With the issue at p2, live is [] and there
+  are no errors, matching the reviewer's probe. With the issue at p0, the write at p1
+  conflicts.
 
 ## Evidence
 
