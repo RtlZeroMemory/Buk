@@ -7,7 +7,7 @@
 // (with Committed(Eat) on the other path); an aggregate, or a callee's result holding the owner,
 // returned on success after a committing failure path; an aggregate local that does not hold the
 // owner; a consuming callee whose result holds no storage (Committed(Count)); and an insertion into
-// a container the caller owns through a `change` parameter.
+// a container the caller owns through a `change` parameter, bare or inside an aggregate.
 // The rejected shapes are fail/control/fallible-take-aggregate-local-mixed-paths and
 // fail/control/fallible-take-hidden-store-mixed-paths.
 module Main;
@@ -26,6 +26,7 @@ func UnrelatedLocal(v: i32, take l: List[i32], in storage: Allocator): i32 fails
 func ReturnedWrap(v: i32, take l: List[i32]): Holder fails A { if v == 1 { Eat(take l); fail A.X; } return Wrap(take l); }
 func CountedThenFail(v: i32, take l: List[i32]): i32 fails A { let n = Count(take l); return try FA(v) + n; }
 func IntoParameter(v: i32, change into: List[List[i32]], take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } into.AddReserved(take l); return try FA(v); }
+func HolderIntoParameter(v: i32, change into: List[Holder], take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } into.AddReserved(Holder { L: take l }); return try FA(v); }
 export func Main(in storage: Allocator): i32
 {
     let a = Committed(1, Make()) catch { _ => 1, };
@@ -40,5 +41,7 @@ export func Main(in storage: Allocator): i32
     var into = List[List[i32]].Create(2) catch { _ => trap, };
     let h = IntoParameter(1, change into, Make()) catch { _ => 16, };
     let k = IntoParameter(2, change into, Make()) catch { _ => 100, };
-    return a + b + c + d + f + g + h + k + 7;
+    var holders = List[Holder].Create(1) catch { _ => trap, };
+    let m = HolderIntoParameter(1, change holders, Make()) catch { _ => 7, };
+    return a + b + c + d + f + g + h + k + m;
 }

@@ -1,14 +1,16 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM174 @ 22:25
-// expect-error: SEM174 @ 23:27
-// expect-error: SEM174 @ 24:46
-// expect-error: SEM174 @ 25:30
+// expect-error: SEM174 @ 25:25
+// expect-error: SEM174 @ 26:27
+// expect-error: SEM174 @ 27:46
+// expect-error: SEM174 @ 28:25
+// expect-error: SEM174 @ 29:30
 // FALLIBLE-JOIN-DISPOSITION-001 false-rejection pins (BP-R37, BP-R43 J2): each function is sound,
-// yet SEM174 today, because the disposition rule is path-insensitive (the ERA1 FR2 R2-4 precedent).
-// ThenCommit commits the owner through `h` before the failure point; FailViaLocal returns it in the
-// failure payload through `h`; ChangeParam leaves it in the caller's `change` object; and
-// StoreThenReturn stores it only after its last failure edge. These are census false-rejection
+// yet SEM174 today, because the disposition rule is path-insensitive (the ERA1 FR2 R2-4 precedent)
+// and recognises only `use` of the bare owner. ThenCommit commits the owner through `h` before the
+// failure point; FailViaLocal returns it in the failure payload through `h`; ChangeParam leaves it
+// in the caller's `change` object; UseCleanup registers `h`, whose cleanup commits it on every exit;
+// and StoreThenReturn stores it only after its last failure edge. These are census false-rejection
 // rows owned by FALLIBLE-TAKE-RECLAIM-001 / BB1 (path-sensitive dispositions), not known-failure
 // marks. When that owner lands, this case moves to run/ with each function admitted.
 module Main;
@@ -19,9 +21,11 @@ func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
 func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
 func Eat(take l: List[i32]) { return; }
 func EatH(take h: Holder) { return; }
+@must_drop struct CH { L: List[i32]; @cleanup func Close(take self) { return match self { CH { L: l } => Eat(take l), }; } }
 func ThenCommit(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let h = Holder { L: take l }; EatH(take h); return try FA(v); }
 func FailViaLocal(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } let h = Holder { L: take l }; fail Rejected { H: take h }; }
 func ChangeParam(v: i32, change out: Holder, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } out.L = take l; return try FA(v); }
+func UseCleanup(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } use h = CH { L: take l }; return try FA(v); }
 func StoreThenReturn(v: i32, take l: List[i32]): Holder fails A { if v == 1 { Eat(take l); fail A.X; } let h = Holder { L: take l }; return h; }
 export func Main(in storage: Allocator): i32
 {
@@ -29,6 +33,7 @@ export func Main(in storage: Allocator): i32
     let b = FailViaLocal(1, Make()) catch { _ => 0, };
     var o = Holder { L: Make() };
     let c = ChangeParam(1, change o, Make()) catch { _ => 0, };
+    let d = UseCleanup(1, Make()) catch { _ => 0, };
     let h = StoreThenReturn(2, Make()) catch { _ => Holder { L: Make() }, };
-    return a + b + c + 42;
+    return a + b + c + d + 42;
 }

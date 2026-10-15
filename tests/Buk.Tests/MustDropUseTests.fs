@@ -1948,6 +1948,7 @@ type MustDropUseTests() =
             + "func ReturnedWrap(v: i32, take l: List[i32]): Holder fails A { if v == 1 { Eat(take l); fail A.X; } return Wrap(take l); } "
             + "func CountedThenFail(v: i32, take l: List[i32]): i32 fails A { let n = Count(take l); return try FA(v) + n; } "
             + "func IntoParameter(v: i32, change into: List[List[i32]], take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } into.AddReserved(take l); return try FA(v); } "
+            + "func HolderIntoParameter(v: i32, change into: List[Holder], take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } into.AddReserved(Holder { L: take l }); return try FA(v); } "
             + "export func Main(): i32 { return 42; }"
 
         let bound = Helpers.bind source |> Helpers.get
@@ -1974,6 +1975,8 @@ type MustDropUseTests() =
         expect [ 1, set [ Committed eat ] ] "ReturnedWrap"
         expect [ 1, set [ Committed (functionNamed "Count").FunctionId ] ] "CountedThenFail"
         expect [ 2, set [ Committed eat ] ] "IntoParameter"
+        // An aggregate holding the owner inserted into a caller's container (Std StringMap.Add).
+        expect [ 2, set [ Committed eat ] ] "HolderIntoParameter"
         bound |> Hir.lower |> Hir.verify builtins |> Helpers.get |> ignore
 
     // The independent HIR derivation (HirCallContracts) applies the same rule. Each row is a valid

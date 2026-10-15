@@ -1393,7 +1393,8 @@ module internal FunctionSummaries =
         finalizedInterfaces
 
     // Where a moved Take owner's value goes (analyzeTake): kept, carried by a propagated
-    // failure, or returned on success.
+    // failure, or surviving the caller's failure edges (returned on success, or inserted into a
+    // container the caller reaches through a parameter).
     type private OwnerSite =
         | StoredSite
         | PayloadSite
@@ -1656,23 +1657,25 @@ module internal FunctionSummaries =
                     | _ -> ownerExpression walk StoredSite capture
             | _ -> ownerExpression walk StoredSite argument
 
-    // An insertion: a propagated failure returns the owner in its payload; on success the owner
-    // lives in the container, which survives the caller's failure edges only when it is reached
-    // through a parameter.
+    // An insertion: a propagated failure returns the inserted value, owner included, in its payload;
+    // on success the value lives in the container, which survives the caller's failure edges (like a
+    // returned value) only when it is reached through a parameter. Otherwise the path is incomplete.
     and private ownerInserted (walk: OwnerWalk) receiver added operands propagates =
         if not (moved walk receiver) then
             ownerExpression walk StoredSite receiver
 
         operands |> List.iter (ownerExpression walk StoredSite)
 
-        if moved walk added then
-            if propagates then
-                dispose walk Returned
+        if propagates then
+            ownerExpression walk PayloadSite added
 
-            if not (reachesParameter walk receiver) then
-                place walk StoredSite
-        else
-            ownerExpression walk StoredSite added
+        ownerExpression
+            walk
+            (if reachesParameter walk receiver then
+                 ReturnedSite
+             else
+                 StoredSite)
+            added
 
     and private ownerStatement (walk: OwnerWalk) statement =
         let kept = ownerExpression walk StoredSite
