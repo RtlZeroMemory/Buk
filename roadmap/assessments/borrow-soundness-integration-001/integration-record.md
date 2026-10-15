@@ -1,7 +1,7 @@
 # BORROW-SOUNDNESS-INTEGRATION-001 integration record
 
-Writer: SOUND-INT-1 (Claude Opus 5.5, medium effort), sole writer of the integration worktree
-`slice/borrow-soundness-integration-001`, created at origin/main `62e65c837` (Sprint 1,
+Writers: SOUND-INT-1, then SOUND-INT-2 from BP-R89 (Claude Opus 5.5, medium effort), each the sole
+writer of the integration worktree `slice/borrow-soundness-integration-001`, created at origin/main `62e65c837` (Sprint 1,
 BORROW-BASELINE-001, BUILD-RUNTIME-PATCH-001 and the Std plan docs already landed). The
 [specification](../../slices/BORROW-SOUNDNESS-INTEGRATION-001.md) names the members and the
 acceptance. Each member was reviewed and settled at Tier C on its own branch; this record owns the
@@ -106,7 +106,9 @@ CompilerPrimitiveInventory, CorpusHeader, RuntimeOracleTests, and the corpus cas
 JOIN's new run pin `run/control/fallible-take-mutable-alias-open-row` (the BP-R61 R3-1 open row,
 exit 42) is SEM351 on the merged tree at `Keep3` (`func Keep3(take vh: VH, take l: List[i32])
 { vh.V.Set(...) }`, `VH` a struct with a `MutView[Holder]` field): C33's callee rule fails closed
-because it cannot see a write token inside an aggregate argument.
+for a value from another parameter stored through a write token inside an aggregate argument. That
+was the whole of C33's fail-closed scope: values from the same aggregate, or read through an input,
+still escaped until BP-R89 to BP-R91 (next section).
 
 C33's record says this shape is "not expressible today" ("a token inside an aggregate argument
 (`take h: Slot` with a MutView field is SEM173 ...)"). That is wrong: origin/main accepts
@@ -130,12 +132,93 @@ Ruling BP-R85:
 - i1, i2 and i3 are pinned as above. All four new pins are mirrored in `tests/borrow-matrix/g10b`
   (borrow-matrix run 4/4 ok, `.buk/int-s1/matrix-bpr85b`); the corpus selection passed 39/39
   (TRX `a1818553…`).
-- Census row `residual/token-inside-aggregate-callee-store`: C33 fails closed on a write token
-  inside a taken aggregate; re-admitting i3 needs a NEW mechanism (caller-side retention through
-  aggregate token fields); owner BORROW-PRECISION-001; reproduced by i3, unsafe twin i1.
+- Census row `residual/token-inside-aggregate-callee-store`: C33 fails closed on a store, through a
+  write token inside a taken aggregate, of a value from another parameter (the scope BP-R85 actually
+  covered; BP-R89 to BP-R91 widen it to every source outside the token's own referent);
+  re-admitting i3 needs a NEW mechanism (caller-side retention through aggregate token fields);
+  owner BORROW-PRECISION-001; reproduced by i3, unsafe twin i1.
 - The BP-R61 R3-1 open BB1 row keeps its other shapes and notes that the Keep3 shape is now covered
   by the C33 rejection plus the new residual.
 - i1 and i2 are wrong code on origin/main fixed by the bundle (verdict-move table).
+
+### Write tokens held inside an aggregate (BP-R89, BP-R90, BP-R91)
+
+BP-R85 claimed that C33 fails closed on any write token inside a taken aggregate. That held only when
+the stored value came from another parameter (i1, Keep3). The bundle final review found the gap
+(rev-c33-sound F1, rev-sound-int F1), and SOUND-INT-2 found four more shapes of it. All are
+pre-existing on origin/main:
+- In the callee, `BorrowForwarding.incomingDependencies` skipped every source whose root is the
+  target parameter (`source.Root <> target`). For a token inside an aggregate, that root is the
+  aggregate, so a sibling field or another token's referent passed.
+- A value the body derives by reading through an input (`source.GetChecked(0)`, then a claim) was
+  checked only for a callable. The callee relied on the caller's retention into the token's
+  referent, which exists only for a top-level token argument (`BorrowIssue.writeTokenRetentions`).
+- In the other direction, the caller keeps only a top-level token's referent backing. So a value
+  read through a token held inside an aggregate, and stored through a top-level token, had no
+  retention either.
+
+**Fix (one owner, fail closed, rulings BP-R89 and BP-R91).** `incomingDependencies` now takes the
+written place.
+- A store through a token held inside a non-token parameter (a Take struct or tuple) admits only a
+  value read out of that token's own referent: a place under the shortest prefix of the written
+  place that is typed as a write token. Any other source escapes (SEM351). That covers sources from
+  the same aggregate or another parameter, and values the body read through any input. A closure
+  capture pairing and a stated retention do not admit it, because neither reaches the caller's
+  referent.
+- For a store through a top-level token, an allocation-backed value read through a token held
+  inside another, non-token parameter escapes as well (n5).
+- The input a value was read through is also found through a local copy of an input view (a `Span`
+  parameter copied to a local), using the recovery's entry origin at the read (n4).
+
+No caller-side change and no new mechanism: the false rejections join
+`residual/token-inside-aggregate-callee-store` (BORROW-PRECISION-001, NEW: caller-side retention
+through aggregate token fields).
+
+Executed on both compilers with `.buk/int-s2/probe-run.sh`. Exits are read through pwsh, because
+Git Bash truncates 32-bit codes. Base is origin/main `62e65c837`; candidate is this fix.
+
+| Probe | Shape | origin/main | Candidate | Pinned as (`fail/memory-safety/scratch-claim-container-token-…`) |
+| --- | --- | --- | --- | --- |
+| j1 | the list in a sibling field of the taken aggregate | accepted; native 42; oracle `0xDDDDDDDE` | SEM351 | `aggregate-self-field` |
+| j2 | two tokens in one aggregate; W's holder stored through V | accepted; oracle `0xDDDDDDDE` | SEM351 | `aggregate-two-tokens` |
+| x11 | a destructured taken tuple `(MutView[Holder], List[i32])` | accepted; oracle `0xDDDDDDDE` | SEM351 | `tuple-self-field` |
+| x8 | x11 forwarded to a direct-token callee | accepted; oracle `0xDDDDDDDE` | SEM351 | `tuple-self-field-forward` |
+| n1 | a claim read through a sibling token of the aggregate | accepted; oracle exit 125, violation | SEM351 | `aggregate-claim-sibling-token` |
+| n3 | aggregate destination, a top-level MutableSpan source | accepted; oracle 125, violation | SEM351 | `aggregate-claim-token-input` |
+| n4 | aggregate destination, a Span source | accepted; oracle 125, violation | SEM351 | `aggregate-claim-span-input` |
+| n5 | top-level destination, the source token inside a taken aggregate | accepted; oracle 125, violation | SEM351 | `held-token-claim-source` |
+| each `-outer` twin (storage outside the region) | sound | 42 native and oracle | SEM351 (false rejection, residual row) | `<name>-outer` |
+| n2 | an aggregate token storing back a value from its own referent | 42 / 42 | 42 / 42 | `run/memory-safety/…-aggregate-own-referent-valid` |
+
+Every pin is mirrored in `tests/borrow-matrix/g10b`.
+
+**Unchanged on the fix tree** (soundness regression set; base outcome in brackets):
+- j3, j4: SEM329 [accepted, poison read]; their valid twins 42/42.
+- j5: SEM351 [accepted, poison read].
+- j6 and x1: SEM202 [SEM202].
+- x2 to x7, x9, x10: SEM351 [accepted, poison read].
+- i1: SEM351. i2: SEM329. i3: SEM351.
+- t6, t17: SEM351 [MIR032]. t6b, t16: SEM351 [accepted, oracle 125].
+- n6 (the top-level form of n4): SEM351 [accepted, oracle 125]; its twin 42/42.
+- JOIN's run case `fallible-take-mutable-alias-open-row`: 42/42.
+- The BP-R85 pins as pinned.
+
+**BP-R38 against `5a8f076d5`.**
+- Matrix store: `.buk/int-s2/snap-work`, 3,172 cases. The 3,154 cases in common with `.buk/int-s1/snap-cand` show 0 verdict moves and 0 text or position changes. The 18 new cases are the 17 new mirrors and the BP-R88 Collect mirror, and each runs `ok`.
+- Reviewer probe store: `.buk/int-s2/rsnap-work`, 234 cases, 0 moves against `rsnap-cand` and `rsnap33-cand`.
+
+So no case that exists before this fix moves.
+
+Focused runs on the fix commit `15876e303` (temporary worktree `F:/Buk-worktrees/sound-int-2-work`,
+kept for the owner's cleanup), counted from the TRX:
+- shadow-assert: BorrowBaselineLedger, BorrowBaselineReplay, RuntimeOracle, BorrowRelationTests,
+  BorrowRelationNativeTests, FfiTests, NativeConcurrencyTests, MirVerifierTests: 848/848, TRX
+  `.buk/test-results/caf70f7f3f4247c9a49d9778ba1cb850/k3nig_NULLPTRXDE_2026-10-15_22_37_15_net10.0.trx`;
+- shadow-assert: the whole corpus, 5,001/5,001, TRX
+  `.buk/test-results/7352861db3d543e58536d91fc5a55185/k3nig_NULLPTRXDE_2026-10-15_22_49_16_net10.0.trx`;
+- Production: the corpus with BorrowBaselineLedger, FfiTests, NativeConcurrencyTests and
+  RuntimeOracle, 5,381/5,381, TRX
+  `.buk/test-results/8cce0cc9a2da4dbebba4a5f25bd5a9a6/k3nig_NULLPTRXDE_2026-10-15_22_56_13_net10.0.trx`.
 
 ### LOOP (merge `745542c97`)
 
@@ -165,10 +248,24 @@ the pin. On the merged tree:
 
 `join-a-p-let` (SEM149 first) and `bp-r61-mutview-retention` (open BB1 row) keep their pins.
 
-Two fault injections of "injected reconciliation faults are refused" (`c33-adjudicated-on-acceptance`,
-`join-a-shrinkage`) used `claim/C33/c1` and `fallible-join/a/p-struct` as unrepaired rows. Those
-rows now carry their reviewed repair, so the faults also remove `contractRepair` first; they still
-prove that closure without a reviewed repair is refused.
+Two fault injections of "injected reconciliation faults are refused" used unrepaired rows:
+- `c33-adjudicated-on-acceptance` used `claim/C33/c1`.
+- `join-a-shrinkage` used `fallible-join/a/p-struct`.
+
+Those rows now carry their reviewed repair. `join-a-shrinkage` removes it first and still proves that
+shrinkage without a reviewed repair is refused.
+
+With the repairs attached, nothing tied an `adjudicated` soundness row to a rejecting observation
+(rev-sound-int F2, BP-R90). The ledger validator now adds that check: an `adjudicated` row that is
+`sprintOneOpenSoundness` or of kind `soundness` must have every current observation `rejected`.
+The one exception is the BP-R22 MIR062 row's expected `internal-error`. The message is
+"soundness closure on an unrejected observation". `c33-adjudicated-on-acceptance` keeps C33's repair
+attached and expects that message.
+
+RuntimeOracleTests no longer asserts `Assert.Empty facts` for the repaired Join(a) cases (BP-R90 F6).
+A rejected program publishes no facts at all, so that assertion proved nothing; the SEM174 rejection
+in both modes is the check. The optional success-path Collect twin was not added: native success-path
+discharge counting needs the claim-retaining Collect form, which is CB1's.
 
 ### Census script
 
@@ -183,26 +280,33 @@ prove that closure without a reviewed repair is refused.
 - re-projects the one changed file case (`tests/fixtures/runtime-oracle/c1-read.buk`, rewritten by
   C33) through `tools/borrow-matrix.ps1 census`; its two Sprint 1 observations, made on the old
   input, move to `historicalObservations`;
-- adds 18 corpus cases (projected) and 12 rows: C33's table (`residual/CB1/*` x5,
+- adds 42 corpus cases (projected) and 14 rows: C33's table (`residual/CB1/*` x5,
   `precision/v11-call-result-backing-loan`, `residual/token-allocator-or-look-claim-retained`,
   `residual/token-referent-buffer-backing`, `diagnostic/scope-end-first-carrier-name`), BP-R85's
   `residual/token-inside-aggregate-callee-store`, and JOIN's BB1 class
   (`false-rejection/BB1/fallible-take-sound-false-rejections`,
-  `false-rejection/BB1/fallible-take-use-handed-back-owner`). C33's `internal-error/v6-holder-mir062`
+  `false-rejection/BB1/fallible-take-use-handed-back-owner`), and the n9 and h27 rows (BP-R86). The
+  cases are the member pins and the BP-R87/BP-R88 pins, the n9 and h27 probes, the C33 twins named
+  below, and the 16 BP-R89 to BP-R91 pins. C33's `internal-error/v6-holder-mir062`
   is the existing row `integration-observation/BP-R22/holder-from-scratch-MIR062`, so it is
   adjudicated there instead of duplicated;
+- gives the CB1 rows the unsafe twins of C33's record table: `scratch-claim-container-collect` (c1)
+  for the Collect rows, `-loop` (c3) for the loop row, `-change-shared-helper` for
+  `claim-change-to-change-store`. The two BB1 rows get JOIN's `join-a-p-assign` defect shape
+  (BP-R90 F3);
 - closes 18 soundness rows through `contractRepair` {slice, the copied member final-clear review in
   [member-reviews/](member-reviews/) and its SHA-256, the flipped pins}: `claim/C33/c1`, `c3`,
   `read-through-control`, the three BP-R28 C33 rows, BP-R49 closure-token, the eight
-  `fallible-join/a/*`, BP-R32 C06, `member-observation/SOLVER/raw/C06-coincident` and BP-R45. Each keeps
+  `fallible-join/a/*` (`p-let` on its own argument: SEM149 then SEM174 before and after, no flip,
+  so its repair lists no flipped pin, BP-R90 F4), BP-R32 C06, `member-observation/SOLVER/raw/C06-coincident` and BP-R45. Each keeps
   status `open` with the single gap `current-execution-in-ledger` (plus the Join rows' retained
   historical-pin gaps), as TOTAL-VERIFY's closures do: an `adjudicated` status needs a portable
   observation anchored to an executed compiler identity, which the final tree's S3 provides;
 - notes on the BP-R61 row that its Keep3 shape is now covered by the C33 rejection and the new
   residual; the row stays open (BB1, Sprint 4).
 
-Counts after the script: 579 rows, 331 cases, 415 applicable open rows; partitions programme-owned
-136, residual 8, unassigned 435.
+Counts after the script: 581 rows, 355 cases, 417 applicable open rows; partitions programme-owned
+138, residual 8, unassigned 435. (Before BP-R89 to BP-R91 and the twin cases: 581 rows, 336 cases.)
 
 Member reviews copied (never moved): C33 `sound-r4`, `precision-r4` (final `53b7f2695`) and
 `anchors-r2` (context; the anchors surface is rechecked at the bundle's final review); C06
