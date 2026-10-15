@@ -628,6 +628,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "integration-observation/BP-R32/"
           "integration-observation/BP-R45/"
           "integration-observation/BP-R49/closure-token-scratch-escape"
+          "integration-observation/BP-R28/consumer-generic-step-ABI002"
           "integration-observation/BP-R28/closure-capture-scratch-escape"
           "integration-observation/BP-R28/stated-contract-look-input-escape"
           "integration-observation/BP-R28/failure-payload-scratch-escape"
@@ -1588,10 +1589,12 @@ type BorrowBaselineLedgerTests() =
     // BP-R22: the reduced probes pinned by the integration-observation rows keep today's outcome.
     // The internal error is asserted as the internal error it is (never a known-failure mark); the
     // two false rejections are asserted as SEM351 and the split neighbour as accepted, exit 42.
-    // BP-R28: the three internal failures found by the C33 soundness review keep today's outcome,
-    // asserted as internal failures (never a known-failure mark). BP-R37 adds the Returned|Committed
-    // library export the consumer refuses with BKI201 (TOTAL-VERIFY TV-12b). Library cases build as a real
-    // two-package graph (source-path mode): lib.buk is the library, main.buk its consumer.
+    // BP-R28: the MIR032 internal failure found by the C33 soundness review keeps today's outcome,
+    // asserted as an internal failure (never a known-failure mark). TOTAL-VERIFY re-adjudicated the
+    // other three (BP-R73/BP-R77): the two BKI201 library exports (TV-12, TV-12b) are accepted and run
+    // 42; the ABI002 consumer (TV-11) is the C33 n1 scratch escape, now pinned with the confirmed
+    // soundness probes (RuntimeOracleTests, BP-R32). Library cases build as a real two-package graph
+    // (source-path mode): lib.buk is the library, main.buk its consumer.
     [<Fact>]
     member _.``BP-R28 census probes retain today's internal failures``() =
         let probes =
@@ -1631,20 +1634,18 @@ type BorrowBaselineLedgerTests() =
 
             app
 
-        for name, app, expected in
-            [ "bp-r28-move-replace-slot-mir032", single "bp-r28-move-replace-slot-mir032", "MIR032"
-              "bp-r28-consumer-generic-step-abi002", pair "bp-r28-consumer-generic-step-abi002", "ABI002"
-              "bp-r28-export-cleanup-without-mustdrop-bki201",
-              pair "bp-r28-export-cleanup-without-mustdrop-bki201",
-              "BKI201"
-              "bp-r37-export-returned-committed-bki201",
-              pair "bp-r37-export-returned-committed-bki201",
-              "BKI201 invalid callable contract: Reject" ] do
-            match build app with
-            | Ok _ -> Assert.Fail($"{name} compiled; re-adjudicate its census row")
-            | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-                Assert.Fail($"{name} now reports user diagnostics: %A{diagnostics}")
-            | Error failure -> Assert.Contains(expected, $"%A{failure}")
+        match build (single "bp-r28-move-replace-slot-mir032") with
+        | Ok _ -> Assert.Fail("bp-r28-move-replace-slot-mir032 compiled; re-adjudicate its census row")
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Fail($"bp-r28-move-replace-slot-mir032 now reports user diagnostics: %A{diagnostics}")
+        | Error failure -> Assert.Contains("MIR032", $"%A{failure}")
+
+        for name in
+            [ "bp-r28-export-cleanup-without-mustdrop-bki201"
+              "bp-r37-export-returned-committed-bki201" ] do
+            match build (pair name) with
+            | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+            | other -> Assert.Fail($"{name}: expected the TOTAL-VERIFY admission (accepted, exit 42), got %A{other}")
 
     [<Fact>]
     member _.``BP-R22 census probes retain today's internal error and false rejections``() =
@@ -1681,12 +1682,12 @@ type BorrowBaselineLedgerTests() =
             Assert.Fail($"the BP-R44 MIR061 probe now reports user diagnostics: %A{diagnostics}")
         | Error failure -> Assert.Contains("MIR061 forwarded relation cannot weaken its source loan", $"%A{failure}")
 
-        // BP-R49: a struct-literal Replace argument through a MutView token fails consumer verification.
+        // BP-R49: the reduced HIR004 probe (a struct-literal Replace argument through a MutView token, in
+        // an uncalled helper, no scratch) is sound; TOTAL-VERIFY TV-13 admits it and it runs 42. The C33
+        // wt-look program it was reduced from is a SEM351 cell pending the C33 merge (BP-R73).
         match build "bp-r49-replace-struct-literal-hir004" with
-        | Ok _ -> Assert.Fail "the BP-R49 HIR004 probe compiled; re-adjudicate its census row"
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Fail($"the BP-R49 HIR004 probe now reports user diagnostics: %A{diagnostics}")
-        | Error failure -> Assert.Contains("HIR004 malformed statement", $"%A{failure}")
+        | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | other -> Assert.Fail($"the BP-R49 HIR004 probe: expected the TV-13 admission (accepted, exit 42), got %A{other}")
 
         // BP-R53: the read-first field-store loop (false rejection) and its unsafe twin are both SEM351 today.
         for name in

@@ -141,6 +141,37 @@ module internal GeneratedNameFixture =
             Assert.DoesNotContain("HIR083", text)
             Assert.DoesNotContain("ConsumerVerification", text)
 
+    /// The same check across a package boundary: the reconstruction sits in a closure of a
+    /// library generic, so the site is authenticated where the library's template is checked and
+    /// the SEM397 names the library source (TV-2c).
+    let rejectsLibraryRawReconstructionWithSem397 name (librarySource: string) (mainSource: string) =
+        let root = Helpers.testArtifactRoot name
+        let lib = Path.Combine(root, "Lib")
+        Directory.CreateDirectory(Path.Combine(lib, "src")) |> ignore
+        File.WriteAllText(Path.Combine(lib, "src", "lib.buk"), librarySource)
+
+        File.WriteAllText(
+            Path.Combine(lib, "buk.toml"),
+            "[package]\nname = \"Lib\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), mainSource)
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib = { path = \"Lib\" }\n"
+        )
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Ok _ -> failwith "a library closure raw reconstruction without a caller obligation was admitted"
+        | Error failure ->
+            let text = sprintf "%A" failure
+            Assert.Contains("SEM397", text)
+            Assert.Contains("lib.buk", text)
+            Assert.DoesNotContain("HIR083", text)
+            Assert.DoesNotContain("ConsumerVerification", text)
+
 [<Trait("Slice", "projection")>]
 [<Trait("Category", "Projection")>]
 type GeneratedNameTests() =
@@ -474,6 +505,53 @@ type GeneratedNameTests() =
              + "    return outer();\n"
              + "}\n"
              + "export func Main(): i32 { var values = [42, 0]; return unsafe \"the span holds two live initialized aligned elements\" { Rebuild(values.AsSpan()) }; }\n")
+
+    // TV-2c: a closure owned by a method names its thunk under the method's key, and a closure of
+    // a library generic is authenticated where the library checks its template. Neither reaches
+    // HIR083; the missing proof is the user's SEM397. (A capsule round trip of an admitted closure
+    // site is unreachable: a closure body cannot assert extent, and derived extent needs FFI
+    // result provenance.)
+    [<Fact>]
+    member _.``a raw view reconstructed inside a closure of an unsafe method is SEM397, not HIR083``() =
+        GeneratedNameFixture.rejectsRawReconstructionWithSem397
+            "generated-name-raw-view-method"
+            ("module Main;\n"
+             + "struct Holder\n"
+             + "{\n"
+             + "    Seed: i32;\n"
+             + "    unsafe func Rebuild(self, values: Span[i32]): i32\n"
+             + "    {\n"
+             + "        let outer: func(): i32 = || {\n"
+             + "            unsafe \"the pointer comes from this live initialized aligned span\"\n"
+             + "            {\n"
+             + "                let value = View.FromRaw(values.AsPointer());\n"
+             + "                return value;\n"
+             + "            }\n"
+             + "        };\n"
+             + "        return outer();\n"
+             + "    }\n"
+             + "}\n"
+             + "export func Main(): i32 { var values = [42, 0]; let holder = Holder { Seed: 1 }; return unsafe \"the span holds two live initialized aligned elements\" { holder.Rebuild(values.AsSpan()) }; }\n")
+
+    [<Fact>]
+    member _.``a raw view reconstructed inside a closure of a library generic is SEM397 in the library``() =
+        GeneratedNameFixture.rejectsLibraryRawReconstructionWithSem397
+            "generated-name-raw-view-library"
+            ("module Lib;\n"
+             + "export unsafe func Rebuild[T](values: Span[T]): i32\n"
+             + "{\n"
+             + "    let outer: func(): i32 = || {\n"
+             + "        unsafe \"the pointer comes from this live initialized aligned span\"\n"
+             + "        {\n"
+             + "            let value = View.FromRaw(values.AsPointer());\n"
+             + "            return 42;\n"
+             + "        }\n"
+             + "    };\n"
+             + "    return outer();\n"
+             + "}\n")
+            ("module Main;\n"
+             + "import Lib.{Rebuild};\n"
+             + "export func Main(): i32 { var values = [42, 0]; return unsafe \"the span holds two live initialized aligned elements\" { Rebuild[i32](values.AsSpan()) }; }\n")
 
     [<Fact>]
     member _.``a raw view reconstructed inside a defer of an unsafe function is SEM397, not HIR083``() =

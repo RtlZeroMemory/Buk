@@ -63,7 +63,7 @@
     },
     {
       "path": "roadmap/slices/CLOSURE-RAW-VIEW-EVIDENCE-001.md",
-      "sha256": "9f6334c83388d7c89e44ac729a02d44fcacc7325d1794cd12d812853a439b212"
+      "sha256": "e7cf9dd986023ea19cd3a2e0280096452ca4abcfd92073f7a978caccbee6355e"
     },
     {
       "path": "roadmap/slices/DIAG-003.md",
@@ -171,7 +171,7 @@
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
-      "sha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f"
+      "sha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc"
     },
     {
       "path": "tests/Buk.Tests/ModeParityTests.fs",
@@ -211,7 +211,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
-      "sha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1"
+      "sha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93"
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
@@ -3187,18 +3187,6 @@
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
-      "execution": null
-    },
-    {
-      "id": "test/tests/Buk.Tests/GeneratedNameTests.fs#known defect: a raw view reconstructed inside a closure fails verification",
-      "kind": "test-method",
-      "path": "tests/Buk.Tests/GeneratedNameTests.fs",
-      "variant": "known defect: a raw view reconstructed inside a closure fails verification",
-      "inputSha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f",
-      "sourceSha256": "534c0706d08bc0ff98e0c627bbc83cb01c5ff3c210b7d3cb1aca9da3a20bd67f",
-      "header": null,
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests.known defect: a raw view reconstructed inside a closure fails verification\"",
-      "route": "source",
       "execution": null
     },
     {
@@ -6822,8 +6810,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=False/access=Read",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
+      "sourceSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=False/access=Read",
@@ -6837,8 +6825,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=True/access=Read",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
+      "sourceSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=True/access=Read",
@@ -6852,8 +6840,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=False/access=empty",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
+      "sourceSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=False/access=empty",
@@ -6867,8 +6855,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=False",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
+      "sourceSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=False",
@@ -6882,8 +6870,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=True",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
+      "sourceSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=True",
@@ -6897,8 +6885,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=False/control=liveSelf",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
+      "sourceSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=False/control=liveSelf",
@@ -6912,8 +6900,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "use=kill=write=p1",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
+      "sourceSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "use=kill=write=p1",
@@ -6927,8 +6915,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "kill=p1/use=p2",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
+      "sourceSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "kill=p1/use=p2",
@@ -6942,8 +6930,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "reserved/use=p0/activate=p1",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
+      "sourceSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "reserved/use=p0/activate=p1",
@@ -6957,8 +6945,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "activate=kill=use=p1",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
+      "sourceSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "activate=kill=use=p1",
@@ -6972,8 +6960,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=64",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
+      "sourceSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=64",
@@ -6987,8 +6975,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=65",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
+      "sourceSha256": "327e86879d652a8139eb19f36708176356e28ec5ffada6cb9ef9d81885d11e93",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=65",
@@ -8767,6 +8755,54 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\""
+    },
+    {
+      "id": "test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a nested closure of an unsafe function is SEM397, not HIR083",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/GeneratedNameTests.fs",
+      "variant": "a raw view reconstructed inside a nested closure of an unsafe function is SEM397, not HIR083",
+      "inputSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "sourceSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a closure of an unsafe method is SEM397, not HIR083",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/GeneratedNameTests.fs",
+      "variant": "a raw view reconstructed inside a closure of an unsafe method is SEM397, not HIR083",
+      "inputSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "sourceSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/GeneratedNameTests.fs#closure and defer reconstruction evidence names its thunk and forged owners stay HIR083",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/GeneratedNameTests.fs",
+      "variant": "closure and defer reconstruction evidence names its thunk and forged owners stay HIR083",
+      "inputSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "sourceSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a closure of a library generic is SEM397 in the library",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/GeneratedNameTests.fs",
+      "variant": "a raw view reconstructed inside a closure of a library generic is SEM397 in the library",
+      "inputSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "sourceSha256": "3a8400a52c4408deb2bf8e9c3c05cc8a5cbcc15dfa2e755a2624d1f472fa4cbc",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~GeneratedNameTests\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -22533,7 +22569,7 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "test/tests/Buk.Tests/GeneratedNameTests.fs#known defect: a raw view reconstructed inside a closure fails verification"
+        "test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a nested closure of an unsafe function is SEM397, not HIR083"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -22541,20 +22577,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Closed by TV-2 (6115e26a8, BP-R62): the reconstruction site names the closure or defer thunk with its (empty) caller obligation, so the missing proof is the user SEM397, not HIR083; forged owners stay HIR083.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "post-performance-refresh",
-        "current-execution",
-        "complete-reproduction-route-and-current-stage",
-        "sibling-and-source-free-boundaries",
-        "missing-executable-pin",
-        "variant:existing-GeneratedName-method",
-        "variant:forged-owner-sibling"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -22578,20 +22608,25 @@
       "requiredVariants": [
         {
           "id": "existing-GeneratedName-method",
-          "caseRefs": [],
+          "caseRefs": [
+            "test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a closure of an unsafe method is SEM397, not HIR083",
+            "test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a closure of a library generic is SEM397 in the library"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "TV-2c: method-owned closure and library-generic closure are SEM397, not HIR083."
         },
         {
           "id": "forged-owner-sibling",
-          "caseRefs": [],
+          "caseRefs": [
+            "test/tests/Buk.Tests/GeneratedNameTests.fs#closure and defer reconstruction evidence names its thunk and forged owners stay HIR083"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "TV-2b: forged declaration or sibling-thunk names and proof classes stay HIR083."
         }
       ],
       "presentSourceAssertions": [
         {
-          "caseId": "test/tests/Buk.Tests/GeneratedNameTests.fs#known defect: a raw view reconstructed inside a closure fails verification",
+          "caseId": "test/tests/Buk.Tests/GeneratedNameTests.fs#closure and defer reconstruction evidence names its thunk and forged owners stay HIR083",
           "expectedText": "HIR083",
           "observationKind": "source-inspection",
           "executed": false
@@ -44125,27 +44160,30 @@
           "ABI002"
         ]
       },
-      "censusKind": "internal-error",
-      "rowKind": "internal-error",
+      "censusKind": "soundness",
+      "rowKind": "production",
       "caseRefs": [
         "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-consumer-generic-step-abi002"
       ],
       "historicalPins": [],
-      "contractArgument": null,
+      "contractArgument": {
+        "path": "language/memory-allocation.md",
+        "section": "Buk Memory, Allocation, and Storage (scratch retention)",
+        "text": "Retention of arena/scratch-backed pointers participates in normal backing rules; scratch cannot escape and arena invalidation is blocked while retained."
+      },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-CORE-001 TOTAL-VERIFY",
+      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "ConsumerVerification \"ABI002 layout references an unknown type\" when a consumer instantiates the library generic StepG[I] (List[I.Item]) with its own iterator type; both library modes.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Confirmed soundness, C33 cohort, pending merge (BP-R73): TV-11 (9ddc93069) removed the internal error, which masked a scratch-backed Shared claim stored into a longer-lived owner; accepted on the TOTAL-VERIFY branch, oracle violation pinned (RuntimeOracleTests BP-R32 theory); SEM351 on the C33 + TOTAL-VERIFY trial merge.",
+        "trigger": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001 in the soundness bundle (BP-R73/BP-R75).",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "sibling-and-source-free-boundaries"
+        "contract-unsound-in-sprint-1",
+        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
       ],
       "observations": [],
       "shrinkage": null,
@@ -44159,11 +44197,11 @@
       },
       "applicability": {
         "state": "pending",
-        "candidateKind": "internal-error",
+        "candidateKind": "soundness",
         "censusRefs": [
           "integration-observation/BP-R28/consumer-generic-step-ABI002"
         ],
-        "reason": "Integration observation (BP-R28, rev-c33-sound F1-F5); retained open until its owning member adjudicates it.",
+        "reason": "Integration observation; confirmed soundness, C33 cohort, pending merge (BP-R73).",
         "reviewEvidence": null
       },
       "historicalObservations": []
@@ -44191,16 +44229,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL-VERIFY",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Library build fails \"BKI201 invalid callable contract: Close\" for an exported struct with @cleanup but no @must_drop; if it is a user error the fix gives a located diagnostic.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Fixed by TV-12 (b8110c29d): the index verifier admits a @cleanup owner that is MustDrop by closure (SEM162); matrix total-verify/tv12-sf-cleanup-owner-holds-shared accept 42; forged non-MustDrop owner stays BKI201 (ProjectionHostileTests); the probe is accepted and runs 42 (BP-R73).",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "sibling-and-source-free-boundaries"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -44510,16 +44546,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL-VERIFY (TV-12b)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "A consumer importing a library export whose failure disposition is Returned|Committed(Eat) is refused with infrastructure VerificationFailed \"BKI201 invalid callable contract: Reject\" (exit 2); owned with the BP-R28 BKI201 row.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Fixed by TV-12b (b8110c29d): canonical take-failure order checked by the index and capsule verifiers; matrix total-verify/tv12b-sf-returned-committed-take accept 41; reordered or duplicated rows stay refused; the probe is accepted and runs 42 (BP-R73).",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "sibling-and-source-free-boundaries"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -44624,16 +44658,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL-VERIFY",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "`slot.Replace(Resource { State: s.Retain() })`, a struct-literal argument to Replace through a MutView token, fails with infrastructure ConsumerVerification \"HIR004 malformed statement\".",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Fixed by TV-13 (9ddc93069): a view exchange is a fresh use initializer (HIR verifier shape rule); the reduced probe has no scratch and is sound; corpus run/view-replace-use/{literal,bound}-retain-argument 42; the C33 wt-look program it was reduced from is a SEM351 cell pending the C33 merge; the probe is accepted and runs 42 (BP-R73).",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "sibling-and-source-free-boundaries"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -45495,7 +45527,7 @@
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 565,
-    "canonicalCases": 311,
+    "canonicalCases": 314,
     "applicableOpenSourceRows": 401,
     "linkedOpenObligationIds": 401,
     "nonCensusSourceRows": 164,
@@ -45505,8 +45537,8 @@
       "experiment": 1,
       "false-rejection": 115,
       "historical": 164,
-      "internal-error": 64,
-      "soundness": 43,
+      "internal-error": 63,
+      "soundness": 44,
       "unclassified": 109
     },
     "partitionCounts": {

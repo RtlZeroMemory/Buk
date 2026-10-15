@@ -3466,6 +3466,73 @@ type ProjectionHostileTests() =
             | Error(Malformed message) -> Assert.Contains("BKI154", message)
             | other -> failwithf "noncanonical take-failure dispositions were decoded: %A" other
 
+    // TV-12 negative twin: the index verifier admits a `@cleanup` owner that is MustDrop by
+    // closure (it stores a Shared claim), and still refuses the same cleanup once the forged owner
+    // is MustDrop by neither its root bit nor a stored field (BKI201).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a cleanup owner forged to hold no MustDrop value is refused``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Cleanup.Owner; export struct State { Value: i32; } export struct Holder { State: Shared[State]; @cleanup export func Close(take self) { self.State.Release(); return; } }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule
+                "cleanup-owner"
+                None
+                None
+                (Helpers.canonicalStdAuthority "cleanup-owner")
+                context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let mutable changed = 0
+
+        let forged =
+            { projected with
+                Declarations =
+                    projected.Declarations
+                    |> List.map (fun declaration ->
+                        match declaration.Shape with
+                        | TypeDeclaration type' when type'.Fields |> List.exists (fun field -> field.Name = "State") ->
+                            changed <- changed + 1
+                            Assert.False(type'.MustDropRoot)
+
+                            { declaration with
+                                Shape =
+                                    TypeDeclaration
+                                        { type' with
+                                            Fields =
+                                                type'.Fields
+                                                |> List.map (fun field ->
+                                                    { field with
+                                                        TypeKey = ProjectionFixture.key "buk.builtin/i32" }) } }
+                        | _ -> declaration) }
+
+        Assert.Equal(1, changed)
+
+        for name, package, admitted in [ "control", projected, true; "forged", forged, false ] do
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-cleanup-owner-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                match Projection.emit ProjectionFixture.trust path package, admitted with
+                | Ok _, true -> ()
+                | Error(VerificationFailed message), false -> Assert.Contains("BKI201", message)
+                | result, _ -> failwithf "cleanup owner %s: unexpected projection result %A" name result
+            finally
+                if File.Exists path then
+                    File.Delete path
+
     // TV-12b (BP-R37): the index and capsule verifiers check the one canonical form the encoder
     // writes (canonicalTakeFailures: a Committed before a Returned disposition, by spelling),
     // never a structural sort of the contract cases; reordered, duplicated or repeated rows stay
