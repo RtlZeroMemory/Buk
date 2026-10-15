@@ -4653,37 +4653,88 @@ type BorrowRelationTests() =
     // reads it, so a write through the item meets it; the write lands in the item's part and
     // does not conflict. It still conflicts against an overlapping sibling (no disjointness
     // fact), against a forged fact naming an unknown loan (FN7: only authenticated producers'
-    // facts discharge overlap), when the sibling authority is dead at the write, or through a
-    // carrier that does not hold it.
+    // facts discharge overlap), when the sibling authority is dead at the write, through a
+    // carrier that does not hold it, when the authority is shared, when the authority's place
+    // does not contain the written place, and when the authority is a reservation that is
+    // reserved but not yet active (BORROW-CORE-001 T2.2); an active reservation authorizes.
     [<Theory; Trait("Category", "BorrowCore")>]
     [<InlineData("disjoint")>]
     [<InlineData("not-disjoint")>]
     [<InlineData("forged")>]
     [<InlineData("authority-dead")>]
     [<InlineData("other-carrier")>]
+    [<InlineData("shared-authority")>]
+    [<InlineData("authority-place-excludes-write")>]
+    [<InlineData("authority-place-contains-write")>]
+    [<InlineData("reserved-only")>]
+    [<InlineData("active-reservation")>]
     member _.``a write through a disjoint sibling authority does not conflict with the live sibling``(shape: string) =
         let root = place 1 []
+        let rootF = place 1 [ FieldProjection(FieldId.create 1) ]
+        let rootG = place 1 [ FieldProjection(FieldId.create 2) ]
         let item = place 8 []
         let remainder = place 3 []
+        let viaCarrier = if shape = "other-carrier" then place 9 [] else item
 
-        let issue id =
+        let written =
+            match shape with
+            | "authority-place-excludes-write" -> rootG
+            | "authority-place-contains-write" -> rootF
+            | _ -> root
+
+        let issue id kind loanPlace =
             { Loan = loan id
               Origin = origin id
-              Place = root
-              Kind = ExclusiveLoan
+              Place = loanPlace
+              Kind = kind
               Point = point 0 }
+
+        let authorityPlace =
+            match shape with
+            | "authority-place-excludes-write"
+            | "authority-place-contains-write" -> rootF
+            | _ -> root
+
+        let reservation =
+            match shape with
+            | "reserved-only" -> Some(point 2)
+            | "active-reservation" -> Some(point 1)
+            | _ -> None
+
+        let loans =
+            [ issue 1 ExclusiveLoan root ]
+            @ (match reservation with
+               | Some _ -> []
+               | None ->
+                   [ issue
+                         2
+                         (if shape = "shared-authority" then
+                              SharedLoan
+                          else
+                              ExclusiveLoan)
+                         authorityPlace ])
+
+        let reservations =
+            reservation
+            |> Option.map (fun activatedAt ->
+                { Loan = loan 2
+                  Place = root
+                  ReservedAt = point 0
+                  ActivatedAt = Some activatedAt
+                  CompletedAt = None })
+            |> Option.toList
 
         let solved =
             { input
                   [ 0; 1; 2 ]
                   [ 0, 1; 1, 2 ]
-                  [ issue 1; issue 2 ]
-                  [ loan 1, point 2; loan 2, point (if shape = "authority-dead" then 0 else 1) ]
+                  loans
+                  [ loan 1, point 2; loan 2, point (if shape = "authority-dead" then 0 else 2) ]
                   []
-                  []
+                  reservations
                   [ { Point = point 1
-                      Place = root
-                      Kind = WriteThroughAccess(if shape = "other-carrier" then place 9 [] else item) } ]
+                      Place = written
+                      Kind = WriteThroughAccess viaCarrier } ]
                   []
                   []
                   [] with
@@ -4695,11 +4746,12 @@ type BorrowRelationTests() =
                 LoanCarriers = [ loan 1, remainder; loan 2, item ] }
             |> Relations.solve
 
-        let conflict =
-            ConflictingAccess(point 1, loan 1, WriteThroughAccess(if shape = "other-carrier" then place 9 [] else item))
+        let conflict = ConflictingAccess(point 1, loan 1, WriteThroughAccess viaCarrier)
 
         match shape with
-        | "disjoint" -> Assert.Empty solved.Errors
+        | "disjoint"
+        | "authority-place-contains-write"
+        | "active-reservation" -> Assert.Empty solved.Errors
         | "not-disjoint" -> Assert.Contains(conflict, solved.Errors)
         | "other-carrier" ->
             // The other carrier holds neither sibling, so the write meets both.
@@ -4707,10 +4759,14 @@ type BorrowRelationTests() =
                 [ conflict; ConflictingAccess(point 1, loan 2, WriteThroughAccess(place 9 [])) ],
                 solved.Errors
             )
+        | "shared-authority" ->
+            // A shared authority authorizes no write, and the write meets it too.
+            Assert.Contains(conflict, solved.Errors)
+            Assert.Contains(ConflictingAccess(point 1, loan 2, WriteThroughAccess item), solved.Errors)
         | "forged" ->
             Assert.Contains(conflict, solved.Errors)
             Assert.Contains(ContradictoryDisjointLoan(loan 2, loan 99), solved.Errors)
-        | _ -> Assert.Equal<RelationError list>([ conflict ], solved.Errors)
+        | _ -> Assert.Contains(conflict, solved.Errors)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``C07 raw reservation own use before activation differs from use at kill``() =

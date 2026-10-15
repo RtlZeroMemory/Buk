@@ -1178,16 +1178,21 @@ module Relations =
                                 // A partition sibling (DisjointLoans: a Next item and the
                                 // cursor's unvisited remainder, split halves) covers a part the
                                 // live loan does not: a write through a carrier holding such an
-                                // exclusive sibling live at the write, within its place, cannot
-                                // reach the live loan's part (COINCIDENT-USE-LIVENESS-001: the cursor's
+                                // exclusive sibling, live at the write (a reservation: active
+                                // there) and containing the written place, cannot reach the
+                                // live loan's part (COINCIDENT-USE-LIVENESS-001: the cursor's
                                 // remainder is live up to the next Next that reads it).
                                 let disjointByCarrier =
                                     carriersByLoan
                                     |> Map.exists (fun authority carriers ->
                                         List.contains carrier carriers
                                         && provenDisjointLoans authority loan
-                                        && live.ContainsKey authority
-                                        && live[authority].Contains access.Point
+                                        && (if reservationLoans.Contains authority then
+                                                // A reservation authorizes only while active
+                                                // (BORROW-CORE-001 T2.2), never while only reserved.
+                                                snd (state authority access.Point)
+                                            else
+                                                live.ContainsKey authority && live[authority].Contains access.Point)
                                         && (match kinds.TryGetValue authority with
                                             | true, (ExclusiveLoan, authorityPlace) ->
                                                 contains authorityPlace access.Place
