@@ -677,97 +677,102 @@ module internal BorrowIssue =
                     (affineValueFor origins.Blocks origins.Affine)
                     [])
 
-        // A write token's referent is the caller's storage that no contract names (OD2b):
-        // a call retains every other argument into it (BorrowCalls.retainingCalls, ruling
-        // BP-R46 B), and a closure invoked here (or handed to a call that may invoke it)
-        // may store any of its other captures through a captured token, which its body
-        // admits as a store between captures (ruling BP-R49): the creator retains every
-        // other capture into the token's referent. A token this body cannot name keeps
-        // that dependency unseen, so it is rejected (fail closed).
-        let unnamedToken point =
-            RecoveryProblem.setRule
-                recovery.Problem
-                (BorrowRecoveryFacts.violation
-                    recovery
-                    BorrowedResultEscape
-                    (BorrowRecoveryFacts.locationOf recovery point))
-                "MIR061 a store through an unnamed write token is not admitted"
+        // A write token's referent is caller storage no contract can name (OD2b). A call
+        // may store any of its other arguments through a write-token argument, so that
+        // token's referent retains each of them (ruling BP-R46 B, as BA1/BA8 treat an
+        // unverifiable boundary); the callee admits such stores
+        // (BorrowForwarding.incomingDependencies). A closure invoked here, or handed to a
+        // call that may invoke it, may store any capture through a captured token, which
+        // its body admits as a store between captures (ruling BP-R49), so a captured
+        // token's referent retains every other capture. A referent that can hold nothing
+        // (`MutableSpan[u8]`) keeps nothing. A token this body cannot name as a place
+        // keeps that dependency unseen, so the call is rejected (fail closed).
+        let tokenRetained point issuePoint (inputs: MirValue list) =
+            let referentHolds (token: MirValue) =
+                MirParameterPassing.writeToken origins.Boundary.Calls.Definitions token.Type
+                && Map.tryFind token.Type origins.Boundary.Calls.Definitions
+                   |> Option.exists (fun definition ->
+                       match definition.Kind with
+                       | MirMutView payload
+                       | MirMutableSpan payload -> canHold payload
+                       | _ -> true)
 
-        let writeToken (value: MirValue) =
-            MirParameterPassing.writeToken origins.Boundary.Calls.Definitions value.Type
+            [ for index, token in List.indexed inputs do
+                  if referentHolds token then
+                      let sources =
+                          inputs
+                          |> List.indexed
+                          |> List.filter (fun (other, value) ->
+                              other <> index
+                              && (canHold value.Type || value.Type = recovery.Builtins.Allocator))
+                          |> List.map snd
+
+                      match argumentPlace token with
+                      | Some targetPlace ->
+                          for value in sources do
+                              for alias in
+                                  viewedAliasesWith (not (holdsWriteToken origins value.Type)) origins targetPlace do
+                                  yield
+                                      { Point = point
+                                        IssuePoint = issuePoint
+                                        Target = alias
+                                        Value = value }
+                      | None when not sources.IsEmpty ->
+                          RecoveryProblem.setRule
+                              recovery.Problem
+                              (BorrowRecoveryFacts.violation
+                                  recovery
+                                  BorrowedResultEscape
+                                  (BorrowRecoveryFacts.locationOf recovery point))
+                              "MIR061 a store through an unnamed write token is not admitted"
+                      | None -> () ]
 
         let environmentRetained point issuePoint =
             [ for _, captures in DenseMap.tryFind point graph.Environments |> Option.defaultValue [] do
-                  for index, token in List.indexed captures do
-                      if writeToken token then
-                          let sources =
-                              captures
-                              |> List.indexed
-                              |> List.filter (fun (other, value) ->
-                                  other <> index
-                                  && (canHold value.Type || value.Type = recovery.Builtins.Allocator))
-                              |> List.map snd
-
-                          match argumentPlace token with
-                          | Some targetPlace ->
-                              for value in sources do
-                                  for alias in
-                                      viewedAliasesWith (not (holdsWriteToken origins value.Type)) origins targetPlace do
-                                      yield
-                                          { Point = point
-                                            IssuePoint = issuePoint
-                                            Target = alias
-                                            Value = value }
-                          | None when not sources.IsEmpty -> unnamedToken point
-                          | None -> () ]
+                  yield! tokenRetained point issuePoint captures ]
 
         // A retention through an exclusive view local (`SetU(change slot, b.AsSpan())` with
         // `slot` a MutView) writes the referent every alias of that view shares, as a
         // payload write does: each alias carries the retained value.
         let retained point issuePoint (signature: BoundarySignature, pairs, arguments: MirValue list) =
-            pairs
-            |> List.collect (fun (target, source) ->
-                match
-                    boundaryPlace signature arguments target
-                    |> Option.orElseWith (fun () ->
-                        BoundarySignature.item signature.HasReceiver target arguments
-                        |> Option.bind argumentPlace),
-                    BoundarySignature.item signature.HasReceiver source arguments
-                with
-                | None, Some value when
-                    canHold value.Type
-                    && BoundarySignature.item signature.HasReceiver target arguments
-                       |> Option.exists writeToken
-                    ->
-                    unnamedToken point
-                    []
-                | Some targetPlace, Some value when
-                    (canHold value.Type || value.Type = recovery.Builtins.Allocator)
-                    && (BoundarySignature.item signature.HasReceiver target arguments
-                        |> Option.exists (fun argument -> canHold argument.Type))
-                    ->
-                    // A view whose referent can hold no borrow retains only by rebinding
-                    // the view itself (`slot = replacement`): its aliases and the place it
-                    // views keep nothing.
-                    let referentHolds =
-                        BoundarySignature.item signature.HasReceiver target arguments
-                        |> Option.bind (fun argument -> Map.tryFind argument.Type origins.Boundary.Calls.Definitions)
-                        |> Option.forall (fun definition ->
-                            match definition.Kind with
-                            | MirMutView payload
-                            | MirMutableSpan payload -> canHold payload
-                            | _ -> true)
+            tokenRetained point issuePoint (List.truncate signature.ParameterModes.Length arguments)
+            @ (pairs
+               |> List.collect (fun (target, source) ->
+                   match
+                       boundaryPlace signature arguments target
+                       |> Option.orElseWith (fun () ->
+                           BoundarySignature.item signature.HasReceiver target arguments
+                           |> Option.bind argumentPlace),
+                       BoundarySignature.item signature.HasReceiver source arguments
+                   with
+                   | Some targetPlace, Some value when
+                       (canHold value.Type || value.Type = recovery.Builtins.Allocator)
+                       && (BoundarySignature.item signature.HasReceiver target arguments
+                           |> Option.exists (fun argument -> canHold argument.Type))
+                       ->
+                       // A view whose referent can hold no borrow retains only by rebinding
+                       // the view itself (`slot = replacement`): its aliases and the place it
+                       // views keep nothing.
+                       let referentHolds =
+                           BoundarySignature.item signature.HasReceiver target arguments
+                           |> Option.bind (fun argument ->
+                               Map.tryFind argument.Type origins.Boundary.Calls.Definitions)
+                           |> Option.forall (fun definition ->
+                               match definition.Kind with
+                               | MirMutView payload
+                               | MirMutableSpan payload -> canHold payload
+                               | _ -> true)
 
-                    (if referentHolds then
-                         viewedAliasesWith (not (holdsWriteToken origins value.Type)) origins targetPlace
-                     else
-                         [ targetPlace ])
-                    |> List.map (fun alias ->
-                        { Point = point
-                          IssuePoint = issuePoint
-                          Target = alias
-                          Value = value })
-                | _ -> [])
+                       (if referentHolds then
+                            viewedAliasesWith (not (holdsWriteToken origins value.Type)) origins targetPlace
+                        else
+                            [ targetPlace ])
+                       |> List.map (fun alias ->
+                           { Point = point
+                             IssuePoint = issuePoint
+                             Target = alias
+                             Value = value })
+                   | _ -> []))
 
         let payloadRetained point issuePoint roots =
             [ for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
