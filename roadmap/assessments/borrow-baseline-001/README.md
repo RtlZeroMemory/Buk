@@ -17,10 +17,10 @@ are an upper-bound reconciliation workload, not newly diagnosed defects.
 The frozen member join checked 513 retained source rows, 229 canonical inputs,
 349 applicable open source links and 164 explicit non-census provenance rows
 (112 FR, 58 internal-error, 35 soundness); those numbers are history. The
-current `provisionalAccounting`, recomputed by the ledger test, counts 565 source
-rows, 311 cases, 401 applicable open links and 164 non-census rows (115 FR, 64
-internal-error, 43 soundness) and publishes the partition counts
-(programme-owned 130, residual 0, shrinkage 0, unassigned 435). Duplicate
+current `provisionalAccounting`, recomputed by the ledger test, counts 566 source
+rows, 312 cases, 402 applicable open links and 164 non-census rows (115 FR, 64
+internal-error, 44 soundness) and publishes the partition counts
+(programme-owned 131, residual 0, shrinkage 0, unassigned 435). Duplicate
 sources have not been given invented reviewed convergence, and the candidate
 rows include historical uncertainty. Final diagnoses and combined observations
 belong to INT.

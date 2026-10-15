@@ -1932,7 +1932,8 @@ type RuntimeOracleTests() =
     // BP-R44 extends the C06 cohort (field store, method reading self, copy carrier). BP-R45 adds the
     // loop-carried call-result origins (LOOP-CALL-RESULT-ORIGINS-001): `let v = Pass(s)` in a loop
     // inherits only s's entry-value loans, so the reallocating Add before v's use is missed. BP-R49
-    // adds the C33 closure-captured write-token escape (SCRATCH-CLAIM-CONTAINER-ESCAPE-001).
+    // adds the C33 closure-captured write-token escape (SCRATCH-CLAIM-CONTAINER-ESCAPE-001). BP-R61
+    // adds Join(a)-family mutable-alias retention (a false published fact, not wrong code).
     // Each case writes one bp-r32-observation.json that the census anchors.
     [<Theory>]
     [<InlineData("bp-r32-c06-coincident-uaf")>]
@@ -1943,6 +1944,7 @@ type RuntimeOracleTests() =
     [<InlineData("bp-r45-loop-call-result-f9b")>]
     [<InlineData("bp-r45-loop-call-result-f9c")>]
     [<InlineData("bp-r49-closure-token-scratch-escape")>]
+    [<InlineData("bp-r61-mutview-retention")>]
     [<InlineData("join-a-p-assign")>]
     [<InlineData("join-a-p-let")>]
     [<InlineData("join-a-p-letty")>]
@@ -2045,6 +2047,17 @@ type RuntimeOracleTests() =
                 Assert.Contains("SEM149", run.diagnosticIds)
         elif case.StartsWith("join-a-", StringComparison.Ordinal) then
             Assert.Equal<string list>([ "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)" ], facts)
+
+            for run in runs do
+                Assert.Equal("accepted", run.outcome)
+                Assert.Equal(System.Nullable<int> 42, run.exitCode)
+                Assert.False(NativeSupport.hasRuntimeOracleViolation run.stderr, run.stderr)
+        elif case = "bp-r61-mutview-retention" then
+            // BP-R61: the owner kept through a MutView in caller-local storage is published as Committed(Keep).
+            Assert.Equal<string list>(
+                [ "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)|Committed(Keep)" ],
+                facts
+            )
 
             for run in runs do
                 Assert.Equal("accepted", run.outcome)

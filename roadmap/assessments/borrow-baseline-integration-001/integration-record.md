@@ -1071,3 +1071,10 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   writer's unsafe x-field (`probes/bp-r53-x-field.buk`): a correct rejection with the wrong diagnostic and
   location (SEM351 at the field store instead of SEM202 at the reallocating Add). Today's SEM351 is the
   assertion in the BP-R22 probe test. Census 565 rows / 311 cases / 401 open.
+- BP-R61 (recorded only): Join(a)-family row `integration-observation/BP-R61/mutable-alias-retention`
+  (soundness, open under the Sprint 1 closure guard; owner FALLIBLE-TAKE-RECLAIM-001 / BB1, Sprint 4). A
+  MutView or MutableSpan to a caller-local place lets the callee keep the Take owner in caller-local
+  storage while `Committed(<callee>)` is published. Reduced case `probes/bp-r61-mutview-retention.buk`
+  (from rev-join r3 mutview): the BP-R32 theory asserts acceptance with exit 42 in both modes, no oracle
+  violation, and the published `Save: fallible-take-dispositions = parameter[1]=Committed(Eat)|Committed(Keep)`.
+  The siblings mutviewtake, mutviewstruct and spanalias stay unpinned (gap). Census 566 rows / 312 cases / 402 open.
