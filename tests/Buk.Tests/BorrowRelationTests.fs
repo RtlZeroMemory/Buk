@@ -6596,3 +6596,52 @@ export func Main(): i32 {{
         let borrowOnly = descriptor [ SharedBorrow(result, [ receiver ]) ]
         Assert.False(RelationDescriptor.refines signature noView borrowOnly lent)
         Assert.False(RelationDescriptor.refinesConformance signature noView borrowOnly lent)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``one conformance member rule reads an empty slot with only the Owned carve-out``() =
+        // VERIFIER-CONFORMANCE-EMPTY-SLOT-001: P6, the MIR verifier and BKI202 all apply
+        // RelationDescriptor.refinesConformanceMember. Against an empty slot reading (a generic
+        // Self result) a member's Owned fact refines; a backing the slot does not state does not,
+        // unless it is a transfer from a Take input whose type holds no view.
+        let signature = BoundarySignature.create true None [ Look; Take ]
+        let parameterTypes = [ "Receiver"; "Plain" ]
+        let plainHoldsNoView typeName = typeName = "Plain"
+
+        let result =
+            { Root = ResultRoot
+              Path = [ "Some"; "State" ] }
+
+        let receiver =
+            { Root = ReceiverRoot
+              Path = [ "State" ] }
+
+        let take = { Root = ParameterRoot 0; Path = [] }
+
+        let descriptor relations =
+            RelationDescriptor.create relations |> Helpers.get
+
+        let empty = descriptor []
+
+        let refines holdsNoView expected actual =
+            RelationDescriptor.refinesConformanceMember signature true parameterTypes holdsNoView expected actual
+
+        Assert.True(refines plainHoldsNoView empty empty)
+        Assert.True(refines plainHoldsNoView empty (descriptor [ Owned { Root = ResultRoot; Path = [] } ]))
+        Assert.False(refines plainHoldsNoView empty (descriptor [ BackedBy(result, [ receiver ]) ]))
+        Assert.True(refines plainHoldsNoView empty (descriptor [ BackedBy(result, [ take ]) ]))
+        Assert.False(refines (fun _ -> false) empty (descriptor [ BackedBy(result, [ take ]) ]))
+
+        Assert.False(
+            refines
+                plainHoldsNoView
+                empty
+                (descriptor [ Owned { Root = ResultRoot; Path = [] }; BackedBy(result, [ receiver ]) ])
+        )
+
+        // A stated slot reading stays exact: the carve-out applies to the empty reading only.
+        let stated = descriptor [ BackedBy(result, [ receiver ]) ]
+        Assert.True(refines plainHoldsNoView stated stated)
+
+        Assert.False(
+            refines plainHoldsNoView stated (descriptor [ Owned { Root = ResultRoot; Path = [] }; BackedBy(result, [ receiver ]) ])
+        )
