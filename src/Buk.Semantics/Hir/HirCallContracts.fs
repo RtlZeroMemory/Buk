@@ -132,8 +132,9 @@ module internal HirCallContracts =
             Inserted(receiver, added, [ position ], propagates failure)
         | HirStructuredCallbackScope(_, values) -> CallbackScope values
         | HirBinary(left, operator, right) ->
-            // `list.AddReserved(value)` inserts without a failure edge of its own.
-            if operator = HirListAddReserved then
+            // A capacity-checked insertion (`list.AddReserved(value)`, read through the primitive
+            // effect table) has no failure edge of its own.
+            if HirOperation.binaryEffect operator = PrimitiveEffect.CheckedCapacity then
                 Inserted(left, right, [], false)
             else
                 Operands [ left; right ]

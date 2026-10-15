@@ -1484,8 +1484,9 @@ module internal FunctionSummaries =
             Inserted(receiver, added, [ position ], propagates failure)
         | BoundStructuredCallbackScope(_, values) -> CallbackScope values
         | BoundBinary(left, operator, right) ->
-            // `list.AddReserved(value)` inserts without a failure edge of its own.
-            if operator = BoundListAddReserved then
+            // A capacity-checked insertion (`list.AddReserved(value)`, read through the primitive
+            // effect table) has no failure edge of its own.
+            if BoundOperation.binaryEffect operator = PrimitiveEffect.CheckedCapacity then
                 Inserted(left, right, [], false)
             else
                 Operands [ left; right ]
