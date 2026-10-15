@@ -1112,19 +1112,56 @@ module internal BorrowForwarding =
     // input keeps only its referent's backing there (OD2b, ruling BP-R75): an owner or claim
     // moved or read out of it is admitted, a callable it leads to stays an escape, and so
     // does a callee-local region's backing (storesLocalAllocation).
+    // Neither holds for a token a parameter holds inside an aggregate (a Take struct or
+    // tuple, `vh.V.Set(take h)`, rulings BP-R89 to BP-R91): the caller retains nothing into
+    // that token's referent, so the store fails closed. Only a value read out of that
+    // token's own referent is admitted; any other input's value, a sibling field of the
+    // same aggregate or another token's referent included, and any value this body read
+    // through an input, escapes. Likewise a value read through a token another parameter
+    // holds inside an aggregate: the caller keeps only a top-level token's referent backing.
     // The result: each offending parameter, and whether the stored value is its callable.
-    let private incomingDependencies (check: RetentionCheck) target throughToken pointId value =
+    let private incomingDependencies (check: RetentionCheck) target throughToken (destination: Place) pointId value =
         let context = check.Context
         let recovery = context.Recovery
         let function' = recovery.Function
-        let place = place context.Origins.Boundary.Calls.Definitions
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let place = place typeDefinitions
 
         let tokenReferent =
             throughToken
             && function'.Parameters
                |> List.exists (fun parameter ->
                    parameter.LocalId = target
-                   && MirParameterPassing.writeToken context.Origins.Boundary.Calls.Definitions parameter.Type)
+                   && MirParameterPassing.writeToken typeDefinitions parameter.Type)
+
+        // A store through a token reached inside a parameter (BP-R89): the destination's
+        // token is the shortest prefix of the written place typed as a write token.
+        let aggregateToken = throughToken && not tokenReferent
+
+        let destinationToken =
+            if aggregateToken && destination.Root = target then
+                [ 0 .. destination.Projections.Length ]
+                |> List.tryFind (fun length ->
+                    Map.tryFind destination.Root context.State.LocalTypes
+                    |> Option.bind (fun rootType ->
+                        payloadTypeAt
+                            typeDefinitions
+                            context.Origins.Boundary.FixedArrays
+                            rootType
+                            (List.take length destination.Projections))
+                    |> Option.exists (MirParameterPassing.writeToken typeDefinitions))
+                |> Option.map (fun length -> List.take length destination.Projections)
+            else
+                None
+
+        // A place under the destination token itself: its own referent (fail closed when the
+        // token cannot be named).
+        let ownTokenReferent (source: Place) =
+            source.Root = target
+            && destinationToken
+               |> Option.exists (fun token ->
+                   source.Projections.Length >= token.Length
+                   && List.take token.Length source.Projections = token)
 
         let closureCapturesOfThis =
             Map.tryFind function'.FunctionId context.ClosureCaptures
@@ -1136,24 +1173,60 @@ module internal BorrowForwarding =
 
         let graph = graphFor recovery.Boundary recovery.Graphs function'
 
-        // Another token input a leaf was read through (`source.GetChecked(0)`, then
-        // `r.State.Retain()`), directly or through a token local that views it: the leaf
-        // is defined in this body, yet its allocation backing is the caller's referent's.
-        let tokenInput (nested: MirValue) =
+        let parameterOf (source: Place) =
+            function'.Parameters
+            |> List.tryFind (fun (parameter: MirParameter) -> parameter.LocalId = source.Root)
+            |> Option.map (fun parameter -> parameter, source)
+
+        // The input a leaf was read through (`source.GetChecked(0)`, then
+        // `r.State.Retain()`), directly, through a view local of it, or through a local
+        // copy of an input view (`Span`), whose entry origin the recovery names at the
+        // leaf's definition: the leaf is defined in this body, yet its allocation backing
+        // is that input's.
+        let inputRead origin (nested: MirValue) =
             compilerKnownOperandPlace
-                context.Origins.Boundary.Calls.Definitions
+                typeDefinitions
                 place
                 (BorrowAffine.affineValueFor context.Origins.Blocks context.Origins.Affine)
                 nested
             |> Option.toList
             |> List.collect (fun source ->
-                [ source; viewedPlace context.Origins { Root = source.Root; Projections = [] } ])
-            |> List.tryPick (fun source ->
-                function'.Parameters
-                |> List.tryFind (fun (parameter: MirParameter) ->
-                    parameter.LocalId = source.Root
-                    && parameter.LocalId <> target
-                    && holdsWriteToken context.Origins parameter.Type))
+                let viewed = viewedPlace context.Origins { Root = source.Root; Projections = [] }
+
+                [ source
+                  { viewed with
+                      Projections = viewed.Projections @ source.Projections } ])
+            |> List.tryPick parameterOf
+            |> Option.orElseWith (fun () ->
+                let at =
+                    match origin with
+                    | DefinedAt point -> point
+                    | _ -> pointId
+
+                compilerKnownLoan typeDefinitions nested
+                |> Option.bind (fun (operand, _, _) ->
+                    borrowResultValues context (Some at) operand
+                    |> List.tryPick (fun (view, _, selection, viewOrigin) ->
+                        if viewOrigin = EntryOrigin then
+                            place [] view
+                            |> Option.bind (fun source ->
+                                parameterOf
+                                    { source with
+                                        Projections = source.Projections @ selection })
+                        else
+                            None)))
+
+        // Another token input a leaf was read through: a top-level token's referent backing
+        // the caller retains (ruling BP-R75); only its callable escapes. A token held inside
+        // another parameter has no caller retention, so its allocation backing escapes too
+        // (ruling BP-R91, n5).
+        let tokenInput callable origin (nested: MirValue) =
+            inputRead origin nested
+            |> Option.map fst
+            |> Option.filter (fun (parameter: MirParameter) ->
+                parameter.LocalId <> target
+                && holdsWriteToken context.Origins parameter.Type
+                && (callable || not (MirParameterPassing.writeToken typeDefinitions parameter.Type)))
 
         recoverAllocationBacking
             recovery
@@ -1188,7 +1261,13 @@ module internal BorrowForwarding =
                         && parameter
                            |> Option.exists (fun parameter -> holdsWriteToken context.Origins parameter.Type)
 
-                    if
+                    if aggregateToken then
+                        // No retention reaches the destination token's referent (BP-R89).
+                        if ownTokenReferent source then
+                            None
+                        else
+                            parameter |> Option.map (fun parameter -> parameter, callable)
+                    elif
                         source.Root <> target
                         && (tokenCallable || not (capturedTogether source))
                         && not (retainedSource check target source)
@@ -1198,12 +1277,20 @@ module internal BorrowForwarding =
                         |> Option.map (fun parameter -> parameter, callable)
                     else
                         None)
+            // Read through an input here and stored through a token held in an aggregate
+            // (BP-R91, n1, n3, n4): nothing retains it there, unless it was read out of
+            // that token's own referent.
+            elif aggregateToken && (callable || allocationBacked) then
+                inputRead origin nested
+                |> Option.filter (fun (_, source) -> not (ownTokenReferent source))
+                |> Option.map (fun (parameter, _) -> parameter, callable)
             // Read through another token input here (`source.GetChecked(0)`, then a claim
             // or a callable of its element): its allocation backing is that token's
-            // referent backing, which the caller retains (ruling BP-R75); a callable stays
-            // an escape, as above.
-            elif tokenReferent && callable then
-                tokenInput nested |> Option.map (fun parameter -> parameter, callable)
+            // referent backing, which the caller retains (ruling BP-R75) for a top-level
+            // token; a callable, or a token held inside an aggregate, stays an escape.
+            elif tokenReferent && (callable || allocationBacked) then
+                tokenInput callable origin nested
+                |> Option.map (fun parameter -> parameter, callable)
             else
                 None)
 
@@ -1380,7 +1467,7 @@ module internal BorrowForwarding =
         || storesCarriedLoan
         || (writable && storesCapture)
         || (writable
-            && not (incomingDependencies check target throughToken pointId value).IsEmpty)
+            && not (incomingDependencies check target throughToken destination pointId value).IsEmpty)
         || (writable
             && storesRetainedValue check visited target throughToken destination pointId (storedPlaces false))
         || (writable
@@ -1499,7 +1586,7 @@ module internal BorrowForwarding =
                 if frameEnvironment || not (throughToken || writableParameter check.Context target) then
                     None
                 else
-                    incomingDependencies check target throughToken pointId value
+                    incomingDependencies check target throughToken written pointId value
                     |> List.tryFind (fun (_, callable) -> not callable)
                     |> Option.map fst
 

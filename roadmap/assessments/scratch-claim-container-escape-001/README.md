@@ -486,6 +486,12 @@ scratch-backed token referent and stored into the outer list. It is rejected at 
 'temp'. The text move needs that path's scratch recognition (`BorrowExports`, the
 `scratchBacking` selection over a call-result loan), which is not a one-line change, so it is not
 made in this round.
+These observations (71:5 and the accepted valid twin) come from the TOTAL-VERIFY TV-1 trial tree.
+On this slice's own tree and on the soundness-integrated tree, which do not carry TV-1, x1, x1c
+and x1b and their valid twins all stop before borrow checking at the infrastructure error
+`ConsumerVerification "HIR054 invalid Copy read through View"` (identical at jobs 1, 2 and 8;
+bundle anchors review, F-b and N5). The x1 pins and the region-name census row come with the TV-1
+integration in Sprint 2.
 
 ## Evidence (interim builds, BP-R19)
 

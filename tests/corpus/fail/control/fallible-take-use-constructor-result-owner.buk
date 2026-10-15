@@ -6,8 +6,8 @@
 // holds the Take owner, and `use h` registers it, so the owner is discharged on every failure edge;
 // the program is sound. Only `use` of the bare owner is a recognised disposition site today, so Use is
 // SEM174. Census row false-rejection/BB1/fallible-take-use-handed-back-owner (call-result identity,
-// BB1 / FALLIBLE-TAKE-RECLAIM-001), not a known-failure mark. NativeConcurrencyTests "Iterator Collect
-// discharges each materialized resource" keeps its coverage by constructing in the caller.
+// BB1 / FALLIBLE-TAKE-RECLAIM-001), not a known-failure mark. The NativeConcurrencyTests Collect test
+// was migrated (BP-R87) and then met CB1 (BP-R88); the record's BP-R88 section lists the remaining coverage.
 module Main;
 enum A { X }
 @must_drop struct Holder

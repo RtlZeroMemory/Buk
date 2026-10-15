@@ -1442,6 +1442,16 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                     if key.StartsWith("claim/C33/") && outcome = "non-detection" then
                         check (status = "open" && kind = "soundness") ("C33 non-detection clearance " + id)
 
+                    // BP-R90: a soundness row closes only on an observation that rejects its
+                    // program (the BP-R22 MIR062 row's expected internal error included). A
+                    // reviewed contract repair never turns an accepted observation into a closure.
+                    if status = "adjudicated" && (sprintOneOpenSoundness key || kind = "soundness") then
+                        check
+                            (outcome = "rejected"
+                             || (key = "integration-observation/BP-R22/holder-from-scratch-MIR062"
+                                 && outcome = "internal-error"))
+                            ("soundness closure on an unrejected observation " + id)
+
                     check
                         (field "phase" observation <> "post-performance"
                          || field "phase" ledger = "post-performance")
@@ -2037,11 +2047,9 @@ type BorrowBaselineLedgerTests() =
             (find "internal/VERIFIER-CONFORMANCE-").["historicalPins"].[0].["packageFiles"].["lib.buk"] <-
                 JsonValue.Create(String.replicate 64 "0")
         | "c33-adjudicated-on-acceptance" ->
-            // Closure by adjudication on an accepted observation, all other closure checks satisfied.
-            // The soundness integration attached C33's reviewed repair; the fault removes it, so the
-            // guard is exercised on an unrepaired row.
+            // Closure by adjudication on an accepted observation, all other closure checks satisfied,
+            // with C33's reviewed repair attached (BP-R90): the repair does not make it a closure.
             let c33 = find "claim/C33/c1"
-            c33.["contractRepair"] <- null
             let observation, _ = BorrowBaselineLedger.observationFixture ledger c33
             set observation "outcome" "accepted"
             set c33 "status" "adjudicated"
@@ -2112,7 +2120,7 @@ type BorrowBaselineLedgerTests() =
             | "partition-count-drift" -> "partition accounting drift "
             | "present-pin-hash-drift" -> "historical pin hash "
             | "present-pin-package-drift" -> "historical pin package drift "
-            | "c33-adjudicated-on-acceptance"
+            | "c33-adjudicated-on-acceptance" -> "soundness closure on an unrejected observation "
             | "join-a-shrinkage" -> "sprint 1 open soundness row "
             | "c33-non-detection" -> "C33 non-detection clearance "
             | "duplicate-gap" -> "duplicate gap "

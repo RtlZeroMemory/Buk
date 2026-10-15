@@ -9344,8 +9344,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/control/fallible-take-use-constructor-result-owner.buk",
       "variant": "retained",
-      "inputSha256": "14e9cfb1744ac2f72e9e3c70bc370b06ac5a494281f31830f8afb46e51f2f982",
-      "sourceSha256": "1daa05e53420ad6a81dda3ba04e40a7128f29b147420315fd4d8fba987853ca2",
+      "inputSha256": "c81efb753a27db4a357f71ef87b2ce394940c9bd6b622f57a2472e08fa6c0b2d",
+      "sourceSha256": "3170bc18d71bbfab78a6adb37f43d3b8440b76ae419c0195b31cae09b9e120c4",
       "header": {
         "stage": null,
         "deps": [
@@ -9385,6 +9385,462 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~collect-claim-retaining-resour\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk",
+      "variant": "retained",
+      "inputSha256": "55944bfbdf090fa22e9dd2bd501bebbfe063509d80888117ef3145516bb47a73",
+      "sourceSha256": "dff988149d2a36fe9154e66315d43107c1de7133c805b787136ee932f92e7bbc",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-collec\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-loop.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-loop.buk",
+      "variant": "retained",
+      "inputSha256": "ddbb203883555c7c04185f73c26c2b49d0adf941f6a22701f7e8f3d473255b24",
+      "sourceSha256": "0eae1f5c9244284a8318aea35408220c01121b5780d96ef191c1966d70d9722b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-loop\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-change-shared-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-change-shared-helper.buk",
+      "variant": "retained",
+      "inputSha256": "318e9df6a51c15f5886327009805ea4ebadc754285986f50b8b2c29dac2b0393",
+      "sourceSha256": "f44305dbf6a7c64f9d008c584e03c7df6e96d5c17431e123bf6fa51e172fc8bf",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-change\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field.buk",
+      "variant": "retained",
+      "inputSha256": "3ce9964dd615ab2924f0c39c4563e703c5224a4bb5b00cb6e8c94c020d3a0966",
+      "sourceSha256": "54b55c8d299137073c35044cdcc199d6efc253a35f05b819a55438dd250cf1cd",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field-outer.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field-outer.buk",
+      "variant": "retained",
+      "inputSha256": "1ced2a7fc6594fb3b6f7bf38eb84fb2f1e8334993fd116899d089a87424a29fe",
+      "sourceSha256": "aea473104f4ea3ec12605a6da71e0864d9ce9dbe2609cf942e0a6ed0b0f2474d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-two-tokens.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-two-tokens.buk",
+      "variant": "retained",
+      "inputSha256": "28af7e3c21d1f9f808625f2e890f7087c55c93423541b4d0cb9f319739f8cc1f",
+      "sourceSha256": "bf4db908eb9dfa97588cfc33ad59630d71ce42701a9fbc05a78477257ccfcc8a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-two-tokens-outer.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-two-tokens-outer.buk",
+      "variant": "retained",
+      "inputSha256": "4edd5ff3d7da9ae00900b06f16f232e100f8fb68ef2fe3388d5438318d82c3b9",
+      "sourceSha256": "4840f376e82f61d0a144578768e003d349adb1390204c655fab83947b0607631",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field.buk",
+      "variant": "retained",
+      "inputSha256": "d23b1274ab9dc5d07edce9f232a76696f9e9645cfb3f3968c34b5dee71066891",
+      "sourceSha256": "582017dcd6f664efe2208aa5f92ffc941d6493b754c04c8a341c125efe146285",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-outer.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-outer.buk",
+      "variant": "retained",
+      "inputSha256": "e58d368f3751283815bebe53e92ccf0081c249c80b414a812ade37b72e47bb87",
+      "sourceSha256": "9fce97ea22a79b2d7bd2aaefdaf26daa3ecdfe7654ded4c1ea0c276d9c87de24",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward.buk",
+      "variant": "retained",
+      "inputSha256": "e0832d6f377d600e69f2891b6a084884b7d0435b7439a00ffb1587b84489291f",
+      "sourceSha256": "24303ab9ffbeaf21d00f3704c34dc62997087d225b8d91f6a03be10055b8d872",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward-outer.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward-outer.buk",
+      "variant": "retained",
+      "inputSha256": "096202b2cda4b5f735e6f944e15c78bcb6390e5e0d70fa1cbf8e7babf4678044",
+      "sourceSha256": "34bb124a22fff8606bf4f6a3a580a69369caffdba54ed86a31500adb1d4e6b5e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token.buk",
+      "variant": "retained",
+      "inputSha256": "8cd4bb4b86a2a39e5bf06fc96ac651dc37ee1ff30b1093d123601e2c6af89df3",
+      "sourceSha256": "3640172b91d2885662e4c68746cb614858d8f502c8721a840194d989a83bcbce",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token-outer.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token-outer.buk",
+      "variant": "retained",
+      "inputSha256": "636159ba24af737f988aa926a9837b125c3d7901527ccc72e1007e4558f359b3",
+      "sourceSha256": "f3e4e69cc7d180138c7ed9180543647d1f66c8afd8e7405f132f88cc1298fc88",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-token-input.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-token-input.buk",
+      "variant": "retained",
+      "inputSha256": "07a5ee0d14f22aa8fdc12b9cd6cf6c9258fe62b708f9465a2c25c97b0790ec9e",
+      "sourceSha256": "3e24cd464b7dd0b7cecd6590bda3606075ff357989bbc11b415df04f8031375b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-token-input-outer.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-token-input-outer.buk",
+      "variant": "retained",
+      "inputSha256": "c52d1101bac2d319d38df77c880b9ac8896b438cce145146fa8be37a87f3b0f2",
+      "sourceSha256": "04ce57521599c86bf8cf7a1e30a2c48b7035fe686562766da5b75f8c71dad682",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input.buk",
+      "variant": "retained",
+      "inputSha256": "66654975edc95366996a985560dcd9888bdc38635e8073f7b683a2c7045fa34f",
+      "sourceSha256": "2f6cbaf130728235270d8c06bc580c2dd53948f08ae11d5d838452107ece39f5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input-outer.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input-outer.buk",
+      "variant": "retained",
+      "inputSha256": "55b1e3fe63da6bb0cdc830c1b822d99a5f39b0810cdb672e10c185ee3de2d3c9",
+      "sourceSha256": "b75a577f00ede6289a725b235aab365e04e8ad2b01947e1aeb1955935e25876a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source.buk",
+      "variant": "retained",
+      "inputSha256": "f854c2c3cccf41a032b603ffae1acf1e4d5958ae4d0da3891fcc8c4b668a53d7",
+      "sourceSha256": "ac666c6378b463ae6f15d913074cdc0dd7abf2c1e9ecc61580258d7b754a1bf8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source-outer.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source-outer.buk",
+      "variant": "retained",
+      "inputSha256": "29d422659bc001063723713acf533c5d3bd65d72139ebc1e97c18b11b2219172",
+      "sourceSha256": "fd62dc22b1af9734905c6614e5d614b378217abf2b0707863ba779b3ccd1d0b2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
       "route": "source",
       "execution": null
     }
@@ -21675,7 +22131,7 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): SEM149 then SEM174; no published disposition. Earlier reason: Reconstruction is rejected at `let held = l` (SEM149, with SEM174) before the join matters, so it neither tests nor clears Join(a); the sibling reconstructions confirm the defect (BP-R32).",
+        "reason": "Rejected before and after (SEM149, then SEM174); the Join(a) rule of FALLIBLE-JOIN-DISPOSITION-001 covers the shape (soundness integration, BP-R86, BP-R90). Earlier reason: Reconstruction is rejected at `let held = l` (SEM149, with SEM174) before the join matters, so it neither tests nor clears Join(a); the sibling reconstructions confirm the defect (BP-R32).",
         "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
         "stdImpact": "none"
       },
@@ -21803,10 +22259,8 @@
         "slice": "FALLIBLE-JOIN-DISPOSITION-001",
         "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/join-r4.md",
         "reviewEvidenceSha256": "ca257b9197f085f41f10c03a3bddd2b677c28233bf8cfd4df2c2da09ed9dbd3e",
-        "flippedPins": [
-          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/join-a-p-let"
-        ],
-        "note": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 in BORROW-SOUNDNESS-INTEGRATION-001: SEM149 then SEM174; no published disposition."
+        "flippedPins": [],
+        "note": "Rejected before and after, no flip: origin/main and BORROW-SOUNDNESS-INTEGRATION-001 both report SEM149 then SEM174, and the pin tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/join-a-p-let keeps asserting it. The row closes on the Join(a) contract FALLIBLE-JOIN-DISPOSITION-001 makes total (a Take parameter moved outside a recognised disposition site is an incomplete path, SEM174), not on a flip."
       }
     },
     {
@@ -46007,7 +46461,14 @@
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk",
+          "mechanism": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+          "distinction": "C33 c1: the Collect over a claim-retaining iterator whose Shared lives in a scratch region (oracle 125 on origin/main)",
+          "reviewed": false
+        }
+      ],
       "partition": "residual",
       "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
       "mechanism": {
@@ -46058,7 +46519,14 @@
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-loop.buk",
+          "mechanism": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+          "distinction": "C33 c3: the same Step store in a loop, the Shared in a scratch region (native crash on origin/main)",
+          "reviewed": false
+        }
+      ],
       "partition": "residual",
       "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
       "mechanism": {
@@ -46109,7 +46577,14 @@
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk",
+          "mechanism": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+          "distinction": "C33 c1: the Collect over a claim-retaining iterator whose Shared lives in a scratch region (oracle 125 on origin/main)",
+          "reviewed": false
+        }
+      ],
       "partition": "residual",
       "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
       "mechanism": {
@@ -46160,7 +46635,14 @@
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk",
+          "mechanism": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+          "distinction": "C33 c1: the Collect over a claim-retaining iterator whose Shared lives in a scratch region (oracle 125 on origin/main); the same store through an inferred relation",
+          "reviewed": false
+        }
+      ],
       "partition": "residual",
       "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
       "mechanism": {
@@ -46211,7 +46693,14 @@
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-change-shared-helper.buk",
+          "mechanism": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+          "distinction": "C33 round-1 F4 (d): the Change Shared a helper moves into the Change List lives in a scratch region",
+          "reviewed": false
+        }
+      ],
       "partition": "residual",
       "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
       "mechanism": {
@@ -46481,7 +46970,7 @@
       "sourceRecord": {
         "sourceKey": "residual/token-inside-aggregate-callee-store",
         "sourcePath": "roadmap/assessments/borrow-soundness-integration-001/integration-record.md",
-        "historicalDescription": "Soundness integration interaction C33 x JOIN (BP-R85).",
+        "historicalDescription": "Soundness integration: C33 x JOIN (BP-R85) and the aggregate-token class (BP-R89, BP-R90, BP-R91).",
         "historicalTree": null,
         "historicalDiagnosticIds": []
       },
@@ -46489,7 +46978,15 @@
       "rowKind": "production",
       "caseRefs": [
         "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-outer.buk",
-        "tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk"
+        "tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk",
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field-outer.buk",
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-two-tokens-outer.buk",
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-outer.buk",
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward-outer.buk",
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token-outer.buk",
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-token-input-outer.buk",
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input-outer.buk",
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source-outer.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -46499,13 +46996,61 @@
           "mechanism": "BORROW-PRECISION-001",
           "distinction": "i1: the stored list is allocated in the scratch region the array outlives",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field.buk",
+          "mechanism": "BORROW-PRECISION-001",
+          "distinction": "j1 (BP-R89): a sibling field of the same taken aggregate, allocated in the scratch region",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-two-tokens.buk",
+          "mechanism": "BORROW-PRECISION-001",
+          "distinction": "j2 (BP-R89): another token's referent in the same aggregate, allocated in the scratch region",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field.buk",
+          "mechanism": "BORROW-PRECISION-001",
+          "distinction": "x11 (BP-R90): a destructured taken tuple, allocated in the scratch region",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward.buk",
+          "mechanism": "BORROW-PRECISION-001",
+          "distinction": "x8 (BP-R90): x11 forwarded to a direct-token callee, allocated in the scratch region",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-sibling-token.buk",
+          "mechanism": "BORROW-PRECISION-001",
+          "distinction": "n1 (BP-R91): a claim read through a sibling token of the aggregate, allocated in the scratch region",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-token-input.buk",
+          "mechanism": "BORROW-PRECISION-001",
+          "distinction": "n3 (BP-R91): a claim read through a separate top-level token input, allocated in the scratch region",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input.buk",
+          "mechanism": "BORROW-PRECISION-001",
+          "distinction": "n4 (BP-R91): a claim read through a Span input, allocated in the scratch region",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source.buk",
+          "mechanism": "BORROW-PRECISION-001",
+          "distinction": "n5 (BP-R91, source side): a top-level destination token, the source token held inside a taken aggregate, allocated in the scratch region",
+          "reviewed": false
         }
       ],
       "partition": "residual",
       "owner": "BORROW-PRECISION-001",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001 fails closed on a write token inside a taken aggregate: the callee cannot see the token, so storing a Take input's allocation backing through it is SEM351 (i3, outer-allocated, sound: origin/main native 42, oracle 42). Its unsafe twin i1 (the list allocated in scratch) was accepted on origin/main with oracle exit 0xDDDDDDDE. Re-admitting i3 needs caller-side retention through aggregate token fields (BP-R85).",
+        "reason": "No retention reaches the referent of a write token held inside an aggregate parameter (a Take struct or tuple): the caller's write-token retention sees only top-level tokens. The callee therefore fails closed (BorrowForwarding.incomingDependencies): a store through such a token admits only a value read out of that token's own referent; any other input's value, a sibling field of the same aggregate, another token's referent, or a value read through any input is SEM351 (BP-R85 i1/i3, BP-R89 j1/j2, BP-R90 x11/x8, BP-R91 n1/n3/n4). The source-side variant (BP-R91 n5): a value read through a token held inside an aggregate parameter and stored through a top-level token is SEM351 too, because the caller keeps only a top-level token's referent backing. Each sound outer-allocated twin is a false rejection (origin/main: native 42, oracle 42); each unsafe twin was accepted on origin/main with a poison read (0xDDDDDDDE) or oracle exit 125. Re-admitting the twins needs caller-side retention through aggregate token fields (a NEW mechanism).",
         "trigger": "BORROW-PRECISION-001 (Sprint 4)",
         "stdImpact": "none (user helpers)"
       },
@@ -46551,7 +47096,14 @@
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk",
+          "mechanism": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
+          "distinction": "Join(a) p-assign: the Take parameter is moved into a local outside a disposition site and the caller was told Committed(Eat) (origin/main accepted it, exit 42); the sound shapes hand the owner on or back",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
       "mechanism": {
@@ -46604,7 +47156,14 @@
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk",
+          "mechanism": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
+          "distinction": "Join(a) p-assign: the Take parameter is moved into a local outside a disposition site and the caller was told Committed(Eat) (origin/main accepted it, exit 42); the sound shapes hand the owner on or back",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
       "mechanism": {
@@ -47446,7 +48005,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 581,
-    "canonicalCases": 336,
+    "canonicalCases": 355,
     "applicableOpenSourceRows": 417,
     "linkedOpenObligationIds": 417,
     "nonCensusSourceRows": 164,

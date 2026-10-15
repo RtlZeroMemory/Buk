@@ -82,6 +82,19 @@ for case in census['cases']:
     report.append('method ' + case['id'] + ' (' + identity + ')')
 
 # 1c. File, package and source-path cases through the borrow-matrix census projection.
+# BP-R89, BP-R90, BP-R91: a write token held inside an aggregate parameter, with sound outer twins.
+AGGREGATE = 'tests/corpus/fail/memory-safety/scratch-claim-container-token-'
+AGGREGATE_PINS = {
+    'aggregate-self-field': 'j1 (BP-R89): a sibling field of the same taken aggregate',
+    'aggregate-two-tokens': "j2 (BP-R89): another token's referent in the same aggregate",
+    'tuple-self-field': 'x11 (BP-R90): a destructured taken tuple',
+    'tuple-self-field-forward': 'x8 (BP-R90): x11 forwarded to a direct-token callee',
+    'aggregate-claim-sibling-token': 'n1 (BP-R91): a claim read through a sibling token of the aggregate',
+    'aggregate-claim-token-input': 'n3 (BP-R91): a claim read through a separate top-level token input',
+    'aggregate-claim-span-input': 'n4 (BP-R91): a claim read through a Span input',
+    'held-token-claim-source': ('n5 (BP-R91, source side): a top-level destination token, the source token '
+                                'held inside a taken aggregate'),
+}
 new_case_paths = [
     'tests/corpus/fail/memory-safety/g10b-collect-shared-claim-change-helper.buk',
     'tests/corpus/fail/memory-safety/g10b-loop-shared-claim-change-helper.buk',
@@ -101,12 +114,16 @@ new_case_paths = [
     'tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk',
     'tests/corpus/fail/control/fallible-take-sound-false-rejections.buk',
     'tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk',
+    'roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk',
+    'roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk',
     'tests/corpus/fail/control/fallible-take-use-handed-back-owner-mutex.buk',
     'tests/corpus/fail/control/fallible-take-use-constructor-result-owner.buk',
     'tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk',
-    'roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk',
-    'roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk',
-]
+    # BP-R90 F3: the CB1 rows' unsafe twins (C33 record table).
+    'tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk',
+    'tests/corpus/fail/memory-safety/scratch-claim-container-loop.buk',
+    'tests/corpus/fail/memory-safety/scratch-claim-container-change-shared-helper.buk',
+] + [AGGREGATE + name + suffix + '.buk' for name in AGGREGATE_PINS for suffix in ['', '-outer']]
 projected_paths = sorted({case['path'] for case in census['cases']
                           if case['kind'] != 'test-method' and (case['path'] in changed or any(
                               path.startswith(case['path'].rstrip('/') + '/') for path in changed))}
@@ -192,11 +209,10 @@ closures = {
                                           'bp-r45-loop-call-result-f9c']],
         'each is SEM202 in both modes (origin/main: accepted, the oracle run reads poison)'),
 }
-for name in ['p-assign', 'p-let', 'p-letty', 'p-match', 'p-nested', 'p-struct', 'p-tuple', 'p-var']:
+for name in ['p-assign', 'p-letty', 'p-match', 'p-nested', 'p-struct', 'p-tuple', 'p-var']:
     closures['fallible-join/a/' + name] = (
         'JOIN', [BP32 + 'join-a-' + name],
-        'Save is SEM174 in both modes and publishes no false Committed(Eat)' if name != 'p-let'
-        else 'SEM149 then SEM174; no published disposition')
+        'Save is SEM174 in both modes and publishes no false Committed(Eat)')
 
 for key, (member, pins, effect) in closures.items():
     slice_name, review = SLICES[member]
@@ -209,9 +225,30 @@ for key, (member, pins, effect) in closures.items():
                                   + '. Earlier reason: ' + row['mechanism']['reason'].split(' Earlier reason: ')[-1])
     row['mechanism']['trigger'] = 'BORROW-SOUNDNESS-INTEGRATION-001'
     row['mechanism']['stdImpact'] = 'none'
+
+
+for row in [rows[key] for key in closures] + [rows['fallible-join/a/p-let']]:
     # Historical-pin gaps describe retained evidence, not the defect; they stay.
     kept = [gap for gap in row['openGaps'] if gap.startswith('missing-pin:') or gap == 'historical-body-not-retained']
     row['openGaps'] = kept + [gap for gap in ['current-execution-in-ledger'] if gap not in kept]
+
+# BP-R90 F4: p-let is SEM149 then SEM174 on origin/main and on the bundle, so nothing flipped. Its closure
+# argument is the Join(a) contract itself: FALLIBLE-JOIN-DISPOSITION-001 makes the rule total, so the
+# shape stays rejected however the earlier SEM149 changes.
+P_LET = rows['fallible-join/a/p-let']
+slice_name, review = SLICES['JOIN']
+P_LET['contractRepair'] = {
+    'slice': slice_name, 'reviewEvidence': review, 'reviewEvidenceSha256': sha(review), 'flippedPins': [],
+    'note': ('Rejected before and after, no flip: origin/main and BORROW-SOUNDNESS-INTEGRATION-001 both report SEM149 '
+             'then SEM174, and the pin ' + BP32 + 'join-a-p-let keeps asserting it. The row closes on the Join(a) '
+             'contract ' + slice_name + ' makes total (a Take parameter moved outside a recognised disposition site '
+             'is an incomplete path, SEM174), not on a flip.')}
+P_LET['mechanism']['verdict'] = 'REPAIR'
+P_LET['mechanism']['reason'] = (
+    'Rejected before and after (SEM149, then SEM174); the Join(a) rule of ' + slice_name + ' covers the shape '
+    '(soundness integration, BP-R86, BP-R90). Earlier reason: ' + P_LET['mechanism']['reason'].split(' Earlier reason: ')[-1])
+P_LET['mechanism']['trigger'] = 'BORROW-SOUNDNESS-INTEGRATION-001'
+P_LET['mechanism']['stdImpact'] = 'none'
 
 MIR062 = rows['integration-observation/BP-R22/holder-from-scratch-MIR062']
 MIR062['mechanism'] = {
@@ -265,20 +302,28 @@ INT_RECORD = 'roadmap/assessments/borrow-soundness-integration-001/integration-r
 CB1_OWNER = 'owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite'
 CB1_REASON = ('NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, '
               'pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.')
-for name, path, std in [
+C33_COLLECT = ('tests/corpus/fail/memory-safety/scratch-claim-container-collect.buk',
+               'C33 c1: the Collect over a claim-retaining iterator whose Shared lives in a scratch region (oracle 125 '
+               'on origin/main)')
+C33_LOOP = ('tests/corpus/fail/memory-safety/scratch-claim-container-loop.buk',
+            "C33 c3: the same Step store in a loop, the Shared in a scratch region (native crash on origin/main)")
+C33_HELPER = ('tests/corpus/fail/memory-safety/scratch-claim-container-change-shared-helper.buk',
+              'C33 round-1 F4 (d): the Change Shared a helper moves into the Change List lives in a scratch region')
+for name, path, std, twins in [
         ('g10b-collect-shared-claim-change-helper', 'tests/corpus/fail/memory-safety/g10b-collect-shared-claim-change-helper.buk',
-         'Collect over claim-retaining iterators is rejected'),
+         'Collect over claim-retaining iterators is rejected', [C33_COLLECT]),
         ('g10b-loop-shared-claim-change-helper', 'tests/corpus/fail/memory-safety/g10b-loop-shared-claim-change-helper.buk',
-         'none (user helper)'),
+         'none (user helper)', [C33_LOOP]),
         ('g3c-default-collect-claim-change-helper', 'tests/corpus/fail/memory-safety/g3c-default-collect-claim-change-helper.buk',
-         'Collect over claim-retaining iterators'),
+         'Collect over claim-retaining iterators', [C33_COLLECT]),
         ('confref-collect-forwarded-item-field-change-helper',
          'tests/corpus/fail/relations/confref-collect-forwarded-item-field-change-helper.buk',
-         'Collect over iterators whose ItemRelation forwards the receiver'),
+         'Collect over iterators whose ItemRelation forwards the receiver',
+         [(C33_COLLECT[0], C33_COLLECT[1] + '; the same store through an inferred relation')]),
         ('claim-change-to-change-store', 'tests/corpus/fail/memory-safety/claim-change-to-change-store.buk',
-         'none (user helper)')]:
+         'none (user helper)', [C33_HELPER])]:
     new_row('residual/CB1/' + name, 'false-rejection', 'residual', CB1_OWNER, 'NEW', CB1_REASON,
-            'owner ratification of CB1', std, [path], [], ['owner-decision-CB1'],
+            'owner ratification of CB1', std, [path], twins, ['owner-decision-CB1'],
             'C33 census table: sound program rejected by BA8 as ratified (SEM351/SEM356).', C33_RECORD)
 
 new_row('precision/v11-call-result-backing-loan', 'false-rejection', 'programme-owned', 'BORROW-PRECISION-001', 'REPAIR',
@@ -317,29 +362,41 @@ new_row('diagnostic/scope-end-first-carrier-name', 'diagnostic-stage', 'programm
         ['tests/corpus/fail/memory-safety/scratch-claim-container-token-two-token-swap.buk'], [],
         ['located-diagnostic'], 'C33 census table.', C33_RECORD)
 new_row('residual/token-inside-aggregate-callee-store', 'false-rejection', 'residual', 'BORROW-PRECISION-001', 'NEW',
-        'SCRATCH-CLAIM-CONTAINER-ESCAPE-001 fails closed on a write token inside a taken aggregate: the callee cannot '
-        'see the token, so storing a Take input\'s allocation backing through it is SEM351 (i3, outer-allocated, sound: '
-        'origin/main native 42, oracle 42). Its unsafe twin i1 (the list allocated in scratch) was accepted on '
-        'origin/main with oracle exit 0xDDDDDDDE. Re-admitting i3 needs caller-side retention through aggregate token '
-        'fields (BP-R85).', 'BORROW-PRECISION-001 (Sprint 4)', 'none (user helpers)',
+        'No retention reaches the referent of a write token held inside an aggregate parameter (a Take struct or '
+        "tuple): the caller's write-token retention sees only top-level tokens. The callee therefore fails closed "
+        "(BorrowForwarding.incomingDependencies): a store through such a token admits only a value read out of that "
+        "token's own referent; any other input's value, a sibling field of the same aggregate, another token's "
+        'referent, or a value read through any input is SEM351 (BP-R85 i1/i3, BP-R89 j1/j2, BP-R90 x11/x8, BP-R91 '
+        'n1/n3/n4). The source-side variant (BP-R91 n5): a value read through a token held inside an aggregate '
+        'parameter and stored through a top-level token is SEM351 too, because the caller keeps only a top-level '
+        "token's referent backing. Each sound outer-allocated twin is a false rejection (origin/main: native 42, "
+        'oracle 42); each unsafe twin was accepted on origin/main with a poison read (0xDDDDDDDE) or oracle exit 125. '
+        'Re-admitting the twins needs caller-side retention through aggregate token fields (a NEW mechanism).',
+        'BORROW-PRECISION-001 (Sprint 4)', 'none (user helpers)',
         ['tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-outer.buk',
-         'tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk'],
+         'tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk']
+        + [AGGREGATE + name + '-outer.buk' for name in AGGREGATE_PINS],
         [('tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-scratch.buk',
-          'i1: the stored list is allocated in the scratch region the array outlives')],
-        ['new-mechanism-aggregate-token-retention'], 'Soundness integration interaction C33 x JOIN (BP-R85).', INT_RECORD)
+          'i1: the stored list is allocated in the scratch region the array outlives')]
+        + [(AGGREGATE + name + '.buk', shape + ', allocated in the scratch region') for name, shape in AGGREGATE_PINS.items()],
+        ['new-mechanism-aggregate-token-retention'],
+        'Soundness integration: C33 x JOIN (BP-R85) and the aggregate-token class (BP-R89, BP-R90, BP-R91).', INT_RECORD)
 BB1_OWNER = 'FALLIBLE-TAKE-RECLAIM-001 / BB1'
+JOIN_A_TWIN = ('roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk',
+               'Join(a) p-assign: the Take parameter is moved into a local outside a disposition site and the caller '
+               'was told Committed(Eat) (origin/main accepted it, exit 42); the sound shapes hand the owner on or back')
 new_row('false-rejection/BB1/fallible-take-sound-false-rejections', 'false-rejection', 'programme-owned', BB1_OWNER, 'NEW',
         'FALLIBLE-JOIN-DISPOSITION-001 makes the Join(a) rule total: any move of the Take parameter outside a '
         'recognised disposition site is an incomplete path (SEM174). Ten sound shapes are rejected with it '
         '(ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, ClosureInvoke, FailWrap, WrapThenCommit, '
         'ChangeLocalConsume, ThunkIntoResultCallee); re-admitting them needs the general "where does the owner end up" '
         'analysis and a call-result identity fact (BP-R43, BP-R51, BP-R58).',
-        'BB1 (Sprint 4)', 'none', ['tests/corpus/fail/control/fallible-take-sound-false-rejections.buk'], [],
+        'BB1 (Sprint 4)', 'none', ['tests/corpus/fail/control/fallible-take-sound-false-rejections.buk'], [JOIN_A_TWIN],
         ['owner-decision-BB1'], 'JOIN flip list: sound rows pinned as SEM174.', JOIN_RECORD)
 new_row('false-rejection/BB1/fallible-take-use-handed-back-owner', 'false-rejection', 'programme-owned', BB1_OWNER, 'NEW',
         '`use lock = Keep(take incoming)`, where Keep hands its Take parameter back, is sound but SEM174: recognising a '
         'handed-back owner needs a call-result identity fact (BP-R51).',
-        'BB1 (Sprint 4)', 'none', ['tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk'], [],
+        'BB1 (Sprint 4)', 'none', ['tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk'], [JOIN_A_TWIN],
         ['owner-decision-BB1'], 'JOIN flip list (BP-R51).', JOIN_RECORD)
 # BP-R87: the full pre-check found two more forms of this class in NativeConcurrencyTests (Mutex hand-back,
 # constructor result); their original shapes are pinned in the same row.

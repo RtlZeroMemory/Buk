@@ -2036,9 +2036,8 @@ type RuntimeOracleTests() =
         elif case.StartsWith("join-a-", StringComparison.Ordinal) then
             // Join(a), repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration): a move of the
             // Take parameter outside a recognised disposition site makes the path incomplete, so Save
-            // is SEM174 in both modes and publishes no false Committed(Eat).
-            Assert.Empty facts
-
+            // is SEM174 in both modes. A rejected program publishes no facts at all, so `facts` proves
+            // nothing here (BP-R90 F6); the rejection is the assertion.
             for run in runs do
                 Assert.Equal("rejected", run.outcome)
                 Assert.Contains("SEM174", run.diagnosticIds)

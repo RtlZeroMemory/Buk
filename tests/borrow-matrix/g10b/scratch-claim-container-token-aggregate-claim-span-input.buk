@@ -1,0 +1,89 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// Mirror of the corpus case tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-claim-span-input.buk.
+// Soundness integration (BP-R91), n4: n3 with a Span (no write token) as the source: a claim of a
+// scratch-backed element is stored through the token inside the taken aggregate MS. origin/main
+// 62e65c837 and the soundness bundle before this fix accept it (native exit 42, poison-quarantine
+// oracle exit 125 (oracle violation)). The callee fails closed on a store through a write token
+// held inside an aggregate parameter (or of a value read through one): only the token's own
+// referent is admitted. The sound outer-allocated twin is
+// scratch-claim-container-token-aggregate-claim-span-input-outer (census
+// residual/token-inside-aggregate-callee-store).
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+func Claim(r: Resource): Resource { return Resource { State: r.State.Retain() }; }
+struct MS { Slot: MutView[Resource]; N: i32; }
+func Move(take ms: MS, source: Span[Resource]): bool
+{
+    match source.GetChecked(0) { .None => {}, .Some(r) => { use fresh = Claim(r); use old = ms.Slot.Replace(take fresh); }, };
+    return true;
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use outer = try Shared[State].Create(State { Value: 2 }, in: storage);
+    use items = try List[Resource].Create(0, discharge: policy);
+    try items.Reserve(1);
+    items.AddReserved(Resource { State: outer.Retain() });
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use inner = try List[Resource].Create(0, discharge: policy);
+        try inner.Reserve(1);
+        inner.AddReserved(Resource { State: state.Retain() });
+        let span = items.AsMutableSpan();
+        let ispan = inner.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { Move(take MS { Slot: slot, N: 1 }, inner.AsSpan()); }, };
+    }
+    return take items;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}
