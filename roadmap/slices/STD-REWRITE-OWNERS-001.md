@@ -4,9 +4,9 @@
 | --- | --- |
 | Lane | S (documents, ledgers and agent guidance) |
 | Minimum review tier | C (the code standards, review policy, canonical language and Std owners and agent configuration are among its paths) |
-| Depends on | E0 (BORROW-QUALIFY-001 landed); the SR entries it applies are ratified (the others wait for their own sprint's M1) |
+| Depends on | E0 (BORROW-QUALIFY-001 landed); SR1–SR39 are ratified (owner, 15 October 2026; [STD-REWRITE-RATIFY-001](STD-REWRITE-RATIFY-001.md)); a later amendment waits for its own ratification |
 | Unblocks | every other slice of the [Std rewrite plan](../stdlib-rewrite-plan.md) (entry item E0b) |
-| Decisions | SR1–SR39 as ratified when this slice runs; coordinator ruling BP-R67 (15 October 2026), which split this scope out of STD-REWRITE-PLAN-001 |
+| Decisions | SR1–SR39 (ratified by the owner on 15 October 2026), with any later amendment as ratified when this slice runs; coordinator ruling BP-R67 (15 October 2026), which split this scope out of STD-REWRITE-PLAN-001 |
 | Profile | foundation (it edits the code standards, `status/` and the skills, which the docs profile excludes) |
 | Status | queued (stub; first slice of the Std rewrite, after BORROW-QUALIFY-001) |
 
@@ -15,7 +15,8 @@
 STD-REWRITE-PLAN-001 cemented the plan, the sprint and readiness specs, the SR
 rows, the roadmap row and the CONTEXT pointer as documents only. This slice
 does the rest of the cementing at the rewrite's start: it applies the SR text
-ratified by then to the design owners, standards, roadmap tables, async specs,
+ratified by the owner on 15 October 2026 (SR1–SR39), and any later amendment
+ratified by then, to the design owners, standards, roadmap tables, async specs,
 design ledgers and agent guidance. Doing it then, rather than at the cementing,
 keeps owners that are months from implementation free of designed text that
 could drift.
@@ -105,8 +106,8 @@ could drift.
 ## Out of scope
 
 Any implementation, or any change to `lib/`, `src/`, `tests/` or `tools/`;
-SR entries that are not ratified when this slice runs (each sprint's M1 applies
-its own once ratified).
+later SR amendments that are not ratified when this slice runs (each sprint's
+M1 applies its own once ratified).
 
 ## Acceptance
 

@@ -16,13 +16,17 @@ has landed on origin/main. §4 lists the readiness rows each sprint needs and th
 borrow-programme sprint each one depends on.
 
 Design changes are the decisions
-[SR1–SR39](../development/decision-log.md#2026-10-07-std-rewrite-program-std-rewrite-plan-001-proposed).
-Cementing fixes this plan as the programme's schedule; it does not ratify
-the SR entries (only SR38 is ratified, as an owner-agreed position). Each entry keeps the status its row states, and the existing
-owners keep their meaning until the entry is ratified and its implementing
-slice lands. A sprint's M1 does not start until every SR entry it implements is
-ratified; an entry that fixes public semantics needs explicit owner ratification,
-with no 48-hour default.
+[SR1–SR39](../development/decision-log.md#2026-10-07-std-rewrite-program-std-rewrite-plan-001-ratified).
+Cementing fixed this plan as the programme's schedule. The owner then approved
+the whole plan on 15 October 2026 ("I approve all std plans"; coordinator
+ruling BP-R76, recorded by
+[STD-REWRITE-RATIFY-001](slices/STD-REWRITE-RATIFY-001.md)), so SR1–SR39 are
+ratified and the rewrite starts straight after E0 (§4). The existing owners
+keep their meaning until an entry's implementing slice lands. A sprint's M1
+does not start until every SR entry it implements is ratified; that gate is
+met for SR1–SR39. A later amendment of an SR entry still needs ratification
+before the M1 of the sprint that implements it, and one that fixes public
+semantics needs explicit owner ratification, with no 48-hour default.
 
 Normative owners:
 - [Std charter](../std/charter.md), [package architecture](../std/package-architecture.md),
@@ -114,8 +118,8 @@ of the plan, not its shape:
   - [CALLABLE-ENV-DROP-001](slices/CALLABLE-ENV-DROP-001.md) landed callable
     environment reclaim and the `must_drop` callable contract component (CE2).
     Every Std one-shot (`func take`) callback parameter is
-    `must_drop func take` (CE7, which amends AT4 and is flagged for owner
-    ratification). `must_drop` concerns the environment's obligations (CE2),
+    `must_drop func take` (CE7, whose amendment of AT4 the owner ratified on
+    15 October 2026). `must_drop` concerns the environment's obligations (CE2),
     not how often the callback runs: a callee that may skip it (Option and
     Result combinators, `GetOrInsertWith`, `Once.GetOrInit`,
     `CacheCell.GetOrInit`) still cleans it up. Every sprint and readiness spec
@@ -272,7 +276,9 @@ review on the spec's three surfaces, an S3 receipt and `land -Rebase`.
 **Readiness slices.** These are ordinary slices, mostly compiler work, that
 land before the sprint milestone consuming them. Keeping them separate keeps
 each compiler mechanism under its own design gate and review, and keeps
-sprints reviewable.
+sprints reviewable. Where a design gate in this plan, a sprint spec or a
+readiness spec names a recommended default, the recommended defaults are
+approved by the owner (2026-10-15); deviating needs a recorded decision.
 
 **Required sections.** Every sprint spec has these sections:
 - entry criteria;
@@ -295,10 +301,20 @@ sprints reviewable.
 plan's first slice and lands before any readiness row or sprint. E1–E6 come
 before STD-CORE-001.
 
+**Ratification** (owner, 15 October 2026; ruling BP-R76). SR1–SR39 are
+ratified, so no sprint waits on a ratification of them: the rewrite starts
+straight up once E0 has landed, with E0b (STD-REWRITE-OWNERS-001) and then
+R0 of the schedule. A later amendment of an SR entry is ratified before the M1
+of the sprint that implements it. Every design gate that names a recommended
+default has that default approved by the owner (2026-10-15); deviating needs a
+recorded decision. The stub gates with no default (DEFAULT-PARAM-001,
+NAMED-PAYLOAD-001, CLOSURE-ASSIGN-001 and CORE-CLONE-BACKING-001) are settled
+by their readiness slices under the coordinator's delegation.
+
 | ID | Item | Gives the rewrite | State (15 October 2026) |
 | --- | --- | --- | --- |
 | E0 | [BORROW-QUALIFY-001](slices/BORROW-QUALIFY-001.md), the last sprint of the [Final Borrow Checker plan](borrow-final-plan.md) | the qualified checker; its assessment states which borrow facilities the rewrite relies on are qualified (place lending, views as places, owner indexing, generic iterator item relations) | queued (owner order FN1; start condition of this plan) |
-| E0b | [STD-REWRITE-OWNERS-001](slices/STD-REWRITE-OWNERS-001.md), the first slice of this plan, right after E0 | the SR text ratified by then applied to the design owners (`std/`, `language/`); the review policy's sprint rules; the async spec edits of §6; the design ledgers; the Buk Stdlib skills; the [staged source profile](std-rewrite-source-profile.md) moved into the Std code standards | queued (stub) |
+| E0b | [STD-REWRITE-OWNERS-001](slices/STD-REWRITE-OWNERS-001.md), the first slice of this plan, right after E0 | the ratified SR text (SR1–SR39, owner, 15 October 2026) applied to the design owners (`std/`, `language/`); the review policy's sprint rules; the async spec edits of §6; the design ledgers; the Buk Stdlib skills; the [staged source profile](std-rewrite-source-profile.md) moved into the Std code standards | queued (stub) |
 | E1 | [MEMORY-SAFETY-003](slices/MEMORY-SAFETY-003.md) (including [VIEW-WRITE-001](slices/VIEW-WRITE-001.md)) and [EDGE-RECLAIM-001](slices/EDGE-RECLAIM-001.md) | span element writes; struct-held storage owners admitted (the SEM151 part) | landed (PR66; EDGE-RECLAIM-001's SEM151 part in PR69); BORROW-BASELINE-001 T1.9 records MEMORY-SAFETY-003's receipt truth |
 | E2 | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) as expanded by the owner and Astra (it folds in [TRY-MARKER-001](slices/TRY-MARKER-001.md) and the Era 1 syntax ergonomics) | the final source idiom (below) | landed in ERA1 except three items, which are now readiness rows (below) |
 | E3 | [TEXT-CONST-001](slices/TEXT-CONST-001.md) with [PRELUDE-RESULT-001](slices/PRELUDE-RESULT-001.md) | text constants; Result in the prelude | landed (PR67) |
@@ -541,8 +557,8 @@ Rules:
   a nonrecursive pthread mutex on Linux), built on `Std.Sys.NativeLock`.
   Std.Sync's futex locks are a separate payload-owner mechanism.
 - **One-shot callbacks.** Every Std one-shot (`func take`) callback parameter
-  is `must_drop func take` (CE2, CE7; CE7 amends AT4 and is flagged for owner
-  ratification); repeatable callbacks stay unmarked. Runtime `Scope.Spawn` stays unmarked until
+  is `must_drop func take` (CE2, CE7; CE7's amendment of AT4 is ratified by
+  the owner, 15 October 2026); repeatable callbacks stay unmarked. Runtime `Scope.Spawn` stays unmarked until
   ASYNC-SCOPES-001's `ChildWork[T, E]` (K44).
 - **Sys declarations.** The async backends add their own Sys declarations
   (doorbells, IOCP, epoll, io_uring) under SR6's rules.
@@ -892,5 +908,9 @@ Era moves recorded by STD-REWRITE-OWNERS-001:
   iterative traversal in its own code and documents its depth bound; it never
   relies on a derived Eq, Hash, Ord or Debug for unbounded depth until
   RECURSIVE-TRAVERSAL-001 lands.
+- **Ratification.** Resolved: the owner ratified SR1–SR39 and the recommended
+  design-gate defaults on 15 October 2026 (§4), so no sprint waits on a
+  ratification of them. Only a later amendment needs its own ratification
+  before the M1 that implements it.
 - **A borrow facility missing at E0.** Follow the "If it is missing at E0"
   column of §4. Never add a Std workaround, and never weaken a verifier.

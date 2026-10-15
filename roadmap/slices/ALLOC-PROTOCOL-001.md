@@ -8,7 +8,7 @@
 | Unblocks | STD-MEMORY-001 M1 (System, Arena, FixedStorage, Pool and the test allocators as Std conformances); OWNER-FACTS-001 (capability construction from a provider) |
 | Decisions | SR9 (settles this slice's design and RAWSTORAGE-001's gate); SR12; SB11 phase 1, SB12, SB13 (amended by SR9); P5 |
 | Profile | advanced-concurrency once ASYNC-PROTOCOL-001 M1 has landed (SR3), stdlib-core before |
-| Status | queued (readiness slice of the Std rewrite plan; design settled by SR9 when ratified) |
+| Status | queued (readiness slice of the Std rewrite plan; design settled by SR9, ratified by the owner on 15 October 2026) |
 
 ## Goal
 

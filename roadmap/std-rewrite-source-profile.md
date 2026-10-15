@@ -1,7 +1,7 @@
 # Std rewrite source profile (staged)
 
-**Status:** proposed with the [Std rewrite plan](stdlib-rewrite-plan.md)
-(decision SR26). This is staged text, not yet a standard. It is moved
+**Status:** ratified with the [Std rewrite plan](stdlib-rewrite-plan.md)
+(decision SR26, ratified by the owner on 15 October 2026). This is staged text, not yet a standard. It is moved
 verbatim into a "Std rewrite source profile" section of the
 [Std code standards](../development/buk-stdlib-code-standards.md) by
 [STD-REWRITE-OWNERS-001](slices/STD-REWRITE-OWNERS-001.md), the first slice of

@@ -1366,8 +1366,8 @@ bound, and the core's MEAS row records the cost of the checked form (SR10).
      digits (SR19). No whitespace, underscores or prefixes are accepted;
      leading zeros are.
    - On an unsigned type, a `-` sign fails `InvalidDigit` at index 0, as in
-     Rust, and `-0` is not an unsigned spelling. This grammar choice waits for
-     owner ratification (SR19).
+     Rust, and `-0` is not an unsigned spelling. The owner ratified this grammar
+     choice with SR19 on 15 October 2026.
    - `Empty` is reported when there are no digits; its `Index` is where digits
      were expected (0 for `""`, 1 for `"+"`). `InvalidDigit` gives the index of
      the offending byte, and `OutOfRange` the index of the digit whose
