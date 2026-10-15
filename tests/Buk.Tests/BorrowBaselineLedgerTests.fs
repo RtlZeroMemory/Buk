@@ -2004,13 +2004,18 @@ type BorrowBaselineLedgerTests() =
                 JsonValue.Create(String.replicate 64 "0")
         | "c33-adjudicated-on-acceptance" ->
             // Closure by adjudication on an accepted observation, all other closure checks satisfied.
+            // The soundness integration attached C33's reviewed repair; the fault removes it, so the
+            // guard is exercised on an unrepaired row.
             let c33 = find "claim/C33/c1"
+            c33.["contractRepair"] <- null
             let observation, _ = BorrowBaselineLedger.observationFixture ledger c33
             set observation "outcome" "accepted"
             set c33 "status" "adjudicated"
             c33.["openGaps"] <- JsonArray()
         | "join-a-shrinkage" ->
+            // Shrinkage is no closure without a reviewed repair; the fault removes JOIN's attached repair.
             let join = find "fallible-join/a/p-struct"
+            join.["contractRepair"] <- null
             set join "partition" "shrinkage"
             join.["shrinkage"] <- JsonNode.Parse("""{"reason":"reviewed","reviewEvidence":"review.md"}""")
         | "duplicate-gap" ->

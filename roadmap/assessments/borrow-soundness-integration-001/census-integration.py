@@ -57,7 +57,7 @@ for source in census['sourceFiles']:
 
 # 1b. Test-method cases, with method-body identity.
 def method_body(text, method):
-    name = method.split('.', 2)[-1]
+    name = method[len('Buk.Tests.'):].split('.', 1)[1] if method.startswith('Buk.Tests.') else method
     start = text.find('member _.``' + name + '``')
     if start < 0:
         return None
@@ -74,7 +74,7 @@ for case in census['cases']:
     head = open(case['path'], encoding='utf-8').read()
     old = git('show', base + ':' + case['path'])
     method = case.get('method') or (case.get('header') or {}).get('method') or (
-        'Buk.Tests.' + os.path.basename(case['path'])[:-3] + '.' + case['variant'])
+        'Buk.Tests.' + os.path.basename(case['path'])[:-3] + '.' + case['variant'].split(' (')[0])
     before, after = method_body(old, method), method_body(head, method)
     identity = 'body identical' if before is not None and before == after else (
         'new method' if before is None else 'body changed')
@@ -204,7 +204,9 @@ for key, (member, pins, effect) in closures.items():
                                   + '. Earlier reason: ' + row['mechanism']['reason'].split(' Earlier reason: ')[-1])
     row['mechanism']['trigger'] = 'BORROW-SOUNDNESS-INTEGRATION-001'
     row['mechanism']['stdImpact'] = 'none'
-    row['openGaps'] = ['current-execution-in-ledger']
+    # Historical-pin gaps describe retained evidence, not the defect; they stay.
+    kept = [gap for gap in row['openGaps'] if gap.startswith('missing-pin:') or gap == 'historical-body-not-retained']
+    row['openGaps'] = kept + [gap for gap in ['current-execution-in-ledger'] if gap not in kept]
 
 MIR062 = rows['integration-observation/BP-R22/holder-from-scratch-MIR062']
 MIR062['mechanism'] = {
@@ -352,5 +354,4 @@ for partition in accounting['partitionCounts']:
 
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
     json.dump(census, handle, indent=2, ensure_ascii=False)
-    handle.write('\n')
 print('\n'.join(report))

@@ -111,7 +111,7 @@
     },
     {
       "path": "roadmap/slices/SCRATCH-CLAIM-CONTAINER-ESCAPE-001.md",
-      "sha256": "e670bbee47e81d49d512b96d021d42e5c4a465d184cada2326d983f4510e51ce"
+      "sha256": "635938376aaeabd55b3e1b6ab550a30c21553c61ed511deeba7f1dc2d6f42dbf"
     },
     {
       "path": "roadmap/slices/SPAN-INDEX-VIEW-COPY-001.md",
@@ -167,7 +167,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "17868a3e8cbfaf13ac3b03256191b8d6e2f92531bf44869213a720cb4e0a812b"
+      "sha256": "93dcb490f91f71c33fa7cb7418c93ff909eedf23457104d57c48d364eaea1063"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
@@ -175,7 +175,7 @@
     },
     {
       "path": "tests/Buk.Tests/ModeParityTests.fs",
-      "sha256": "6bd52cc5fe2ef67e90c98be9ee6fd12ef56b4ae8e6f9607dae419879ad83fe15"
+      "sha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c"
     },
     {
       "path": "tests/Buk.Tests/ProjectionExecutionTests.fs",
@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "e025c8084788617215e7234ab07ba4384b9d01c24d89c65c6cfbff79aed2ab22"
+      "sha256": "f18a4e82ec721861a1ecfc204f56d3c4ea3c8de141f9e972d68e2eee01322e90"
     },
     {
       "path": "language/ownership.md",
@@ -195,7 +195,7 @@
     },
     {
       "path": "compiler/borrow-solver.md",
-      "sha256": "ce28c56cf87ac2d14328a52006cfbd54576ee7c70f35fe995d638f5a36c949bb"
+      "sha256": "567f4fef0226f5991e7a78d8d0dc4c5f8252c98219c131176c2eca9313cf2e01"
     },
     {
       "path": "roadmap/assessments/borrow-baseline-solver-evidence-001/consumer-records.json",
@@ -211,7 +211,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
-      "sha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1"
+      "sha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc"
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "17868a3e8cbfaf13ac3b03256191b8d6e2f92531bf44869213a720cb4e0a812b",
-      "sourceSha256": "17868a3e8cbfaf13ac3b03256191b8d6e2f92531bf44869213a720cb4e0a812b",
+      "inputSha256": "93dcb490f91f71c33fa7cb7418c93ff909eedf23457104d57c48d364eaea1063",
+      "sourceSha256": "93dcb490f91f71c33fa7cb7418c93ff909eedf23457104d57c48d364eaea1063",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -3206,8 +3206,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/ModeParityTests.fs",
       "variant": "a closure in a generic payload across an await is an internal compiler error in both policies",
-      "inputSha256": "6bd52cc5fe2ef67e90c98be9ee6fd12ef56b4ae8e6f9607dae419879ad83fe15",
-      "sourceSha256": "6bd52cc5fe2ef67e90c98be9ee6fd12ef56b4ae8e6f9607dae419879ad83fe15",
+      "inputSha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c",
+      "sourceSha256": "34741948bd51bfea46f0e2013786faf5b9ee6fc44cd1bb4e77d3fd4802cf329c",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ModeParityTests.a closure in a generic payload across an await is an internal compiler error in both policies\"",
       "route": "source",
@@ -6822,8 +6822,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=False/access=Read",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=False/access=Read",
@@ -6837,8 +6837,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=True/access=Read",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=True/access=Read",
@@ -6852,8 +6852,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
       "variant": "reservation=False/access=empty",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access throws today's exact exception",
         "variant": "reservation=False/access=empty",
@@ -6867,8 +6867,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=False",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=False",
@@ -6882,8 +6882,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=True",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=True",
@@ -6897,8 +6897,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
       "variant": "killAtWrite=False/control=liveSelf",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes write through today's contract gap",
         "variant": "killAtWrite=False/control=liveSelf",
@@ -6912,8 +6912,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "use=kill=write=p1",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "use=kill=write=p1",
@@ -6927,8 +6927,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "kill=p1/use=p2",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "kill=p1/use=p2",
@@ -6942,8 +6942,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "reserved/use=p0/activate=p1",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "reserved/use=p0/activate=p1",
@@ -6957,8 +6957,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "activate=kill=use=p1",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "activate=kill=use=p1",
@@ -6972,8 +6972,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=64",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=64",
@@ -6987,8 +6987,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=65",
-      "inputSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
-      "sourceSha256": "3eec3dbca7c423fe8832fc365451d163ff413303c2a7e5acce06f628be47d2b1",
+      "inputSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
+      "sourceSha256": "23086d6f1d3372054340ca22a8035ed33c725246d38a70122a1a27e274e4bbdc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=65",
@@ -8308,8 +8308,8 @@
       "kind": "file",
       "path": "tests/fixtures/runtime-oracle/c1-read.buk",
       "variant": "retained-oracle-fixture",
-      "inputSha256": "74a6f49fe61af3c8c85b56111638bf0a4c4eadba41e81d126ffa7b2c428be75c",
-      "sourceSha256": "11245c39e03ed0a9ce31fef3d433ca406b92df98e1727111d2dbc28f38c2ff96",
+      "inputSha256": "300331c67e0a5ffdd79f8a818972f6c9cc33403d0f58de65e5b7edd947759b21",
+      "sourceSha256": "bc72cf55b1d6ce2a34712afdca70ea3988cc884bf5543139675e81d2759dd4ed",
       "header": {
         "stage": null,
         "deps": [],
@@ -8827,6 +8827,441 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BP-R22 census probes\""
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/g10b-collect-shared-claim-change-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/g10b-collect-shared-claim-change-helper.buk",
+      "variant": "retained",
+      "inputSha256": "80d0c0ef06ca72b59dff092315aebbbdef2b3cbf19871e9f6dee68fb2892cb5e",
+      "sourceSha256": "3a2144c3139392b96037c6b95374d0b1ee3f287b1e225a933ecdb7028a883d29",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g10b-collect-shared-claim-chan\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/g10b-loop-shared-claim-change-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/g10b-loop-shared-claim-change-helper.buk",
+      "variant": "retained",
+      "inputSha256": "a09b6c2e4ba03fa7c4a33121437a3788dee6dc2771910641ba115703d0d69e71",
+      "sourceSha256": "4e004cf6a200bd54dd5ef0d2a074a6ca2ed49bdbf2a2178cc49e1d17c636055e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g10b-loop-shared-claim-change-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/g3c-default-collect-claim-change-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/g3c-default-collect-claim-change-helper.buk",
+      "variant": "retained",
+      "inputSha256": "1fecbe2c2fdf04e75bab69194ea6e95bee5bf5a8690b6cdb7e078bfb4fb7af7e",
+      "sourceSha256": "c1ed2d42b9da48d2e7d3125fe56f7d70011c1360b028ff6adeaecd24a6790b88",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory",
+          "Std.Sync"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g3c-default-collect-claim-chan\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/confref-collect-forwarded-item-field-change-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/confref-collect-forwarded-item-field-change-helper.buk",
+      "variant": "retained",
+      "inputSha256": "8e2a08f8b8295db7231386895e653e3855ed23f42172d428761f957bd4b1e5f7",
+      "sourceSha256": "cadca03fc1746b7be0a1627e68b8ea8004bf62bd48aeca52fa190d50f1f4072c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~confref-collect-forwarded-item\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/claim-change-to-change-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/claim-change-to-change-store.buk",
+      "variant": "retained",
+      "inputSha256": "a841afc944254124bbc87f864bd384e3a8ca7af2a9635f857d2133c472d2844c",
+      "sourceSha256": "19df0a19a77c6d4426d463bb8cbeed3807f2d9c03b43818de5d9d1770b9a8177",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~claim-change-to-change-store\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-allocator-unstored.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-allocator-unstored.buk",
+      "variant": "retained",
+      "inputSha256": "db537863d17c78497654596061d21f136f12bb2ecc12d9c3f0191ff2d935c5cd",
+      "sourceSha256": "7d831ec5320f35d0a2b7abab6e522941d773b6c5fd3dd8ff83a377bbe45e916b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-look-unstored.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-look-unstored.buk",
+      "variant": "retained",
+      "inputSha256": "3eb7eef83514d731a9e69fa8c71ded769757438f5347e0b873069f821419068c",
+      "sourceSha256": "4663aa344e71d858357934a6e6e5ca14d95be18861815c1dca542b7a40de3414",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-referent-unstored.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-referent-unstored.buk",
+      "variant": "retained",
+      "inputSha256": "50d7ca5b7a63a96c3052060355696b57533994c11dc8929f672bd09e42f6a5a8",
+      "sourceSha256": "f3eea7b521058a68bb0c0918f0a9df408fc27fd0edc37d565cdb285d66a2cb03",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-scratch-allocator.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-scratch-allocator.buk",
+      "variant": "retained",
+      "inputSha256": "2c87fdbc4f4a18c1157384660870dc500239e057592840cd55157b5732a6096b",
+      "sourceSha256": "2337fe47b52cc221c58ebde20875c7da9aecfca93e13e1f8caff69bb66f0efc1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-look-claim.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-look-claim.buk",
+      "variant": "retained",
+      "inputSha256": "05fbab52f5211b719de14aaf48e7c7f2d661a041d8d06529dfa23c4e3f311ede",
+      "sourceSha256": "96451a77625076f6ec26bad815109ea2594de93150d7b6e8e5752a270eaccd5c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-two-token-swap.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-two-token-swap.buk",
+      "variant": "retained",
+      "inputSha256": "7f495410aa8980211e06a20c7bc53003405d97989aad12b135ad5f8abdd2a9cd",
+      "sourceSha256": "a9eaaabaff7db97d9a7b7d53d0fb899a30f91e9ed369f38987d39e30b2ba12e2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-buffer-unstored.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-buffer-unstored.buk",
+      "variant": "retained",
+      "inputSha256": "caa400857a0604fadd7628e4bcb9ee46c243d5053a994af68f4a237367a6280c",
+      "sourceSha256": "e9c580a73cb1bbccacdb4c7db5804178305c6322bd5a4659c482e7555bc45174",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-outer.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-outer.buk",
+      "variant": "retained",
+      "inputSha256": "cc6ac2a327cf5a8df62ec4ce932379f6f1107c8e285178708987d131e2869215",
+      "sourceSha256": "d5e185b3f29d3090a1197761e1f927e66abc2039ac0f75ac865633e783121cd5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "6273b5d91cea0b2f4df86568a36960cf9551ba224094237880c420f2fa9cb41d",
+      "sourceSha256": "c1699dc19386fc01d5fd7e37990fce1f99c2555bd0d8c5c84f7ce4955b27ca0e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/scratch-claim-container-token-direct-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-direct-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "099816e44fa76e8b29ec8eda887ffe86069a77537d8ce4ca2126c8ea40688816",
+      "sourceSha256": "dfb2396373d35a0d74c6960309eb90cbced013dc1a7975f7f95c88423a6e32aa",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~scratch-claim-container-token-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk",
+      "variant": "retained",
+      "inputSha256": "4db118ae305d20469dcec7dc4acbce121c94af9588f3e7657599db7fab4db9b6",
+      "sourceSha256": "359b0400bf67705ba798da4dd413b02934275cbf7b560de46792375ec7b4e78a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fallible-take-mutable-alias-ag\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/control/fallible-take-sound-false-rejections.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/control/fallible-take-sound-false-rejections.buk",
+      "variant": "retained",
+      "inputSha256": "9a74ce6f55a2ce5ec6038125bf8ddb3b9858a614c59bd78543d9c8deeb88ba48",
+      "sourceSha256": "d4726804a7afc73e94a905992cedf3b50229b19fc1c12bf5e821b7265fa7d0b3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fallible-take-sound-false-reje\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk",
+      "variant": "retained",
+      "inputSha256": "18a08105329f316bd811ce982a7161ada756aed7b9b9e1fb7b947235ab92acb8",
+      "sourceSha256": "b30a6887fbca36d18e6c21a8f1b0dae8dec9fe47da87c00f56869275e8c7af06",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Sync"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fallible-take-use-handed-back-\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -20516,13 +20951,13 @@
       "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Contract-unsound scratch escape (C33); accepted today. The paired oracle run catches c1 and c3 (exit 125 with the violation marker) and the ordinary c3 run faults; detection never changes the required SEM351 repair (BP-R22, BP-R32 soundness bundle).",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration, BP-R86): c1 is SEM351 in both instrumentation modes. Earlier reason: Contract-unsound scratch escape (C33); accepted today. The paired oracle run catches c1 and c3 (exit 125 with the violation marker) and the ordinary c3 run faults; detection never changes the required SEM351 repair (BP-R22, BP-R32 soundness bundle).",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -20625,7 +21060,16 @@
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
           "classificationArgument": "instrumentation=poison-quarantine-v1; exit=125; oracle marker=yes; stdout=''"
         }
-      ]
+      ],
+      "contractRepair": {
+        "slice": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/c33-sound-r4.md",
+        "reviewEvidenceSha256": "be1041392abca2967923c69c8be959cf33d83ac9a72e7d85a74b3699228a5ab3",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#C33 original probes are rejected at compile time/c1"
+        ],
+        "note": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 in BORROW-SOUNDNESS-INTEGRATION-001: c1 is SEM351 in both instrumentation modes."
+      }
     },
     {
       "id": "claim/C33/c3",
@@ -20653,13 +21097,13 @@
       "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Contract-unsound scratch escape (C33); accepted today. The paired oracle run catches c1 and c3 (exit 125 with the violation marker) and the ordinary c3 run faults; detection never changes the required SEM351 repair (BP-R22, BP-R32 soundness bundle).",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration, BP-R86): c3 is SEM351 in both instrumentation modes. Earlier reason: Contract-unsound scratch escape (C33); accepted today. The paired oracle run catches c1 and c3 (exit 125 with the violation marker) and the ordinary c3 run faults; detection never changes the required SEM351 repair (BP-R22, BP-R32 soundness bundle).",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -20762,7 +21206,16 @@
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
           "classificationArgument": "instrumentation=poison-quarantine-v1; exit=125; oracle marker=yes; stdout=''"
         }
-      ]
+      ],
+      "contractRepair": {
+        "slice": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/c33-sound-r4.md",
+        "reviewEvidenceSha256": "be1041392abca2967923c69c8be959cf33d83ac9a72e7d85a74b3699228a5ab3",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#C33 original probes are rejected at compile time/c3"
+        ],
+        "note": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 in BORROW-SOUNDNESS-INTEGRATION-001: c3 is SEM351 in both instrumentation modes."
+      }
     },
     {
       "id": "claim/C33/read-through-control",
@@ -20790,56 +21243,15 @@
       "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Contract-unsound scratch escape (C33); accepted today. The paired oracle run catches c1 and c3 (exit 125 with the violation marker) and the ordinary c3 run faults; detection never changes the required SEM351 repair (BP-R22, BP-R32 soundness bundle).",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration, BP-R86): the safe escape no longer builds; the control reaches the region only through the unsafe native observer. Earlier reason: Contract-unsound scratch escape (C33); accepted today. The paired oracle run catches c1 and c3 (exit 125 with the violation marker) and the ordinary c3 run faults; detection never changes the required SEM351 repair (BP-R22, BP-R32 soundness bundle).",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
+        "current-execution-in-ledger"
       ],
-      "observations": [
-        {
-          "phase": "post-performance",
-          "anchorId": "int-b4-final-source",
-          "caseId": "tests/fixtures/runtime-oracle/c1-read.buk",
-          "inputSha256": "74a6f49fe61af3c8c85b56111638bf0a4c4eadba41e81d126ffa7b2c428be75c",
-          "sourceCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
-          "tree": "c99bd1a9a4cb5c579879781fadc8c0a21a7873a1",
-          "compilerSha256": "a61ffe3645c182e272789c3b0d56faf4dadaf000c1d7f1c6d04782b3abd677ca",
-          "assemblySha256": "f9f88a4696ab81565c486c9c61a163ffffa4f69dc6d1fa9352451a297d2b9bb0",
-          "driverSha256": "682c204595f38aecdc06eb89176e370b4452b2c6248dbc86f61067d0989ab4bb",
-          "verificationPolicy": "production",
-          "route": "source",
-          "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
-          "outcome": "accepted",
-          "diagnosticIds": [],
-          "stage": "native",
-          "exitCode": 42,
-          "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=none; exit=42; oracle marker=no; stdout='00000028\\n'"
-        },
-        {
-          "phase": "post-performance",
-          "anchorId": "int-b4-final-source",
-          "caseId": "tests/fixtures/runtime-oracle/c1-read.buk",
-          "inputSha256": "74a6f49fe61af3c8c85b56111638bf0a4c4eadba41e81d126ffa7b2c428be75c",
-          "sourceCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
-          "tree": "c99bd1a9a4cb5c579879781fadc8c0a21a7873a1",
-          "compilerSha256": "a61ffe3645c182e272789c3b0d56faf4dadaf000c1d7f1c6d04782b3abd677ca",
-          "assemblySha256": "f9f88a4696ab81565c486c9c61a163ffffa4f69dc6d1fa9352451a297d2b9bb0",
-          "driverSha256": "682c204595f38aecdc06eb89176e370b4452b2c6248dbc86f61067d0989ab4bb",
-          "verificationPolicy": "production",
-          "route": "source",
-          "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
-          "outcome": "accepted",
-          "diagnosticIds": [],
-          "stage": "native",
-          "exitCode": 125,
-          "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
-          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=125; oracle marker=yes; stdout='dddddddd\\n'"
-        }
-      ],
+      "observations": [],
       "shrinkage": null,
       "sourceInspection": {
         "tree": null,
@@ -20898,8 +21310,57 @@
           "exitCode": 125,
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
           "classificationArgument": "instrumentation=poison-quarantine-v1; exit=125; oracle marker=yes; stdout='dddddddd\\n'"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "int-b4-final-source",
+          "caseId": "tests/fixtures/runtime-oracle/c1-read.buk",
+          "inputSha256": "74a6f49fe61af3c8c85b56111638bf0a4c4eadba41e81d126ffa7b2c428be75c",
+          "sourceCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
+          "tree": "c99bd1a9a4cb5c579879781fadc8c0a21a7873a1",
+          "compilerSha256": "a61ffe3645c182e272789c3b0d56faf4dadaf000c1d7f1c6d04782b3abd677ca",
+          "assemblySha256": "f9f88a4696ab81565c486c9c61a163ffffa4f69dc6d1fa9352451a297d2b9bb0",
+          "driverSha256": "682c204595f38aecdc06eb89176e370b4452b2c6248dbc86f61067d0989ab4bb",
+          "verificationPolicy": "production",
+          "route": "source",
+          "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+          "outcome": "accepted",
+          "diagnosticIds": [],
+          "stage": "native",
+          "exitCode": 42,
+          "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
+          "classificationArgument": "instrumentation=none; exit=42; oracle marker=no; stdout='00000028\\n'"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "int-b4-final-source",
+          "caseId": "tests/fixtures/runtime-oracle/c1-read.buk",
+          "inputSha256": "74a6f49fe61af3c8c85b56111638bf0a4c4eadba41e81d126ffa7b2c428be75c",
+          "sourceCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
+          "tree": "c99bd1a9a4cb5c579879781fadc8c0a21a7873a1",
+          "compilerSha256": "a61ffe3645c182e272789c3b0d56faf4dadaf000c1d7f1c6d04782b3abd677ca",
+          "assemblySha256": "f9f88a4696ab81565c486c9c61a163ffffa4f69dc6d1fa9352451a297d2b9bb0",
+          "driverSha256": "682c204595f38aecdc06eb89176e370b4452b2c6248dbc86f61067d0989ab4bb",
+          "verificationPolicy": "production",
+          "route": "source",
+          "command": "pwsh ./tools/buk.ps1 test -Filter \"Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests\"",
+          "outcome": "accepted",
+          "diagnosticIds": [],
+          "stage": "native",
+          "exitCode": 125,
+          "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b4-final/observations.json",
+          "classificationArgument": "instrumentation=poison-quarantine-v1; exit=125; oracle marker=yes; stdout='dddddddd\\n'"
         }
-      ]
+      ],
+      "contractRepair": {
+        "slice": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/c33-sound-r4.md",
+        "reviewEvidenceSha256": "be1041392abca2967923c69c8be959cf33d83ac9a72e7d85a74b3699228a5ab3",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#C33 read through escaped scratch claim authentic paired control"
+        ],
+        "note": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 in BORROW-SOUNDNESS-INTEGRATION-001: the safe escape no longer builds; the control reaches the region only through the unsafe native observer."
+      }
     },
     {
       "id": "fallible-join/a/p-assign",
@@ -20934,16 +21395,15 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
-        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "missing-pin:.buk/product-workers/final-s3-r3/p-assign",
         "historical-body-not-retained",
-        "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -21046,7 +21506,16 @@
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
           "classificationArgument": "instrumentation=poison-quarantine-v1; exit=42; Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
         }
-      ]
+      ],
+      "contractRepair": {
+        "slice": "FALLIBLE-JOIN-DISPOSITION-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/join-r4.md",
+        "reviewEvidenceSha256": "ca257b9197f085f41f10c03a3bddd2b677c28233bf8cfd4df2c2da09ed9dbd3e",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/join-a-p-assign"
+        ],
+        "note": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 in BORROW-SOUNDNESS-INTEGRATION-001: Save is SEM174 in both modes and publishes no false Committed(Eat)."
+      }
     },
     {
       "id": "fallible-join/a/p-let",
@@ -21081,16 +21550,15 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Reconstruction is rejected at `let held = l` (SEM149, with SEM174) before the join matters, so it neither tests nor clears Join(a); the sibling reconstructions confirm the defect (BP-R32).",
-        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): SEM149 then SEM174; no published disposition. Earlier reason: Reconstruction is rejected at `let held = l` (SEM149, with SEM174) before the join matters, so it neither tests nor clears Join(a); the sibling reconstructions confirm the defect (BP-R32).",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "missing-pin:.buk/product-workers/final-s3-r3/p-let",
         "historical-body-not-retained",
-        "source-free-disposition-twin",
-        "reconstruction-rejected-before-join"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -21205,7 +21673,16 @@
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
           "classificationArgument": "instrumentation=poison-quarantine-v1; exit=None; no failure facts (rejected)"
         }
-      ]
+      ],
+      "contractRepair": {
+        "slice": "FALLIBLE-JOIN-DISPOSITION-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/join-r4.md",
+        "reviewEvidenceSha256": "ca257b9197f085f41f10c03a3bddd2b677c28233bf8cfd4df2c2da09ed9dbd3e",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/join-a-p-let"
+        ],
+        "note": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 in BORROW-SOUNDNESS-INTEGRATION-001: SEM149 then SEM174; no published disposition."
+      }
     },
     {
       "id": "fallible-join/a/p-letty",
@@ -21240,16 +21717,15 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
-        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "missing-pin:.buk/product-workers/final-s3-r3/p-letty",
         "historical-body-not-retained",
-        "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -21352,7 +21828,16 @@
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
           "classificationArgument": "instrumentation=poison-quarantine-v1; exit=42; Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
         }
-      ]
+      ],
+      "contractRepair": {
+        "slice": "FALLIBLE-JOIN-DISPOSITION-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/join-r4.md",
+        "reviewEvidenceSha256": "ca257b9197f085f41f10c03a3bddd2b677c28233bf8cfd4df2c2da09ed9dbd3e",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/join-a-p-letty"
+        ],
+        "note": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 in BORROW-SOUNDNESS-INTEGRATION-001: Save is SEM174 in both modes and publishes no false Committed(Eat)."
+      }
     },
     {
       "id": "fallible-join/a/p-match",
@@ -21387,16 +21872,15 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
-        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "missing-pin:.buk/product-workers/final-s3-r3/p-match",
         "historical-body-not-retained",
-        "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -21499,7 +21983,16 @@
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
           "classificationArgument": "instrumentation=poison-quarantine-v1; exit=42; Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
         }
-      ]
+      ],
+      "contractRepair": {
+        "slice": "FALLIBLE-JOIN-DISPOSITION-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/join-r4.md",
+        "reviewEvidenceSha256": "ca257b9197f085f41f10c03a3bddd2b677c28233bf8cfd4df2c2da09ed9dbd3e",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/join-a-p-match"
+        ],
+        "note": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 in BORROW-SOUNDNESS-INTEGRATION-001: Save is SEM174 in both modes and publishes no false Committed(Eat)."
+      }
     },
     {
       "id": "fallible-join/a/p-nested",
@@ -21534,16 +22027,15 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
-        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "missing-pin:.buk/product-workers/final-s3-r3/p-nested",
         "historical-body-not-retained",
-        "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -21646,7 +22138,16 @@
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
           "classificationArgument": "instrumentation=poison-quarantine-v1; exit=42; Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
         }
-      ]
+      ],
+      "contractRepair": {
+        "slice": "FALLIBLE-JOIN-DISPOSITION-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/join-r4.md",
+        "reviewEvidenceSha256": "ca257b9197f085f41f10c03a3bddd2b677c28233bf8cfd4df2c2da09ed9dbd3e",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/join-a-p-nested"
+        ],
+        "note": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 in BORROW-SOUNDNESS-INTEGRATION-001: Save is SEM174 in both modes and publishes no false Committed(Eat)."
+      }
     },
     {
       "id": "fallible-join/a/p-struct",
@@ -21681,16 +22182,15 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
-        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "missing-pin:.buk/product-workers/final-s3-r3/p-struct",
         "historical-body-not-retained",
-        "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -21793,7 +22293,16 @@
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
           "classificationArgument": "instrumentation=poison-quarantine-v1; exit=42; Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
         }
-      ]
+      ],
+      "contractRepair": {
+        "slice": "FALLIBLE-JOIN-DISPOSITION-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/join-r4.md",
+        "reviewEvidenceSha256": "ca257b9197f085f41f10c03a3bddd2b677c28233bf8cfd4df2c2da09ed9dbd3e",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/join-a-p-struct"
+        ],
+        "note": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 in BORROW-SOUNDNESS-INTEGRATION-001: Save is SEM174 in both modes and publishes no false Committed(Eat)."
+      }
     },
     {
       "id": "fallible-join/a/p-tuple",
@@ -21828,16 +22337,15 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
-        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "missing-pin:.buk/product-workers/final-s3-r3/p-tuple",
         "historical-body-not-retained",
-        "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -21940,7 +22448,16 @@
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
           "classificationArgument": "instrumentation=poison-quarantine-v1; exit=42; Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
         }
-      ]
+      ],
+      "contractRepair": {
+        "slice": "FALLIBLE-JOIN-DISPOSITION-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/join-r4.md",
+        "reviewEvidenceSha256": "ca257b9197f085f41f10c03a3bddd2b677c28233bf8cfd4df2c2da09ed9dbd3e",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/join-a-p-tuple"
+        ],
+        "note": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 in BORROW-SOUNDNESS-INTEGRATION-001: Save is SEM174 in both modes and publishes no false Committed(Eat)."
+      }
     },
     {
       "id": "fallible-join/a/p-var",
@@ -21975,16 +22492,15 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
-        "trigger": "FALLIBLE-JOIN-DISPOSITION-001 in the soundness bundle after Sprint 1 (BP-R32); new Reclaimed vocabulary stays owner-gated (BB1).",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "missing-pin:.buk/product-workers/final-s3-r3/p-var",
         "historical-body-not-retained",
-        "source-free-disposition-twin",
-        "confirmed-contract-violation-open-BP-R32"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -22087,7 +22603,16 @@
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
           "classificationArgument": "instrumentation=poison-quarantine-v1; exit=42; Save: fallible-take-dispositions = parameter[1]=Committed(Eat)"
         }
-      ]
+      ],
+      "contractRepair": {
+        "slice": "FALLIBLE-JOIN-DISPOSITION-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/join-r4.md",
+        "reviewEvidenceSha256": "ca257b9197f085f41f10c03a3bddd2b677c28233bf8cfd4df2c2da09ed9dbd3e",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/join-a-p-var"
+        ],
+        "note": "Repaired by FALLIBLE-JOIN-DISPOSITION-001 in BORROW-SOUNDNESS-INTEGRATION-001: Save is SEM174 in both modes and publishes no false Committed(Eat)."
+      }
     },
     {
       "id": "fallible-join/b/tk2",
@@ -40636,13 +41161,12 @@
       "owner": "COINCIDENT-USE-LIVENESS-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Reclassified from control (REV-BB-SOLVER final r1 F1, BP-R32): a loan whose only use is at its kill point is live nowhere, its issue point included; production reaches it (integration-observation/BP-R32/c06-coincident-use-after-free).",
-        "trigger": "COINCIDENT-USE-LIVENESS-001 in the soundness bundle after Sprint 1 (BP-R32).",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by COINCIDENT-USE-LIVENESS-001 (soundness integration, BP-R86): the raw solver keeps the loan live from its issue up to its own kill point. Earlier reason: Reclassified from control (REV-BB-SOLVER final r1 F1, BP-R32): a loan whose only use is at its kill point is live nowhere, its issue point included; production reaches it (integration-observation/BP-R32/c06-coincident-use-after-free).",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "openGaps": [
-        "current-canonical-input-qualification",
-        "contract-classification-review"
+        "current-execution-in-ledger"
       ],
       "status": "open",
       "observations": [],
@@ -40675,6 +41199,16 @@
         ],
         "reason": "Named current-behavior raw/method assertion, not a source/native soundness classification or timing claim.",
         "candidateKind": "soundness"
+      },
+      "contractRepair": {
+        "slice": "COINCIDENT-USE-LIVENESS-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/c06-liveness-r2.md",
+        "reviewEvidenceSha256": "7446ecb8c05d1e8cf7a2193f6e25b3ce79e40710441eb53b1ec2a9865ca7340b",
+        "flippedPins": [
+          "tests/Buk.Tests/BorrowRelationTests.fs#C06 raw use at its own kill point keeps the loan live there unlike a use after the kill",
+          "tests/Buk.Tests/BorrowRelationTests.fs#a loan used at its own kill point is live from its issue through that use"
+        ],
+        "note": "Repaired by COINCIDENT-USE-LIVENESS-001 in BORROW-SOUNDNESS-INTEGRATION-001: the raw solver keeps the loan live from its issue up to its own kill point."
       }
     },
     {
@@ -43885,19 +44419,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-CORE-001 TOTAL-VERIFY (relation inference)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "MIR062 \"relation contract of function#278 was not produced\" for a @must_drop Holder built from a change-self method result and returned out of a scratch block; compare FORWARDED-LENDING-DEFAULT-ICE-001. Language-correct outcome: a located rejection, because scratch storage cannot escape its block (language/memory-allocation.md, \"scratch cannot escape\"): the Holder carries a Shared created in: temp. Removing the internal error must never turn it into acceptance. SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (landing after Sprint 1) repairs scratch claim escapes and may change which phase reports this case; the row is re-adjudicated after it lands.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "The language-correct located rejection: SCRATCH-CLAIM-CONTAINER-ESCAPE-001 reports SEM351 (\"a value in 'Run' keeps the allocation backing of scratch region 'temp' and leaves the region\") before relation inference, so the MIR062 internal error is no longer reached and the program is never accepted (BP-R66, BP-R73). Pinned by BorrowBaselineLedgerTests \"BP-R22 census probes\". C33 record row internal-error/v6-holder-mir062 is this row.",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-adjudication",
-        "forwarded-lending-mechanism-comparison",
-        "sibling-and-source-free-boundaries",
-        "expected-located-rejection-not-acceptance",
-        "interaction-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -44216,15 +44745,13 @@
       "partition": "programme-owned",
       "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Scratch claims escape through closure captures (probes g, g3, g4, g5): accepted with an oracle violation (wrong code). Contract-unsound like C33.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration, BP-R86): each closure probe is SEM351 (origin/main: accepted, oracle exit 125 with the marker). Earlier reason: Scratch claims escape through closure captures (probes g, g3, g4, g5): accepted with an oracle violation (wrong code). Contract-unsound like C33.",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-unsound-in-sprint-1",
-        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
         "current-execution-in-ledger"
       ],
       "observations": [],
@@ -44246,7 +44773,19 @@
         "reason": "Integration observation (BP-R28, rev-c33-sound F1-F5); retained open until its owning member adjudicates it.",
         "reviewEvidence": null
       },
-      "historicalObservations": []
+      "historicalObservations": [],
+      "contractRepair": {
+        "slice": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/c33-sound-r4.md",
+        "reviewEvidenceSha256": "be1041392abca2967923c69c8be959cf33d83ac9a72e7d85a74b3699228a5ab3",
+        "flippedPins": [
+          "tests/Buk.Tests/BorrowBaselineLedgerTests.fs#BP-R28 C33 cohort probes are rejected after the soundness bundle/bp-r28-closure-both",
+          "tests/Buk.Tests/BorrowBaselineLedgerTests.fs#BP-R28 C33 cohort probes are rejected after the soundness bundle/bp-r28-closure-change-shared",
+          "tests/Buk.Tests/BorrowBaselineLedgerTests.fs#BP-R28 C33 cohort probes are rejected after the soundness bundle/bp-r28-closure-drive-helper",
+          "tests/Buk.Tests/BorrowBaselineLedgerTests.fs#BP-R28 C33 cohort probes are rejected after the soundness bundle/bp-r28-closure-look-source"
+        ],
+        "note": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 in BORROW-SOUNDNESS-INTEGRATION-001: each closure probe is SEM351 (origin/main: accepted, oracle exit 125 with the marker)."
+      }
     },
     {
       "id": "integration-observation/BP-R28/stated-contract-look-input-escape",
@@ -44269,15 +44808,13 @@
       "partition": "programme-owned",
       "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "A stated relation contract lets a scratch claim escape through a Look input (probe p1): accepted with an oracle violation. Contract-unsound like C33.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration, BP-R86): SEM351 (origin/main: accepted, oracle exit 125). Earlier reason: A stated relation contract lets a scratch claim escape through a Look input (probe p1): accepted with an oracle violation. Contract-unsound like C33.",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-unsound-in-sprint-1",
-        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
         "current-execution-in-ledger"
       ],
       "observations": [],
@@ -44299,7 +44836,16 @@
         "reason": "Integration observation (BP-R28, rev-c33-sound F1-F5); retained open until its owning member adjudicates it.",
         "reviewEvidence": null
       },
-      "historicalObservations": []
+      "historicalObservations": [],
+      "contractRepair": {
+        "slice": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/c33-sound-r4.md",
+        "reviewEvidenceSha256": "be1041392abca2967923c69c8be959cf33d83ac9a72e7d85a74b3699228a5ab3",
+        "flippedPins": [
+          "tests/Buk.Tests/BorrowBaselineLedgerTests.fs#BP-R28 C33 cohort probes are rejected after the soundness bundle/bp-r28-stated-contract-look-input"
+        ],
+        "note": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 in BORROW-SOUNDNESS-INTEGRATION-001: SEM351 (origin/main: accepted, oracle exit 125)."
+      }
     },
     {
       "id": "integration-observation/BP-R28/failure-payload-scratch-escape",
@@ -44323,15 +44869,13 @@
       "partition": "programme-owned",
       "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "A scratch claim escapes through a typed-failure payload (probes r1, r3): accepted with an oracle violation. Contract-unsound like C33.",
-        "trigger": "owning sprint member adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration, BP-R86): both are SEM351 (origin/main: accepted, oracle exit 125). Earlier reason: A scratch claim escapes through a typed-failure payload (probes r1, r3): accepted with an oracle violation. Contract-unsound like C33.",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-unsound-in-sprint-1",
-        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
         "current-execution-in-ledger"
       ],
       "observations": [],
@@ -44353,7 +44897,17 @@
         "reason": "Integration observation (BP-R28, rev-c33-sound F1-F5); retained open until its owning member adjudicates it.",
         "reviewEvidence": null
       },
-      "historicalObservations": []
+      "historicalObservations": [],
+      "contractRepair": {
+        "slice": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/c33-sound-r4.md",
+        "reviewEvidenceSha256": "be1041392abca2967923c69c8be959cf33d83ac9a72e7d85a74b3699228a5ab3",
+        "flippedPins": [
+          "tests/Buk.Tests/BorrowBaselineLedgerTests.fs#BP-R28 C33 cohort probes are rejected after the soundness bundle/bp-r28-failure-payload-r1",
+          "tests/Buk.Tests/BorrowBaselineLedgerTests.fs#BP-R28 C33 cohort probes are rejected after the soundness bundle/bp-r28-failure-payload-r3"
+        ],
+        "note": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 in BORROW-SOUNDNESS-INTEGRATION-001: both are SEM351 (origin/main: accepted, oracle exit 125)."
+      }
     },
     {
       "id": "integration-observation/BP-R32/c06-coincident-use-after-free",
@@ -44384,14 +44938,13 @@
       "owner": "COINCIDENT-USE-LIVENESS-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Production accepts a read through a span after its list reallocated (`s = Pass(s)` after Adds): the use check orders use before kill but liveness orders kill first, so the loan is live nowhere. The oracle run returns the poison word 0xDDDDDDDD (use after free). BP-R44 extends the cohort: f1 (field store), f6 (method reading self), f8 (copy carrier) are accepted on the base with the same oracle poison read. f9 moved to its own mechanism row (BP-R45, loop-carried call-result origins).",
-        "trigger": "COINCIDENT-USE-LIVENESS-001 in the soundness bundle after Sprint 1 (BP-R32).",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by COINCIDENT-USE-LIVENESS-001 (soundness integration, BP-R86): each is SEM202 in both modes (origin/main: accepted, the oracle run reads poison). Earlier reason: Production accepts a read through a span after its list reallocated (`s = Pass(s)` after Adds): the use check orders use before kill but liveness orders kill first, so the loan is live nowhere. The oracle run returns the poison word 0xDDDDDDDD (use after free). BP-R44 extends the cohort: f1 (field store), f6 (method reading self), f8 (copy carrier) are accepted on the base with the same oracle poison read. f9 moved to its own mechanism row (BP-R45, loop-carried call-result origins).",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-unsound-in-sprint-1",
-        "owning-repair-COINCIDENT-USE-LIVENESS-001"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -44614,7 +45167,19 @@
           "evidencePath": "roadmap/assessments/borrow-baseline-integration-001/evidence/int-b3-final-r1/observations.json",
           "classificationArgument": "instrumentation=poison-quarantine-v1; exit=-572662307; accepted; no failure facts (the probe has no fallible Take); the oracle run returns the poison word (poison read)"
         }
-      ]
+      ],
+      "contractRepair": {
+        "slice": "COINCIDENT-USE-LIVENESS-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/c06-liveness-r2.md",
+        "reviewEvidenceSha256": "7446ecb8c05d1e8cf7a2193f6e25b3ce79e40710441eb53b1ec2a9865ca7340b",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/bp-r32-c06-coincident-uaf",
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/bp-r44-c06-f1",
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/bp-r44-c06-f6",
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/bp-r44-c06-f8"
+        ],
+        "note": "Repaired by COINCIDENT-USE-LIVENESS-001 in BORROW-SOUNDNESS-INTEGRATION-001: each is SEM202 in both modes (origin/main: accepted, the oracle run reads poison)."
+      }
     },
     {
       "id": "integration-observation/BP-R37/export-returned-committed-BKI201",
@@ -44699,14 +45264,13 @@
       "owner": "LOOP-CALL-RESULT-ORIGINS-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Inside a loop, `let v = Pass(s)` inherits only the entry-value loans of s, so a reallocating list.Add before v is used is missed: f9, f9b and f9c are accepted and their oracle runs read freed memory (0xDDDDDDDD; f9c sums to 0xDDDDDE0C, ordinary exit 89).",
-        "trigger": "LOOP-CALL-RESULT-ORIGINS-001 (BP-R45); Sprint 1 changes no verdict.",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by LOOP-CALL-RESULT-ORIGINS-001 (soundness integration, BP-R86): each is SEM202 in both modes (origin/main: accepted, the oracle run reads poison). Earlier reason: Inside a loop, `let v = Pass(s)` inherits only the entry-value loans of s, so a reallocating list.Add before v is used is missed: f9, f9b and f9c are accepted and their oracle runs read freed memory (0xDDDDDDDD; f9c sums to 0xDDDDDE0C, ordinary exit 89).",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-unsound-in-sprint-1",
-        "owning-repair-LOOP-CALL-RESULT-ORIGINS-001"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -44848,7 +45412,18 @@
         "reason": "Integration observation (BP-R45); open until its owning repair lands.",
         "reviewEvidence": null
       },
-      "historicalObservations": []
+      "historicalObservations": [],
+      "contractRepair": {
+        "slice": "LOOP-CALL-RESULT-ORIGINS-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/loop-r2.md",
+        "reviewEvidenceSha256": "a51686c59e37ed5ce5d05a7f368d7cfe723868fcac0f11657296c5ce5f3fce4e",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/bp-r45-loop-call-result-f9",
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/bp-r45-loop-call-result-f9b",
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/bp-r45-loop-call-result-f9c"
+        ],
+        "note": "Repaired by LOOP-CALL-RESULT-ORIGINS-001 in BORROW-SOUNDNESS-INTEGRATION-001: each is SEM202 in both modes (origin/main: accepted, the oracle run reads poison)."
+      }
     },
     {
       "id": "integration-observation/BP-R49/replace-struct-literal-HIR004",
@@ -44931,14 +45506,13 @@
       "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "A closure capturing a MutView token plus a scratch-backed Shared replaces a longer-lived slot with a claim on the scratch state; accepted, and the oracle run reports the violation (exit 125). Contract-unsound like C33.",
-        "trigger": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001 in the soundness bundle after Sprint 1.",
-        "stdImpact": "not yet adjudicated"
+        "reason": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration, BP-R86): SEM351 in both modes (origin/main: accepted, oracle exit 125). Earlier reason: A closure capturing a MutView token plus a scratch-backed Shared replaces a longer-lived slot with a claim on the scratch state; accepted, and the oracle run reports the violation (exit 125). Contract-unsound like C33.",
+        "trigger": "BORROW-SOUNDNESS-INTEGRATION-001",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-unsound-in-sprint-1",
-        "owning-repair-SCRATCH-CLAIM-CONTAINER-ESCAPE-001"
+        "current-execution-in-ledger"
       ],
       "observations": [
         {
@@ -45000,7 +45574,16 @@
         "reason": "Integration observation (BP-R49, C33 cohort); open until its owning repair lands.",
         "reviewEvidence": null
       },
-      "historicalObservations": []
+      "historicalObservations": [],
+      "contractRepair": {
+        "slice": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+        "reviewEvidence": "roadmap/assessments/borrow-soundness-integration-001/member-reviews/c33-sound-r4.md",
+        "reviewEvidenceSha256": "be1041392abca2967923c69c8be959cf33d83ac9a72e7d85a74b3699228a5ab3",
+        "flippedPins": [
+          "tests/Buk.Tests/RuntimeOracleTests.fs#BP-R32 confirmed soundness probes retain today's outcome/bp-r49-closure-token-scratch-escape"
+        ],
+        "note": "Repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 in BORROW-SOUNDNESS-INTEGRATION-001: SEM351 in both modes (origin/main: accepted, oracle exit 125)."
+      }
     },
     {
       "id": "integration-observation/BP-R53/x-field-loop-view-SEM351",
@@ -45152,7 +45735,7 @@
       "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1 (Sprint 4)",
       "mechanism": {
         "verdict": "unresolved",
-        "reason": "Join(a) family, mutable-alias retention: a MutView or MutableSpan to a caller-local place, passed by look, by take or inside a taken aggregate, lets the callee keep the Take owner in caller-local storage while Save publishes Committed(<callee>) (\"parameter[1]=Committed(Eat)|Committed(Keep)\"). Accepted, exit 42; the owner is reclaimed once, so the published fact is false but the code is not wrong.",
+        "reason": "Join(a) family, mutable-alias retention: a MutView or MutableSpan to a caller-local place, passed by look, by take or inside a taken aggregate, lets the callee keep the Take owner in caller-local storage while Save publishes Committed(<callee>) (\"parameter[1]=Committed(Eat)|Committed(Keep)\"). Accepted, exit 42; the owner is reclaimed once, so the published fact is false but the code is not wrong. Soundness integration (BP-R85): the Keep3 shape (a MutView inside a taken aggregate) is now rejected by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (SEM351, fail-closed) and pinned in fail/control/fallible-take-mutable-alias-aggregate-token with census row residual/token-inside-aggregate-callee-store; this row keeps the Keep, Keep2 and StashSp shapes.",
         "trigger": "FALLIBLE-TAKE-RECLAIM-001 with the BB1 owner decision (Sprint 4).",
         "stdImpact": "not yet adjudicated"
       },
@@ -45277,6 +45860,652 @@
           "integration-observation/H/two-token-fn-HIR054"
         ],
         "reason": "Integration observation (H, HIR054 probe); retained open until its owning member adjudicates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/CB1/g10b-collect-shared-claim-change-helper",
+      "sourceKey": "residual/CB1/g10b-collect-shared-claim-change-helper",
+      "sourceRecord": {
+        "sourceKey": "residual/CB1/g10b-collect-shared-claim-change-helper",
+        "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
+        "historicalDescription": "C33 census table: sound program rejected by BA8 as ratified (SEM351/SEM356).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/g10b-collect-shared-claim-change-helper.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
+        "trigger": "owner ratification of CB1",
+        "stdImpact": "Collect over claim-retaining iterators is rejected"
+      },
+      "status": "open",
+      "openGaps": [
+        "owner-decision-CB1"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "residual/CB1/g10b-collect-shared-claim-change-helper"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/CB1/g10b-loop-shared-claim-change-helper",
+      "sourceKey": "residual/CB1/g10b-loop-shared-claim-change-helper",
+      "sourceRecord": {
+        "sourceKey": "residual/CB1/g10b-loop-shared-claim-change-helper",
+        "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
+        "historicalDescription": "C33 census table: sound program rejected by BA8 as ratified (SEM351/SEM356).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/g10b-loop-shared-claim-change-helper.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
+        "trigger": "owner ratification of CB1",
+        "stdImpact": "none (user helper)"
+      },
+      "status": "open",
+      "openGaps": [
+        "owner-decision-CB1"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "residual/CB1/g10b-loop-shared-claim-change-helper"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/CB1/g3c-default-collect-claim-change-helper",
+      "sourceKey": "residual/CB1/g3c-default-collect-claim-change-helper",
+      "sourceRecord": {
+        "sourceKey": "residual/CB1/g3c-default-collect-claim-change-helper",
+        "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
+        "historicalDescription": "C33 census table: sound program rejected by BA8 as ratified (SEM351/SEM356).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/g3c-default-collect-claim-change-helper.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
+        "trigger": "owner ratification of CB1",
+        "stdImpact": "Collect over claim-retaining iterators"
+      },
+      "status": "open",
+      "openGaps": [
+        "owner-decision-CB1"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "residual/CB1/g3c-default-collect-claim-change-helper"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/CB1/confref-collect-forwarded-item-field-change-helper",
+      "sourceKey": "residual/CB1/confref-collect-forwarded-item-field-change-helper",
+      "sourceRecord": {
+        "sourceKey": "residual/CB1/confref-collect-forwarded-item-field-change-helper",
+        "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
+        "historicalDescription": "C33 census table: sound program rejected by BA8 as ratified (SEM351/SEM356).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/relations/confref-collect-forwarded-item-field-change-helper.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
+        "trigger": "owner ratification of CB1",
+        "stdImpact": "Collect over iterators whose ItemRelation forwards the receiver"
+      },
+      "status": "open",
+      "openGaps": [
+        "owner-decision-CB1"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "residual/CB1/confref-collect-forwarded-item-field-change-helper"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/CB1/claim-change-to-change-store",
+      "sourceKey": "residual/CB1/claim-change-to-change-store",
+      "sourceRecord": {
+        "sourceKey": "residual/CB1/claim-change-to-change-store",
+        "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
+        "historicalDescription": "C33 census table: sound program rejected by BA8 as ratified (SEM351/SEM356).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/claim-change-to-change-store.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "owner decision CB1, then BORROW-PRECISION-001 or the Std rewrite",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW mechanism: a Change input as a retention source for allocation backing (decision-log row CB1, pending explicit owner ratification). BA8 as ratified rejects the store; the program is sound.",
+        "trigger": "owner ratification of CB1",
+        "stdImpact": "none (user helper)"
+      },
+      "status": "open",
+      "openGaps": [
+        "owner-decision-CB1"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "residual/CB1/claim-change-to-change-store"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "precision/v11-call-result-backing-loan",
+      "sourceKey": "precision/v11-call-result-backing-loan",
+      "sourceRecord": {
+        "sourceKey": "precision/v11-call-result-backing-loan",
+        "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
+        "historicalDescription": "C33 census table, precision review v11.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The caller-side backing loan of a non-transfer BackedBy source loans the source place, not its allocation backing: `return source.One()` with a local `source` (claim in outer storage) is SEM351 \"outlives 'source'\"; a Change-parameter source is accepted.",
+        "trigger": "BORROW-PRECISION-001 (CB1 narrowing)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "executable-pin"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/v11-call-result-backing-loan"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/token-allocator-or-look-claim-retained",
+      "sourceKey": "residual/token-allocator-or-look-claim-retained",
+      "sourceRecord": {
+        "sourceKey": "residual/token-allocator-or-look-claim-retained",
+        "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
+        "historicalDescription": "C33 census table (BP-R74, BP-R79 P3-2).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-allocator-unstored.buk",
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-look-unstored.buk",
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-referent-unstored.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-scratch-allocator.buk",
+          "mechanism": "OD2b follow-up, BORROW-PRECISION-001",
+          "distinction": "u4b: the callee stores what it allocates in the scratch allocator (oracle 125 on 6d694f7a4)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-look-claim.buk",
+          "mechanism": "OD2b follow-up, BORROW-PRECISION-001",
+          "distinction": "u5b: the callee stores a claim of the scratch-backed Look argument (oracle 125)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-two-token-swap.buk",
+          "mechanism": "OD2b follow-up, BORROW-PRECISION-001",
+          "distinction": "u1: the callee moves the other token's referent contents (oracle 125)",
+          "reviewed": false
+        }
+      ],
+      "partition": "residual",
+      "owner": "OD2b follow-up, BORROW-PRECISION-001",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "A token referent that can hold allocation backing retains a scratch allocator, a scratch-backed Look argument or another token's referent, read only, that the callee never stores (q4, q5, r4). Needs a callee store fact for token referents, which OD2b leaves unstatable.",
+        "trigger": "OD2b follow-up",
+        "stdImpact": "none (user helpers)"
+      },
+      "status": "open",
+      "openGaps": [
+        "owner-decision-OD2b-follow-up"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "residual/token-allocator-or-look-claim-retained"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/token-referent-buffer-backing",
+      "sourceKey": "residual/token-referent-buffer-backing",
+      "sourceRecord": {
+        "sourceKey": "residual/token-referent-buffer-backing",
+        "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
+        "historicalDescription": "C33 census table (BP-R82).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-buffer-unstored.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-two-token-swap.buk",
+          "mechanism": "BORROW-PRECISION-001",
+          "distinction": "u1: the contents of the other token's referent are moved, not only counted",
+          "reviewed": false
+        }
+      ],
+      "partition": "residual",
+      "owner": "BORROW-PRECISION-001",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "Another token's referent place retains its container's own buffer backing with its contents' (r3b): a backing loan names the scratch region, not the allocation, so the split needs a per-allocation \"own buffer only\" backing fact issued from the producer's stated contract (BP-R82; no special case for builtin constructors).",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4)",
+        "stdImpact": "none (user helpers)"
+      },
+      "status": "open",
+      "openGaps": [
+        "new-mechanism-own-buffer-backing"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "residual/token-referent-buffer-backing"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "diagnostic/scope-end-first-carrier-name",
+      "sourceKey": "diagnostic/scope-end-first-carrier-name",
+      "sourceRecord": {
+        "sourceKey": "diagnostic/scope-end-first-carrier-name",
+        "sourcePath": "roadmap/assessments/scratch-claim-container-escape-001/README.md",
+        "historicalDescription": "C33 census table.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-two-token-swap.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-WITNESS-001",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "A scope-end conflict names the loan's first carrier (BorrowSolve.addConflict, Seq.tryHead), not the holder live at the witness use: u1 names the inner list xs where the outer ys holds the owner; pre-existing.",
+        "trigger": "BORROW-WITNESS-001 diagnostics (Sprint 3)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "located-diagnostic"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "diagnostic/scope-end-first-carrier-name"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/token-inside-aggregate-callee-store",
+      "sourceKey": "residual/token-inside-aggregate-callee-store",
+      "sourceRecord": {
+        "sourceKey": "residual/token-inside-aggregate-callee-store",
+        "sourcePath": "roadmap/assessments/borrow-soundness-integration-001/integration-record.md",
+        "historicalDescription": "Soundness integration interaction C33 x JOIN (BP-R85).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-outer.buk",
+        "tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001",
+          "distinction": "i1: the stored list is allocated in the scratch region the array outlives",
+          "reviewed": false
+        }
+      ],
+      "partition": "residual",
+      "owner": "BORROW-PRECISION-001",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001 fails closed on a write token inside a taken aggregate: the callee cannot see the token, so storing a Take input's allocation backing through it is SEM351 (i3, outer-allocated, sound: origin/main native 42, oracle 42). Its unsafe twin i1 (the list allocated in scratch) was accepted on origin/main with oracle exit 0xDDDDDDDE. Re-admitting i3 needs caller-side retention through aggregate token fields (BP-R85).",
+        "trigger": "BORROW-PRECISION-001 (Sprint 4)",
+        "stdImpact": "none (user helpers)"
+      },
+      "status": "open",
+      "openGaps": [
+        "new-mechanism-aggregate-token-retention"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "residual/token-inside-aggregate-callee-store"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "false-rejection/BB1/fallible-take-sound-false-rejections",
+      "sourceKey": "false-rejection/BB1/fallible-take-sound-false-rejections",
+      "sourceRecord": {
+        "sourceKey": "false-rejection/BB1/fallible-take-sound-false-rejections",
+        "sourcePath": "roadmap/assessments/fallible-join-disposition-001/README.md",
+        "historicalDescription": "JOIN flip list: sound rows pinned as SEM174.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/control/fallible-take-sound-false-rejections.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "FALLIBLE-JOIN-DISPOSITION-001 makes the Join(a) rule total: any move of the Take parameter outside a recognised disposition site is an incomplete path (SEM174). Ten sound shapes are rejected with it (ThenCommit, FailViaLocal, ChangeParam, UseCleanup, StoreThenReturn, ClosureInvoke, FailWrap, WrapThenCommit, ChangeLocalConsume, ThunkIntoResultCallee); re-admitting them needs the general \"where does the owner end up\" analysis and a call-result identity fact (BP-R43, BP-R51, BP-R58).",
+        "trigger": "BB1 (Sprint 4)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owner-decision-BB1"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "false-rejection/BB1/fallible-take-sound-false-rejections"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "false-rejection/BB1/fallible-take-use-handed-back-owner",
+      "sourceKey": "false-rejection/BB1/fallible-take-use-handed-back-owner",
+      "sourceRecord": {
+        "sourceKey": "false-rejection/BB1/fallible-take-use-handed-back-owner",
+        "sourcePath": "roadmap/assessments/fallible-join-disposition-001/README.md",
+        "historicalDescription": "JOIN flip list (BP-R51).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "`use lock = Keep(take incoming)`, where Keep hands its Take parameter back, is sound but SEM174: recognising a handed-back owner needs a call-result identity fact (BP-R51).",
+        "trigger": "BB1 (Sprint 4)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owner-decision-BB1"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "62e65c837",
+        "sourceChanges": true,
+        "baseTree": "b2e6bc2717023e798152a8fd89e0e06e8eeae5cd"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "false-rejection/BB1/fallible-take-use-handed-back-owner"
+        ],
+        "reason": "Member record row for the census join, added by the soundness integration (BP-R86).",
         "reviewEvidence": null
       },
       "historicalObservations": []
@@ -45982,24 +47211,24 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 567,
-    "canonicalCases": 313,
-    "applicableOpenSourceRows": 403,
-    "linkedOpenObligationIds": 403,
+    "sourceRows": 579,
+    "canonicalCases": 331,
+    "applicableOpenSourceRows": 415,
+    "linkedOpenObligationIds": 415,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
-      "diagnostic-stage": 41,
+      "diagnostic-stage": 42,
       "experiment": 1,
-      "false-rejection": 115,
+      "false-rejection": 126,
       "historical": 164,
       "internal-error": 65,
       "soundness": 44,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 132,
-      "residual": 0,
+      "programme-owned": 136,
+      "residual": 8,
       "shrinkage": 0,
       "unassigned": 435
     }
