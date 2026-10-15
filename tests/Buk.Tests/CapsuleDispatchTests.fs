@@ -1492,3 +1492,73 @@ type CapsuleDispatchTests() =
                   "json" ]
 
         Assert.Contains("SEM080", report)
+
+    // FALLIBLE-JOIN-DISPOSITION-001: a library's published fallible Take dispositions are the ones
+    // that happen, and a consumer reads them from the bundle alone. The twins publish Committed on
+    // every path and Returned for an aggregate failure payload; the library whose second
+    // path stores the owner into a local aggregate publishes nothing, because it is refused (SEM174)
+    // instead of publishing Committed(Eat) for a path where Eat never ran.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``published fallible Take dispositions reach a source-free consumer exactly``() =
+        let prefix =
+            "module Join; export enum A { X } export struct Holder { L: List[i32]; } export struct Rejected { L: List[i32]; } "
+            + "func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } func Eat(take l: List[i32]) { return; } "
+
+        let library =
+            CapsuleChains.library
+                "fjd-lib"
+                []
+                (prefix
+                 + "export func Commit(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } Eat(take l); return try FA(v); } "
+                 + "export func Reject(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { fail Rejected { L: take l }; } fail Rejected { L: take l }; }")
+
+        let consumer =
+            "module Main; import Join.{A, Commit, Rejected, Reject}; "
+            + "func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; } "
+            + "export func Main(in storage: Allocator): i32 { let a = Commit(1, Make()) catch { _ => 20, }; "
+            + "let b = Reject(1, Make()) catch { rejected: Rejected => 22, }; return a + b; }"
+
+        let _, output =
+            CapsuleChains.assertBothPaths [ library ] consumer [ "fjd-lib" ] [ "fjd-lib", true ]
+
+        let bundle = CapsuleChains.load output "fjd-lib" |> Helpers.get
+
+        let published name =
+            Projection.declarations bundle
+            |> List.find (fun declaration -> declaration.Name = name)
+            |> _.Shape
+            |> function
+                | FunctionDeclaration contract -> contract.TakeFailureDispositions
+                | _ -> failwith $"expected a function contract: {name}"
+
+        let shapes name =
+            published name
+            |> List.map (fun (index, values) ->
+                index,
+                values
+                |> List.map (function
+                    | ReturnedContract -> "Returned"
+                    | CommittedContract _ -> "Committed"
+                    | other -> sprintf "%A" other)
+                |> List.sort)
+
+        Assert.Equal<(int * string list) list>([ 1, [ "Committed" ] ], shapes "Commit")
+        Assert.Equal<(int * string list) list>([ 1, [ "Returned" ] ], shapes "Reject")
+
+        let stored =
+            CapsuleChains.library
+                "fjd-stored"
+                []
+                (prefix
+                 + "export func Save(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let held = Holder { L: take l }; return try FA(v); }")
+
+        let _, _, built =
+            CapsuleChains.build
+                [ stored ]
+                "module Main; import Join.{Save}; export func Main(): i32 { return 42; }"
+                [ "fjd-stored" ]
+                []
+
+        match built with
+        | Ok _ -> failwith "a library published a disposition for a path that stores the owner into a local"
+        | Error failure -> Assert.Contains("SEM174", sprintf "%A" failure)

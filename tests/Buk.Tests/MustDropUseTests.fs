@@ -18,6 +18,15 @@ open Xunit
 
 [<Trait("Slice", "semantics")>]
 type MustDropUseTests() =
+    // Callees that keep a taken argument: in their result (a callable, or an aggregate holding one)
+    // or in a `change` argument (BP-R57 N1, BP-R58).
+    static let retainingCallees =
+        "func Hold(take f: func take()): func take() { return f; } "
+        + "struct FH { F: func take(); } func HoldS(take f: func take()): FH { return FH { F: f }; } "
+        + "func Stash(change box: Holder, take l: List[i32]) { box.L = take l; } "
+        + "func Push(change into: List[List[i32]], take l: List[i32]) { into.AddReserved(take l); } "
+        + "func Touch(change h: Holder, take l: List[i32]) { Eat(take l); } "
+
 
     let source consume =
         $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Make(): Resource {{ return Resource {{ Value: 42 }}; }} export func Main(): i32 {{ use resource = Make(); {consume} return 42; }}"
@@ -1889,3 +1898,381 @@ type MustDropUseTests() =
         with
         | Error diagnostic -> Assert.Equal("SEM101", diagnostic.Id)
         | Ok _ -> failwith "multiple compatible inherent candidates selected one target"
+
+    // FALLIBLE-JOIN-DISPOSITION-001 (census Join(a)): a path that stores the fallible Take owner
+    // into a local, inside an aggregate, has no verified disposition on its later failure edge, so
+    // the function is SEM174 whatever its other path commits. Before the fix each shape published
+    // Committed(Eat) for the path where Eat never ran.
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("let held = Holder { L: take l };")>]
+    [<InlineData("var held = Holder { L: take l };")>]
+    [<InlineData("let held: Holder = Holder { L: take l };")>]
+    [<InlineData("var held = Holder { L: Make() }; held = Holder { L: take l };")>]
+    [<InlineData("var held = Holder { L: Make() }; held.L = take l;")>]
+    [<InlineData("let held = (take l, 0);")>]
+    [<InlineData("let held = match v { 0 => Holder { L: take l }, _ => Holder { L: take l }, };")>]
+    // BP-R43 J1: a store hidden behind an aggregate call argument, a `use` of an aggregate, a local
+    // container and a Box (review join-r1 F1: idcall, optid, usenoeat, listadd, boxcreate).
+    [<InlineData("let held = Id(Holder { L: take l });")>]
+    [<InlineData("let held = Id(match v { _ => Holder { L: take l }, });")>]
+    [<InlineData("use held = CH { L: take l };")>]
+    [<InlineData("var items = List[List[i32]].Create(2) catch { _ => trap, }; items.AddReserved(take l);")>]
+    [<InlineData("let boxed = Box[List[i32]].Create(take l) catch { _ => trap, };")>]
+    // BP-R43 J3: a callee that hands the owner back in its result is not the caller's disposition
+    // (join-r1 F3: wrapcall); the owner then sits in a local.
+    [<InlineData("let held = Wrap(take l);")>]
+    // BP-R57 N1 (join-r2 thunkhold, thunkholdS): a taken thunk capturing the owner passed into a
+    // callee that hands it back (a callable result, or an aggregate holding one).
+    [<InlineData("let g = Hold([take l] || Eat(take l));")>]
+    [<InlineData("let g = HoldS([take l] || Eat(take l));")>]
+    // BP-R58 (join-r2 stash, smap): a callee that may keep the owner in a `change` argument rooted
+    // in a caller local; the call-site rule, since owner types carry no retention fact.
+    [<InlineData("var hh = Holder { L: Make() }; Stash(change hh, take l);")>]
+    [<InlineData("var items = List[List[i32]].Create(2) catch { _ => trap, }; Push(change items, take l);")>]
+    // BP-R61: only a disposition-Copy `change` argument is exempt; a non-Copy local one stays a
+    // possible retention site even when the callee keeps nothing.
+    [<InlineData("var hh = Holder { L: Make() }; Touch(change hh, take l);")>]
+    member _.``a fallible Take owner stored into an aggregate local on one path is SEM174``(stored: string) =
+        let source =
+            "module Main; enum A { X } struct Holder { L: List[i32]; } func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
+            + "func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; } "
+            + "func Eat(take l: List[i32]) { return; } func Id(take h: Holder): Holder { return h; } "
+            + "func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; } "
+            + "@must_drop struct CH { L: List[i32]; @cleanup func Close(take self) { return; } } "
+            + retainingCallees
+            + "func Save(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } "
+            + stored
+            + " return try FA(v); } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Equal<string list>([ "SEM174" ], diagnostics |> List.map _.Id |> List.distinct)
+        | Ok bound ->
+            let save = bound.Module.Functions |> List.find (_.Name >> (=) "Save")
+            failwith $"published %A{save.TakeFailureDispositions} for a path where Eat never ran"
+
+    // The valid twins keep their exact published dispositions: Committed on every path, Returned in
+    // an aggregate failure payload, an aggregate (or a callee's result) holding the owner returned on
+    // success after a committing failure path, an aggregate local that does not hold the owner, a
+    // consuming callee whose result holds no storage, and an insertion into a `change` container.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    member _.``fallible Take twins publish exactly the dispositions that happen``() =
+        let source =
+            "module Main; enum A { X } struct Holder { L: List[i32]; } struct Rejected { L: List[i32]; } "
+            + "func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
+            + "func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; } "
+            + "func Eat(take l: List[i32]) { return; } "
+            + "func Committed(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } Eat(take l); return try FA(v); } "
+            + "func ReturnedInPayload(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } fail Rejected { L: take l }; } "
+            + "func ReturnedAggregate(v: i32, take l: List[i32]): Holder fails A { if v == 1 { Eat(take l); fail A.X; } return Holder { L: take l }; } "
+            + "func UnrelatedLocal(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { let held = Holder { L: Make() }; Eat(take l); return try FA(v); } "
+            + "func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; } func Count(take l: List[i32]): i32 { return 1; } "
+            + "func ReturnedWrap(v: i32, take l: List[i32]): Holder fails A { if v == 1 { Eat(take l); fail A.X; } return Wrap(take l); } "
+            + "func CountedThenFail(v: i32, take l: List[i32]): i32 fails A { let n = Count(take l); return try FA(v) + n; } "
+            + "func IntoParameter(v: i32, change into: List[List[i32]], take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } into.AddReserved(take l); return try FA(v); } "
+            + "func HolderIntoParameter(v: i32, change into: List[Holder], take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } into.AddReserved(Holder { L: take l }); return try FA(v); } "
+            + "func Stash(change box: Holder, take l: List[i32]) { box.L = take l; } func EatH(take h: Holder) { return; } "
+            + "func StashIntoParameter(v: i32, change box: Holder, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } Stash(change box, take l); return try FA(v); } "
+            + "func CountI(change n: i32, take l: List[i32]) { n = n + 1; Eat(take l); } "
+            + "func CounterLocal(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var n = 0; CountI(change n, take l); return try FA(v) + n; } "
+            + "func FieldMove(v: i32, take h: Holder): i32 fails A { if v == 0 { EatH(take h); return try FA(v); } Eat(take h.L); return try FA(v); } "
+            + "export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let functionNamed name =
+            bound.Module.Functions |> List.find (_.Name >> (=) name)
+
+        let eat = (functionNamed "Eat").FunctionId
+
+        let published name =
+            (functionNamed name).TakeFailureDispositions
+            |> List.map (fun (index, values) -> index, Set.ofList values)
+
+        let expect expected name =
+            Assert.Equal<(int * Set<TakeFailureDisposition>) list>(expected, published name)
+
+        expect [ 1, set [ Committed eat ] ] "Committed"
+        expect [ 1, set [ Returned; Committed eat ] ] "ReturnedInPayload"
+        expect [ 1, set [ Committed eat ] ] "ReturnedAggregate"
+        expect [ 1, set [ Committed eat ] ] "UnrelatedLocal"
+        // A callee that hands the owner back is never the disposition (BP-R43 J3); one whose result
+        // holds no storage commits it.
+        expect [ 1, set [ Committed eat ] ] "ReturnedWrap"
+        expect [ 1, set [ Committed (functionNamed "Count").FunctionId ] ] "CountedThenFail"
+        expect [ 2, set [ Committed eat ] ] "IntoParameter"
+        // An aggregate holding the owner inserted into a caller's container (Std StringMap.Add).
+        expect [ 2, set [ Committed eat ] ] "HolderIntoParameter"
+        // A callee keeping the owner in a parameter-reached `change` argument stays its disposition
+        // (BP-R58, join-r2 smapparam); a taken field of a single-field owner moves the owner, so the
+        // call that consumes it is recorded (BP-R57 N5, join-r2 fieldmove2).
+        expect [ 2, set [ Committed eat; Committed (functionNamed "Stash").FunctionId ] ] "StashIntoParameter"
+        expect [ 1, set [ Committed eat; Committed (functionNamed "EatH").FunctionId ] ] "FieldMove"
+        // A disposition-Copy local `change` argument cannot hold the owner (BP-R61).
+        expect [ 1, set [ Committed eat; Committed (functionNamed "CountI").FunctionId ] ] "CounterLocal"
+        bound |> Hir.lower |> Hir.verify builtins |> Helpers.get |> ignore
+
+    // MIR authenticates an imported Committed disposition against its target (BP-R57 N4): a callee
+    // that hands the owner back in its result (Wrap, a callable result Hold) is never one, so an
+    // import publishing it is MIR057, while the same import committing to a consuming callee (Eat)
+    // passes that validation. The import is a synthetic library twin of `Save`.
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "MIR")>]
+    [<InlineData("Eat", true)>]
+    [<InlineData("Wrap", false)>]
+    [<InlineData("Hold", false)>]
+    member _.``MIR refuses an imported Committed disposition naming a hands-back callee``
+        (target: string, admitted: bool)
+        =
+        let source =
+            "module Main; enum A { X } struct Holder { L: List[i32]; } "
+            + "func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
+            + "func Eat(take l: List[i32]) { return; } "
+            + "func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; } "
+            + "func Hold(take f: func take()): func take() { return f; } "
+            + "func Save(v: i32, take l: List[i32]): i32 fails A { Eat(take l); return try FA(v); } "
+            + "export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let functionNamed name =
+            bound.Module.Functions |> List.find (_.Name >> (=) name)
+
+        let committed = (functionNamed target).FunctionId
+        let save = (functionNamed "Save").FunctionId
+        let erased = Helpers.codegenReadySource source |> Pipeline.value
+
+        let forge (body: UncheckedMir) =
+            let prototype = body.Functions |> List.find (_.FunctionId >> (=) save)
+
+            let imported: MirImportedFunction =
+                { FunctionId = FunctionId.create 900001
+                  Name = "SaveImported"
+                  LinkName = "save_imported"
+                  Ffi = None
+                  UnsafeCallerObligation = false
+                  OwnerTypeId = None
+                  ConcurrencyPrimitive = None
+                  RuntimeLinkRole = None
+                  IsCleanup = false
+                  HasReceiver = false
+                  ParameterRoles = prototype.Parameters |> List.map _.Role
+                  ParameterModes = prototype.Parameters |> List.map _.Mode
+                  ParameterTypes = prototype.Parameters |> List.map _.Type
+                  TakeFailureDispositions = [ 1, [ Committed committed ] ]
+                  ResultType = prototype.ResultType
+                  FailureType = prototype.FailureType
+                  Pure = prototype.Pure
+                  NoAlloc = prototype.NoAlloc
+                  NonBlocking = prototype.NonBlocking
+                  Effects = prototype.Effects
+                  Blocking = prototype.Blocking
+                  MayPanic = true
+                  MayTrap = true
+                  Execution = prototype.PublishedExecution
+                  AsyncAbiDigest = None
+                  Relations = prototype.Relations
+                  AccessSummary = prototype.AccessSummary
+                  OpaqueAccess = None }
+
+            { body with
+                ImportedFunctions = imported :: body.ImportedFunctions }
+
+        match Pipeline.tryAdmitUnchecked builtins (forge erased) with
+        | Ok _ -> Assert.True(admitted, $"MIR admitted an imported Committed({target})")
+        // The honest import passes the disposition validation (MIR057); this unchecked admission
+        // then stops at its authority gate (MIR064), which follows it.
+        | Error problem when admitted -> Assert.StartsWith("MIR064", problem)
+        | Error problem -> Assert.Equal("MIR057 invalid fallible Take disposition", problem)
+
+    // The independent HIR derivation (HirCallContracts) applies the same rule. Each row is a valid
+    // twin whose second path keeps a fresh `Make()` value somewhere and then commits `l` with
+    // `Eat(take l)`; the forgery moves `l` into that last `Make()` position and drops the `Eat`
+    // statement, so the body keeps the binder's published Committed(Eat) for a path where Eat never
+    // runs. HIR049 refuses it whatever the store form (BP-R43 J4).
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    [<InlineData("let held = Holder { L: Make() };")>]
+    [<InlineData("var held = Holder { L: Make() }; held = Holder { L: Make() };")>]
+    [<InlineData("var held = Holder { L: Make() }; held.L = Make();")>]
+    [<InlineData("let slot = Slot.Full(Make());")>]
+    [<InlineData("let held = match v { _ => Holder { L: Make() }, };")>]
+    [<InlineData("use held = CH { L: Make() };")>]
+    [<InlineData("let held = Id(Holder { L: Make() });")>]
+    [<InlineData("let held = Wrap(Make());")>]
+    [<InlineData("var items = List[List[i32]].Create(2) catch { _ => trap, }; items.AddReserved(Make());")>]
+    // BP-R58: a callee keeping the owner in a caller-local `change` argument (stash, smap).
+    [<InlineData("var hh = Holder { L: Make() }; Stash(change hh, Make());")>]
+    [<InlineData("var items = List[List[i32]].Create(2) catch { _ => trap, }; Push(change items, Make());")>]
+    // BP-R57 N1: the forgery moves `l` into the last taken capture of a thunk the callee hands back.
+    [<InlineData("let m = Make(); let g = Hold([take m] || Eat(take m));")>]
+    [<InlineData("let m = Make(); let g = HoldS([take m] || Eat(take m));")>]
+    member _.``HIR refuses a published disposition for a path that stores the owner``(shape: string) =
+        let source =
+            "module Main; enum A { X } struct Holder { L: List[i32]; } union Slot { Full(List[i32]), Empty } "
+            + "func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
+            + "func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; } "
+            + "func Eat(take l: List[i32]) { return; } func Id(take h: Holder): Holder { return h; } "
+            + "func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; } "
+            + "@must_drop struct CH { L: List[i32]; @cleanup func Close(take self) { return; } } "
+            + retainingCallees
+            + "func Save(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } "
+            + shape
+            + " Eat(take l); return try FA(v); } export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let functionNamed name =
+            bound.Module.Functions |> List.find (_.Name >> (=) name)
+
+        let save = functionNamed "Save"
+        let eat = (functionNamed "Eat").FunctionId
+        let make = (functionNamed "Make").FunctionId
+        let hir = Hir.lower bound
+        hir |> Hir.verify builtins |> Helpers.get |> ignore
+
+        let isMake (value: HirExpression) =
+            match value.Kind with
+            | HirCall(target, _, _, _) -> target = make
+            | _ -> false
+
+        // Rewrites the `target`-th `Make()` call (pre-order) into `moved`; `seen` counts the calls.
+        // A take argument becomes `take l` itself, any other position a transfer of `l`.
+        let rewrite (owner: HirExpression, cleanup) target (statements: HirStatement list) =
+            let mutable seen = 0
+
+            let next () =
+                seen <- seen + 1
+                seen - 1 = target
+
+            let rec expression (value: HirExpression) =
+                if isMake value then
+                    if next () then
+                        { owner with
+                            Kind = HirTransfer(true, cleanup, owner) }
+                    else
+                        value
+                else
+                    let kind =
+                        match value.Kind with
+                        | HirProduct(typeId, fields) ->
+                            HirProduct(typeId, fields |> List.map (fun (field, nested) -> field, expression nested))
+                        | HirSumCase(typeId, case, values) -> HirSumCase(typeId, case, List.map expression values)
+                        | HirMatch(subject, local, arms, result) ->
+                            HirMatch(
+                                expression subject,
+                                local,
+                                arms
+                                |> List.map (fun arm ->
+                                    { arm with
+                                        Value = expression arm.Value }),
+                                result
+                            )
+                        | HirCall(target, typeId, failure, values) ->
+                            HirCall(target, typeId, failure, List.map expression values)
+                        | HirPass(index, Take, _, _, nested) when isMake nested ->
+                            if next () then
+                                HirPass(index, Take, true, cleanup, owner)
+                            else
+                                value.Kind
+                        | HirPass(index, mode, retires, passCleanup, nested) ->
+                            HirPass(index, mode, retires, passCleanup, expression nested)
+                        | HirBinary(left, operator, right) -> HirBinary(expression left, operator, expression right)
+                        | HirTransfer(retires, cleanup, nested) -> HirTransfer(retires, cleanup, expression nested)
+                        | HirCatch(nested, local, handler, result) ->
+                            HirCatch(expression nested, local, expression handler, result)
+                        | HirListAdd(flag, receiver, added, typeId, first, second, failure) ->
+                            HirListAdd(flag, expression receiver, expression added, typeId, first, second, failure)
+                        // A taken capture of a local counts as a `Make()` position.
+                        | HirClosedThunk(thunk, captures, typeId, environment) ->
+                            HirClosedThunk(
+                                thunk,
+                                captures
+                                |> List.map (fun (field, capture) ->
+                                    match capture.Kind with
+                                    | HirPass(index, Take, _, _, { Kind = HirLocal _ }) when next () ->
+                                        field,
+                                        { capture with
+                                            Kind = HirPass(index, Take, true, cleanup, owner) }
+                                    | _ -> field, capture),
+                                typeId,
+                                environment
+                            )
+                        | other -> other
+
+                    { value with Kind = kind }
+
+            let statement =
+                function
+                | HirLocalDeclaration(local, isMutable, value, range) ->
+                    HirLocalDeclaration(local, isMutable, expression value, range)
+                | HirAssignment(local, value, range) -> HirAssignment(local, expression value, range)
+                | HirFieldAssignment(place, value, range) -> HirFieldAssignment(place, expression value, range)
+                | HirExpressionStatement(value, range) -> HirExpressionStatement(expression value, range)
+                | HirUse(cleanup, local, cleanupTarget, value, range) ->
+                    HirUse(cleanup, local, cleanupTarget, expression value, range)
+                | other -> other
+
+            let rewritten = List.map statement statements
+            rewritten, seen
+
+        let forge (body: HirBody) =
+            // The committing `Eat(take l)` of the second path, at the top level after the `if`.
+            let index, moved =
+                body.Statements
+                |> List.indexed
+                |> List.findBack (fun (_, statement) ->
+                    match statement with
+                    | HirExpressionStatement({ Kind = HirCall(target, _, _, _) }, _) -> target = eat
+                    | _ -> false)
+                |> fun (index, statement) ->
+                    match statement with
+                    | HirExpressionStatement({ Kind = HirCall(_,
+                                                              _,
+                                                              _,
+                                                              [ { Kind = HirPass(_, Take, _, cleanup, owner) } ]) },
+                                             _) -> index, (owner, cleanup)
+                    | _ -> failwith "the second path must commit `l` with Eat(take l)"
+
+            let remaining = body.Statements |> List.removeAt index
+            let _, count = rewrite moved -1 remaining
+
+            if count = 0 then
+                failwith $"the twin must keep a Make() value on its second path: %A{remaining}"
+
+            let statements, _ = rewrite moved (count - 1) remaining
+            { body with Statements = statements }
+
+        // The forgery publishes the binder's set, and also that set plus Committed of a retaining
+        // callee the forged path calls: the disposition an IR derivation without the BP-R57 N1 /
+        // BP-R58 rules would compute, so the row fails unless the HIR rule itself refuses it.
+        let retained =
+            [ "Stash"; "Push"; "Hold"; "HoldS" ]
+            |> List.filter (fun name -> shape.Contains(name + "("))
+            |> List.map (fun name -> Committed (functionNamed name).FunctionId)
+
+        let forgedWith (published: TakeFailureDisposition list -> TakeFailureDisposition list) =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = save.FunctionId then
+                            let forgedBody = forge body
+
+                            { forgedBody with
+                                TakeFailureDispositions =
+                                    forgedBody.TakeFailureDispositions
+                                    |> List.map (fun (index, values) -> index, published values) }
+                        else
+                            body) }
+
+        for forged in
+            [ forgedWith id
+              forgedWith (fun values -> values @ retained |> List.distinct |> List.sort) ] do
+            match Hir.verify builtins forged with
+            | Error problem -> Assert.Equal("HIR049 invalid fallible Take disposition", problem)
+            | Ok _ ->
+                let forgedSave =
+                    forged.Bodies |> List.find (fun body -> body.FunctionId = save.FunctionId)
+
+                failwith $"the forged body verified: %A{forgedSave.TakeFailureDispositions} %A{forgedSave.Statements}"

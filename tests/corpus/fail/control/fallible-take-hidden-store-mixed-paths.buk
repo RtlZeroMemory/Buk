@@ -1,0 +1,44 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 27:21
+// expect-error: SEM174 @ 28:20
+// expect-error: SEM174 @ 29:23
+// expect-error: SEM174 @ 30:22
+// expect-error: SEM174 @ 31:24
+// expect-error: SEM174 @ 32:23
+// expect-error: SEM174 @ 33:26
+// FALLIBLE-JOIN-DISPOSITION-001 (BP-R43 J1/J3; review join-r1 F1/F3): the owner reaches a local
+// through an aggregate call argument (IdCall, OptId), a `use` of an aggregate (UseNoEat), a local
+// container (ListAdd), a Box (BoxCreate) or a callee that hands it back in its result (WrapCall,
+// GenericCall). On that path Eat never runs and the local is reclaimed when `try FA(v)` fails, so
+// each function is SEM174 (ownership.md: an incomplete or merely assumed disposition rejects).
+// Before the fix each published Committed(Eat) (WrapCall also Committed(Wrap)) and ran to exit 42.
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+struct G[T] { V: T; }
+@must_drop struct CH { L: List[i32]; @cleanup func Close(take self) { return; } }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func Id(take h: Holder): Holder { return h; }
+func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; }
+func MkG[T](take x: T): G[T] requires T: MustDrop { return G[T] { V: take x }; }
+func IdCall(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let h = Id(Holder { L: take l }); return try FA(v); }
+func OptId(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let h = Id(match v { _ => Holder { L: take l }, }); return try FA(v); }
+func UseNoEat(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } use h = CH { L: take l }; return try FA(v); }
+func ListAdd(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var items = List[List[i32]].Create(2) catch { _ => trap, }; items.AddReserved(take l); return try FA(v); }
+func BoxCreate(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let b = Box[List[i32]].Create(take l) catch { _ => trap, }; return try FA(v); }
+func WrapCall(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let h = Wrap(take l); return try FA(v); }
+func GenericCall(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let h = MkG(take l); return try FA(v); }
+export func Main(in storage: Allocator): i32
+{
+    let a = IdCall(1, Make()) catch { _ => 0, };
+    let b = OptId(1, Make()) catch { _ => 0, };
+    let c = UseNoEat(1, Make()) catch { _ => 0, };
+    let d = ListAdd(1, Make()) catch { _ => 0, };
+    let e = BoxCreate(1, Make()) catch { _ => 0, };
+    let f = WrapCall(1, Make()) catch { _ => 0, };
+    let g = GenericCall(1, Make()) catch { _ => 0, };
+    return a + b + c + d + e + f + g + 42;
+}
