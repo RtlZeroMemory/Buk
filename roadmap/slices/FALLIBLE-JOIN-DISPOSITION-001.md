@@ -52,39 +52,64 @@ same complete disposition.
 
 ## Scope
 
-- **Binder (owner).** `FunctionSummaries.analyzeParameter`: a statement that stores a value moving
-  the parameter into a local is an incomplete path. This covers a declaration, an assignment or a
-  field assignment, through product and tuple fields, sum cases, fixed arrays, packs, match arm
-  values and block tails, as well as the bare forms already covered. The result is the existing
-  SEM174 at the parameter.
-- **HIR verifier.** `HirCallContracts.analyzeDisposition` applies the same rule, so HIR049 refuses a
-  published disposition for such a body. This strengthens the verifier; nothing is weakened.
-- Not in scope: BB1's `Reclaimed` disposition and any new disposition vocabulary. Every sound
-  program newly rejected by the rule is listed in the record as a census false-rejection row, owned
-  by FALLIBLE-TAKE-RECLAIM-001 / BB1.
+After review round 1 (`join-r1`, ruling BP-R43 J1–J4), the rule is total rather than a list of
+store forms.
+
+- **Binder (owner).** `FunctionSummaries.analyzeTake` walks every move of each fallible Take
+  parameter through one total classifier of bound expression forms (`ownerStep`, BA3).
+  - Each move must reach a recognised disposition site:
+    - a direct `take` argument of a callee that consumes it (Committed or Discharged, or the
+      callee's own published failure dispositions);
+    - an invocation of the owner;
+    - a callback scope's environment;
+    - `use` or `defer` of the bare owner;
+    - a propagated failure payload (Returned);
+    - an insertion into a container reached through a parameter;
+    - a success return.
+  - Any other move makes the path incomplete, so the parameter publishes nothing (SEM174). That
+    covers a store into a local or aggregate, `use` of an aggregate, a Box, a local container, an
+    aggregate call argument, and a callee that may hand the owner back.
+- **Hand-back callees (J3).** A callee whose declared result (of the template) can hold storage is
+  never the owner's disposition (BB1: compiler reclaim never justifies Committed). The binder, HIR
+  (`handsBack`) and MIR (`MirCallContracts.takeHandsBack`) read the same fact, so the three
+  derivations agree.
+- **HIR verifier.** `HirCallContracts.analyzeCalls` derives the same rule independently (HIR049),
+  and refuses a published `Committed` naming a hand-back callee. MIR refuses one as well (MIR057).
+- **Not in scope.** BB1's `Reclaimed`, path-sensitive dispositions and a call-result identity fact
+  are not implemented here (BP-R51). Each sound program newly rejected is pinned as a
+  false-rejection fail case and recorded as a census row owned by FALLIBLE-TAKE-RECLAIM-001 / BB1.
 
 ## Acceptance
 
-- The seven accepting reconstructions are rejected with SEM174 at the Take parameter. p-let keeps
-  SEM149 + SEM174.
+- Every accepting Join(a) reconstruction, and every store shape the review found, is SEM174 at the
+  Take parameter:
+  - the 7 Join(a) reconstructions, plus the field store and the case payload;
+  - the review's hidden stores: idcall, optid, usenoeat, listadd, boxcreate, wrapcall, genericcall.
+  - p-let keeps SEM149 + SEM174.
 - Valid twins publish their genuine disposition and run natively under the T1.4 oracle:
-  - `Committed(Eat)` on every path;
-  - `Returned` in a failure payload, including an aggregate payload `fail`;
-  - `Transferred` / `Discharged` forms already admitted.
-- A source-free consumer reads the published fact of a valid twin from its `.bki`, unchanged.
-- The HIR verifier rejects a forged body that carries the aggregate-local path with a published
-  disposition (HIR049).
-- Verdict parity against the merged base: the corpus slices this owner touches, the borrow-matrix
-  sample, Std grants, and bsum/Rift/Weave. Every flip is either the defect's own shape or listed.
+  - `Committed` on every path;
+  - `Returned` in an aggregate failure payload;
+  - a returned aggregate, or a hand-back callee's result, after a committing failure path;
+  - a consuming callee whose result holds no storage;
+  - an insertion into a `change` container, bare or inside an aggregate.
+- A source-free consumer reads a valid twin's published fact from its `.bki`.
+- HIR049 refuses forged bodies for every store form of the theory.
+- Verdict parity against the merged base holds for the corpus, the borrow-matrix sample, Std
+  grants and bsum/Rift/Weave. Every flip is the defect's own shape or a pinned false rejection.
 
 ## Tests
 
-- Corpus: `tests/corpus/fail/control/fallible-take-aggregate-local-mixed-paths.buk` (the
-  reconstructed shapes, SEM174) and a run twin with committed or returned dispositions on every
-  path.
-- `MustDropUseTests`: published `TakeFailureDispositions` for the reconstructions (SEM174, no
-  publication) and for the twins (exact disposition lists), plus a forged-HIR HIR049 case.
-- The source-free consumer case reading the published fact.
+- Corpus fail cases (SEM174):
+  - `fallible-take-aggregate-local-mixed-paths` (Join(a));
+  - `fallible-take-hidden-store-mixed-paths` (J1/J3);
+  - `fallible-take-sound-false-rejections` and `fallible-take-use-handed-back-owner` (pinned false
+    rejections).
+- Corpus run twin: `run/control/fallible-take-aggregate-twins`.
+- `MustDropUseTests`:
+  - the SEM174 theory (13 shapes);
+  - exact twin dispositions;
+  - the HIR049 forged-body theory (9 store forms).
+- `CapsuleDispatchTests`: the source-free consumer.
 
 ## Review surfaces (Tier C)
 

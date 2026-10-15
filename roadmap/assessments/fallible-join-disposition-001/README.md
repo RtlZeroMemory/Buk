@@ -25,64 +25,72 @@ failure edge (ownership.md: "An incomplete or merely assumed disposition rejects
 The independent HIR derivation `HirCallContracts.analyzeDisposition` had no incomplete-path rule at
 all: a HIR body whose second path stores the owner verified with the binder's `Committed(Eat)`.
 
-## Change
+## Change (round 2, review join-r1, rulings BP-R43, BP-R51)
 
-- `FunctionSummaries.analyzeParameter` (binder owner): `movesIntoLocal` recognises any local
-  declaration, assignment or field assignment whose value stores the owner, through `storesOwner`.
-  The owner may be stored as itself, or as a struct or tuple field, case payload, fixed-array
-  element, pack, match arm value or block tail. A call argument is not stored; it is that call's
-  disposition. Such a path publishes no disposition, which the existing check reports as SEM174.
-  This is the ERA1 FR2 R2-4 rule, extended from the bare forms to every stored form.
-- `HirCallContracts.analyzeDisposition` (independent verifier): the same rule is derived on HIR, so
-  HIR049 refuses a published disposition for such a body. This strengthens the verifier; no check
-  is weakened.
+- **One total rule.** `FunctionSummaries.analyzeTake` (binder) and `HirCallContracts.analyzeCalls`
+  (independent HIR check) walk every move of each fallible Take parameter through a total
+  classifier of expression forms (`ownerStep`; no catch-all, BA3 gate).
+  - A move reaches a recognised disposition site:
+    - a direct `take` argument of a consuming callee;
+    - an invocation of the owner;
+    - a callback environment;
+    - `use` or `defer` of the bare owner;
+    - a propagated failure payload;
+    - an insertion into a container reached through a parameter;
+    - a success return.
+  - Otherwise the path is incomplete: SEM174 in the binder, HIR049 for a forged HIR body.
+- **Hand-back callees (J3).** A callee whose declared result can hold storage is never Committed.
+  The owner continues in the call's value, so `let h = Wrap(take l)` is incomplete.
+  - The binder, HIR and MIR (`MirCallContracts.takeHandsBack`, MIR057) read the same declared
+    result, and the HIR and MIR validations refuse a published `Committed` naming such a callee.
+  - mirWork is unchanged: 5,344,379 from the numeric policy over lib.
+- The first cut of round 2 rejected Std.Memory `StringMap.Add`, which inserts an aggregate holding
+  the owner into a `change` container. Insertions into a parameter-reached container are therefore
+  recognised, bare or inside an aggregate.
 
 ## Evidence
 
-- **Regression before the fix.** The source was reverted with the new tests kept. Of 25 tests in
-  TRX `.buk/test-results/cee6e947416340cc9266129b3d2eb8c3`, 10 failed:
-  - the 7 SEM174 theory rows;
-  - the forged-HIR case, which verified;
-  - the source-free case, whose library published;
-  - the corpus fail case.
-- **After the first fix (`bb0febd43`):**
-  - focused selection 20/20, TRX `3a39120139624f748239158caf793b9b`;
-  - corpus selection 5/5, TRX `7c16d9bd5a3b418784e4676c2ff19962`;
-  - corpus, borrow-matrix sample and `Slice=architecture` 5027/5027, TRX
-    `3bf19e102a0e4037bd5690226e201e2a`.
-- **Final candidate (`6b224f35c`).** The stored-owner predicate is exhaustive in the binder and
-  in HIR, because FactProducerGateTests refuses a new catch-all over IR forms. Closure captures,
-  catch handlers and attempt operands now count as stored values. The spellings tried for those
-  forms are already rejected for other reasons (SEM169 for a catch handler that conditionally
-  consumes; SEM227 for a repeatable callback that takes its environment).
-  - Corpus, borrow-matrix sample, `Slice=architecture`, MustDropUseTests and the source-free case
-    passed 5185/5185, TRX `3f16b262a8744221b18980ca60575c59`. By class: corpus 4803, sample 4
-    shards, MustDropUseTests 157, CapsuleDispatchTests 1, architecture and others 220.
-  - `check` PASS.
-  - Std grants (strict numeric policy over lib) PASS.
-  - Dogfood bsum, Rift and Weave build PASS (`grants -Manifest`).
-- **`test -Affected`.** It cannot narrow against `ef13ad251`: the merged Sprint 1 tree adds
-  fixtures under `tests/fixtures/borrow-baseline/` and `tests/fixtures/runtime-oracle/` without
-  affinity rules. This slice's own delta is the two owners, `MustDropUseTests`,
-  `CapsuleDispatchTests` and two corpus cases, all covered by the selections above.
+### Before the fix
+
+- **Round 1.** The source was reverted and the new tests kept. Of 25 tests in TRX `cee6e947`, 10
+  failed.
+- **Round 2.** The source was reverted to the round-1 candidate `706156340` and the round-2 tests
+  kept. Of 42 tests in TRX `759bd852`, 11 failed:
+  - the 6 new J1/J3 theory rows;
+  - 3 HIR049 rows (aggregate call argument, local container, `use` of an aggregate);
+  - the twins (ReturnedWrap published `Committed(Wrap)`);
+  - the hidden-store corpus case.
+- **Probes on the merged base.** The 7 Join(a) reconstructions, the review's idcall, optid,
+  usenoeat, listadd, boxcreate and wrapcall, and the field-store and case-payload shapes all
+  published `Committed(Eat)` (wrapcall also `Committed(Wrap)`) and ran to exit 42. Review join-r1
+  executed these too.
+
+### After the fix
+
+Candidate commit is given in READY.
+- Focused selection 71/71, TRX `83a224d8`: the theories, twins, HIR049 theory, source-free
+  consumer, gate tests and corpus cases.
+- Std grants: the strict numeric policy over lib is compliant and mirWork is unchanged.
+- The bsum, Rift and Weave builds pass (`grants -Manifest`).
+- All 27 of the review's probes were re-run (`.buk/fjd/r2-probes.log`). Every accepted-at-base
+  store shape is SEM174. blocktail and deferthen are syntax errors, as the reviewer also found.
 
 ## Flip list
 
 | Program | Base | After | Disposition |
 | --- | --- | --- | --- |
-| The 7 accepting Join(a) reconstructions and the field-store and case-payload shapes | accepted, false `Committed(Eat)` | SEM174 | the defect's own shape |
-| `if v == 1 { Eat(take l); fail A.X; } let h = Holder { L: take l }; return h;` (`.buk/fjd/src/agg-local-nofail-after.buk`) | accepted, exit 42 | SEM174 | sound: no failure edge follows the store and every failure edge commits. The binder's rule is path-insensitive, as R2-4 already is for `_ = l; return 0;` (SEM174 at base, verified). Census false-rejection row, owner FALLIBLE-TAKE-RECLAIM-001 / BB1 (path-sensitive disposition precision). |
+| 7 Join(a) reconstructions; field store; case payload; idcall, optid, usenoeat, listadd, boxcreate, wrapcall, genericcall | accepted, false `Committed(Eat)` (and `Committed(Wrap)`/`Committed(commit)`) | SEM174 | the defect's own shapes (corpus `fallible-take-aggregate-local-mixed-paths`, `fallible-take-hidden-store-mixed-paths`) |
+| ThenCommit: `let h = Holder { L: take l }; EatH(take h);` | accepted | SEM174 | sound: the owner is committed through `h` before the failure point. Census false-rejection row owned by FALLIBLE-TAKE-RECLAIM-001 / BB1 |
+| FailViaLocal: `let h = Holder { L: take l }; fail Rejected { H: take h };` | accepted | SEM174 | sound: the owner leaves in the failure payload (Returned in substance). Same owner |
+| ChangeParam: `out.L = take l;` with `out` a `change` parameter | accepted | SEM174 | sound: the owner survives in the caller's object. Same owner |
+| UseCleanup: `use h = CH { L: take l };`, where CH's cleanup commits `L` | accepted | SEM174 | sound: the registration's cleanup commits the owner on every exit. Same owner |
+| StoreThenReturn: the store follows the last failure edge (BP-R37) | accepted | SEM174 | sound. Same owner |
+| `run/memory-safety/generic-guard-backing-only-path`: `use lock = Keep(take incoming)`, where Keep hands its Take parameter back | accepted, `Committed(Keep)` | SEM174 | sound: `use lock` discharges the owner. Recognising it needs a call-result identity fact (BP-R51), owned by BB1 / FALLIBLE-TAKE-RECLAIM-001. Pinned as `fail/control/fallible-take-use-handed-back-owner`; the run case keeps its guard coverage with `use lock = take incoming;` |
+
+The first five sound rows are pinned in `fail/control/fallible-take-sound-false-rejections`, which
+asserts today's SEM174. They are not known-failure marks.
 
 ## Found, pre-existing, not changed here
 
 A library export with a mixed published disposition `Returned|Committed(Eat)` fails bundle
-verification when imported, at base and after the fix:
-
-```buk
-export func Reject(v: i32, take l: List[i32]): i32 fails Rejected
-{ if v == 0 { Eat(take l); return 0; } fail Rejected { L: take l }; }
-```
-
-The import gives `infrastructure: VerificationFailed "BKI201 invalid callable contract: Reject"`
-(exit 2). Committed-only and Returned-only exports admit. Reported to the coordinator; the
-source-free test uses the single-disposition twins.
+verification when imported: `BKI201 invalid callable contract`. Routed to TOTAL-VERIFY (TV-12b).
