@@ -1920,6 +1920,8 @@ type RuntimeOracleTests() =
     // inherits only s's entry-value loans, so the reallocating Add before v's use is missed. BP-R49
     // adds the C33 closure-captured write-token escape (SCRATCH-CLAIM-CONTAINER-ESCAPE-001). BP-R61
     // adds Join(a)-family mutable-alias retention (a false published fact, not wrong code).
+    // The soundness integration (BORROW-SOUNDNESS-INTEGRATION-001) lands the four repairs and flips
+    // every case except BP-R61 to its rejection; BP-R61 stays an open contract row (BB1).
     // Each case writes one bp-r32-observation.json that the census anchors.
     [<Theory>]
     [<InlineData("bp-r32-c06-coincident-uaf")>]
@@ -2058,26 +2060,16 @@ type RuntimeOracleTests() =
             for run in runs do
                 Assert.Equal("rejected", run.outcome)
                 Assert.Contains("SEM351", run.diagnosticIds)
-        elif case.Contains("-c06-", StringComparison.Ordinal) then
-            // C06 cohort, repaired by COINCIDENT-USE-LIVENESS-001 (soundness integration): a use at a
-            // loan's own kill point keeps the loan live from its issue, so the reallocating write
-            // before it conflicts. SEM202 in both modes; nothing builds.
+        else
+            // The C06 cohort (bp-r32-c06, bp-r44-c06-*), repaired by COINCIDENT-USE-LIVENESS-001: a use at
+            // a loan's own kill point keeps the loan live from its issue. The loop cohort
+            // (bp-r45-loop-call-result-*), repaired by LOOP-CALL-RESULT-ORIGINS-001: a call result in a
+            // loop inherits the loans its argument carries in from the previous trip. In both, the
+            // reallocating write before the stale read now conflicts: SEM202 in both modes, nothing builds
+            // (soundness integration).
             for run in runs do
                 Assert.Equal("rejected", run.outcome)
                 Assert.Contains("SEM202", run.diagnosticIds)
-        else
-            for run in runs do
-                Assert.Equal("accepted", run.outcome)
-            // The ordinary run reads freed heap bytes (no stable golden); the oracle run reads poison.
-            let oracle = runs |> List.find (fun run -> run.mode = "poison-quarantine-v1")
-            // f9c sums its three reads: 5 + the poisoned stale read + 42 = 0xDDDDDE0C (ordinary 5 + 42 + 42 = 89).
-            let poison =
-                if case = "bp-r45-loop-call-result-f9c" then
-                    0xDDDDDE0C
-                else
-                    0xDDDDDDDD
-
-            Assert.Equal(System.Nullable<int> poison, oracle.exitCode)
 
     [<Fact>]
     member _.``C33 read through escaped scratch claim authentic paired control``() =
