@@ -44919,6 +44919,68 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "internal/closure-await-nonsuspends-HIR079",
+      "sourceKey": "internal/closure-await-nonsuspends-HIR079",
+      "sourceRecord": {
+        "sourceKey": "internal/closure-await-nonsuspends-HIR079",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/tv14-closure-await-nonsuspends.buk",
+        "historicalDescription": "BP-R83: a closure containing await passed as a non-suspends func fails ConsumerVerification \"HIR079 invalid callable closure\" (pre-existing, also on main).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "HIR079"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY (TV-14)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Expected outcome: a located user diagnostic (callable contract mismatch: the closure suspends, the parameter type does not), never acceptance. Repro: roadmap/assessments/borrow-core-001/members/tv14-closure-await-nonsuspends.buk.",
+        "trigger": "TOTAL-VERIFY successor, before the Sprint 2 integration (BP-R83)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication",
+        "executable-pin",
+        "variant:located-diagnostic"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/closure-await-nonsuspends-HIR079"
+        ],
+        "reason": "Member observation (TOTAL-VERIFY, BP-R83); open until TV-14 lands.",
+        "reviewEvidence": null
+      },
+      "requiredVariants": [
+        {
+          "id": "located-diagnostic",
+          "caseRefs": [],
+          "status": "open",
+          "reason": "TV-14 adds the located diagnostic and its regression."
+        }
+      ],
+      "presentSourceAssertions": [],
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -45577,10 +45639,10 @@
   "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 566,
+    "sourceRows": 567,
     "canonicalCases": 314,
-    "applicableOpenSourceRows": 402,
-    "linkedOpenObligationIds": 402,
+    "applicableOpenSourceRows": 403,
+    "linkedOpenObligationIds": 403,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -45588,12 +45650,12 @@
       "experiment": 1,
       "false-rejection": 115,
       "historical": 164,
-      "internal-error": 63,
+      "internal-error": 64,
       "soundness": 44,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 131,
+      "programme-owned": 132,
       "residual": 0,
       "shrinkage": 0,
       "unassigned": 435

@@ -519,6 +519,8 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "FORWARDED-LENDING-DEFAULT-ICE-001", [ "q1-default-Again"; "q1d-direct-Get"; "live-after-write-unsafe" ]
           "SPAN-INDEX-VIEW-COPY-001", [ "indexed-list-Shared-State-Get-Value"; "binding-HIR-validity" ]
           "CLOSURE-RAW-VIEW-EVIDENCE-001", [ "existing-GeneratedName-method"; "forged-owner-sibling" ]
+          // BP-R83: TOTAL-VERIFY TV-14's member-observed internal error.
+          "closure-await-nonsuspends-HIR079", [ "located-diagnostic" ]
           "VERIFIER-CONFORMANCE-EMPTY-SLOT-001",
           [ "empty-slot-forgery"
             "g10b-generic-wrapper"

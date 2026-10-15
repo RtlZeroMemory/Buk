@@ -166,6 +166,40 @@ if UNLOCATED not in rows:
         accounting[counter] += 1
     accounting['partitionCounts']['programme-owned'] += 1
 
+HIR079 = 'internal/closure-await-nonsuspends-HIR079'
+if HIR079 not in rows:
+    census['rows'].append({
+        'id': HIR079, 'sourceKey': HIR079,
+        'sourceRecord': {'sourceKey': HIR079,
+                         'sourcePath': 'roadmap/assessments/borrow-core-001/members/tv14-closure-await-nonsuspends.buk',
+                         'historicalDescription': 'BP-R83: a closure containing await passed as a non-suspends func fails '
+                                                  'ConsumerVerification "HIR079 invalid callable closure" (pre-existing, also on main).',
+                         'historicalTree': None, 'historicalDiagnosticIds': ['HIR079']},
+        'censusKind': 'internal-error', 'rowKind': 'internal-error',
+        'caseRefs': [], 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
+        'partition': 'programme-owned', 'owner': 'BORROW-CORE-001 TOTAL-VERIFY (TV-14)',
+        'mechanism': {'verdict': 'REPAIR',
+                      'reason': 'Expected outcome: a located user diagnostic (callable contract mismatch: the closure suspends, '
+                                'the parameter type does not), never acceptance. Repro: '
+                                'roadmap/assessments/borrow-core-001/members/tv14-closure-await-nonsuspends.buk.',
+                      'trigger': 'TOTAL-VERIFY successor, before the Sprint 2 integration (BP-R83)', 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['owning-mechanism-adjudication', 'executable-pin', 'variant:located-diagnostic'], 'observations': [],
+        'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': 'f542889c50698bcf42873b74bb2dd5ba39918eeb', 'sourceChanges': True,
+                             'baseTree': 'c01502c169d941a9742deec307f39015dfa36c8f'},
+        'applicability': {'state': 'pending', 'candidateKind': 'internal-error', 'censusRefs': [HIR079],
+                          'reason': 'Member observation (TOTAL-VERIFY, BP-R83); open until TV-14 lands.',
+                          'reviewEvidence': None},
+        'requiredVariants': [{'id': 'located-diagnostic', 'caseRefs': [], 'status': 'open',
+                              'reason': 'TV-14 adds the located diagnostic and its regression.'}],
+        'presentSourceAssertions': [],
+        'historicalObservations': []})
+    accounting = census['provisionalAccounting']
+    for counter in ['sourceRows', 'applicableOpenSourceRows', 'linkedOpenObligationIds']:
+        accounting[counter] += 1
+    accounting['partitionCounts']['programme-owned'] += 1
+
 kinds = {}
 for row in census['rows']:
     kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1
