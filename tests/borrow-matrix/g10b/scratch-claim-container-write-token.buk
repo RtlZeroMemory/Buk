@@ -2,6 +2,8 @@
 // expect-verdict: reject SEM351
 // Mirror of the corpus case tests/corpus/fail/memory-safety/scratch-claim-container-write-token.buk.
 // C33 round-1 F4 (p2): a Look MutView write token's target receives the claim (`slot.Replace`).
+// Since BP-R46 (B) the store through the token is admitted in Step and the caller, whose token
+// referent retains Step's other argument, reports the region escape.
 module Main;
 import Std.Kernel.{Discharge};
 

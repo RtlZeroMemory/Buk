@@ -677,6 +677,50 @@ module internal BorrowIssue =
                     (affineValueFor origins.Blocks origins.Affine)
                     [])
 
+        // A write token's referent is the caller's storage that no contract names (OD2b):
+        // a call retains every other argument into it (BorrowCalls.retainingCalls, ruling
+        // BP-R46 B), and a closure invoked here (or handed to a call that may invoke it)
+        // may store any of its other captures through a captured token, which its body
+        // admits as a store between captures (ruling BP-R49): the creator retains every
+        // other capture into the token's referent. A token this body cannot name keeps
+        // that dependency unseen, so it is rejected (fail closed).
+        let unnamedToken point =
+            RecoveryProblem.setRule
+                recovery.Problem
+                (BorrowRecoveryFacts.violation
+                    recovery
+                    BorrowedResultEscape
+                    (BorrowRecoveryFacts.locationOf recovery point))
+                "MIR061 a store through an unnamed write token is not admitted"
+
+        let writeToken (value: MirValue) =
+            MirParameterPassing.writeToken origins.Boundary.Calls.Definitions value.Type
+
+        let environmentRetained point issuePoint =
+            [ for _, captures in DenseMap.tryFind point graph.Environments |> Option.defaultValue [] do
+                  for index, token in List.indexed captures do
+                      if writeToken token then
+                          let sources =
+                              captures
+                              |> List.indexed
+                              |> List.filter (fun (other, value) ->
+                                  other <> index
+                                  && (canHold value.Type || value.Type = recovery.Builtins.Allocator))
+                              |> List.map snd
+
+                          match argumentPlace token with
+                          | Some targetPlace ->
+                              for value in sources do
+                                  for alias in
+                                      viewedAliasesWith (not (holdsWriteToken origins value.Type)) origins targetPlace do
+                                      yield
+                                          { Point = point
+                                            IssuePoint = issuePoint
+                                            Target = alias
+                                            Value = value }
+                          | None when not sources.IsEmpty -> unnamedToken point
+                          | None -> () ]
+
         // A retention through an exclusive view local (`SetU(change slot, b.AsSpan())` with
         // `slot` a MutView) writes the referent every alias of that view shares, as a
         // payload write does: each alias carries the retained value.
@@ -690,6 +734,13 @@ module internal BorrowIssue =
                         |> Option.bind argumentPlace),
                     BoundarySignature.item signature.HasReceiver source arguments
                 with
+                | None, Some value when
+                    canHold value.Type
+                    && BoundarySignature.item signature.HasReceiver target arguments
+                       |> Option.exists writeToken
+                    ->
+                    unnamedToken point
+                    []
                 | Some targetPlace, Some value when
                     (canHold value.Type || value.Type = recovery.Builtins.Allocator)
                     && (BoundarySignature.item signature.HasReceiver target arguments
@@ -762,6 +813,7 @@ module internal BorrowIssue =
                   | MirStorageReclaim _ -> ()
 
                   yield! payloadRetained pointId issuePoint roots
+                  yield! environmentRetained pointId issuePoint
 
                   for call in retainingCalls origins.Boundary (Some instruction) roots None do
                       yield! retained pointId issuePoint call
@@ -770,6 +822,7 @@ module internal BorrowIssue =
                   | Some block ->
                       for issuePoint in valueCompletions graph pointId None do
                           yield! payloadRetained pointId issuePoint roots
+                          yield! environmentRetained pointId issuePoint
 
                           for call in retainingCalls origins.Boundary None roots block.Terminator do
                               yield! retained pointId issuePoint call

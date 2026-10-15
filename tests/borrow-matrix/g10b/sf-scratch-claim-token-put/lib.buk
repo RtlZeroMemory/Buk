@@ -1,0 +1,36 @@
+module Lib;
+import Std.Kernel.{Discharge};
+
+export struct State { Value: i32; }
+
+@must_drop export struct Resource
+{
+    State: Shared[State];
+    @cleanup export func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+export enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+export func Put(slot: MutView[Resource], take r: Resource): bool
+{
+    use old = slot.Replace(take r);
+    return true;
+}
+
+export func SwapG[T](slot: MutView[T], take r: T): T
+    requires T: MustDrop
+{
+    return slot.Replace(take r);
+}

@@ -1077,12 +1077,25 @@ module internal BorrowForwarding =
     // mode: a Look or Take input's allocation backing is kept only within the stated or
     // inferred retention (`retainedSource`), so a stated contract that does not name it
     // cannot hide the store (round-1 F2, ruling BP-R27).
+    // A store through a write-token parameter (`slot.Replace(take next)`, throughToken with
+    // the target a MutView or MutableSpan parameter) lands in the caller's referent, which
+    // no contract can name as a retention target (OD2b): the caller's call retains every
+    // argument into that referent (BorrowCalls.retainingCalls, ruling BP-R46 B) and checks
+    // the backing there, so an input's allocation backing stored through it is admitted.
+    // A callable stays G2c2's, and a callee-local region's backing is storesLocalAllocation's.
     // The result: each offending parameter, and whether the stored value is its callable.
-    let private incomingDependencies (check: RetentionCheck) target pointId value =
+    let private incomingDependencies (check: RetentionCheck) target throughToken pointId value =
         let context = check.Context
         let recovery = context.Recovery
         let function' = recovery.Function
         let place = place context.Origins.Boundary.Calls.Definitions
+
+        let tokenReferent =
+            throughToken
+            && function'.Parameters
+               |> List.exists (fun parameter ->
+                   parameter.LocalId = target
+                   && MirParameterPassing.writeToken context.Origins.Boundary.Calls.Definitions parameter.Type)
 
         let closureCapturesOfThis =
             Map.tryFind function'.FunctionId context.ClosureCaptures
@@ -1104,7 +1117,9 @@ module internal BorrowForwarding =
             value
         |> List.choose (fun (nested: MirValue, _, selection, origin) ->
             let callable = recovery.CallableTypes.Contains nested.Type
-            let allocationBacked = recovery.AllocationBackedTypes.Contains nested.Type
+
+            let allocationBacked =
+                recovery.AllocationBackedTypes.Contains nested.Type && not tokenReferent
 
             if origin = EntryOrigin && (callable || allocationBacked) then
                 place [] nested
@@ -1298,7 +1313,8 @@ module internal BorrowForwarding =
         || storesDirectBorrow
         || storesCarriedLoan
         || (writable && storesCapture)
-        || (writable && not (incomingDependencies check target pointId value).IsEmpty)
+        || (writable
+            && not (incomingDependencies check target throughToken pointId value).IsEmpty)
         || (writable
             && storesRetainedValue check visited target throughToken destination pointId (storedPlaces false))
         || (writable
@@ -1416,7 +1432,7 @@ module internal BorrowForwarding =
                 if frameEnvironment || not (throughToken || writableParameter check.Context target) then
                     None
                 else
-                    incomingDependencies check target pointId value
+                    incomingDependencies check target throughToken pointId value
                     |> List.tryFind (fun (_, callable) -> not callable)
                     |> Option.map fst
 

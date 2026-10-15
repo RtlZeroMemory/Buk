@@ -953,6 +953,13 @@ module internal BorrowCalls =
     /// argument in every Change argument unless its contract states retention (BA1:
     /// unknown is not independence). Interface slots and callable types retain nothing
     /// unless they state it: their implementations must refine them (SEM356, SEM359).
+    /// A write-token argument's referent (a MutView or MutableSpan passed by any mode)
+    /// keeps every other argument, whatever its mode (ruling BP-R46 B, as BA1/BA8 treat an
+    /// unverifiable boundary): no contract can name a token as a retention target (OD2b),
+    /// so the callee may store any input through it and the caller owns that check
+    /// (BorrowForwarding.incomingDependencies admits such stores). The caller's container
+    /// behind the token then carries the arguments' loans and allocation backing, and a
+    /// region-backed argument that outlives its region there is rejected at the caller.
     let internal retainingCalls (boundary: BorrowBoundaryFacts) (instruction: MirInstruction option) roots terminator =
         let unverified target =
             Map.tryFind target boundary.Calls.Imports
@@ -967,13 +974,28 @@ module internal BorrowCalls =
             | ValueCall.InvokedCall _
             | ValueCall.NotACall -> false
 
+        let tokenRetentions (signature: BoundarySignature) (arguments: MirValue list) =
+            let inputs =
+                arguments
+                |> List.truncate signature.ParameterModes.Length
+                |> List.mapi (fun index argument ->
+                    { Root = BoundarySignature.indexRoot signature.HasReceiver index
+                      Path = [] },
+                    argument)
+
+            [ for target, token in inputs do
+                  if MirParameterPassing.writeToken boundary.Calls.Definitions token.Type then
+                      for source, _ in inputs do
+                          if source <> target then
+                              yield target, source ]
+
         let retained unverifiedCall (signature: BoundarySignature, relations, arguments: MirValue list) =
             let pairs =
                 match RelationDescriptor.retentions signature relations with
                 | [] when unverifiedCall -> BoundarySignature.conservativeRetentions signature
                 | pairs -> pairs
 
-            signature, pairs, arguments
+            signature, List.distinct (pairs @ tokenRetentions signature arguments), arguments
 
         match instruction with
         | Some _ ->
