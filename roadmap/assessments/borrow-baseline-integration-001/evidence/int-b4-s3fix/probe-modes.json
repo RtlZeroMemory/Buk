@@ -1,0 +1,98 @@
+[
+ {
+  "mode": "production",
+  "probe": "bp-r22-holder-from-scratch-mir062",
+  "exit": 5,
+  "output": "internal compiler error: MIR062 relation contract of function#278 was not produced\r\nnote: a compiler check failed without a source diagnostic; this is a bukc bug whether or not the program is valid. Please report it with the source that triggered it."
+ },
+ {
+  "mode": "production",
+  "probe": "bp-r28-move-replace-slot-mir032",
+  "exit": 5,
+  "output": "internal compiler error: MIR032 implicit Take requires Copy\r\nnote: a compiler check failed without a source diagnostic; this is a bukc bug whether or not the program is valid. Please report it with the source that triggered it."
+ },
+ {
+  "mode": "production",
+  "probe": "bp-r44-m1-splitatmut-mir061",
+  "exit": 5,
+  "output": "internal compiler error: MIR061 forwarded relation cannot weaken its source loan\r\nnote: a compiler check failed without a source diagnostic; this is a bukc bug whether or not the program is valid. Please report it with the source that triggered it."
+ },
+ {
+  "mode": "production",
+  "probe": "bp-r49-replace-struct-literal-hir004",
+  "exit": 2,
+  "output": "infrastructure: ConsumerVerification \"HIR004 malformed statement\""
+ },
+ {
+  "mode": "production",
+  "probe": "h-hir054-two-token-fn",
+  "exit": 2,
+  "output": "infrastructure: ConsumerVerification \"HIR054 invalid Copy read through View\""
+ },
+ {
+  "mode": "production",
+  "probe": "bp-r28-consumer-generic-step-abi002",
+  "exit": 2,
+  "output": "infrastructure: ConsumerVerification \"ABI002 layout references an unknown type\""
+ },
+ {
+  "mode": "production",
+  "probe": "bp-r28-export-cleanup-without-mustdrop-bki201",
+  "exit": 2,
+  "output": "infrastructure: VerificationFailed \"BKI201 invalid callable contract: Close\""
+ },
+ {
+  "mode": "production",
+  "probe": "bp-r37-export-returned-committed-bki201",
+  "exit": 2,
+  "output": "infrastructure: VerificationFailed \"BKI201 invalid callable contract: Reject\""
+ },
+ {
+  "mode": "shadow-assert",
+  "probe": "bp-r22-holder-from-scratch-mir062",
+  "exit": 5,
+  "output": "internal compiler error: MIR062 relation contract of function#278 was not produced\r\nnote: a compiler check failed without a source diagnostic; this is a bukc bug whether or not the program is valid. Please report it with the source that triggered it."
+ },
+ {
+  "mode": "shadow-assert",
+  "probe": "bp-r28-move-replace-slot-mir032",
+  "exit": 5,
+  "output": "internal compiler error: MIR032 implicit Take requires Copy\r\nnote: a compiler check failed without a source diagnostic; this is a bukc bug whether or not the program is valid. Please report it with the source that triggered it."
+ },
+ {
+  "mode": "shadow-assert",
+  "probe": "bp-r44-m1-splitatmut-mir061",
+  "exit": 5,
+  "output": "internal compiler error: MIR061 forwarded relation cannot weaken its source loan\r\nnote: a compiler check failed without a source diagnostic; this is a bukc bug whether or not the program is valid. Please report it with the source that triggered it."
+ },
+ {
+  "mode": "shadow-assert",
+  "probe": "bp-r49-replace-struct-literal-hir004",
+  "exit": 2,
+  "output": "infrastructure: ConsumerVerification \"HIR004 malformed statement\""
+ },
+ {
+  "mode": "shadow-assert",
+  "probe": "h-hir054-two-token-fn",
+  "exit": 2,
+  "output": "infrastructure: ConsumerVerification \"HIR054 invalid Copy read through View\""
+ },
+ {
+  "mode": "shadow-assert",
+  "probe": "bp-r28-consumer-generic-step-abi002",
+  "exit": 5,
+  "output": "internal compiler error: shadow-assert: {\"case\":\"<private probe root>\",\"phase\":\"Instantiated\",\"rule\":\"invariant\",\"id\":\"MIR019\",\"file\":\"\",\"offset\":-1}\r\nnote: a compiler check failed without a source diagnostic; this is a bukc bug whether or not the program is valid. Please report it with the source that triggered it."
+ },
+ {
+  "mode": "shadow-assert",
+  "probe": "bp-r28-export-cleanup-without-mustdrop-bki201",
+  "exit": 2,
+  "output": "infrastructure: VerificationFailed \"BKI201 invalid callable contract: Close\""
+ },
+ {
+  "mode": "shadow-assert",
+  "probe": "bp-r37-export-returned-committed-bki201",
+  "exit": 2,
+  "output": "infrastructure: VerificationFailed \"BKI201 invalid callable contract: Reject\""
+ }
+]

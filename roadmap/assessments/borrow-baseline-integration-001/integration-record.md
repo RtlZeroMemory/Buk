@@ -1225,3 +1225,30 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
   item.
 - MERGE N1: WORKER-BUDGET-SCHEDULER-001 names the RuntimeOracleTests rendezvous (two-way `Barrier` over thread-pool
   `Task.Run`) and the BorrowMatrixToolTests sharded build, to move onto `Helpers.dedicated` plus `runGated`.
+
+## Claude INT-B4: S3 fix (BP-R80, verification-mode-aware probe pins)
+
+- S3 on `b834b65b1` failed 11796/11797 (coordinator, TRX `487745b6…`). The failing test was
+  "BP-R28 census probes retain today's internal failures". S3 runs the suite under `BUK_VERIFY=shadow-assert`
+  (decision CORPUS1), and there the n1 consumer probe (`bp-r28-consumer-generic-step-abi002`) does not reach
+  ABI002. The pre-check had run under Production.
+- Every internal-failure probe was built in each mode through the CLI
+  ([probe-modes.ps1](evidence/int-b4-s3fix/probe-modes.ps1), outputs in
+  [probe-modes.json](evidence/int-b4-s3fix/probe-modes.json)). Seven probes give the same failure in both modes:
+  MIR062, MIR032, MIR061, HIR004, HIR054, BKI201 Close, and BKI201 Reject. Only the ABI002 probe differs:
+  - Production: `infrastructure: ConsumerVerification "ABI002 layout references an unknown type"`;
+  - shadow-assert: `internal compiler error: shadow-assert: {"case":"<Lib>","phase":"Instantiated","rule":"invariant","id":"MIR019","file":"","offset":-1}`,
+    the library's later-only MIR019 type-definition invariant, which Production skips;
+  - Paranoid: `internal compiler error: MIR019 invalid type definitions`.
+- Test-only fix: the BP-R28 pin reads the policy through `BuildRequest.verification` and asserts the exact failure
+  for each mode: ABI002 for Production and shadow-record, the shadow record's phase/rule/id for shadow-assert, and
+  MIR019 for Paranoid. It still fails if the probe compiles or reports user diagnostics. The other pins need no
+  change: the S3 suite under shadow-assert failed nothing else.
+- The census row `integration-observation/BP-R28/consumer-generic-step-ABI002` records the mode dependence: the
+  same internal-error class in every mode, owned by TOTAL-VERIFY TV-11, outcome unchanged.
+- Evidence, both modes through heavy.ps1, filter: Ledger, the Replay classes, Contract and RuntimeOracle, which
+  covers the BP-R22, BP-R28 and BP-R32 probes.
+  - Production: 235/235, TRX `7cec17dc…`.
+  - `BUK_VERIFY=shadow-assert`: 235/235, TRX `144faa3b…`.
+  - Each run: Ledger 84, Contract 45, RuntimeOracle 80, ReplayConsumer 21, ReplayPolicy 4, Replay 1; 19 probe tests.
+- Lesson for later sprints: a pre-check must also run under `BUK_VERIFY=shadow-assert`, as S3 does.

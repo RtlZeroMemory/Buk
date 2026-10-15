@@ -44106,7 +44106,7 @@
       "owner": "BORROW-CORE-001 TOTAL-VERIFY",
       "mechanism": {
         "verdict": "unresolved",
-        "reason": "ConsumerVerification \"ABI002 layout references an unknown type\" when a consumer instantiates the library generic StepG[I] (List[I.Item]) with its own iterator type; both library modes.",
+        "reason": "ConsumerVerification \"ABI002 layout references an unknown type\" when a consumer instantiates the library generic StepG[I] (List[I.Item]) with its own iterator type; both library modes. Verification-mode dependence (BP-R80): Production reports the consumer's ABI002; under BUK_VERIFY=shadow-assert (the S3 suite mode) the library build fails first as a later-only MIR rejection, the shadow record {\"phase\":\"Instantiated\",\"rule\":\"invariant\",\"id\":\"MIR019\"}; Paranoid reports \"MIR019 invalid type definitions\". Same internal-error class in every mode, owned by BORROW-CORE-001 TOTAL-VERIFY TV-11; the outcome is unchanged.",
         "trigger": "owning sprint member adjudication",
         "stdImpact": "not yet adjudicated"
       },

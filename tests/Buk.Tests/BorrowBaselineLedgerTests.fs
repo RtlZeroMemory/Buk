@@ -1636,20 +1636,42 @@ type BorrowBaselineLedgerTests() =
 
             app
 
+        // BP-R80: the n1 consumer probe's library fails a later-only MIR019 type-definition invariant, which
+        // Production skips; Production then reports the consumer's ABI002. Paranoid reports the MIR019
+        // failure itself and shadow-assert reports its shadow record. Every mode fails closed; the pin is
+        // exact per policy, read through the request's VerificationPolicy (BUK_VERIFY, as the harness sets it).
+        let abi002 =
+            match
+                Buk.Compiler.BuildRequest.ofProcess ()
+                |> Buk.Compiler.BuildRequest.verification
+                |> Helpers.get
+            with
+            | Buk.Base.Shadow Buk.Base.ShadowAssert ->
+                [ "shadow-assert: "
+                  "\"phase\":\"Instantiated\",\"rule\":\"invariant\",\"id\":\"MIR019\"" ]
+            | Buk.Base.Paranoid -> [ "MIR019 invalid type definitions" ]
+            | Buk.Base.Production
+            | Buk.Base.Shadow Buk.Base.ShadowRecord -> [ "ABI002 layout references an unknown type" ]
+
         for name, app, expected in
-            [ "bp-r28-move-replace-slot-mir032", single "bp-r28-move-replace-slot-mir032", "MIR032"
-              "bp-r28-consumer-generic-step-abi002", pair "bp-r28-consumer-generic-step-abi002", "ABI002"
+            [ "bp-r28-move-replace-slot-mir032", single "bp-r28-move-replace-slot-mir032", [ "MIR032" ]
+              "bp-r28-consumer-generic-step-abi002", pair "bp-r28-consumer-generic-step-abi002", abi002
               "bp-r28-export-cleanup-without-mustdrop-bki201",
               pair "bp-r28-export-cleanup-without-mustdrop-bki201",
-              "BKI201"
+              [ "BKI201" ]
               "bp-r37-export-returned-committed-bki201",
               pair "bp-r37-export-returned-committed-bki201",
-              "BKI201 invalid callable contract: Reject" ] do
+              [ "BKI201 invalid callable contract: Reject" ] ] do
             match build app with
             | Ok _ -> Assert.Fail($"{name} compiled; re-adjudicate its census row")
             | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
                 Assert.Fail($"{name} now reports user diagnostics: %A{diagnostics}")
-            | Error failure -> Assert.Contains(expected, $"%A{failure}")
+            | Error failure ->
+                // %A escapes the quotes inside the failure message; compare the unescaped text.
+                let text = $"%A{failure}".Replace("\\\"", "\"")
+
+                for part in expected do
+                    Assert.Contains(part, text)
 
     [<Fact>]
     member _.``BP-R22 census probes retain today's internal error and false rejections``() =
