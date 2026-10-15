@@ -283,21 +283,21 @@ compared on both compilers).
 ## Evidence (interim builds, BP-R19)
 
 All runs on this branch's worktree, `NuGetAudit=false` per command; none is final evidence. Code
-candidate `ed973fe28` (round 2; the later commits change only this record).
+candidate `306f402db` (round 2; later commits change only this record).
 - Heavy run (corpus, borrow-matrix sample, BorrowMatrix, PerfParity, `Slice=architecture`,
-  RuntimeOracle, ModeParity, MemorySafety, BorrowDiagnosticTests, FfiTests): TRX
-  `.buk/test-results/b98c3e6f28b94ce8b9ecd6a9b7097906/k3nig_NULLPTRXDE_2026-10-15_08_42_38_net10.0.trx`,
-  5,957 executed, 5,955 passed, 2 failed: `WorkerEmissionTests` "sixteen concurrent LLVM programs
-  exactly match serial object bytes (jobs: 8)" and `RuntimeOracleTests` "oracle deep cons list
-  teardown grows linearly with depth" (200,000 deep took 70 ms, 400,000 took 255 ms). Neither
-  touches borrow checking, both passed in the previous heavy run at `faefe0d37` (TRX
-  `0b41fd0819244453b9f57e44056881d8`, 5,954/5,957, its 3 failures the two `#c33-round2` parity
-  rows), and both pass on rerun: TRX
-  `.buk/test-results/9f147f011afd42dc8929e36fe35b7763/k3nig_NULLPTRXDE_2026-10-15_09_00_06_net10.0.trx`,
-  8/8 (machine load from parallel sessions; recorded as infrastructure).
-- Parity rows after `#c33-round2`: DenseParity and MirRenumbering Dense 11/11.
-- Borrow matrix `g10b`, `g3c`, `m7`, `g10`, `m8`: 312/312 ok (`.buk/c33fix/m5`); the source-free
-  token pair also in `published-artifact` mode: 2/2.
+  RuntimeOracle, ModeParity, MemorySafety, BorrowDiagnosticTests, FfiTests,
+  FactProducerGateTests): TRX
+  `.buk/test-results/80dffba4fd5443e5b2a33fecd23a219b/k3nig_NULLPTRXDE_2026-10-15_09_08_42_net10.0.trx`,
+  5,985 executed, 5,985 passed. The FfiTests pointer-array theory and the seven
+  `run/recursive-storage/deep-*` oracle cases are among them.
+- The same selection at `ed973fe28` (before the gate refactor, no behavior change):
+  5,957 executed, 5,955 passed; `WorkerEmissionTests` (jobs 8) and the oracle cons-list
+  linearity timing failed under machine load and passed on rerun (8/8), recorded as
+  infrastructure.
+- Parity rows after `#c33-round2`: DenseParity and MirRenumbering Dense 11/11 (also in the heavy run).
+- Borrow matrix `g10b`, `g3c`, `m7`, `g10`, `m8`: 312/312 ok at `ed973fe28` code (`.buk/c33fix/m5`);
+  the source-free token pair also in `published-artifact` mode: 2/2.
 - Base `d99bbaf78` (temporary worktree): the new pins as tabled above; the FfiTests pointer-array
   hang bisected on `ef13ad251`, `63c0cb476`, `c61c268d1` and `d99bbaf78`.
-- Std grants pass; `grants -Manifest` builds bsum, Rift and Weave.
+- Std grants pass; `grants -Manifest` builds bsum, Rift and Weave (at `306f402db`).
+- `pwsh ./tools/buk.ps1 check` passes.
