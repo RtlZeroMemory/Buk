@@ -28,19 +28,22 @@ BORROW-QUALIFY-001 has landed (FN1).
    is "ratified by the owner, 2026-10-15 (blanket approval of the Std rewrite
    plan)", with its text unchanged, including its amendments of earlier rows.
    SR35 loses its stale sentence on what the owner had said about it. Each
-   earlier row an SR entry amends or adopts (P3, SB2, SB3, SB11, SB12, SB13,
-   SB14, T1, T2, IB1, FB5, IT2, IT4, SI1, SI2, BF-G3) gets a short note naming
-   the SR entry.
+   earlier row an SR entry amends or adopts (P3, P6, SB2, SB3, SB4, SB9, SB11,
+   SB12, SB13, SB14, SB15, T1, T2, IB1, FB5, IT2, IT4, SI1, SI2, SI3, SI4,
+   BF-G3) gets a short note naming the SR entry.
 2. **Other prerequisites.** CE7's amendment of AT4, which the plan applies to
    every Std one-shot callback and flagged as pending owner ratification, is
    ratified the same way. No other proposed row is touched.
 3. **Design gates.** Every design gate in the plan, the sprint specs and the
    readiness specs that names a recommended default has that default approved
    by the owner (2026-10-15); deviating needs a recorded decision. The plan
-   says so once (§3 and §4). The stub gates with no default
+   says so in §3 and §4. The stub gates with no default
    (DEFAULT-PARAM-001, NAMED-PAYLOAD-001, CLOSURE-ASSIGN-001 and
    CORE-CLONE-BACKING-001) are settled by their readiness slices under the
-   coordinator's delegation (§4).
+   coordinator's delegation (§4). The six readiness specs whose design gate
+   is a proposed entry (CONST-TABLE-001, FFI-VARIADIC-001,
+   SEALED-INTERFACE-001, INLINE-CAPSULE-001, PLACE-LOAN-001 and
+   TEST-POINTS-001) point to that approval in their Decisions row.
 4. **Start condition.** The plan header, §4 and §13 say the per-sprint
    "ratified before M1" gate is met for SR1–SR39; a later amendment still
    needs ratification. STD-REWRITE-PLAN-001, STD-REWRITE-OWNERS-001, the staged
@@ -66,4 +69,6 @@ requires; any other proposed decision row; implementation of any kind.
 `development/decision-log.md`; `roadmap/stdlib-rewrite-plan.md`;
 `roadmap/std-rewrite-source-profile.md`; the slice specs STD-REWRITE-PLAN-001,
 STD-REWRITE-OWNERS-001, ALLOC-PROTOCOL-001, CLOSURE-ASSIGN-001, INTERP-002,
-STD-CORE-001 and CALLABLE-ENV-DROP-001; this spec.
+STD-CORE-001, CALLABLE-ENV-DROP-001, CONST-TABLE-001, FFI-VARIADIC-001,
+SEALED-INTERFACE-001, INLINE-CAPSULE-001, PLACE-LOAN-001 and TEST-POINTS-001;
+this spec.

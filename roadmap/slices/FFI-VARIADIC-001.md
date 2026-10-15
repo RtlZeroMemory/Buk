@@ -6,7 +6,7 @@
 | Minimum review tier | C (declaration syntax and C ABI, LLVM call lowering, projection) |
 | Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) of the [Std rewrite plan](../stdlib-rewrite-plan.md), plan §4; ABI-INTEXT-001 (the AbiPlan integer-extension record, which variadic promotion reuses); FFI-SYMBOL-LINK-001 (C-symbol agreement, which must compare the variadic marker); BKI-ENCODING-001 (entry gate E4: the encoding of the new FFI field); ASYNC-PROTOCOL-001 M1 (entry gate E6: the Linux lane that the SysV evidence needs) |
 | Unblocks | STD-SYSTEM-001 M1 (`syscall` for futex in `Std.Sys.Wait`); STD-PLATFORM-002 M1 (`openat` with a mode, `ioctl` with `TIOCGWINSZ`, `fcntl` with `F_DUPFD_CLOEXEC`); TEST-POINTS-001 (seams over variadic externs) |
-| Decisions | SR2, SR3, SR6; SC5; MD2, MD5; D5; SB7, SB8; this slice's design gate, a `proposed` entry that amends `language/c-abi.md` and so waits for owner ratification |
+| Decisions | SR2, SR3, SR6; SC5; MD2, MD5; D5; SB7, SB8; this slice's design gate, a `proposed` entry that amends `language/c-abi.md` and so recommended default approved by the owner, 2026-10-15 (plan §4) |
 | Profile | advanced-concurrency, available once ASYNC-PROTOCOL-001 M1 has landed (SR3); its Linux lane runs the SysV cases |
 | Status | proposed (readiness slice of the [Std rewrite plan](../stdlib-rewrite-plan.md)) |
 
