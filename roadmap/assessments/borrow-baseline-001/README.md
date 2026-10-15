@@ -1,5 +1,12 @@
 # Borrow baseline provisional census member
 
+> **Final (Sprint 1 landing).** The census is re-anchored on the landing code candidate `687f1f303`
+> (tree `c99bd1a9`): `phase` is `post-performance`, anchor `int-b4-final-source`
+> ([observations](../borrow-baseline-integration-001/evidence/int-b4-final/observations.json), 385/385 anchored run).
+> Rows with observation records carry post-performance observations, and their earlier provisional ones are kept as
+> `historicalObservations`. Every other row was re-derived by the ledger validator on that tree. Every row stays open
+> unless adjudicated. The provisional text below is the member history.
+
 This is the CENSUS/POLICY member of
 [BORROW-BASELINE-001](../../slices/BORROW-BASELINE-001.md), with
 [member scope](../../slices/BORROW-BASELINE-CENSUS-001.md) and

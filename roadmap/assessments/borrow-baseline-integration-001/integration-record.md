@@ -1159,3 +1159,36 @@ are the slices COINCIDENT-USE-LIVENESS-001 and FALLIBLE-JOIN-DISPOSITION-001 (BP
 - Evidence: `evidence/int-b4-d/` (derived `gate-numbers.json`, scale summaries, borrow and pathology results,
   suite pair JSONs with TRX hashes, quiet snapshots, C11 envelopes and attributions, scripts) and
   `raw-manifest.json` (60 raw artifacts by path, size and SHA-256; kept in the writer worktree).
+
+## Claude INT-B4: H (landing candidate)
+
+- Main merge: `git merge --no-ff origin/main` (`5dc05545d`, STD-REWRITE-RATIFY-001, docs only), no conflicts.
+- Landing items (code-and-data candidate `687f1f303`, tree `c99bd1a9`):
+  - Lane C move (M-F1/K-F1): CONTEXT lane table and current-work note, `status/project-state.json` nextGoal,
+    roadmap and slices-README lane C heads now name BORROW-CORE-001; BORROW-BASELINE-001 and MEMORY-SAFETY-003 are
+    listed as landed; the slice's Status is landed.
+  - K-F8 provisional wording: fixed in the r2a batch (header and README); the bound test name keeps its executed
+    wording, with the reason stated in the contracts README.
+  - Stubs [RUNTIME-PACK-ROOT-001](../../slices/RUNTIME-PACK-ROOT-001.md) (BP-R48: identity r2 N1 and the
+    ResolvedAppHostPack note, reviewer file pinned by SHA-256; lane H) and
+    [WORKER-BUDGET-SCHEDULER-001](../../slices/WORKER-BUDGET-SCHEDULER-001.md) (BP-R63, with the harness r3 N2
+    `runGated` cleanup note; lane C), both registered in the lane tables.
+  - HIR054 census row `integration-observation/H/two-token-fn-HIR054` (internal-error, programme-owned, owner
+    BORROW-CORE-001 TOTAL-VERIFY, its TV-1): the C33 writer probe `wt9/wt-two-token-fn.buk` copied to
+    `probes/h-hir054-two-token-fn.buk` (header changed only) reproduces on this tree as infrastructure
+    ConsumerVerification "HIR054 invalid Copy read through View"; the BP-R22 census probe test asserts it; the
+    language-correct outcome is a located rejection (the author expects SEM351), never acceptance. The slice spec's
+    census pin was repinned after its Status edit. Ledger + Replay 110/110 (TRX `ac3db5c5…`).
+- Final re-anchor (T1.1, coordinator order after PRECHECK GO): anchored run on `687f1f303` with
+  `BUK_ORACLE_COMMIT=687f1f3037a2a1b83632aedea38258c6294467be`, `BUK_ORACLE_TREE=c99bd1a9a4cb5c579879781fadc8c0a21a7873a1`,
+  `BUK_ORACLE_ANCHOR=int-b4-final`, `BUK_ORACLE_COMMAND=pwsh ./tools/buk.ps1 test -Filter "Category=RuntimeOracle|Category=BorrowBaselineLedger|Category=BorrowBaselineContract|Category=BorrowBaselineExperiment|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~DenseParityTests"`:
+  385/385 (BorrowBaselineLedger 84, BorrowBaselineContract 45, RuntimeOracle 80, BorrowBaselineProduction 32,
+  BorrowRelation 135, DenseParity 9), TRX kept as [evidence/int-b4-final/run.trx](evidence/int-b4-final/run.trx).
+  Ingestion (`.buk/int-b4/ingest.py`, adapted from INT-B3's): 17 BP-R32-theory summaries and 6 C33 records, the same
+  images before and after, give 15 rows post-performance observations. Their 24 earlier provisional observations
+  moved to `historicalObservations`. Outcomes are unchanged from INT-B3's run: C33 c1 42/125, c3 -1073741819/125,
+  c1-read 42/125; Join(a) seven 42/42, p-let rejected; C06 cohort 42 / 0xDDDDDDDD; BP-R45 42/89 vs poison;
+  BP-R49 103/125; BP-R61 42/42. The BP-R44/45/49/61 cohort-unanchored gaps are removed. `post-performance-refresh`
+  is removed from all 548 rows: rows with records are refreshed by them, and every other row was re-derived by the
+  validator on this tree. `phase` is `post-performance` (the schema's final value) and the baseline identity is the
+  anchor. Every row stays open unless adjudicated. Ledger + Replay 110/110 after ingestion (TRX `1b31d95f…`).
