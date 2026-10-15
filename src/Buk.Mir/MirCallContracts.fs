@@ -206,6 +206,18 @@ module internal MirCallContracts =
             |> Option.map _.TemplateFunctionId
             |> Option.defaultValue functionId
 
+        // Whether a callee may hand a Take argument back: its declared result (of the template, for
+        // an application) can hold storage. Such a call is not the owner's disposition (BB1: compiler
+        // reclaim never justifies Committed), read as FunctionSummaries.analyzeTake and
+        // HirCallContracts read it (FALLIBLE-JOIN-DISPOSITION-001).
+        let takeHandsBack target =
+            let semanticTarget = dispositionFunction target
+
+            match Map.tryFind semanticTarget functionsById with
+            | Some function' -> Some function'.ResultType
+            | None -> Map.tryFind semanticTarget importedFunctionsById |> Option.map _.ResultType
+            |> Option.forall (dispositionCopy >> not)
+
         let directTakeDisposition target =
             let semanticTarget = dispositionFunction target
 
@@ -444,7 +456,9 @@ module internal MirCallContracts =
                     |> List.fold
                         (fun (dispositions, dependencies) (index, _) ->
                             match directTakeDisposition target with
-                            | Some disposition -> Set.add disposition dispositions, dependencies
+                            | Some disposition when not (takeHandsBack target) ->
+                                Set.add disposition dispositions, dependencies
+                            | Some _ -> dispositions, dependencies
                             | None -> dispositions, Set.add (target, index) dependencies)
                         nested
 
@@ -548,7 +562,9 @@ module internal MirCallContracts =
                     |> List.fold
                         (fun (dispositions, dependencies) (index, _) ->
                             match directTakeDisposition target with
-                            | Some disposition -> Set.add disposition dispositions, dependencies
+                            | Some disposition when not (takeHandsBack target) ->
+                                Set.add disposition dispositions, dependencies
+                            | Some _ -> dispositions, dependencies
                             | None -> dispositions, Set.add (target, index) dependencies)
                         (nested
                          |> List.fold
@@ -575,7 +591,9 @@ module internal MirCallContracts =
                         |> List.fold
                             (fun (dispositions, dependencies) (index, _) ->
                                 match directTakeDisposition target with
-                                | Some disposition -> Set.add disposition dispositions, dependencies
+                                | Some disposition when not (takeHandsBack target) ->
+                                    Set.add disposition dispositions, dependencies
+                                | Some _ -> dispositions, dependencies
                                 | None -> dispositions, Set.add (target, index) dependencies)
                             nested)
                     |> Option.toList
@@ -725,7 +743,9 @@ module internal MirCallContracts =
                                             | Some { Kind = MirCallable contract } ->
                                                 typeId <> import.ParameterTypes[index] || contract.Invocation <> Take
                                             | _ -> true
-                                        | Committed target -> directTakeDisposition target <> Some(Committed target)
+                                        | Committed target ->
+                                            directTakeDisposition target <> Some(Committed target)
+                                            || takeHandsBack target
                                         | Invoked typeId ->
                                             match Map.tryFind typeId typeDefinitions with
                                             | Some { Kind = MirCallable contract } ->
@@ -783,6 +803,7 @@ module internal MirCallContracts =
                                                 | _ -> true
                                             | Committed target ->
                                                 directTakeDisposition target <> Some(Committed target)
+                                                || takeHandsBack target
                                             | Invoked typeId ->
                                                 match Map.tryFind typeId typeDefinitions with
                                                 | Some { Kind = MirCallable contract } ->

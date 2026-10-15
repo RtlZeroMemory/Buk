@@ -1902,11 +1902,23 @@ type MustDropUseTests() =
     [<InlineData("var held = Holder { L: Make() }; held.L = take l;")>]
     [<InlineData("let held = (take l, 0);")>]
     [<InlineData("let held = match v { 0 => Holder { L: take l }, _ => Holder { L: take l }, };")>]
+    // BP-R43 J1: a store hidden behind an aggregate call argument, a `use` of an aggregate, a local
+    // container and a Box (review join-r1 F1: idcall, optid, usenoeat, listadd, boxcreate).
+    [<InlineData("let held = Id(Holder { L: take l });")>]
+    [<InlineData("let held = Id(match v { _ => Holder { L: take l }, });")>]
+    [<InlineData("use held = CH { L: take l };")>]
+    [<InlineData("var items = List[List[i32]].Create(2) catch { _ => trap, }; items.AddReserved(take l);")>]
+    [<InlineData("let boxed = Box[List[i32]].Create(take l) catch { _ => trap, };")>]
+    // BP-R43 J3: a callee that hands the owner back in its result is not the caller's disposition
+    // (join-r1 F3: wrapcall); the owner then sits in a local.
+    [<InlineData("let held = Wrap(take l);")>]
     member _.``a fallible Take owner stored into an aggregate local on one path is SEM174``(stored: string) =
         let source =
             "module Main; enum A { X } struct Holder { L: List[i32]; } func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
             + "func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; } "
-            + "func Eat(take l: List[i32]) { return; } "
+            + "func Eat(take l: List[i32]) { return; } func Id(take h: Holder): Holder { return h; } "
+            + "func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; } "
+            + "@must_drop struct CH { L: List[i32]; @cleanup func Close(take self) { return; } } "
             + "func Save(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } "
             + stored
             + " return try FA(v); } export func Main(): i32 { return 42; }"
@@ -1918,8 +1930,9 @@ type MustDropUseTests() =
             failwith $"published %A{save.TakeFailureDispositions} for a path where Eat never ran"
 
     // The valid twins keep their exact published dispositions: Committed on every path, Returned in
-    // an aggregate failure payload, an aggregate holding the owner returned on success after a
-    // committing failure path, and an aggregate local that does not hold the owner.
+    // an aggregate failure payload, an aggregate (or a callee's result) holding the owner returned on
+    // success after a committing failure path, an aggregate local that does not hold the owner, a
+    // consuming callee whose result holds no storage, and an insertion into a `change` container.
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
     member _.``fallible Take twins publish exactly the dispositions that happen``() =
         let source =
@@ -1931,6 +1944,10 @@ type MustDropUseTests() =
             + "func ReturnedInPayload(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } fail Rejected { L: take l }; } "
             + "func ReturnedAggregate(v: i32, take l: List[i32]): Holder fails A { if v == 1 { Eat(take l); fail A.X; } return Holder { L: take l }; } "
             + "func UnrelatedLocal(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { let held = Holder { L: Make() }; Eat(take l); return try FA(v); } "
+            + "func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; } func Count(take l: List[i32]): i32 { return 1; } "
+            + "func ReturnedWrap(v: i32, take l: List[i32]): Holder fails A { if v == 1 { Eat(take l); fail A.X; } return Wrap(take l); } "
+            + "func CountedThenFail(v: i32, take l: List[i32]): i32 fails A { let n = Count(take l); return try FA(v) + n; } "
+            + "func IntoParameter(v: i32, change into: List[List[i32]], take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } into.AddReserved(take l); return try FA(v); } "
             + "export func Main(): i32 { return 42; }"
 
         let bound = Helpers.bind source |> Helpers.get
@@ -1952,47 +1969,148 @@ type MustDropUseTests() =
         expect [ 1, set [ Returned; Committed eat ] ] "ReturnedInPayload"
         expect [ 1, set [ Committed eat ] ] "ReturnedAggregate"
         expect [ 1, set [ Committed eat ] ] "UnrelatedLocal"
+        // A callee that hands the owner back is never the disposition (BP-R43 J3); one whose result
+        // holds no storage commits it.
+        expect [ 1, set [ Committed eat ] ] "ReturnedWrap"
+        expect [ 1, set [ Committed (functionNamed "Count").FunctionId ] ] "CountedThenFail"
+        expect [ 2, set [ Committed eat ] ] "IntoParameter"
         bound |> Hir.lower |> Hir.verify builtins |> Helpers.get |> ignore
 
-    // The independent HIR derivation (HirCallContracts) applies the same rule: a HIR body whose
-    // second path stores the owner into a local instead of committing it cannot keep the binder's
-    // published Committed(Eat) (HIR049). Before the fix the forged body verified.
-    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
-    member _.``HIR refuses a published disposition for a path that stores the owner into a local``() =
+    // The independent HIR derivation (HirCallContracts) applies the same rule. Each row is a valid
+    // twin whose second path keeps a fresh `Make()` value somewhere and then commits `l` with
+    // `Eat(take l)`; the forgery moves `l` into that last `Make()` position and drops the `Eat`
+    // statement, so the body keeps the binder's published Committed(Eat) for a path where Eat never
+    // runs. HIR049 refuses it whatever the store form (BP-R43 J4).
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    [<InlineData("let held = Holder { L: Make() };")>]
+    [<InlineData("var held = Holder { L: Make() }; held = Holder { L: Make() };")>]
+    [<InlineData("var held = Holder { L: Make() }; held.L = Make();")>]
+    [<InlineData("let slot = Slot.Full(Make());")>]
+    [<InlineData("let held = match v { _ => Holder { L: Make() }, };")>]
+    [<InlineData("use held = CH { L: Make() };")>]
+    [<InlineData("let held = Id(Holder { L: Make() });")>]
+    [<InlineData("let held = Wrap(Make());")>]
+    [<InlineData("var items = List[List[i32]].Create(2) catch { _ => trap, }; items.AddReserved(Make());")>]
+    member _.``HIR refuses a published disposition for a path that stores the owner``(shape: string) =
         let source =
-            "module Main; enum A { X } struct Holder { L: List[i32]; } func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
+            "module Main; enum A { X } struct Holder { L: List[i32]; } union Slot { Full(List[i32]), Empty } "
+            + "func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
             + "func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; } "
-            + "func Eat(take l: List[i32]) { return; } "
-            + "func Save(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let held = Holder { L: Make() }; Eat(take l); return try FA(v); } "
-            + "export func Main(): i32 { return 42; }"
+            + "func Eat(take l: List[i32]) { return; } func Id(take h: Holder): Holder { return h; } "
+            + "func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; } "
+            + "@must_drop struct CH { L: List[i32]; @cleanup func Close(take self) { return; } } "
+            + "func Save(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } "
+            + shape
+            + " Eat(take l); return try FA(v); } export func Main(): i32 { return 42; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
-        let save = bound.Module.Functions |> List.find (_.Name >> (=) "Save")
+
+        let functionNamed name =
+            bound.Module.Functions |> List.find (_.Name >> (=) name)
+
+        let save = functionNamed "Save"
+        let eat = (functionNamed "Eat").FunctionId
+        let make = (functionNamed "Make").FunctionId
         let hir = Hir.lower bound
         hir |> Hir.verify builtins |> Helpers.get |> ignore
 
-        // `let held = Holder { L: take l };` in place of `let held = Holder { L: Make() }; Eat(take l);`.
-        let rec forge statements =
-            match statements with
-            | HirLocalDeclaration(held, isMutable, product, range) :: HirExpressionStatement(call, _) :: rest ->
-                match product.Kind, call.Kind with
-                | HirProduct(holder, [ field, _ ]), HirCall(_, _, _, [ { Kind = HirPass(_, Take, _, cleanup, owner) } ]) ->
-                    let moved =
+        let isMake (value: HirExpression) =
+            match value.Kind with
+            | HirCall(target, _, _, _) -> target = make
+            | _ -> false
+
+        // Rewrites the `target`-th `Make()` call (pre-order) into `moved`; `seen` counts the calls.
+        // A take argument becomes `take l` itself, any other position a transfer of `l`.
+        let rewrite (owner: HirExpression, cleanup) target (statements: HirStatement list) =
+            let mutable seen = 0
+
+            let next () =
+                seen <- seen + 1
+                seen - 1 = target
+
+            let rec expression (value: HirExpression) =
+                if isMake value then
+                    if next () then
                         { owner with
                             Kind = HirTransfer(true, cleanup, owner) }
+                    else
+                        value
+                else
+                    let kind =
+                        match value.Kind with
+                        | HirProduct(typeId, fields) ->
+                            HirProduct(typeId, fields |> List.map (fun (field, nested) -> field, expression nested))
+                        | HirSumCase(typeId, case, values) -> HirSumCase(typeId, case, List.map expression values)
+                        | HirMatch(subject, local, arms, result) ->
+                            HirMatch(
+                                expression subject,
+                                local,
+                                arms
+                                |> List.map (fun arm ->
+                                    { arm with
+                                        Value = expression arm.Value }),
+                                result
+                            )
+                        | HirCall(target, typeId, failure, values) ->
+                            HirCall(target, typeId, failure, List.map expression values)
+                        | HirPass(index, Take, _, _, nested) when isMake nested ->
+                            if next () then
+                                HirPass(index, Take, true, cleanup, owner)
+                            else
+                                value.Kind
+                        | HirPass(index, mode, retires, passCleanup, nested) ->
+                            HirPass(index, mode, retires, passCleanup, expression nested)
+                        | HirBinary(left, operator, right) -> HirBinary(expression left, operator, expression right)
+                        | HirTransfer(retires, cleanup, nested) -> HirTransfer(retires, cleanup, expression nested)
+                        | HirCatch(nested, local, handler, result) ->
+                            HirCatch(expression nested, local, expression handler, result)
+                        | HirListAdd(flag, receiver, added, typeId, first, second, failure) ->
+                            HirListAdd(flag, expression receiver, expression added, typeId, first, second, failure)
+                        | other -> other
 
-                    HirLocalDeclaration(
-                        held,
-                        isMutable,
-                        { product with
-                            Kind = HirProduct(holder, [ field, moved ]) },
-                        range
-                    )
-                    :: rest
-                | _ -> statements.Head :: forge statements.Tail
-            | statement :: rest -> statement :: forge rest
-            | [] -> []
+                    { value with Kind = kind }
+
+            let statement =
+                function
+                | HirLocalDeclaration(local, isMutable, value, range) ->
+                    HirLocalDeclaration(local, isMutable, expression value, range)
+                | HirAssignment(local, value, range) -> HirAssignment(local, expression value, range)
+                | HirFieldAssignment(place, value, range) -> HirFieldAssignment(place, expression value, range)
+                | HirExpressionStatement(value, range) -> HirExpressionStatement(expression value, range)
+                | HirUse(cleanup, local, cleanupTarget, value, range) ->
+                    HirUse(cleanup, local, cleanupTarget, expression value, range)
+                | other -> other
+
+            let rewritten = List.map statement statements
+            rewritten, seen
+
+        let forge (body: HirBody) =
+            // The committing `Eat(take l)` of the second path, at the top level after the `if`.
+            let index, moved =
+                body.Statements
+                |> List.indexed
+                |> List.findBack (fun (_, statement) ->
+                    match statement with
+                    | HirExpressionStatement({ Kind = HirCall(target, _, _, _) }, _) -> target = eat
+                    | _ -> false)
+                |> fun (index, statement) ->
+                    match statement with
+                    | HirExpressionStatement({ Kind = HirCall(_,
+                                                              _,
+                                                              _,
+                                                              [ { Kind = HirPass(_, Take, _, cleanup, owner) } ]) },
+                                             _) -> index, (owner, cleanup)
+                    | _ -> failwith "the second path must commit `l` with Eat(take l)"
+
+            let remaining = body.Statements |> List.removeAt index
+            let _, count = rewrite moved -1 remaining
+
+            if count = 0 then
+                failwith $"the twin must keep a Make() value on its second path: %A{remaining}"
+
+            let statements, _ = rewrite moved (count - 1) remaining
+            { body with Statements = statements }
 
         let forged =
             { hir with
@@ -2000,11 +2118,14 @@ type MustDropUseTests() =
                     hir.Bodies
                     |> List.map (fun body ->
                         if body.FunctionId = save.FunctionId then
-                            let statements = forge body.Statements
-                            Assert.NotEqual<HirStatement list>(body.Statements, statements)
-
-                            { body with Statements = statements }
+                            forge body
                         else
                             body) }
 
-        Assert.Equal(Error "HIR049 invalid fallible Take disposition", Hir.verify builtins forged)
+        match Hir.verify builtins forged with
+        | Error problem -> Assert.Equal("HIR049 invalid fallible Take disposition", problem)
+        | Ok _ ->
+            let forgedSave =
+                forged.Bodies |> List.find (fun body -> body.FunctionId = save.FunctionId)
+
+            failwith $"the forged body verified: %A{forgedSave.Statements}"
