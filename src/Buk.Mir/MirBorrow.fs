@@ -3,7 +3,7 @@
 // What it does:
 // Runs one function through the borrow pipeline (affine facts, loan issue, forwarding, exports, accesses and solve) over MirFacts' shared function structures, reports every callee row it reads by kind (contract or body), and reports the boundary conflicts of a program.
 // Why and how:
-// The stages live in the Borrow* modules and talk through the records of BorrowModel; this facade fixes their order. Reuse is not decided here: a function's verification is the `Verified(function)` query family (MirFlowVerification, PERF-IDENTITY-001 T4.8), whose key binds the BorrowEnvironment catalogs' fingerprint and whose observers record the callee rows read. Point order preserves loan explanations without trusting producer summaries.
+// The stages live in the Borrow* modules and talk through the records of BorrowModel; this facade fixes their order. It also owns one policy of its own (BP-R13(4)): which suspension demands a SemanticGeneric template is checked for (parameterFreeTypes, parameterFreeAwait, templateSuspensionPlan; TEMPLATE-SUSPENSION-FACTS-001). Reuse is not decided here: a function's verification is the `Verified(function)` query family (MirFlowVerification, PERF-IDENTITY-001 T4.8), whose key binds the BorrowEnvironment catalogs' fingerprint and whose observers record the callee rows read. Point order preserves loan explanations without trusting producer summaries.
 namespace Buk.Mir
 
 open System.Collections.Generic

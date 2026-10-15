@@ -8072,8 +8072,8 @@
       "kind": "source-path",
       "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-consumer-generic-step-abi002",
       "variant": "reconstructed",
-      "inputSha256": "cd7b7eaafdc944b83c52bdc107d9f24892acbf308b475d02cf03568e4973c56e",
-      "sourceSha256": "3f97682308bc4763edb120d98308ef8f3a9fc1b4aca3458c7f75e8bdf0d15767",
+      "inputSha256": "eacc6049a40965961765ed2d9bb1f766e08551cca8be56e1c402e51f6a63e0ac",
+      "sourceSha256": "5e193dba27f20f2d6aca8f8056717d701eda3bc5e9e148cef92958f435c80487",
       "header": {
         "stage": null,
         "deps": [
@@ -8083,7 +8083,7 @@
           "kind": "unsupported",
           "reject": null,
           "accept": null,
-          "reason": "current consumer verification failure ABI002 (layout references an unknown type), pinned by BP-R28"
+          "reason": "confirmed soundness, C33 cohort pending merge: accepted with an oracle violation (exit 125) since TOTAL-VERIFY TV-11; SEM351 with C33 (BP-R73)"
         },
         "holes": [],
         "knownFailure": null,
@@ -8101,18 +8101,18 @@
       "kind": "source-path",
       "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-export-cleanup-without-mustdrop-bki201",
       "variant": "reconstructed",
-      "inputSha256": "e72003db52c5a59b2ee6750a0ed920eac1fd6c00d9b791f28c306574575a2add",
-      "sourceSha256": "061b390266690f55addfec56f24f3800a31fd84ed73a0bcdb40b69bfe23de701",
+      "inputSha256": "85a4e1371144fd81693ec925de4998733aa92d3082e9955b3d3db7f512b90262",
+      "sourceSha256": "ec93a5dcb28ac905adf28695728279b5acc1250eab24ee8008fbd103cd0cdbb6",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "current library admission failure BKI201 (invalid callable contract: Close), pinned by BP-R28"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -8397,18 +8397,18 @@
       "kind": "source-path",
       "path": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r37-export-returned-committed-bki201",
       "variant": "reconstructed",
-      "inputSha256": "ec2fd5156d3a49bb9d6a836612f3f049ca69bc03602c88c9eb07dbd7bbad5853",
-      "sourceSha256": "ab4b7844d7fbc5107269e06a64a2bb4331858ce480e966f4981c87c63bcdaf1c",
+      "inputSha256": "e393667ceb050fcdce2936a24e388c72963379df0f4465534e8f1bae9e4a79c1",
+      "sourceSha256": "6df2391a98f41374a72b179f1a6b0ba6ce6309be30c5d3225b010932261ef385",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "current library admission failure BKI201 (invalid callable contract: Reject), pinned by BP-R37"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -8643,18 +8643,18 @@
       "variant": "reconstructed",
       "route": "source",
       "execution": null,
-      "inputSha256": "b99b2720ab6778e5b6f82a3dbce2ce792494aa410bc5e51b4748feda19ebb81a",
-      "sourceSha256": "84a45fad3ae38e8f5441d8e56a3c8f8bfcdd9f3d3aa8c70252bfc4fdcbca15f3",
+      "inputSha256": "2b62acae70c657ad6ce1eb57961b9a4e02e2262a304c0f123c6841dfa143bf2d",
+      "sourceSha256": "7c2ef31aeb0701a803cd0edd23f3a3bf86e79b0651128dc2bd8247609352e344",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
+          "kind": "verdict",
           "reject": null,
-          "accept": null,
-          "reason": "current internal error HIR004 (malformed statement), pinned by BP-R49"
+          "accept": 42,
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -44868,6 +44868,57 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "diagnostic/sf-default-body-application-unlocated",
+      "sourceKey": "diagnostic/sf-default-body-application-unlocated",
+      "sourceRecord": {
+        "sourceKey": "diagnostic/sf-default-body-application-unlocated",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/total-verify.md",
+        "historicalDescription": "TOTAL-VERIFY member review r1 P3-1: a source-free application of an imported default body reports SEM358 without a location and names \"a closure\".",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM358"
+        ]
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-WITNESS-001",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The consumer application of an imported default body needs the generic-function anchor (\"this call or conformance instantiates the generic body\") and the default body name; the verdict (SEM358) is right in both library modes (matrix total-verify/tv4-sf-default-stated-violated).",
+        "trigger": "BORROW-WITNESS-001 diagnostics (Sprint 3)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "located-diagnostic"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "diagnostic/sf-default-body-application-unlocated"
+        ],
+        "reason": "Member review observation (TOTAL-VERIFY r1 P3-1); open until Sprint 3 locates it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -45526,14 +45577,14 @@
   "baselineCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
   "provisionalAccounting": {
     "meaning": "Source-inspection workload counters only; not executed diagnoses or authoritative post-performance census totals. Open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 565,
+    "sourceRows": 566,
     "canonicalCases": 314,
-    "applicableOpenSourceRows": 401,
-    "linkedOpenObligationIds": 401,
+    "applicableOpenSourceRows": 402,
+    "linkedOpenObligationIds": 402,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
-      "diagnostic-stage": 41,
+      "diagnostic-stage": 42,
       "experiment": 1,
       "false-rejection": 115,
       "historical": 164,
@@ -45542,7 +45593,7 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 130,
+      "programme-owned": 131,
       "residual": 0,
       "shrinkage": 0,
       "unassigned": 435

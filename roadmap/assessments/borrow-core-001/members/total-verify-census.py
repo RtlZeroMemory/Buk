@@ -65,6 +65,21 @@ for case in census['cases']:
         case['sourceSha256'] = case['inputSha256'] = sha(case['path'])
         report.append('method ' + case['id'])
 
+# Probe cases whose headers TOTAL-VERIFY re-adjudicated (review P3-3): their identity and header
+# come from the matrix runner's census projection, never by hand.
+PROBES = 'roadmap/assessments/borrow-baseline-integration-001/probes'
+projection_path = '.buk/tv/probe-census.json'
+subprocess.run(['pwsh', '-NoProfile', '-Command', f'pwsh ./tools/borrow-matrix.ps1 census -Path {PROBES} -Output {projection_path}'],
+               check=True, capture_output=True)
+with open(projection_path, encoding='utf-8-sig') as handle:
+    projected = {case['id']: case for case in json.load(handle)['cases']}
+for case in census['cases']:
+    if case['id'] in projected and case.get('path', '') in {path.rstrip('/') for path in changed} | {
+            path.rsplit('/', 1)[0] for path in changed}:
+        for field in ['inputSha256', 'sourceSha256', 'header']:
+            case[field] = projected[case['id']][field]
+        report.append('probe ' + case['id'])
+
 rows = {row['id']: row for row in census['rows']}
 C33 = 'SCRATCH-CLAIM-CONTAINER-ESCAPE-001'
 SCRATCH = {'path': 'language/memory-allocation.md',
@@ -120,6 +135,36 @@ row['openGaps'] = ['current-execution-in-ledger']
 for assertion in row['presentSourceAssertions']:
     if assertion['caseId'] == KNOWN_DEFECT:
         assertion['caseId'] = FORGED_CASE
+
+UNLOCATED = 'diagnostic/sf-default-body-application-unlocated'
+if UNLOCATED not in rows:
+    census['rows'].append({
+        'id': UNLOCATED, 'sourceKey': UNLOCATED,
+        'sourceRecord': {'sourceKey': UNLOCATED,
+                         'sourcePath': 'roadmap/assessments/borrow-core-001/members/total-verify.md',
+                         'historicalDescription': 'TOTAL-VERIFY member review r1 P3-1: a source-free application of an imported '
+                                                  'default body reports SEM358 without a location and names "a closure".',
+                         'historicalTree': None, 'historicalDiagnosticIds': ['SEM358']},
+        'censusKind': 'diagnostic-stage', 'rowKind': 'production',
+        'caseRefs': [], 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
+        'partition': 'programme-owned', 'owner': 'BORROW-WITNESS-001',
+        'mechanism': {'verdict': 'REPAIR',
+                      'reason': 'The consumer application of an imported default body needs the generic-function anchor '
+                                '("this call or conformance instantiates the generic body") and the default body name; the '
+                                'verdict (SEM358) is right in both library modes (matrix total-verify/tv4-sf-default-stated-violated).',
+                      'trigger': 'BORROW-WITNESS-001 diagnostics (Sprint 3)', 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['located-diagnostic'], 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': 'f542889c50698bcf42873b74bb2dd5ba39918eeb', 'sourceChanges': True,
+                             'baseTree': 'c01502c169d941a9742deec307f39015dfa36c8f'},
+        'applicability': {'state': 'pending', 'candidateKind': 'diagnostic-stage', 'censusRefs': [UNLOCATED],
+                          'reason': 'Member review observation (TOTAL-VERIFY r1 P3-1); open until Sprint 3 locates it.',
+                          'reviewEvidence': None},
+        'historicalObservations': []})
+    accounting = census['provisionalAccounting']
+    for counter in ['sourceRows', 'applicableOpenSourceRows', 'linkedOpenObligationIds']:
+        accounting[counter] += 1
+    accounting['partitionCounts']['programme-owned'] += 1
 
 kinds = {}
 for row in census['rows']:

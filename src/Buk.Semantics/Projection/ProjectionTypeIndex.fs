@@ -813,6 +813,9 @@ module internal ProjectionTypeIndex =
     /// MustDrop scope (a declared root, or a type storing one, a Shared or Weak claim
     /// included). A key the catalog cannot place carries no cleanup, so a cleanup owner it
     /// would admit is refused (fail-closed). TV-12: the index verifier's `@cleanup` owner rule.
+    /// A walk that exhausts requiresCleanup's node or edge bound reads as MustDrop, exactly as the
+    /// binder's SEM162 reading does, so producer and verifier agree; refusing there alone would
+    /// refuse a library the binder admitted (review r1 P3-5, reported for a ruling).
     let projectedMustDropIndexed
         (byKey: Map<StableKey, DeclarationContract>)
         (applicationsByKey: Map<StableKey, TypeApplicationContract>)

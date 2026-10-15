@@ -58,6 +58,27 @@ executed regression closes it; compilation alone proves no runtime claim.
   known-defect case is replaced by the four TV-2 methods; rows: CLOSURE-RAW REPAIR (TV-2), BKI201 x2 REPAIR
   (TV-12/12b), HIR004 REPAIR (TV-13), ABI002 soundness, C33 cohort, pending merge. No observation or identity touched.
 
+## Review r1 P3 dispositions
+
+- P3-1: source-free TV-4 cells, matrix total-verify/tv4-sf-default-stated-violated (SEM358) and
+  tv4-sf-default-live-after-write (SEM202), in both library modes. The unlocated SEM358 rendering is census row
+  `diagnostic/sf-default-body-application-unlocated` (BORROW-WITNESS-001, Sprint 3); not fixed here.
+- P3-2: corpus fail/template-suspension/r5-dependent-await-applied-suspending (SEM349 at the template's await,
+  reached through the application), run/template-suspension/r5-dependent-await-applied-direct (42) and
+  r5-dependent-await-unapplied (42). TV-5c has no dedicated test: it is covered by the async corpus suites.
+- P3-3: the four census probe headers carry their adjudicated verdicts (accept 42 x3; the ABI002 pair
+  `unsupported` confirmed soundness, oracle 125, SEM351 with C33); census cases re-projected by the script.
+- P3-4: ProjectionHostileTests "a forged committed take-failure disposition is refused" (failing and undeclared
+  Committed targets refused BKI201). The index carries no bodies, so whether the body calls the target rests on
+  the signed artifact.
+- P3-5: not changed; reported. Exhaustion reads as MustDrop in both the binder (SEM162) and the index verifier;
+  refusing only at the verifier would refuse a library the binder admitted. Documented at
+  `ProjectionTypeIndex.projectedMustDropIndexed`.
+- P3-6: MirBorrow header names its template-suspension policy. Rebuilding
+  `BorrowCalls.deriveTerminatorCallReadings` on `BorrowForms.terminatorCall` is not small: its owner-creation
+  arms (MirBoxCreate, MirSystemBoxAllocate) are not calls, so a second total MirTerminator match would remain.
+  Recorded for the Sprint 2 INT.
+
 ## Integration census rows (BP-R73)
 
 Rows for the C33 census table (class `residual/CB1/claim-change-to-change-store`), added on the first

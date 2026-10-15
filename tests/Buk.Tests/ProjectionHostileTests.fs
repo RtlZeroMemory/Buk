@@ -3533,6 +3533,84 @@ type ProjectionHostileTests() =
                 if File.Exists path then
                     File.Delete path
 
+    // TV-12b (review P3-4): the index verifier admits the genuine Returned|Committed(Eat) union and
+    // refuses a Committed disposition whose target is no non-failing declared function (a failing
+    // function, or a key the index does not declare). The index carries no bodies, so whether the
+    // body really calls the target rests on the signed artifact, not on this check.
+    [<Fact>]
+    member _.``a forged committed take-failure disposition is refused``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Take.Union; export struct Rejected { L: List[i32]; } export func Eat(take l: List[i32]): i32 { return 0; } export func Reject(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } fail Rejected { L: take l }; }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "take-union" None None (Helpers.canonicalStdAuthority "take-union") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let reject =
+            projected.Declarations
+            |> List.find (fun declaration ->
+                match declaration.Shape with
+                | FunctionDeclaration function' -> not function'.TakeFailureDispositions.IsEmpty
+                | _ -> false)
+
+        let forge target =
+            { projected with
+                Declarations =
+                    projected.Declarations
+                    |> List.map (fun declaration ->
+                        match declaration.Shape with
+                        | FunctionDeclaration function' when declaration.DeclarationKey = reject.DeclarationKey ->
+                            let rows =
+                                function'.TakeFailureDispositions
+                                |> List.map (fun (index, dispositions) ->
+                                    index,
+                                    dispositions
+                                    |> List.map (function
+                                        | CommittedContract _ -> CommittedContract target
+                                        | other -> other))
+
+                            Assert.Contains(
+                                rows,
+                                fun (_, dispositions) ->
+                                    dispositions
+                                    |> List.exists (fun disposition -> disposition = CommittedContract target)
+                            )
+
+                            { declaration with
+                                Shape =
+                                    FunctionDeclaration
+                                        { function' with
+                                            TakeFailureDispositions = rows } }
+                        | _ -> declaration) }
+
+        for name, package, admitted in
+            [ "control", projected, true
+              "failing-target", forge reject.DeclarationKey, false
+              "undeclared-target", forge (ProjectionFixture.key "app/Take.Union/function/Missing"), false ] do
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-take-union-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                match Projection.emit ProjectionFixture.trust path package, admitted with
+                | Ok _, true -> ()
+                | Error(VerificationFailed message), false -> Assert.Contains("BKI201", message)
+                | result, _ -> failwithf "take-failure disposition %s: unexpected projection result %A" name result
+            finally
+                if File.Exists path then
+                    File.Delete path
+
     // TV-12b (BP-R37): the index and capsule verifiers check the one canonical form the encoder
     // writes (canonicalTakeFailures: a Committed before a Returned disposition, by spelling),
     // never a structural sort of the contract cases; reordered, duplicated or repeated rows stay
