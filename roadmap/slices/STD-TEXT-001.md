@@ -6,7 +6,7 @@
 | Sprint | 4 of 8 in the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Minimum review tier | C |
 | Pre-review | required after M1 |
-| Depends on | STD-MEMORY-001 (hard predecessor of the whole sprint, plan §5); readiness rows [PLACE-LOAN-001](PLACE-LOAN-001.md) before M1 (or M1 lands at its fallback boundary), [OWNER-INDEX-001](OWNER-INDEX-001.md) before M1 (it lands in S1), [FLOAT-001](FLOAT-001.md) and [INTERP-001](INTERP-001.md) before M3, and [CONST-TABLE-001](CONST-TABLE-001.md), through STD-CORE-001 M4, for M2 and M4 (plan §4) |
+| Depends on | STD-MEMORY-001 (hard predecessor of the whole sprint, plan §5); readiness rows [PLACE-LOAN-001](PLACE-LOAN-001.md) before M1 (or M1 lands at its fallback boundary), [OWNER-INDEX-001](OWNER-INDEX-001.md) before M1 (it lands in S1), [INTERP-002](INTERP-002.md) before M3 (FLOAT-001 and INTERP-001 landed in ERA1), and [CONST-TABLE-001](CONST-TABLE-001.md), through STD-CORE-001 M4, for M2 and M4 (plan §4) |
 | Unblocks | STD-PLATFORM-002 (with STD-SYSTEM-001); STD-DATA-001 (with STD-COLLECTIONS-001 and STD-PLATFORM-002); STD-QUALIFY-001 (plan §5). No async sprint takes anything from this sprint (plan §6). |
 | Decisions | SR3, SR5, SR7, SR10, SR17, SR18, SR19, SR21, SR25, SR26, SR31, SR32, SR33, SR34; SB1, SB2, SB5, SB7, SB8, SB14, SB15; T1–T4 (SR17 amends T1, T2 and T3); OD7; D4; D5; IT4; P3; P6 |
 | Profile | advanced-concurrency |
@@ -41,8 +41,8 @@ Text and number text are final, fast and honest about allocation.
 | --- | --- | --- |
 | STD-MEMORY-001 (landed) | M1 | The Buk `List` with `AddSpan` (one memcpy) under String, StringBuilder, ByteBuilder and OwnedBytes (its List milestone, plan §5). `CountingAllocator`, `FailingAllocator` and the leak-check build (SR12). `IoError`, `IoErrorKind` and `NativeErrorCode` in Std.IO (SR21). The `Clone` and `ToOwned` protocols. REJECTED-PROPAGATION-001 (SR31). |
 | STD-CORE-001 (landed before STD-MEMORY-001) | M1 | `TextSource`, `SpanSource[T]` and `MutableSpanSource[T]` with their forwarding defaults (SR32). The `TextWriter` defaults `WriteRune` and `WriteLine`. `StringView.FromBytes` with `Utf8Error`; `IsRuneBoundary`, `RuneCount` and `Find`. The sealed `Integer`. `Key`, `OrderedKey` and `Hasher`. The integer text core and `NumberParseError`. Std.Testing with `Expect`, Arbitrary and `bukc test` overlays (SR25). Std lint with the generated-file freshness rule (STD-LINT-001). |
-| FLOAT-001 | M3 (static checks over float operands), M4 | `f32`, `f64`, literals, arithmetic, `IsNaN`, `IsInfinite`, `IsFinite`, `Abs` and the exact `f32 → f64` widening |
-| INTERP-001 | M3 | Each `$"…"` is a compiler-generated anonymous type conforming to Kernel `FormatSource { WriteTo[W](self, change writer: W) }`. `FormatWith`, `FormatSpec` and `IsoFormat`. The static spec checks. The placeholder route: `?` goes to Debug, a type with `FormatWith` gets the spec, and any other `DisplayFormat` type gets generic fill, alignment and width. The TextWriter defaults `Print` and `PrintLine`. `String.Format`. |
+| FLOAT-001 (landed in ERA1) | M3 (static checks over float operands), M4 | `f32`, `f64`, literals, arithmetic, `IsNaN`, `IsInfinite`, `IsFinite`, `Abs` and the exact `f32 → f64` widening |
+| INTERP-002 (SR17 over INTERP-001's landed IB1 surface) | M3 | Each `$"…"` is a compiler-generated anonymous type conforming to Kernel `FormatSource { WriteTo[W](self, change writer: W) }`. `FormatWith`, `FormatSpec` and `IsoFormat`. The static spec checks. The placeholder route: `?` goes to Debug, a type with `FormatWith` gets the spec, and any other `DisplayFormat` type gets generic fill, alignment and width. The TextWriter defaults `Print` and `PrintLine`. `String.Format`. |
 
 ### Compiler mechanisms this sprint consumes
 
@@ -54,7 +54,7 @@ stops and the gap is repaired at its owner. Std never works around one.
 | --- | --- | --- | --- |
 | **Constant tables.** `const Name: [T; N] = [...]` for admitted scalar `T`. The evaluator does not charge one step per literal element; the table is emitted as one read-only global; a runtime index reads it without a stack copy. | M2 (Unicode tables), M4 (Ryu and Eisel–Lemire tables). STD-CORE-001 M4 needs the same mechanism for its digit-pair and White_Space tables. | Constants admit only integer, bool and Rune values (`ConstantBinding.evaluateScalar` through `Meta.isScalarConstantType`). D5 forbids anonymous numeric tables. META-MEMORY-001 (Era 2) later extends the same owner to aggregates and computed tables. | CONST-TABLE-001 [L1], before STD-CORE-001 M4 |
 | **Whole-place exclusive loan.** A compiler-owned loan-minting core lends a `change` place of any type as `MutView[T]`, with `borrows(result, place)` projected source-free. | M1, the Utf8Writer step only | Only compiler or trusted-Std place operations mint views (`language/borrowing.md`). Std code mints them only from raw pointers (`MirViewFromRaw`) or through the span and container loan cores, and a generic `change` parameter offers neither. An escaping Change capture is not implemented (`language/callables.md`). | PLACE-LOAN-001 [C] (`MutView.Of`), before M1's Utf8Writer step |
-| **Exact float bit conversions.** `f64.ToBits(self): u64`, `f64.FromBits(bits: u64): f64`, and the `f32`/`u32` pair. | M4 | Ryu, Dragon4 and the parsers decompose and assemble IEEE fields. FLOAT-001's scope lists no bit access. | added to FLOAT-001's scope |
+| **Exact float bit conversions.** `f64.ToBits(self): u64`, `f64.FromBits(bits: u64): f64`, and the `f32`/`u32` pair. | M4 | Ryu, Dragon4 and the parsers decompose and assemble IEEE fields. FLOAT-001 landed them in ERA1. | landed |
 
 ### Entry probes
 
@@ -72,9 +72,9 @@ probe stops that milestone with the exact blocker recorded (plan §7.1).
 | M1 | PLACE-LOAN-001 | landed, or M1 lands at its fallback boundary before Utf8Writer |
 | M2 | CONST-TABLE-001 compiles a 100,000-entry table in one module | required; records the compile time |
 | M2 | The pinned inputs under `tools/unicode/<version>/`, their SHA-256 manifest and the Unicode license | required. Normal builds have no network access. |
-| M3 | Every INTERP-001 item in the readiness table, and the static rule table of M3 | required. A missing item is repaired in INTERP-001's owner. |
-| M3 | DERIVE-001's Debug derive on structs, unions and enums | required |
-| M4 | FLOAT-001 with the bit conversions; CONST-TABLE-001; `MultiplyWide`; the Windows `_fltused` provider (SR10) | required |
+| M3 | Every INTERP-002 item in the readiness table, and the static rule table of M3 | required. A missing item is repaired in INTERP-002's owner. |
+| M3 | DERIVE-002's Debug derive on structs, unions and enums | required |
+| M4 | FLOAT-001 with the bit conversions (landed); CONST-TABLE-001; `MultiplyWide`; the Windows `_fltused` provider (SR10) | required |
 | M4 | The glibc version on the Linux lane (≥ 2.34, SR24) and the Windows build (≥ 19041, Windows 10 2004) | recorded; the DIF rows against the C library assert them |
 
 ## Milestones and technical design
@@ -399,7 +399,8 @@ are unchanged (TEXT-001, TEXT-DEBUG-001); its `FormatWith` arrives in M3.
 - `Std.Kernel.Format`: the free `WriteRune`, unless STD-CORE-001 M4 deleted it.
 - `Std.IO`: the free functions `ReadUpTo`, `ReadExact` and `WriteAll`.
 - Foundation design text:
-  - `StringBuilder.AppendFormat`, `AppendRune` and `Abandon`;
+  - `StringBuilder.AppendRune` and `Abandon` (`AppendFormat`, landed as code by
+    INTERP-001, is deleted by INTERP-002 before M3);
   - `ByteBuilder.Abandon`;
   - memory-storage.md's `OwnedBuffer`;
   - the ByteReader and ByteWriter interfaces;
@@ -686,7 +687,7 @@ spellings.
 Fallback boundary (W4): items 1–4, 7, 8 and 9 (tables, identity, segmentation,
 properties, width) first; normalization and case next.
 
-### M3. Formatting breadth over INTERP-001
+### M3. Formatting breadth over INTERP-002
 
 Owners:
 - `tools/generate-scalars.ps1` and the generated `Std.Kernel.Scalars` (integer
@@ -702,7 +703,7 @@ Owners:
 **Signature table.**
 
 ```buk
-// Used from INTERP-001 (declared there, not here):
+// Used from INTERP-002 (declared there, not here):
 //   interface FormatSource { func WriteTo[W](self, change writer: W) fails W.Error requires W: TextWriter; }
 //   interface FormatWith { func FormatWith[W](self, spec: FormatSpec, change writer: W) fails W.Error requires W: TextWriter; }
 //   FormatSpec: a Copy value exposing fill, alignment, sign, alternate (#), zero (0), width, precision and kind
@@ -729,7 +730,7 @@ conform String to FormatWith { … }
 ```
 
 **Design.**
-1. **Spec rules.** This table is both the static rule set that INTERP-001's
+1. **Spec rules.** This table is both the static rule set that INTERP-002's
    checker applies (SR17's fixed rules, keyed on scalar kinds) and the runtime
    contract of every `FormatWith` conformance. They match exactly; the entry
    probe checks this.
@@ -745,7 +746,7 @@ conform String to FormatWith { … }
    | `e`, `E` | no | yes | no | — |
    | `iso` | no | no | only for `IsoFormat` types (STD-DATA-001 M3) | — |
 
-   Each rejection diagnoses at its placeholder with INTERP-001's diagnostic.
+   Each rejection diagnoses at its placeholder with INTERP-002's diagnostic.
    `FormatWith` called directly with a spec its rule rejects panics with a
    static reason; the compiler never produces such a spec.
 2. **Integers.** The text is `[sign][prefix][zeros][digits]`. It is built by
@@ -773,10 +774,10 @@ conform String to FormatWith { … }
      after it.
    - Fill and zeros are written in chunks from a fixed stack buffer, so a
      width of 10^6 neither allocates nor grows the stack.
-   - INTERP-001's generic route for other `DisplayFormat` types and for Debug
+   - INTERP-002's generic route for other `DisplayFormat` types and for Debug
      uses the same fill core.
 5. **Debug sweep.** Every exported type in this table that has no Debug at
-   entry gets one. A plain struct, union or enum uses DERIVE-001's derive; an
+   entry gets one. A plain struct, union or enum uses DERIVE-002's Debug derive; an
    opaque owner or container has a hand-written conformance. Element Debug
    follows TEXT-DEBUG-001's forms and OD7's escaping.
 
@@ -805,7 +806,7 @@ conform String to FormatWith { … }
    stores `String.Format(…, in: logQueue)`. Storing the format value itself
    past the life of `peer` is rejected by ordinary relations.
 
-**Compiler work.** None; INTERP-001 owns the compiler half.
+**Compiler work.** None; INTERP-002 owns the compiler half.
 
 **Deletes.**
 - `HexText`, `BinaryText`, `Hex`, `Binary` and their DisplayFormat
@@ -823,7 +824,7 @@ conform String to FormatWith { … }
 `Hex(e).Display(change w)` to `w.Print($"{e:x}")`, and `Binary` likewise. It
 covers about 20 corpus files (`tests/corpus/run/io-lines/*`, `text/*`) and the
 embedded source in `tests/Buk.Tests/NativeIoTests.fs`. The `lib/` stand-ins on
-INTERP-001's adoption list (runs of `Write` calls that form one message) move
+INTERP-002's adoption list (runs of `Write` calls that form one message) move
 to `Print`.
 
 **Landable.** Yes. At the boundary:
@@ -868,7 +869,7 @@ export func Approx(expected: f64, actual: f64, tolerance: f64) fails TestError;
 1. **Fields.** Every core works on `ToBits`/`FromBits` patterns, through
    non-generic cores over `u64` with an `f32`/`f64` format descriptor.
    - Clinger's powers of ten are built from exact `u64` bit constants, so no
-     float constant is needed whatever FLOAT-001 decides about float
+     float constant is needed whatever FLOAT-001 decided about float
      constants.
    - Every threshold and bias is a named constant (D5).
 2. **Shortest output** (Ryu; Adams, PLDI 2018) for `f64` and `f32`, with
@@ -963,7 +964,7 @@ export func Approx(expected: f64, actual: f64, tolerance: f64) fails TestError;
 9. **`_fltused`.** A native Windows test program that formats and parses `f64`
    links against the toolset-discovered `_fltused` provider (SR10) and runs.
 
-**Compiler work.** None. The bit conversions are FLOAT-001's (see "Needs with no
+**Compiler work.** None. The bit conversions landed with FLOAT-001 (see "Needs with no
 plan row").
 
 **Deletes.** No code. testing.md's `Expect.FloatApprox` spelling (plan §11).
@@ -992,7 +993,7 @@ Fallback boundary (W4): items 1–4 (output) first; items 5–9 next.
     STD-PLATFORM-002.
   - String's `Eq`, `Ord`, `Hash`, `Key` and `OrderedKey`: STD-MEMORY-001 and
     STD-COLLECTIONS-001.
-  - IO buffering (STD-PLATFORM-002), the interpolation compiler (INTERP-001)
+  - IO buffering (STD-PLATFORM-002), the interpolation compiler (INTERP-002)
     and the float types (FLOAT-001).
 - **Not now.**
   - Word, sentence and line breaking, bidi, and grapheme-aware editing beyond
@@ -1300,7 +1301,7 @@ maintainability and test adequacy within the surface.
     `ByteBuilder.Append`, `AppendByte` and `AppendText`, the free `WriteRune`,
     the free `ReadUpTo`, `ReadExact` and `WriteAll`, `HexText`, `BinaryText`,
     `Hex` and `Binary`.
-  - Design text: `AppendFormat`, `AppendRune`, builder `Abandon`,
+  - Design text: `AppendRune`, builder `Abandon`,
     `OwnedBuffer`, `Formatter[T]`, `Display.Width`, `StringView.Graphemes`
     and the `into:` overloads.
 - **Stale references that must reach zero.** Search `lib/`, `dogfood/`,
@@ -1337,7 +1338,7 @@ maintainability and test adequacy within the surface.
 | `std.unicode-text` | blockers re-pointed: UTF-8 admission and Runes to STD-CORE-001 M4, graphemes and caseless matching to `std.unicode` | — |
 | `std.parse` | integer half from STD-CORE-001 M4; validated [M4] with the float half | T23–T28 |
 | `std.testing` | adds the `Expect.Approx` evidence (row owned by STD-CORE-001 and STD-DATA-001) | T28 |
-| `status/language-capabilities.json` | no change. Interpolation and float rows belong to INTERP-001 and FLOAT-001. | — |
+| `status/language-capabilities.json` | no change. Interpolation and float rows belong to INTERP-002 and FLOAT-001. | — |
 | `status/compiler-architecture.json` | no new compiler file | — |
 
 ## Performance evidence
@@ -1442,7 +1443,7 @@ next proposed F-series decision in the M2 landing.
 - the static `String.ToOwned` (Foundation spelling note; DECL-VIEWS-001's
   adoption list);
 - the free `WriteRune` (T3, DEFAULT-WITNESS-IDENTITY-001);
-- the `lib/` write sequences on INTERP-001's adoption list (M3);
+- the `lib/` write sequences on INTERP-002's adoption list (M3);
 - bsum pain point 8 (with STD-CORE-001), pain point 10 and the float half of
   pain point 11.
 
@@ -1462,7 +1463,7 @@ adds no second shape.
   the next landing.
 - **Missing mechanism.** A missing readiness mechanism stops the affected
   milestone or step before production edits, with the blocker recorded:
-  CONST-TABLE-001, PLACE-LOAN-001, an INTERP-001 item, or FLOAT-001's bit
+  CONST-TABLE-001, PLACE-LOAN-001, an INTERP-002 item, or FLOAT-001's bit
   conversions.
   - The repair goes to the owner.
   - Never use a `match`-encoded table, a closure as a borrow carrier, a runtime

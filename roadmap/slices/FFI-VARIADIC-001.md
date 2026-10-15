@@ -62,7 +62,7 @@ ratifies them before implementation starts.
 | G1 | Declaration marker | (a) a trailing `...` in the extern's parameter list; (b) a `@variadic` attribute | (a). The marker sits where C writes it, the declaration reads as the prototype, bindgen emits it directly and projection shows it in the signature. With an attribute, a parameter list that looks complete sits beside call sites that pass more arguments. |
 | G2 | Narrow integer arguments (`i8`, `u8`, `i16`, `u16`, `C.Char`, `C.SChar`, `C.UChar`, `C.Short`, `C.UShort`, `C.Bool`, and `C.WChar` where it has 16 bits) | (a) apply C's default argument promotions: the value passes as a C `int`, sign- or zero-extended by its own signedness; (b) refuse them, so the caller converts first | (a). The promotion is part of the C calling contract and is lossless. The AbiPlan records it, as ABI-INTEXT-001 records the extension of narrow fixed parameters. Refusal would add conversions that no C caller writes. |
 | G3 | An integer literal whose type comes only from the `i32` default ([types](../../language/types.md)) | (a) refuse it with a diagnostic that asks for a typed value; (b) admit it as `i32`, as C admits `int` | (a). A variadic slot has no expected type. An `int` where the callee reads a `long` or a pointer is the classic C variadic bug: a literal `0` meant as a null pointer leaves the upper half of the register undefined. Named constants and typed values are already the Std idiom (D5). |
-| G4 | `C.Float` and `C.Double` arguments | (a) refuse until float values execute (FLOAT-001); (b) admit now, promoting `C.Float` to `C.Double` | (a). Buk has no executing float values yet, so nothing could be tested. The slice that admits them adds the promotion, the `%al` vector count and the Windows x64 duplication into integer registers, with native evidence. |
+| G4 | `C.Float` and `C.Double` arguments | (a) refuse in this slice; (b) admit now, promoting `C.Float` to `C.Double` | (a). Float values execute since FLOAT-001 landed in ERA1, but no consumer of this slice (`syscall`, `openat`, `ioctl`, `fcntl`) passes one, so admission would ship untested by any Std use. The slice that admits them adds the promotion, the `%al` vector count and the Windows x64 duplication into integer registers, with native evidence. |
 
 Under every option, aggregates (structs, unions and fixed arrays by value) and
 the `Out`, `OutPtr` and `Uninit` pointer kinds are refused in variadic
@@ -181,7 +181,7 @@ nothing could justify the facts those kinds carry.
 
 ## Out of scope
 
-- Float variadic arguments (G4). FLOAT-001 or a later slice admits them.
+- Float variadic arguments (G4). A later slice admits them, with a consumer.
 - Aggregates, vectors and `long double` in variadic position.
 - Variadic Buk functions, `va_list` and `va_arg`. Buk defines and exports
   nothing variadic.

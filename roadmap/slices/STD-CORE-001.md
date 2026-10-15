@@ -6,7 +6,7 @@
 | Sprint | 1 of 8 in the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Minimum review tier | C |
 | Pre-review | required after M1 |
-| Depends on | Entry gate E1–E6 (plan §4). Readiness rows by milestone: **M1** TEXT-DEBUG-001; MODULE-ALIAS-001 (the paved `import Std.Testing;` spelling); PATTERN-ALTERNATIVE-001 if not in E2. **M2** STD-LINT-001; DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001; DECL-VIEWS-001. **M3** SEALED-INTERFACE-001; OPAQUE-BOUNDS-001 (RangeIter); PANIC-REPORT-001; ERROR-COMPOSE-001 if not in E2; the L1 readiness slice for default parameter values and named union payloads if not in E2. **M4** DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001; GENERIC-EFFECT-001; GENERIC-PANIC-EDGE-001; INLINE-CAPSULE-001; CONST-TABLE-001; RELATION-SOURCE-001; STD-HARNESS-001 (benchmarks); EXEC-ERGO-001 if not in E2. **M5** DERIVE-001; VIEW-PLACES-001 (destructuring through views). |
+| Depends on | Entry gate E0 (BORROW-QUALIFY-001), E0b (STD-REWRITE-OWNERS-001) and E1–E6 (plan §4). Readiness rows by milestone: **M1** TEXT-DEBUG-001; MODULE-ALIAS-001 (the paved `import Std.Testing;` spelling); PATTERN-ALTERNATIVE-001 (landed). **M2** STD-LINT-001; DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001; DECL-VIEWS-001. **M3** SEALED-INTERFACE-001; OPAQUE-BOUNDS-001 (RangeIter); PANIC-REPORT-001; ERROR-COMPOSE-001 (landed); DEFAULT-PARAM-001 (default parameter values and named union payloads, which E2 did not deliver). **M4** DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001; GENERIC-EFFECT-001; GENERIC-PANIC-EDGE-001; INLINE-CAPSULE-001; CONST-TABLE-001; RELATION-SOURCE-001; STD-HARNESS-001 (benchmarks); EXEC-ERGO-001 if not in E2. **M5** DERIVE-002 (DERIVE-001's Eq, Hash and Ord landed in ERA1); VIEW-PLACES-001 (destructuring through views). |
 | Unblocks | STD-MEMORY-001 (Sprint 2). ASYNC-FRAMES-001 after M3 (`FetchSub` and the Kernel atomics; SR28). ASYNC-SCOPES-001 (Kernel iterators and failure sets; plan §6). The `@test` suites of every later sprint after M1. STD-COLLECTIONS-001 takes `Key` from M3 through Sprint 2. TEST-POINTS-001 after M1 (`bukc test`). INTERP-001 after M4 (the TextWriter defaults and integer text). |
 | Decisions | SR1, SR2, SR3, SR4, SR8, SR10, SR13, SR14, SR15, SR16, SR17, SR19, SR25, SR26, SR27, SR32, SR33, SR34; SB1, SB2, SB5, SB7, SB8, SB9, SB15; SK2; IT1–IT10; OD6, OD7, OD8; M10; GC4; BF-G3; MS-VW1; D5; P3; W4 |
 | Profile | advanced-concurrency |
@@ -32,12 +32,12 @@ Buk.
 Every milestone is a landable boundary. The sprint absorbs ITER-TERMINAL-001,
 ITER-ADAPT-001, HASH-001, STD-MINMAX-001, TEST-001, ATOMIC-SUB-001 (its
 `Decrement` is dropped, SR4), the integer half of PARSE-001 and
-STD-FOUNDATION-POLISH-001 (SR15; `AppendFormat` is dropped by SR17); the
+STD-FOUNDATION-POLISH-001 (SR15; `AppendFormat`, which INTERP-001 landed, is replaced by `Print` under SR17 in INTERP-002); the
 Acceptance section maps their rows.
 
 ## Entry criteria
 
-**Program entry** (plan §4). E1–E6 have landed, including ASYNC-PROTOCOL-001
+**Program entry** (plan §4). E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001) have landed, and E1–E6 have landed, including ASYNC-PROTOCOL-001
 M1, so `advanced-concurrency` runs both lanes with strict numeric policy. The
 E2 items this sprint uses are value `if` and value blocks, `_ =`, `{}` arms,
 fallible `Main`, `try` markers, pattern alternatives, execution ergonomics,
@@ -50,11 +50,11 @@ finished milestones at the previous boundary (plan §4).
 
 | Milestone | Rows | What the milestone takes from them |
 | --- | --- | --- |
-| M1 | TEXT-DEBUG-001 [S]; PATTERN-ALTERNATIVE-001 [L2] if not in E2 | `Debug` and OD7 escaping for failure rendering and Expect messages; pattern alternatives, part of the final idiom that the sprint's first Buk code must use (SR26) |
+| M1 | TEXT-DEBUG-001 [S]; PATTERN-ALTERNATIVE-001 [L2] (landed) | `Debug` and OD7 escaping for failure rendering and Expect messages; pattern alternatives, part of the final idiom that the sprint's first Buk code must use (SR26) |
 | M2 | STD-LINT-001 [H]; DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001 [G]; DECL-VIEWS-001 [G] | the lint ratchet with Kernel and Testing exemption lists and `bukc fix`; opaque results on members of generic types; `@builtin_representation`, the declaration-keyed projected member table, the five view declarations carrying today's members, and compiler identities for literals and slices |
-| M3 | SEALED-INTERFACE-001 [L2]; PANIC-REPORT-001 [C]; ERROR-COMPOSE-001 [L2] if not in E2; the L1 defaults and named-payloads slice if not in E2 | exported sealed interfaces and generator-emitted head specializations; `panic "reason"`, `StaticText`, `SourceLocation` and descriptors; failure sets; named payloads of the compare-exchange results |
+| M3 | SEALED-INTERFACE-001 [L2]; PANIC-REPORT-001 [C]; ERROR-COMPOSE-001 [L2] (landed); DEFAULT-PARAM-001 [L1] | exported sealed interfaces and generator-emitted head specializations; `panic "reason"`, `StaticText`, `SourceLocation` and descriptors; failure sets; named payloads of the compare-exchange results |
 | M4 | DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001 [G]; GENERIC-EFFECT-001 [G]; GENERIC-PANIC-EDGE-001 [C]; INLINE-CAPSULE-001 [G]; CONST-TABLE-001 [L1] (digit-pair and prefilter rank tables); RELATION-SOURCE-001 [C]; STD-HARNESS-001 [H]; EXEC-ERGO-001 [L1] if not in E2 | Kernel-owned and method-generic default members; `noalloc` through generic writers; safe generic element writes; inlinable small Kernel functions in `.bki`; relation facts stated in source; `bench/std` with pinned baselines; Direct iterator calls without `await` |
-| M5 | DERIVE-001 [L2] | derived Eq, Hash, Ord and Debug for Kernel unions and test fixtures |
+| M5 | DERIVE-002 [L2] (Eq, Hash and Ord through the landed DERIVE-001) | derived Debug, beside the landed Eq, Hash and Ord, for Kernel unions and test fixtures |
 
 **Entry probes.** Each probe runs on the base before its milestone's first
 production edit. A failing probe stops that milestone, with the exact blocker
@@ -848,9 +848,10 @@ let digest = HashSeed.Fixed(TestSeed).HashOf(("ab", 3));
      out of a Change place. `Replace` is Buk:
      `var slot = take value; Swap(change place, change slot); return take slot;`.
    - `Reversed[T]`, `SearchResult` and `Bound[T]` are SR15's new types. Their
-     Eq, Hash and Debug are derived once DERIVE-001 has landed, M5 at the
-     latest; `Reversed[T]`'s `Ord` is written by hand. Option and Result get
-     Eq, Ord, Hash and Debug the same way, and Ordering gets Ord and Debug (its
+     Eq and Hash are derived through the landed DERIVE-001, and Debug once
+     DERIVE-002 has landed, M5 at the latest; `Reversed[T]`'s `Ord` is
+     written by hand. Option and Result already derive Eq and Ord (RS9, landed
+     in ERA1) and get Hash and Debug the same way, and Ordering gets Ord and Debug (its
      Eq and Hash are intrinsic). Std does not hand-write derivable
      conformances (TEXT-DEBUG-001's policy).
 2. **Panic reasons** (SR16). Every Kernel panic site carries a static reason
@@ -966,13 +967,14 @@ let digest = HashSeed.Fixed(TestSeed).HashOf(("ab", 3));
      `k.EqualsLookup(q)` implies that `k.Hash(change h)` and
      `K.HashLookup(q, change h)` write the same sequence, and that
      `k.CompareLookup(q)` agrees with `Compare` on the corresponding keys.
-10. **Derive synthesizers.** If DERIVE-001 landed before M3, its `Hash` derive
-    still targets today's protocol surface. M3 then moves that synthesizer to
+10. **Derive synthesizers.** DERIVE-001 landed in ERA1, so its `Hash` derive
+    targets today's `HashState` surface. Unless DERIVE-002 has already moved
+    it, M3 moves that synthesizer to
     `Hash[H]` (F22) and adds `@derive(Key)`. It sets `Lookup = Self` and
     implements `EqualsLookup` through `Eq`; it also gives `HashKey` (through
     `Hash`) when the type has Hash and `OrderedKey` (through `Ord`) when it has
-    Ord (SR27). If DERIVE-001 lands after M3, it targets the Hasher protocol
-    and adds this derive itself.
+    Ord (SR27). If DERIVE-002 lands before M3, it makes this move and adds this
+    derive itself; one synthesizer remains either way.
 
 **Compiler work.**
 - `Builtins.fs`:
@@ -1364,7 +1366,7 @@ bound, and the core's MEAS row records the cost of the checked form (SR10).
     - Inherent members of the same name are conformance overrides, for example
       Platform `Output.WriteLine`.
     - The free `WriteRune` is deleted. `Print` and `PrintLine` arrive with
-      INTERP-001 in STD-TEXT-001 M3.
+      INTERP-002 (before STD-TEXT-001 M3).
     - A `noalloc` body may call `value.Display(change writer)` for every Kernel
       conformance.
 11. **Forwarding interfaces** (SR32).
@@ -1679,7 +1681,7 @@ one owner.
   FreshIdentity: STD-MEMORY-001. `HashSeed.Fresh()`: STD-COLLECTIONS-001 M1.
 - String, the builders, Std.IO protocols and `Utf8Writer`, Unicode data, `Ascii`,
   format specs, interpolation and `Print`, floats (float `Sum`, `Parse` and
-  Display), `Expect.Approx`: STD-TEXT-001, with FLOAT-001 and INTERP-001.
+  Display), `Expect.Approx`: STD-TEXT-001, over the landed FLOAT-001 and with INTERP-002.
 - HashMap, OrderedMap and the other collections: STD-COLLECTIONS-001.
 - Golden and Bench (Std.Testing.Host): STD-DATA-001. Suspending tests: the async
   sprints' runtime test scope.
@@ -1819,7 +1821,7 @@ Absorbed acceptance maps as follows; it is input and never lowers this list
     to `Key` and `HashKey` (and `OrderedKey` where ordered). The Hash law across
     `K` and `K.Lookup` holds (PROP). `@derive(Key)` synthesizes Key, plus
     HashKey and OrderedKey where the type has Hash or Ord, and rejects a type
-    without Eq, when DERIVE-001 landed before M3.
+    without Eq (M3's derive, unless DERIVE-002 added it first).
 27. [M3] Every Kernel panic site listed in M3 design item 2 prints its static
     reason (corpus `test` outcomes `panic "<reason>"`).
 28. [M3] Tuples of arity 2 to 4 have Eq, Ord, Hash, Key, HashKey and OrderedKey when

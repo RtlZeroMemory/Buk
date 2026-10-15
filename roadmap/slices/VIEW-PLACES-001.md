@@ -197,7 +197,7 @@ The sprints list them here, and this slice's landing retires them.
 ## Documents and ledgers to update
 
 `language/borrowing.md`, `language/arrays.md`, `language/control-patterns.md`,
-`std/formatting.md` (holes read Copy views, through INTERP-001),
+`std/formatting.md` (holes read Copy views, through INTERP-002),
 `status/language-capabilities.json` (evidence; no state change without passing
 tests).
 

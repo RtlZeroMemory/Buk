@@ -6,7 +6,7 @@
 | Sprint | 5 of 8 in the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Minimum review tier | C (unsafe Std cores; crossing roles) |
 | Pre-review | required after M1 |
-| Depends on | STD-MEMORY-001 (Sprint 2: List, String, RawStorage, the test allocators, the leak-check build, and the ProcessSeed and FreshIdentity cells of its M3, which gate M1; through it STD-CORE-001's Key, OrderedKey, Hasher, HashSeed, Bound, Reversed, Debug, forwarding interfaces and FromIterator builder); DERIVE-001 (gates M1: `@derive(Key)` for user keys). No readiness row of plan §4 has a milestone of this sprint as its first consumer. |
+| Depends on | STD-MEMORY-001 (Sprint 2: List, String, RawStorage, the test allocators, the leak-check build, and the ProcessSeed and FreshIdentity cells of its M3, which gate M1; through it STD-CORE-001's Key, OrderedKey, Hasher, HashSeed, Bound, Reversed, Debug, forwarding interfaces and FromIterator builder); DERIVE-002 (gates M1: the Debug derive; DERIVE-001's Eq, Hash and Ord derives landed in ERA1, and `@derive(Key)` for user keys comes from STD-CORE-001 M3 or DERIVE-002, whichever lands first). No readiness row of plan §4 has a milestone of this sprint as its first consumer. |
 | Unblocks | STD-DATA-001 (needs M1 and M2: JSON object maps and the collection serialization conformances); STD-QUALIFY-001; the Era 1 criterion "groups with a HashMap". No async sprint depends on this sprint (plan §6). |
 | Decisions | SR1, SR3, SR8, SR11, SR12, SR13, SR14, SR15, SR18, SR21, SR26, SR27, SR29, SR31, SR32, SR33, SR34; SB8, SB11, SB15; BF-G3, BA8, OD6; D5; P3, P5, P6; W4 |
 | Profile | advanced-concurrency |
@@ -28,7 +28,7 @@ HashMap, which meets the Era 1 criterion.
 
 ## Entry criteria
 
-1. **Predecessors.** STD-MEMORY-001 and DERIVE-001 have landed. That is the
+1. **Predecessors.** STD-MEMORY-001 and DERIVE-002 have landed (DERIVE-001 landed in ERA1). That is the
    whole hard set (plan §5). This sprint needs nothing from STD-SYSTEM-001 or
    STD-TEXT-001:
    - entropy comes through the ProcessSeed cell of STD-MEMORY-001 M3 (SR11);

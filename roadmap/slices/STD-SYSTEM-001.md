@@ -6,9 +6,9 @@
 | Sprint | 3 of 8 in the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Minimum review tier | C |
 | Pre-review | required after M1 |
-| Depends on | STD-MEMORY-001 (it brings RAWCELL-001, OWNER-FACTS-001 and GENERIC-SEND-BOUND-001); FFI-VARIADIC-001 and TEST-POINTS-001 (M1); VIEW-PLACES-001 (M3: guard tokens and `count += 1` through them); ASYNC-PROTOCOL-001 M2–M5, or ASYNC-PROTOCOL-002 after its planned split, and EXIT-CLEANUP-001 (M3) |
+| Depends on | E0 (BORROW-QUALIFY-001) and E0b (STD-REWRITE-OWNERS-001), plan §4; STD-MEMORY-001 (it brings RAWCELL-001, OWNER-FACTS-001 and GENERIC-SEND-BOUND-001); FFI-VARIADIC-001 and TEST-POINTS-001 (M1); VIEW-PLACES-001 and CLOSURE-ASSIGN-001 (M3: guard tokens, `count += 1` through them, and `\|count\| count += 1` bodies); ASYNC-PROTOCOL-001 M2–M5, or ASYNC-PROTOCOL-002 after its planned split, and EXIT-CLEANUP-001 (M3); DEFAULT-PARAM-001 (M4: `stackBytes` and `name` defaults) |
 | Unblocks | STD-PLATFORM-002 (with STD-TEXT-001); ASYNC-FRAMES-001 (needs M1–M2); ASYNC-WAITABLES-001 (needs M3); ASYNC-WORKERS-001 (needs M4); STD-QUALIFY-001 |
-| Decisions | SR1, SR3, SR5, SR6, SR18, SR20, SR21, SR24, SR26, SR28, SR29, SR33, SR34; SB3, SB4, SB6, SB6a, SB8, SB15; SK2; AT4; BF-G3; MD2; D5; P3; W4 |
+| Decisions | SR1, SR3, SR5, SR6, SR18, SR20, SR21, SR24, SR26, SR28, SR29, SR33, SR34; SB3, SB4, SB6, SB6a, SB8, SB15; SK2; AT4 as CE7 amends it (one-shot callbacks are `must_drop func take`; CE2); BF-G3; MD2; D5; P3; W4 |
 | Profile | advanced-concurrency |
 | Status | proposed |
 
@@ -76,10 +76,10 @@ edits. A failing probe stops its milestone and names its owner.
 | P3 | M1, M3 | an `Atomic[u32]` inside a struct passed as a Look receiver is passed by address: a compare-exchange in the callee is visible to the caller; a RawCell write through a Look receiver is visible to the caller | RAWCELL-001 |
 | P4 | M1, M3 | `synchronized-owner` can be granted to a type in Buk.Std.Sys and in Buk.Std.Sync | RAWCELL-001 (grant schema) |
 | P5 | M3 | a generic owner `{ State: Atomic[u32]; Value: RawCell[T] }` with `@cleanup` needs no `use` for `T = i32` and is MustDrop for a MustDrop `T` | OWNER-FACTS-001 |
-| P6 | M3 | `use pending = take action;` on a generic `func take` parameter inside a Std package compiles and runs its cleanup on a skipping exit | ASYNC-PROTOCOL-001 M5 probe (AT4) |
+| P6 | M3 | `use pending = take action;` on a generic `must_drop func take` parameter inside a Std package compiles and runs its cleanup on a skipping exit | ASYNC-PROTOCOL-001 M5 probe (AT4) |
 | P7 | M3 | a `@cleanup` body sees `Panic` on a Panic edge and `Normal` on a typed-failure edge and on an explicit call (EXIT-CLEANUP-001's recommended {Normal, Panic}); projection shows `Release(take self)` | EXIT-CLEANUP-001 |
 | P8 | M3 | the explorer runs a two-thread model over one `u32` futex word in relaxed mode | ASYNC-PROTOCOL-001 M2 |
-| P9 | M4 | a generic function with `requires T: Send + MustDrop` forwards a `func take` work to a spawn-shaped callee | GENERIC-SEND-BOUND-001 |
+| P9 | M4 | a generic function with `requires T: Send + MustDrop` forwards a `must_drop func take` work to a spawn-shaped callee | GENERIC-SEND-BOUND-001 |
 | P10 | M4 | a native child's Panic reaches `ThreadOutcome.Panicked` with its static reason | PANIC-REPORT-001 |
 
 **Baseline records** (recorded, not pass/fail): the seven lock roles in
@@ -445,7 +445,7 @@ export opaque Deadline[C]             // Copy
 }
 
 // Duration, Instant, MonotonicInstant[C] and Deadline[C] each conform to Eq, Hash,
-// Ord and Debug (derived where DERIVE-001 applies); TimeError derives Eq and Debug.
+// Ord and Debug (derived where DERIVE-001 or DERIVE-002 applies); TimeError derives Eq and Debug.
 
 export union DeadlineOutcome[T] requires T: MustDrop { Completed(T), DeadlineElapsed }
 
@@ -596,11 +596,11 @@ export union InnerState[T] requires T: MustDrop { Healthy(T), Poisoned(T) }
 {
     export func Create[D](take value: T, using discharge: D): Mutex[T] [backed_by(result, value)]
         requires D: Discharge[T];
-    export func WithLock[R, E](self, func take action(change T): R fails E [nonblocking]): R fails E
+    export func WithLock[R, E](self, must_drop func take action(change T): R fails E [nonblocking]): R fails E
         [uses(Thread), Blocking] requires R: MustDrop, E: MustDrop;
     export func Lock(self): MutexGuard[T] [uses(Thread), Blocking, backed_by(result, self)];
     export func TryLock(self): Option[MutexGuard[T]] [uses(Thread), backed_by(result, self)];
-    export func Repair[R, E](self, func take action(change T): R fails E [nonblocking]): R fails E
+    export func Repair[R, E](self, must_drop func take action(change T): R fails E [nonblocking]): R fails E
         [uses(Thread), Blocking] requires R: MustDrop, E: MustDrop;
     export func IntoInner(take self): InnerState[T];
     @cleanup export func Release(take self);          // discharges the payload once
@@ -618,15 +618,15 @@ export union InnerState[T] requires T: MustDrop { Healthy(T), Poisoned(T) }
 {
     export func Create[D](take value: T, using discharge: D): RwLock[T] [backed_by(result, value)]
         requires D: Discharge[T];
-    export func WithRead[R, E](self, func take action(T): R fails E [nonblocking]): R fails E
+    export func WithRead[R, E](self, must_drop func take action(T): R fails E [nonblocking]): R fails E
         [uses(Thread), Blocking] requires R: MustDrop, E: MustDrop;
-    export func WithWrite[R, E](self, func take action(change T): R fails E [nonblocking]): R fails E
+    export func WithWrite[R, E](self, must_drop func take action(change T): R fails E [nonblocking]): R fails E
         [uses(Thread), Blocking] requires R: MustDrop, E: MustDrop;
     export func ReadLock(self): ReadGuard[T] [uses(Thread), Blocking, backed_by(result, self)];
     export func WriteLock(self): WriteGuard[T] [uses(Thread), Blocking, backed_by(result, self)];
     export func TryReadLock(self): Option[ReadGuard[T]] [uses(Thread), backed_by(result, self)];    // SR39: Mutex's TryLock pair
     export func TryWriteLock(self): Option[WriteGuard[T]] [uses(Thread), backed_by(result, self)];
-    export func Repair[R, E](self, func take action(change T): R fails E [nonblocking]): R fails E
+    export func Repair[R, E](self, must_drop func take action(change T): R fails E [nonblocking]): R fails E
         [uses(Thread), Blocking] requires R: MustDrop, E: MustDrop;
     export func IntoInner(take self): InnerState[T];
     @cleanup export func Release(take self);
@@ -647,7 +647,7 @@ export union InnerState[T] requires T: MustDrop { Healthy(T), Poisoned(T) }
 @move_only export opaque Once[T] requires T: MustDrop
 {
     export func Create[D](using discharge: D): Once[T] requires D: Discharge[T];
-    export func GetOrInit[E](self, func take init(): T fails E): View[T] fails E
+    export func GetOrInit[E](self, must_drop func take init(): T fails E): View[T] fails E
         [uses(Thread), Blocking, backed_by(result, self)] requires E: MustDrop;
     @cleanup export func Release(take self);          // discharges Ready(T) once, nothing when Empty
 }
@@ -816,7 +816,7 @@ members are thin shells (SB15). Every constant below is named (D5).
 
 **Std use: Runtime mutex** (plan §6, without behavior change).
 - `Std.Runtime.Mutex[T,C]`'s `WithLock`, `WithLockUntil` and `Repair` take a
-  `func take` action with a Look `self` receiver, as Foundation declares (AT4).
+  `must_drop func take` action with a Look `self` receiver, as Foundation declares (AT4 as CE7 amends it).
   The action is registered for cleanup at entry. Its storage keeps the
   NativeLock and holds the payload and the poison flag in RawCells. Polling,
   poison and FIFO behavior are unchanged; ASYNC-WAITABLES-001 replaces the
@@ -914,13 +914,13 @@ export union ThreadStartError { Allocation(AllocError), Platform(NativeErrorCode
     export func Join(take self): ThreadOutcome[T, E] [uses(Thread), Blocking, noalloc, no_panic, no_trap];
 }
 @move_only @must_drop @no_suspend
-export struct ThreadStartFailure[T, E] requires T: MustDrop, E: MustDrop { Work: scoped func take(): T fails E; Error: ThreadStartError; }
+export struct ThreadStartFailure[T, E] requires T: MustDrop, E: MustDrop { Work: scoped must_drop func take(): T fails E; Error: ThreadStartError; }
 @move_only @must_drop @no_suspend
 export union ThreadSpawn[T, E] requires T: MustDrop, E: MustDrop { Started(ThreadHandle[T, E]), NotStarted(ThreadStartFailure[T, E]) }
 
 @trusted(retained-callback-start)
 export func Spawn[T, E](
-    func take work(): T fails E,
+    must_drop func take work(): T fails E,
     stackBytes: usize = DefaultStackBytes,
     name: StringView = "",
     in storage: Allocator,
@@ -930,16 +930,16 @@ export func Spawn[T, E](
 @trusted(structured-callback-scope)
 export func Scope[E](
     capacity: usize,
-    func take body(change ThreadScope[E]) fails E,
+    must_drop func take body(change ThreadScope[E]) fails E,
     in storage: Allocator,
-    using discharge: Discharge[scoped func take(change ThreadScope[E]) fails E],
+    using discharge: Discharge[scoped must_drop func take(change ThreadScope[E]) fails E],
 ): ThreadScopeOutcome[E] fails AllocError [uses(Thread), Blocking]
     requires E: Send + MustDrop;
 
 export opaque ThreadScope[E]       // hidden view representation; no public field
 {
     @trusted(structured-child-start)
-    export func Spawn(change self, func take work() fails E,
+    export func Spawn(change self, must_drop func take work() fails E,
         stackBytes: usize = DefaultStackBytes, name: StringView = ""): ScopedSpawn[E];
 }
 // Unchanged apart from ThreadStartError: ScopedStartFailure, ScopedCapacityFailure,
@@ -1161,7 +1161,7 @@ layout serving threads, sync, time or scheduling remains.
     migrated lock-order cases, the same findings as the recorded baseline. A
     user type named MutexGuard is not treated as a guard (T29, T30).
 27. **[M3]** `Std.Sys.Sync.Mutex`, `Std.Sys.Sync.RwLock` and the Std.Sync
-    creation types are gone. The runtime Mutex's callbacks are `func take` with
+    creation types are gone. The runtime Mutex's callbacks are `must_drop func take` with
     a Look `self`, Runtime's `IntoInner` returns InnerState, and the runtime
     suites pass unchanged (T31).
 28. **[M4]** Join outcomes are exact, and a child Panic reports its static
@@ -1436,7 +1436,7 @@ lock callbacks and `func init` (AT4); the seven bootstrap-temporary lock roles.
     packages and the migration table;
   - `std/foundation-api.md`: the Std.Time, Std.Sync, Std.Thread and Runtime
     mutex blocks; the Runtime start-failure line becomes `AllocError` (SR20).
-- **Runtime text:** none. The cementing slice applied SR20's sentence to
+- **Runtime text:** none. STD-REWRITE-OWNERS-001 applied SR20's sentence to
   runtime-async.md, and ASYNC-WAITABLES-001 implements the `AllocError` start
   failure.
 - **Language owners:** `language/concurrency.md` (lock-order analysis keys on

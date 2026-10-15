@@ -180,7 +180,7 @@ ratifies them before implementation starts.
 4. **Refusal.** Another package's conformance to `I` is the new SEM diagnostic,
    naming `I` and its package. This holds on its own nominal type, on a builtin
    head (`conform i32 to I`), on a generic head with constraints, as a
-   specialization child and, once DERIVE-001 exists, through `@derive`. The
+   specialization child and through `@derive` (DERIVE-001, landed). The
    same program against the `.bki` alone gives the same diagnostic.
 5. **Hostile bundles.** These are refused at signing and at loading, with exact
    BKI diagnostics:

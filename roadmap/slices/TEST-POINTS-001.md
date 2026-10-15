@@ -201,7 +201,7 @@ owner ratifies the decision before implementation starts.
    manifest features (META-STATIC-001, Era 2), so only the compiler can place a
    hook in test builds and nothing in production. When those features land, a
    decision may move the points onto them.
-7. **Async text.** The cementing slice (STD-REWRITE-PLAN-001, Scope item 9)
+7. **Async text.** STD-REWRITE-OWNERS-001 (its async item, formerly STD-REWRITE-PLAN-001 Scope item 9)
    applies exactly these edits to `roadmap/slices/ASYNC-FRAMES-001.md`; this
    slice checks them at its review:
    - **Depends on row.** Append: "TEST-POINTS-001 (the `runtime-test` option,
@@ -334,7 +334,7 @@ Each new F# test file gets its `development/test-affinity.json` rule.
 - `status/compiler-primitives.json`: the `test-points` family.
 - `roadmap/slices/ASYNC-FRAMES-001.md`: Scope item 7.
 - Further async text that also says Sprint 2 builds the mechanism (outside
-  STD-REWRITE-PLAN-001's Scope item 9 today, so the cementing slice must add it):
+  STD-REWRITE-OWNERS-001's async item today, so that slice must add it):
   - `roadmap/async-sprint-plan.md` §4: the shared-infrastructure bullet
     "`runtime-test` builds with transition hooks and structural counters
     (Sprint 2)", the "Test builds" paragraph, and the FI row "Linked C fixtures

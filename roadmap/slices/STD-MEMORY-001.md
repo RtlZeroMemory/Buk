@@ -204,7 +204,7 @@ export struct IoError { Kind: IoErrorKind; Code: NativeErrorCode; }
 ```
 
 All three are Copy and conform to Eq; IoErrorKind also to Hash. They derive
-Debug (DERIVE-001), so tests may fail with them (SR25).
+Debug (DERIVE-002), so tests may fail with them (SR25).
 STD-PLATFORM-002 M1 replaces the derived Debug with its text form and adds
 DisplayFormat. `OutOfMemory` means the OS reported it; allocator failure is
 `AllocError`.
@@ -1933,5 +1933,5 @@ baselines at O2 on both lanes; read by the owner, never gates):
   `lang.storage-reclaim-system-allocation`, `lang.shared-weak`).
 - **Development:** `development/test-affinity.json`; `tests/corpus/README.md`
   (the `leak-check` option and exit 103).
-- **Roadmap:** the absorbed specs' header lines (by the cementing slice);
+- **Roadmap:** the absorbed specs' header lines (by STD-REWRITE-OWNERS-001);
   `dogfood/bsum/PAIN-POINTS.md` where a landing closes an entry.

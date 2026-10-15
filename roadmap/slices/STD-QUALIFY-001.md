@@ -80,7 +80,7 @@ the [finishing map](../finishing-map.md) and the feature list of
 | Multi-file program | MODULES-001 (done) | bsum's modules on the final Std | no |
 | Reads files and standard input | STD-PLATFORM-002 M3–M4 | golden runs over files, `-` and piped stdin on both lanes | yes |
 | No `const One = 1` | D5 (done) | the numeric policy over `dogfood/` | no |
-| Formatted output (width, alignment) | STD-TEXT-001 M3 over INTERP-001 | aligned tables through `$"…"` specs; no hand-written padding helper remains | yes |
+| Formatted output (width, alignment) | STD-TEXT-001 M3 over INTERP-002 | aligned tables through `$"…"` specs; no hand-written padding helper remains | yes |
 | Splits lines and fields | STD-CORE-001 M4 | the scanner uses the Kernel line and split cores where they fit; pain point 9 closed | yes |
 | Parses numbers, including floats | STD-CORE-001 M4, STD-TEXT-001 M4 | numeric columns with count, sum, min, max and mean; a malformed number is diagnosed | yes |
 | Groups with a HashMap | STD-COLLECTIONS-001 M1 | `--count-by` golden runs | yes |
@@ -562,7 +562,7 @@ pain-point closures, the README stage table and the build-time log row.
   `.claude/skills/buk-stdlib`, `.agents/skills/buk-stdlib`.
 - **Flagship:** `dogfood/bsum/README.md`, `dogfood/bsum/PAIN-POINTS.md`,
   FLAGSHIP-001's stage table.
-- **Async:** none. The async specs change only through the cementing slice
+- **Async:** none. The async specs change only through STD-REWRITE-OWNERS-001
   (SR28); Std.Runtime's remaining lint entries name STD-RUNTIME-001 inside
   STD-LINT-001's exemption lists.
 - **Tests:** `development/test-affinity.json` for `PlatformPairingTests`.

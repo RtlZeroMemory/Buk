@@ -36,7 +36,7 @@ META-JSON-001's derives (Era 2), with no API change.
 - **Predecessors.** STD-TEXT-001, STD-COLLECTIONS-001 and STD-PLATFORM-002
   have landed every milestone. Through them this sprint uses:
   - float text and parsing (STD-TEXT-001 M4), `$"…"`, `FormatWith`, the `iso`
-    spec rule and `IsoFormat` (STD-TEXT-001 M3 over INTERP-001, SR17), and
+    spec rule and `IsoFormat` (STD-TEXT-001 M3 over INTERP-002, SR17), and
     `Utf8Writer` (`writer.AsText()`);
   - the collections, their `FromIterator` and Debug conformances, `Key` and
     `HashSeed` (STD-COLLECTIONS-001);
@@ -830,7 +830,7 @@ export struct IsoInstantCodec
 Conformances:
 - LocalDate, LocalTime, LocalDateTime, Offset, OffsetDateTime, Interval and
   Instant: DisplayFormat, Debug, FormatWith and Kernel's `IsoFormat`
-  (INTERP-001 declares both interfaces; a `{value:iso}` hole renders through
+  (INTERP-002 declares both interfaces; a `{value:iso}` hole renders through
   `FormatWith`). Each writes the one canonical ISO text.
 - Eq and Hash on every value. Ord on LocalDate, LocalTime, LocalDateTime and
   Offset. OffsetDateTime, Interval and Period have no Ord, and
