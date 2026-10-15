@@ -1066,14 +1066,7 @@ module internal BorrowAccesses =
         addCallBoundaryAccesses rules pointId call
 
     let private addCallableAccesses rules pointId call arguments =
-#if BUK_ORACLE_CALL_ACCESS_CONTROL
-        // H-08 control omits only the callable call's summary/mode application.
-        // Operand reads/moves, loans, boundary events and crossing remain ordinary.
-        ignore arguments
-        addCallBoundaryAccesses rules pointId call
-#else
         addCallAccesses rules pointId call arguments
-#endif
 
     let private addThreadCaptureDemands
         (accessPass: AccessPass)

@@ -1,0 +1,18 @@
+diff --git a/src/Buk.Mir/Relations.fs b/src/Buk.Mir/Relations.fs
+index f0d1c06a1..c3fcaf671 100644
+--- a/src/Buk.Mir/Relations.fs
++++ b/src/Buk.Mir/Relations.fs
+@@ -1150,13 +1150,12 @@ module Relations =
+                         && (match access.Kind with
+                             | ReadAccess -> active' || (kind = ExclusiveLoan && not reserved')
+                             | WriteAccess ->
+                                 reserved'
+                                 || active'
+                                 || kind = SharedLoan
+-                                || kind = ExclusiveLoan
+                                 || kind = InvalidationLoan
+                                 || kind = NextChangeRetentionLoan
+                             | WriteThroughAccess carrier ->
+                                 let authorizedByCarrier =
+                                     kind = ExclusiveLoan
+                                     && contains place access.Place
