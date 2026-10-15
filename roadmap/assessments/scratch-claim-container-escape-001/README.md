@@ -91,7 +91,8 @@ row belongs to Sprint 1's integration.
 | `residual/CB1/g10b-loop-shared-claim-change-helper` | false-rejection | residual | NEW | same | same | none (user helper) |
 | `residual/CB1/g3c-default-collect-claim-change-helper` | false-rejection | residual | NEW | same | same | Collect over claim-retaining iterators |
 | `residual/CB1/confref-collect-forwarded-item-field-change-helper` | false-rejection | residual | NEW | same | same | Collect over iterators whose ItemRelation forwards the receiver |
-| `precision/v11-call-result-backing-loan` | false-rejection | programme-owned | REPAIR | caller-side backing loan of a non-transfer `BackedBy` source loans the source place, not its allocation backing: `return source.One()` (claim in outer storage) is SEM351 "outlives 'source'" | BORROW-PRECISION-001 (CB1 narrowing) | none |
+| `residual/CB1/claim-change-to-change-store` | false-rejection | residual | NEW | same (the rule's intended pin: ran 42 on `63c0cb476`, sound, now SEM351) | same | none (user helper) |
+| `precision/v11-call-result-backing-loan` | false-rejection | programme-owned | REPAIR | caller-side backing loan of a non-transfer `BackedBy` source loans the source place, not its allocation backing: `return source.One()` with a local `source` (claim in outer storage) is SEM351 "outlives 'source'"; a Change-parameter `source` is accepted | BORROW-PRECISION-001 (CB1 narrowing) | none |
 | `internal-error/v6-holder-mir062` | internal-error | programme-owned | REPAIR | MIR062 "relation contract of function was not produced" for a must_drop holder of a call result returned from scratch | TOTAL-VERIFY (TV-10) | none |
 
 ## Located diagnostics in dependency generics (ruling BP-R24)
@@ -121,6 +122,89 @@ outside T1.4's stated detection limits: a read alone shows the poison bytes but 
 CB1 (development/decision-log.md): a Change input as a retention source for allocation backing only,
 with the caller-side backing loan narrowed to allocation backing. Owner ratification required; not
 implemented.
+
+## Round 1 (rulings BP-R27, BP-R29, BP-R30, BP-R38)
+
+The three Tier-C surfaces found further accepted scratch escapes (soundness surface) and
+precision, anchor and test gaps (the other two). Each escape below was wrong code on the merged
+base `c39a31f8e` (oracle exit 125, executed) and is now SEM351 (one SEM329), with a corpus case
+and a borrow-matrix mirror.
+
+- **F2, stated contracts.** `incomingDependencies` (was `storesIncomingDependency`) checks every
+  allocation-backed incoming value against `retainedSource`, whatever the source's mode. A stated
+  `backed_by(items, t)` no longer hides a Look input `s` stored into `items` (`stated-look`, with
+  its inferred twin `inferred-look`).
+- **F3, typed-failure payloads.** A contract states no fact of a failure payload. The backing
+  recovery (`BorrowRecovery.failureBacking`) therefore follows an allocation-backed caught or
+  propagated failure into every argument of its call that can carry backing. Relation inference
+  reads the payload the same way (`MirRelationInference.failurePayloadCall`, a
+  `BackedBy(result, arguments)` reading). Without the inference half a sound outer-storage twin
+  was rejected at the export check. Pins: `failure-caught`, `failure-propagated`; valid
+  `failure-outer-valid`.
+- **F1, closures.** The owner was store recovery. A call's Change argument counted as a mutation
+  of its root, but a container mutator terminator (List.AddReserved's checked insert, a small-list
+  add or set) did not, so a closure's retention into a Change capture never reached its creator.
+  `BorrowAffine.mutatorChangedRoots` (the receiver of `MirFacts.mutatorRetention`) now feeds the
+  recovery's point changes. Carry, not reject: in the backing recovery the creator names an
+  operation-backed leaf (a retained claim) by its followed operand, and a closure-built producer or
+  a closure-body call result by what it carries. Pins: `closure-store` (g3),
+  `closure-change-capture` (g5), `closure-iterator` (g), `closure-callable-param` (g4) and
+  `closure-outer-holder` (SEM329). Valid: `closure-inside-valid` (g7), `closure-outer-storage-valid`,
+  `closure-iterator-outer-valid`, `closure-call-retention-valid`.
+- **F4.** SEM351 pins for d (`change-shared-helper`), f (`look-call-result`), h (`callable-pull`),
+  j (`box-holder`), m2 (`interface-stated`) and p2 (`write-token`). The source-free n3 and n4 are
+  matrix library cases `g10b/sf-scratch-claim-pull-result` and `g10b/sf-scratch-claim-generic-step`,
+  ok in both `source-path` and `published-artifact` modes. F5's three internal errors (MIR032,
+  ABI002, BKI201) are routed by the coordinator to the census and Sprint 2.
+- **P1, the reason.** `MirSourceRule.AllocationBackingEscape` names the escape as what it is, not
+  a borrowed value:
+  - `IntoChangeInput`: "'Step' stores a value that keeps the allocation backing of Change input
+    'source' into Change input 'items'". Advice: pass the source by look or take, or store the value
+    in the caller (CB1 open); for a Look or Take source, state the retention.
+  - `PastScratchRegion`: "a value in 'Run' keeps the allocation backing of scratch region 'temp'
+    and leaves the region".
+  The callee store, the scratch exit, the returned-boundary export (which prefers a scratch backing
+  loan) and the failure-backing export report it. `BorrowDiagnosticTests` pins the messages, the
+  advice and the dependency-body note.
+- **P2.** `StableKey.declarationName` and `StableKey.memberName` own the template-name decode
+  (methods; a type-application member by its owner type). A violation in a closure keeps
+  "a closure" as its subject (pinned on `m8/g-generic-container-closure-downgrade`).
+- **P3.** CB1 now says that the v11 rejection holds for a local `source` (a Change-parameter source
+  is accepted) and names the current `*-change-helper` pins. `claim-change-to-change-store` is the
+  rule's intended pin and a CB1 residual row (census table).
+- **P4.** Accepted boundary pins: `claim-look-source-change-container-valid` (p01, a Look source
+  retained into a Change container) and `claim-change-call-fresh-owner-valid` (p19).
+- **A1.** `collect-fail-path-closes-valid` counts its discharges (`WrappingAdd`), so a double
+  discharge exits 42. The t3-2, t3-fp1 and t4-5 rows were recaptured once (`#c33-round1`).
+- **A2.** No test failed without the MirMaterialization anchor stamp (`Origin`), so it is removed.
+  The HIR fallback (`ImportedGenericHir.anchoredOrigin`) carries the four located cases.
+- **A3.** R69 is guarded by the corpus expectation `SEM351 @ 62:27` of
+  `fail/relations/confref-collect-forwarded-item-field-change-helper` and by the location of
+  `fail/memory-safety/scratch-claim-container-collect`. The ModeParity pin only keeps the two
+  modes' rejections identical, and its comment now says so.
+- **A4.** `ImportedGenericHir`'s duplicate lookups are folded. The Std-site note is text only: it
+  names the body ('Std.Kernel.CollectStep') and has no span, which suits source-free consumers. The
+  related note "this call instantiates the generic body" is kept although it repeats the primary
+  range for a dependency body: `BorrowDiagnosticTests` ("artifact generic conflict is anchored in
+  the consumer after source removal", BORROW-DIAGNOSTICS-001) pins it.
+- **A5, known limit.** One shared application body reports only its first demander. Two modules
+  making the same scratch-backed Collect escape over one iterator type get one SEM351, at the call
+  in the module that sorts first; the other is reported once that one is fixed. The choice is
+  deterministic (source module order, not scheduling).
+
+Verdict changes of the round, each executed on both compilers (BP-R38):
+
+| Case | `c39a31f8e` (merged base) | Round 1 | Note |
+| --- | --- | --- | --- |
+| the 15 new SEM351/SEM329 pins above | 8 wrong-code (oracle 125), 7 rejected | rejected | soundness; the 7 were already closed by the slice's two repairs, and F4 pins them |
+| `run/memory-safety/scratch-claim-container-closure-call-retention-valid` | rejected, SEM351 (fail-closed: the creator could not name a closure-built producer) | accepted; exit 42 natively and under the oracle | precision gain: the closure stores, through a retaining call, a claim whose Shared lives in outer storage into an outer List. The claim's backing is that outer allocation, so nothing it holds dies with the scratch block |
+| the other new valid twins and boundary pins | accepted | accepted | unchanged |
+
+Diagnostic text moves, with no verdict change: every scratch-region escape that used the
+borrowed-value template now reads `PastScratchRegion`, and the BA8 callee stores read
+`IntoChangeInput`. The perf-parity rows that hash diagnostic text (t3-7, t4-11d, t4-5) were
+recaptured with `#c33-round1`. Before that, a run with the old text restored (executed) showed
+every one of them equal to its golden.
 
 ## Evidence (interim builds, BP-R19)
 
