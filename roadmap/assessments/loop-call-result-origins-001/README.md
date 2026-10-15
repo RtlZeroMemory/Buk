@@ -110,7 +110,7 @@ p17 (async) was not rerun here. The reviewer recorded it as rejected on both.
 | Round-1 corpus cases, native and oracle (`evidence/oracle-base.txt`, `oracle-after.txt`) | 9 fail shapes accepted (native 89; oracle `0xDDDDDE0C`, `backedge-call-store` `0xBBBBBBBF`); 13 run cases 42 / 42 | SEM202; 42 / 42 |
 | New selection (`DisplayName~borrow-loop-call-result/` plus the cross-package test, 55 tests) | 28 failed (`evidence/before-fix.trx`): the 24 fail cases accepted, the cross-package test, and the 3 precision run cases rejected | 55/55 |
 | Focused selection (BorrowRelation, DenseParity, BorrowBaselineProduction and the new selection) | — | 231/231 (`evidence/focused-after.trx`); DenseParity goldens unchanged |
-| `Slice=architecture` | — | `evidence/architecture-after.trx` |
+| `Slice=architecture` | — | 192/192 (`evidence/architecture-after.trx`) |
 | Corpus-wide (all slices, 16 shard classes) | not rerun on the base (4831 existing cases) | 4885/4885 (TRX `7afcd060`, sha256 `a9f201a57318aff8…`, kept in `.buk/test-results`; the 54 new cases included) |
 | Borrow-matrix sample (base seed `a7010d238`) | — | 4/4 shards (`evidence/matrix-sample-after.trx`) |
 | Std grants; bsum, Rift, Weave grant builds | — | all pass (Std grants 152 s wall) |
