@@ -6,7 +6,7 @@
 | Sprint | 1 of 8 in the [Std rewrite plan](../stdlib-rewrite-plan.md) |
 | Minimum review tier | C |
 | Pre-review | required after M1 |
-| Depends on | Entry gate E0 (BORROW-QUALIFY-001), E0b (STD-REWRITE-OWNERS-001) and E1–E6 (plan §4). Readiness rows by milestone: **M1** TEXT-DEBUG-001; MODULE-ALIAS-001 (the paved `import Std.Testing;` spelling); PATTERN-ALTERNATIVE-001 (landed). **M2** STD-LINT-001; DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001; DECL-VIEWS-001. **M3** SEALED-INTERFACE-001; OPAQUE-BOUNDS-001 (RangeIter); PANIC-REPORT-001; ERROR-COMPOSE-001 (landed); DEFAULT-PARAM-001 (default parameter values and named union payloads, which E2 did not deliver). **M4** DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001; GENERIC-EFFECT-001; GENERIC-PANIC-EDGE-001; INLINE-CAPSULE-001; CONST-TABLE-001; RELATION-SOURCE-001; STD-HARNESS-001 (benchmarks); EXEC-ERGO-001 (landed, PR70). **M5** DERIVE-002 (DERIVE-001's Eq, Hash and Ord landed in ERA1); VIEW-PLACES-001 (destructuring through views). |
+| Depends on | Entry gate E0 (BORROW-QUALIFY-001), E0b (STD-REWRITE-OWNERS-001) and E1–E6 (plan §4). Readiness rows by milestone: **M1** TEXT-DEBUG-001; MODULE-ALIAS-001 (the paved `import Std.Testing;` spelling); PATTERN-ALTERNATIVE-001 (landed). **M2** STD-LINT-001; DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001; DECL-VIEWS-001. **M3** SEALED-INTERFACE-001; OPAQUE-BOUNDS-001 (RangeIter); PANIC-REPORT-001; ERROR-COMPOSE-001 (landed); NAMED-PAYLOAD-001 (named union payloads, which E2 did not deliver). **M4** DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001; GENERIC-EFFECT-001; GENERIC-PANIC-EDGE-001; INLINE-CAPSULE-001; CONST-TABLE-001; RELATION-SOURCE-001; STD-HARNESS-001 (benchmarks); EXEC-ERGO-001 (landed, PR70). **M5** DERIVE-002 (DERIVE-001's Eq, Hash and Ord landed in ERA1); VIEW-PLACES-001 (destructuring through views). |
 | Unblocks | STD-MEMORY-001 (Sprint 2). ASYNC-FRAMES-001 after M3 (`FetchSub` and the Kernel atomics; SR28). ASYNC-SCOPES-001 (Kernel iterators and failure sets; plan §6). The `@test` suites of every later sprint after M1. STD-COLLECTIONS-001 takes `Key` from M3 through Sprint 2. TEST-POINTS-001 after M1 (`bukc test`). INTERP-002 after M4 (the TextWriter defaults and integer text). |
 | Decisions | SR1, SR2, SR3, SR4, SR8, SR10, SR13, SR14, SR15, SR16, SR17, SR19, SR25, SR26, SR27, SR32, SR33, SR34; SB1, SB2, SB5, SB7, SB8, SB9, SB15; SK2; IT1–IT10; OD6, OD7, OD8; M10; GC4; BF-G3; MS-VW1; D5; P3; W4 |
 | Profile | advanced-concurrency |
@@ -52,7 +52,7 @@ finished milestones at the previous boundary (plan §4).
 | --- | --- | --- |
 | M1 | TEXT-DEBUG-001 [S]; PATTERN-ALTERNATIVE-001 [L2] (landed) | `Debug` and OD7 escaping for failure rendering and Expect messages; pattern alternatives, part of the final idiom that the sprint's first Buk code must use (SR26) |
 | M2 | STD-LINT-001 [H]; DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001 [G]; DECL-VIEWS-001 [G] | the lint ratchet with Kernel and Testing exemption lists and `bukc fix`; opaque results on members of generic types; `@builtin_representation`, the declaration-keyed projected member table, the five view declarations carrying today's members, and compiler identities for literals and slices |
-| M3 | SEALED-INTERFACE-001 [L2]; PANIC-REPORT-001 [C]; ERROR-COMPOSE-001 [L2] (landed); DEFAULT-PARAM-001 [L1] | exported sealed interfaces and generator-emitted head specializations; `panic "reason"`, `StaticText`, `SourceLocation` and descriptors; failure sets; named payloads of the compare-exchange results |
+| M3 | SEALED-INTERFACE-001 [L2]; PANIC-REPORT-001 [C]; ERROR-COMPOSE-001 [L2] (landed); NAMED-PAYLOAD-001 [L1] | exported sealed interfaces and generator-emitted head specializations; `panic "reason"`, `StaticText`, `SourceLocation` and descriptors; failure sets; named payloads of the compare-exchange results |
 | M4 | DEFAULT-WITNESS-IDENTITY-001 → IFACE-GENERIC-DEFAULT-001 [G]; GENERIC-EFFECT-001 [G]; GENERIC-PANIC-EDGE-001 [C]; INLINE-CAPSULE-001 [G]; CONST-TABLE-001 [L1] (digit-pair and prefilter rank tables); RELATION-SOURCE-001 [C]; STD-HARNESS-001 [H]; EXEC-ERGO-001 [L1] (landed, PR70) | Kernel-owned and method-generic default members; `noalloc` through generic writers; safe generic element writes; inlinable small Kernel functions in `.bki`; relation facts stated in source; `bench/std` with pinned baselines; Direct iterator calls without `await` |
 | M5 | DERIVE-002 [L2] (Eq, Hash and Ord through the landed DERIVE-001) | derived Debug, beside the landed Eq, Hash and Ord, for Kernel unions and test fixtures |
 
@@ -1058,6 +1058,15 @@ outside `RangeTests.fs`.
 their compiler routes are deleted. If STR gate S3 fails, the Range part stops
 (see Exit) and M3 lands without it.
 
+**Clone and ToOwned move into Kernel** (plan §2). Today `export interface
+Clone` and `export interface ToOwned` are declared in `Std.Memory`
+(`lib/Std.Memory/src/memory.buk`). M3 declares both in the `Std.Kernel` root
+with the same members, re-points every conformance and the Clone derive
+synthesizer (DERIVE-002) to the Kernel declarations, and deletes the
+`Std.Memory` declarations in the same milestone; Kernel's `AllocError` and
+`Allocator` already make them expressible there. Callers migrate through the
+M3 script (imports only). No alias stays in Std.Memory.
+
 ### M4. Algorithms and text kernels
 
 Owners: `lib/Std.Kernel` (root members as thin shells; core modules
@@ -1946,6 +1955,9 @@ Absorbed acceptance maps as follows; it is input and never lowers this list
     retention source for allocation backing (owner row pending in the borrow
     programme) would re-admit it; until it lands this exclusion is part of the
     contract, documented on `Collect` (plan §4).
+50. [M3] `Clone` and `ToOwned` are declared once, in the `Std.Kernel` root;
+    `Std.Memory` declares neither (structural test), and every existing
+    conformance and derived Clone resolves to the Kernel declarations.
 
 ## Test plan
 
@@ -1999,6 +2011,7 @@ Absorbed acceptance maps as follows; it is input and never lowers this list
 | T46 | MEAS | [M4 on] the rows of Performance evidence | Windows, Linux |
 | T47 | COR, SF | [M5] Collect hole targets: `List[_]`, `HashMap[_, _]`, partial `HashMap[String, _]`; mismatch fail cases; source-free (42) | both |
 | T48 | COR | [M5] Collect over a claim-retaining iterator: the fail case, and the run case with a non-independent ItemRelation (49) | both |
+| T49 | COR, SF | [M3] Clone and ToOwned in Kernel: one declaration each, conformances and a derived Clone resolve to it, source-free (50) | both |
 
 UNIT and DOC rows live in `lib/Std.Kernel/test/` and `lib/Std.Testing/test/`
 and run through `StdPackageTests`. COR rows live under

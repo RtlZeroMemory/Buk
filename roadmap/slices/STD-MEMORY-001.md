@@ -775,8 +775,9 @@ parameter row gates M4; if it has not landed by M3, `Arena.Create` and
      arena and its end of scope conflict with every live arena-backed owner and
      every view derived from one, and the borrow solver rejects them. A child
      arena's capability is a backing relation on its parent. No mark, rewind or
-     region-generation fact is needed, so those unproduced inputs are deleted
-     (Compiler work).
+     region-generation fact is needed. FN4 already deleted most of those
+     unproduced inputs before E0; this milestone deletes only the Arena-specific
+     remainder (Compiler work).
    - **Crossing.** RawCell is never Share, so Arena is not Share. It is Send by
      RAWCELL-001's default (a RawCell is Send when its value is); under that
      gate's option (b) it declares `@trusted(unique-owner)` instead. An
@@ -842,14 +843,21 @@ parameter row gates M4; if it has not landed by M3, `Arena.Create` and
   `DeclarationContracts` their shape checks, and Kernel's grants the two
   declarations. `LinkPlan` and `CompilationHost` add `bcrypt` to the Windows
   system libraries.
-- `Relations.fs` deletes the unproduced Arena inputs and their tests:
-  `ArenaMark`, `ArenaRewind`, `MarkId`, `RegionChildren`, `Marks`,
-  `BackingsAfterMarks`, `Rewinds`, `RewindInvalidationLoan`,
-  `RewindRetentionLoan`, `RewindAccess`, `InvalidMark`, `DuplicateMark`,
-  `CyclicRegion` and `MultipleRegionParents`; `BorrowSolve` stops passing them.
-  The generic region-generation inputs (`Backings`, `PlaceBackings`,
-  `Invalidations`, `GenerationBoundLoan`) also have no producer; they stay
-  until the owner rules on them.
+- **Starting tree: post-FN4.** FN4 (ratified 13 October 2026, BORROW-CORE-001
+  T2.5) has already deleted the solver inputs `Backings`, `PlaceBackings`,
+  `Invalidations`, `RegionChildren`, `Marks`, `BackingsAfterMarks`, `Rewinds`
+  and `DisjointPlaces` with their validation, solver sections and test-only
+  producers before E0. FN4 keeps `GenerationBoundLoan` and the
+  `ResetAccess`/`RewindAccess` kinds; this milestone keeps them too, and
+  `Reset(change self)` is the producer FN4 records as missing for
+  `ResetAccess`.
+- `Relations.fs` deletes only the Arena-specific remainder FN4 leaves, if the
+  entry probe finds it still present and unproduced: `ArenaMark`,
+  `ArenaRewind`, `MarkId`, `RewindInvalidationLoan`, `RewindRetentionLoan`,
+  `InvalidMark`, `DuplicateMark`, `CyclicRegion` and `MultipleRegionParents`.
+  Deleting anything FN4 keeps (`GenerationBoundLoan`, `RewindAccess`) is a new
+  disposition with its own justification and decision row, not part of this
+  milestone.
 
 **Deletes.** Foundation's Arena surface (`Mark`, `Rewind`, `Child`,
 `Allocator()`, `@cleanup Drop`, the unconditional `@must_drop`), in the Std
@@ -1779,8 +1787,9 @@ cases live under `tests/corpus/{run,fail,check,test}/std/memory/<topic>-*.buk`.
 - M2: `RawPointerType(Uninitialized`, `MirUninitCreate`, `HirUninitCreate`,
   `BoundUninitCreate`, `MirAssumeInit`, `buk.builtin/Uninit`.
 - M3: `ArenaMark`, `ArenaRewind`, `MarkId`, `RewindInvalidationLoan`,
-  `RewindRetentionLoan`, `RegionChildren`; `Arena.Mark`, `Rewind`, `Child` and
-  `Allocator()` in the owners.
+  `RewindRetentionLoan` (the remainder FN4 leaves; `RegionChildren` is already
+  gone with FN4); `Arena.Mark`, `Rewind`, `Child` and `Allocator()` in the
+  owners.
 - M4: `BuiltinTypeIdentity.Box`, `BuiltinTypeIdentity.OwnedArray`, `BoxType`,
   `OwnedArrayType`, `MirBox`, `MirOwnedArray`, `MirBoxGet`, `MirBoxGetMut`,
   `MirBoxIntoInner`, `MirOwnedArrayAsPointer`, `MirOwnedArrayFromList`,
