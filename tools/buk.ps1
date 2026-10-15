@@ -1674,7 +1674,8 @@ function Invoke-Fuzz([string] $Target, [string] $ControlName, [int] $RunSeed, [i
             else {
                 # The production image on the same seed and cases must not show the detected kind.
                 Ensure-ReleaseBuild
-                $replayCases = [int] $detection[0].case + 1
+                # A raw case stream is a prefix of the run; a generated program selection is drawn whole, so it replays whole.
+                $replayCases = if ($control.target -ceq 'borrow-program') { $RunCases } else { [int] $detection[0].case + 1 }
                 $production = Invoke-FuzzTarget $control.target (Join-Path $directory 'production') $RunSeed $replayCases $RunSeconds $null $null
                 $record.production = $production
                 $leaked = @($production.findings | Where-Object { @($control.detect) -ccontains $_.kind })
